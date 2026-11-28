@@ -11,7 +11,7 @@ address update is what makes the kernel clone an association, transform pointer 
 clone to a driver. The dump kept has not been read, so which association it was is still not known.
 
 Since the same day npuep refuses `kldunload` once an outbound association has been given its transform, as octep
-has since [issue 830](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/830). `reload.sh` and the coprocessor's
+has since [#830](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/830). `reload.sh` and the coprocessor's
 recovery in place (`recover.sh`) ask before they take anything down. What was measured, on the box that
 panicked: vendor version 21, OPNsense 26.7, kernel `FreeBSD 15.1-RELEASE-p6`, npuep built on the appliance from
 the branch against its own kernel's sources, every warning fatal, none given.
@@ -43,4 +43,4 @@ answer is taken under the lock the interposition takes, and when it is no, nothi
 - The cost is a restart: once a tunnel has been given the transform, a new build of the driver loads only at the
   next boot, and the coprocessor's recovery in place restarts the appliance instead of taking it up again.
 - The XGS 3300's driver did not change; its refusal was measured with
-  [issue 830](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/830).
+  [#830](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/830).

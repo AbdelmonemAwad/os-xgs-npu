@@ -122,7 +122,7 @@ A fault found once is given a check that would have caught it, where it can be c
   (issue 1230).
 - **In every pull request, too:** `tools/test-unload-guard.py` holds npuep and octep to a module event
   handler that refuses kldunload once an IPsec association's transform points into the module, and
-  npuep's reload.sh to asking before it unloads anything (issues 830 and 1230).
+  npuep's reload.sh to asking before it unloads anything (pull request 830, issue 1230).
 
 ## The plugins
 
