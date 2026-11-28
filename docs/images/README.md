@@ -19,10 +19,10 @@ to a new image, and the checks fail on one without them.
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 930 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 933 |
 | [readme/](readme/) | The README's banner and status board, drawn by tools/readme-art.py | 6 |
 
-1124 images in all.
+1127 images in all.
 
 ## The web interface
 
@@ -1723,6 +1723,16 @@ The page: [unload-780-2026-10-25.md](../measurements/unload-780-2026-10-25.md).
 | [01-sfos21-flow-takeouts-old-place.png](measurements/unload-780-2026-10-25/01-sfos21-flow-takeouts-old-place.png) | Three reloads of the XGS 136 with the comparison build npuep.ko 89d6b526: five connections in the flow table before each; every new load with all fourteen front ports confirmed and the second XGS 3300 answering a ping | [unload-780-2026-10-25.md](../measurements/unload-780-2026-10-25.md) |
 | [02-sfos21-unload-path-fixed.png](measurements/unload-780-2026-10-25/02-sfos21-unload-path-fixed.png) | Four reloads with npuep.ko 68a87305, the change: five connections in the flow table before each, all fourteen front ports confirmed after each load, the second XGS 3300 answering | [unload-780-2026-10-25.md](../measurements/unload-780-2026-10-25.md) |
 | [03-sfos21-each-unload-from-the-log.png](measurements/unload-780-2026-10-25/03-sfos21-each-unload-from-the-log.png) | The board's system log, each reload's mark and the unload's lines after it: with 68a87305, "5 connection(s) taken back from the fast path at unload, 0 reclaim(s) not sent or not answered" six times; with the comparison build 89d6b526, "5 reclaim(s) not sent or not answered" twice; "function 1's datapath disabled" whenever the inspector's function was there, and "datapath disabled" at every unload | [unload-780-2026-10-25.md](../measurements/unload-780-2026-10-25.md) |
+
+### measurements/unload-refusal-136-2026-11-28/ (3)
+
+The page: [unload-refusal-136-2026-11-28.md](../measurements/unload-refusal-136-2026-11-28.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-the-new-reload-sh-refuses-the-release-driver.png](measurements/unload-refusal-136-2026-11-28/01-the-new-reload-sh-refuses-the-release-driver.png) | The new reload.sh against the release's 0.2.0-alpha.1.2 with a tunnel up: no ipsec.interposed on that module, its accepted_encrypt 1, and reload.sh refuses before anything, exit 1 | [unload-refusal-136-2026-11-28.md](../measurements/unload-refusal-136-2026-11-28.md) |
+| [02-a-tunnel-up-kldunload-and-reload-sh-refused.png](measurements/unload-refusal-136-2026-11-28/02-a-tunnel-up-kldunload-and-reload-sh-refused.png) | The tunnel to the second XGS 3300 brought up, both associations on the engine, ipsec.interposed 1, and test-unload-refusal.sh: kldunload and reload.sh refused, 14 of 14 checks | [unload-refusal-136-2026-11-28.md](../measurements/unload-refusal-136-2026-11-28.md) |
+| [03-kldunload-f-the-module-stays.png](measurements/unload-refusal-136-2026-11-28/03-kldunload-f-the-module-stays.png) | kldunload -f with an association interposed: the devices detached, the module refused and stayed, ten minutes alive with two associations in the kernel, then the restart | [unload-refusal-136-2026-11-28.md](../measurements/unload-refusal-136-2026-11-28.md) |
 
 ### measurements/userland-review-2026-11-06/ (22)
 

@@ -247,6 +247,12 @@ jobs:
       - name: The IPsec page's associations
         run: python3 tools/test-ipsec.py
 
+      # The drivers that interpose the kernel's ESP transform keep their module loaded once they have:
+      # each one's module event handler refuses kldunload while an association's transform points into it,
+      # and npuep's reload.sh asks before it takes anything down (#830, #1230). tools/test-unload-guard.py.
+      - name: A driver an association points into stays loaded
+        run: python3 tools/test-unload-guard.py
+
       # The Overview's graphs: one sample per read of the coprocessor, seven days kept, a failed read
       # a gap. tools/test-health.py.
       - name: The Overview's graphs

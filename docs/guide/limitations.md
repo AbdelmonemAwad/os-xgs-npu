@@ -29,6 +29,12 @@ port brought up with no address counted forty frames off the wire in twelve seco
 cycle works too. A warm reboot runs the same hook, so it very probably does as well — still
 untested end to end, but no longer resting on an untested mechanism.
 
+**Once the engine has taken an outbound IPsec association, the module stays loaded until the
+appliance restarts** (since 2026-11-28, [issue 1230](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1230)). A reload had taken it away while
+an association still named its copy of the kernel's ESP transform, and the host stopped with a general
+protection fault. `reload.sh` says so and changes nothing ([measured](../measurements/unload-refusal-136-2026-11-28.md)), and the
+coprocessor's recovery in place restarts the appliance instead of taking it up again.
+
 This file used to say a power cycle was the only way. That was wrong, and both reasons looked like
 hardware rather than like bugs: `reload.sh` parsed the PCI selector with an `awk` field separator
 that left out the tab `pciconf` prints, so it waited its whole timeout and reported a dead

@@ -57,6 +57,11 @@ a boot with nothing set by hand ([the bench](../measurements/bench-2026-10-17.md
 failed every software AES-GCM operation it was given, so on this appliance the boot hook holds
 IPsec's sessions to software providers (`aesni`): a tunnel the engine does not take runs at the same
 rate, 903 Mbit/s with `ccp` loaded ([issue 399](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/399)).
+Once the engine has taken an outbound association - encrypting for it - the module stays loaded until
+the appliance restarts, as on the XGS 3300: a reload took it away while an association still named its
+copy of the kernel's ESP transform, and the host stopped with a general protection fault
+([issue 1230](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1230), 2026-11-28). `reload.sh` says so and changes nothing, and the
+coprocessor's recovery in place restarts the appliance instead ([measured](../measurements/unload-refusal-136-2026-11-28.md)).
 
 ### And on OCTEON TX — the XGS 3300, which is a different and earlier story
 

@@ -277,7 +277,10 @@ Unloaded with the coprocessor held in reset, the detach kept its config space as
 ones - for the next load to write back, and that load brought no port up (the appliance restarted
 cleanly). `recover.sh` now does what every boot does: the coprocessor reset from the host first, its
 config space waited for, and the driver unloaded and loaded while it answers - taken up in place in
-88 s and 86 s in two runs, the host up throughout, the management link back seconds after.
+88 s and 86 s in two runs, the host up throughout, the management link back seconds after. Not once
+an outbound IPsec association has been given the driver's ESP transform (since 2026-11-28,
+[issue 1230](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1230)): the module then stays loaded until the appliance restarts, so nothing is
+reset, and fastpath.py restarts the appliance.
 
 **A coprocessor that stops on its own, seen coming or slowed down** (#768, since 2026-11-02). On the
 OCTEON TX family a coprocessor reset the driver does not see coming freezes the host: the host's own

@@ -1748,6 +1748,26 @@ static driver_t npuep_driver = {
 	sizeof(struct npuep_softc)
 };
 
-DRIVER_MODULE(npuep, pci, npuep_driver, NULL, NULL);
+/*
+ * The module stays loaded once an outbound IPsec association has been given its ESP transform
+ * (npuipsec_unload_check, #1230): asked before anything is detached (MOD_QUIESCE, which kldunload
+ * sends first), so a kldunload is refused whole, with the devices as they were; and when the answer
+ * is no, nothing is interposed after it. kldunload -f does not take that answer, and the kernel
+ * detaches the devices before it sends MOD_UNLOAD; that is refused too, so the module and its
+ * transform copy stay in memory. octep_modevent does the same on the XGS 3300 (#830).
+ */
+static int
+npuep_modevent(module_t mod __unused, int what, void *arg __unused)
+{
+
+	if ((what == MOD_QUIESCE || what == MOD_UNLOAD) && npuipsec_unload_check()) {
+		printf("npuep: an IPsec association has been given this module's ESP transform since it "
+		    "loaded: it stays loaded until the host restarts\n");
+		return (EBUSY);
+	}
+	return (0);
+}
+
+DRIVER_MODULE(npuep, pci, npuep_driver, npuep_modevent, NULL);
 MODULE_DEPEND(npuep, pci, 1, 1, 1);
 MODULE_VERSION(npuep, 1);

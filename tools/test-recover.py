@@ -309,7 +309,8 @@ class Octeon(Reload, Appliance):
 
 class Armada(Reload, Appliance):
     """The XGS 136's recovery: the coprocessor reset from the host, the driver unloaded and loaded again.
-    Its detach never refuses (npuep_detach), so nothing here is asked twice."""
+    Its detach never refuses (npuep_detach), so nothing here is asked twice; its unload is refused while an
+    IPsec association points into it (#1230), and then nothing is done at all."""
 
     FAMILY = 'armada'
 
@@ -385,6 +386,33 @@ class Armada(Reload, Appliance):
         self.assertEqual(self.calls('kldunload'), [])
         self.assertEqual(self.calls('kldload'), [])
         self.assertNotIn('resetting the coprocessor', done.stdout)
+
+    # #1230: a driver an IPsec association points into stays loaded until the appliance restarts, so it is
+    # not taken up in place - nothing reset - and fastpath.py restarts the appliance on the exit 1. Asked
+    # by its ipsec.interposed, or by ipsec.accepted_encrypt from a driver that predates that node.
+    def refused_whole(self, done):
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("an outbound IPsec association has been given the driver's ESP transform since it loaded: "
+                      "it stays loaded until the appliance restarts; not taken up in place - nothing reset", done.stdout)
+        self.assertEqual(self.calls('python3'), [])
+        self.assertEqual(self.calls('kldunload'), [])
+        self.assertEqual(self.calls('kldload'), [])
+
+    def test_a_driver_an_association_points_into_resets_nothing(self):
+        self.node('dev.npuep.0.ipsec.interposed', '1')
+        self.refused_whole(self.recover())
+
+    def test_a_driver_from_before_the_node_that_took_an_association_resets_nothing(self):
+        self.node('dev.npuep.0.ipsec.accepted_encrypt', '3')
+        self.refused_whole(self.recover())
+
+    def test_a_driver_nothing_points_into_is_taken_up_in_place(self):
+        self.node('dev.npuep.0.ipsec.interposed', '0')
+        self.node('dev.npuep.0.ipsec.accepted_encrypt', '3')	# not asked: the node answers
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.calls('kldunload'), ['kldunload npuep.ko'])
+        self.assertEqual(self.loaded(), ['kldload /boot/modules/npuep.ko'])
 
 
 IDS_PORTS = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'ids-ports.sh')

@@ -106,6 +106,27 @@ case "${SEL}" in
         ;;
 esac
 
+# AN OUTBOUND IPSEC ASSOCIATION HAS BEEN GIVEN THE DRIVER'S ESP TRANSFORM, AND IT STAYS LOADED. Once the
+# driver has taken an outbound association it refuses kldunload until the host restarts (#1230): an
+# association the kernel cloned can still name the driver's copy of the ESP transform, and a reload left
+# one calling into memory the next build had taken - a general protection fault on the lab XGS 136,
+# 2026-11-28. Asked
+# before anything is taken down, so the ports, the coprocessor and the offload gate stay as they are. A
+# driver from before that refusal has no ipsec.interposed, and it is the one an update leaves loaded
+# until the restart: its ipsec.accepted_encrypt counts the same thing - raised only when the transform
+# was taken, and never lowered - so it is asked instead, and such a driver is not unloaded either.
+interposed() {
+    v=$(sysctl -n dev.npuep.0.ipsec.interposed 2>/dev/null) && { [ "${v}" = 1 ]; return; }
+    v=$(sysctl -n dev.npuep.0.ipsec.accepted_encrypt 2>/dev/null) || return 1
+    [ "${v:-0}" -gt 0 ] 2>/dev/null
+}
+if kldstat -q -m pci/npuep && interposed; then
+    echo "   an outbound IPsec association has been given the driver's ESP transform since it loaded: it stays loaded until the appliance restarts." >&2
+    echo "   Nothing is unloaded and the coprocessor is not reset. A restart loads the installed module, /boot/modules/npuep.ko:" >&2
+    echo "   install the new one there first to have it loaded." >&2
+    exit 1
+fi
+
 if kldstat -q -m pci/npuep; then
     echo "== unloading =="
     # by the file it came from: 07-npuep loads npuep.ko.prev when npuep.ko is for another kernel
@@ -114,6 +135,8 @@ if kldstat -q -m pci/npuep; then
     # it - must not see its coprocessor reset under it: that is what stopped the host (issue 780).
     if kldstat -q -m pci/npuep; then
         echo "   the driver is still loaded (kldstat -m pci/npuep): the coprocessor is not reset, nothing more is done" >&2
+        echo "   (the kernel's log says why; once an outbound IPsec association has been given the driver's ESP transform," >&2
+        echo "    only a restart of the appliance takes it away, and loads the installed /boot/modules/npuep.ko)" >&2
         exit 1
     fi
 fi

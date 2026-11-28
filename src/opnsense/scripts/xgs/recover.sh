@@ -15,7 +15,11 @@
 # with every port - the first XGS 3300 in 231 s from the stop to traffic, the XGS 136 the same way.
 #
 # ARMADA (XGS 1xx): the coprocessor reset from the host (its MCP2210, as at boot), its config space
-# waited for, the driver unloaded and loaded again, and its settings and the bridge put back.
+# waited for, the driver unloaded and loaded again, and its settings and the bridge put back - unless an
+# outbound IPsec association has been given the driver's ESP transform: it then stays loaded until the
+# appliance restarts (#1230), its
+# device cannot be taken up again without a load (docs/npuep/porting-notes.md), and so nothing is
+# reset and fastpath.py restarts the appliance.
 #
 # OCTEON TX (XGS 2xxx, 3xxx, 4xxx): the host has no reset for this coprocessor that it survives,
 # but the coprocessor's own does no harm once the driver reads nothing (dev.octep.0.gone, which
@@ -152,6 +156,14 @@ gate_forgotten() {
 	{ od -An -N8 -tx8 /dev/urandom | tr -d ' \n'; echo; } 2>/dev/null > "${GATE_TOKEN}"
 }
 
+# Whether an IPsec association's transform points into npuep (#1230): its ipsec.interposed, or, from a
+# driver built before that node, its ipsec.accepted_encrypt, which counts the same thing and never falls.
+npuep_interposed() {
+	v=$(sysctl -n dev.npuep.0.ipsec.interposed 2>/dev/null) && { [ "${v}" = 1 ]; return; }
+	v=$(sysctl -n dev.npuep.0.ipsec.accepted_encrypt 2>/dev/null) || return 1
+	[ "${v:-0}" -gt 0 ] 2>/dev/null
+}
+
 say "taking the coprocessor up again in place (${FAMILY}, ${DRV}.ko)"
 
 if [ "${FAMILY}" = armada ]; then
@@ -202,6 +214,14 @@ if [ "${FAMILY}" = armada ]; then
 		say "the driver came from neither npuep.ko nor npuep.ko.prev; not taken up in place - nothing reset, the driver left as it is"
 		exit 1
 	fi
+	# And a driver an outbound IPsec association has been given the transform of: it refuses kldunload
+	# until the appliance restarts
+	# (#1230), so the reset would leave a coprocessor nothing loads again. ipsec.interposed says it; a
+	# driver from before that node has ipsec.accepted_encrypt, raised only when the transform was taken.
+	if kldstat -q -m pci/npuep && npuep_interposed; then
+		say "an outbound IPsec association has been given the driver's ESP transform since it loaded: it stays loaded until the appliance restarts; not taken up in place - nothing reset, the driver left as it is"
+		exit 1
+	fi
 	still_stopped
 	say "resetting the coprocessor"
 	# Refused (2) before the bridge is opened on a board whose reset values have run at no boot, 200
@@ -231,7 +251,7 @@ if [ "${FAMILY}" = armada ]; then
 	# unloaded by the file it came from, loaded from the one chosen above for this kernel
 	still_stopped
 	if kldstat -q -m pci/npuep; then
-		kldunload "${loaded}" || { say "the driver did not unload; not taken up in place"; exit 1; }
+		kldunload "${loaded}" || { say "the driver did not unload (the kernel's log says why); not taken up in place"; exit 1; }
 	fi
 	kldload "${ko}" || { say "the driver did not load"; exit 1; }
 	# the attach itself waits up to 120 s for the coprocessor's facility table
