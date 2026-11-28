@@ -424,8 +424,8 @@ class Reload(Appliance):
     # ipsec.interposed, or from ipsec.accepted_encrypt when the loaded driver predates that node.
     def refused_whole(self, done):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-        self.assertIn("an IPsec association's transform points into the loaded driver: it stays loaded until "
-                      "the appliance restarts", done.stdout + done.stderr)
+        self.assertIn("an outbound IPsec association has been given the driver's ESP transform since it loaded: "
+                      "it stays loaded until the appliance restarts", done.stdout + done.stderr)
         self.assertNotIn('kldunload', self.called())
         self.assertNotIn('python3', self.called(), 'the reset asked for')
         self.assertEqual(self.loaded(), [])

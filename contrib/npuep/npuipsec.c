@@ -305,6 +305,7 @@ static uint32_t			npuipsec_rx_last_word;	/* the last sa word a marked frame carr
 static int			npuipsec_accept_encrypt;
 static const struct xformsw	*npuipsec_esp_orig;	/* the kernel's ESP transform, kept for what is not ours */
 static struct xformsw		 npuipsec_esp_xformsw;	/* its copy, with the output step taken */
+static int			npuipsec_closing;	/* the module is being unloaded: nothing more is interposed */
 static uint64_t			npuipsec_accepted_enc, npuipsec_accept_enc_fail, npuipsec_removed_enc;
 static uint64_t			npuipsec_tx_taken, npuipsec_tx_orig, npuipsec_tx_drop, npuipsec_tx_nonhop,
 				npuipsec_tx_toobig, npuipsec_tx_nobuf, npuipsec_tx_accel, npuipsec_tx_bypass,
@@ -379,19 +380,40 @@ npuipsec_can_interpose(const struct secasvar *sav)
 /*
  * Once npuipsec_esp_orig is set this module must stay loaded (#1230). The deinstall below puts the
  * kernel's transform back only on the association it is given, and not every association naming the
- * copy comes through it: key_updateaddresses clones an association, transform pointer and all, and
- * offers the clone to no driver (key.c). On the lab XGS 136 on 2026-11-28 an association still named
- * the copy after a reload from 0.1.0-alpha.15.2 to 0.2.0-alpha.1.1, and the next build's text sat at
- * its address: a general protection fault in ipsec4_perform_request, from a write on a TCP socket.
- * So npuep_modevent refuses kldunload from the first interposition until the host restarts, as
- * octep_modevent does on the XGS 3300 (#830). Nothing clears it: the copy is module data, and an
- * association with no record here goes from it to the kernel's own cipher (npuipsec_xf_output).
+ * copy need come through it: key_updateaddresses clones an association, transform pointer and all,
+ * and offers the clone to no driver (FreeBSD 15.1's key.c). On the lab XGS 136 on 2026-11-28 an
+ * association still named the copy after a reload from 0.1.0-alpha.15.2 to 0.2.0-alpha.1.1, and a
+ * string in the next build's read-only data sat at its address: a general protection fault in
+ * ipsec4_perform_request, from a write on a TCP socket. So npuep_modevent refuses kldunload from the
+ * first interposition until the host restarts, as octep_modevent does on the XGS 3300 (#830). Nothing
+ * clears it: the copy is module data, and an association with no record here goes from it to the
+ * kernel's own cipher (npuipsec_xf_output).
  */
 int
 npuipsec_interposed(void)
 {
 
 	return (npuipsec_esp_orig != NULL);
+}
+
+/*
+ * The unload's question (npuep_modevent, at MOD_QUIESCE and MOD_UNLOAD), asked under the lock the
+ * interposition takes: true when something has been interposed. Otherwise nothing is interposed from
+ * now on - an outbound install the engine is still answering is let go as one the kernel cloned, and
+ * stays with the kernel's cipher - so the answer cannot go stale while the devices detach, which the
+ * kernel does between the two events. octep_ipsec_detach_check closes the same door at its detach.
+ */
+int
+npuipsec_unload_check(void)
+{
+	int busy;
+
+	mtx_lock(&npuipsec_mtx);
+	busy = (npuipsec_esp_orig != NULL);
+	if (!busy)
+		npuipsec_closing = 1;
+	mtx_unlock(&npuipsec_mtx);
+	return (busy);
 }
 
 /*
@@ -1155,9 +1177,12 @@ npuep_ipsec_sa_newkey(if_t ifp, void *savp, u_int drv_spi, void **privp)
 			mtx_unlock(&npuipsec_mtx);
 			return (EOPNOTSUPP);	/* nothing was taken: the kernel is still the only encryptor */
 		}
-		/* Ready, taken and the transform swapped in one hold: no reader sees them apart. */
+		/*
+		 * Ready, taken and the transform swapped in one hold: no reader sees them apart. And not once
+		 * the module's unload has asked (npuipsec_unload_check): what is interposed keeps it loaded.
+		 */
 		mtx_lock(&npuipsec_mtx);
-		gone = npuipsec_sav_let_go(sav);
+		gone = npuipsec_closing || npuipsec_sav_let_go(sav);
 		if (!gone) {
 			s->ready = 1;
 			s->taken = npuipsec_interpose(sav) ? 1 : 0;

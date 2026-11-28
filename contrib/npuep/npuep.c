@@ -1749,19 +1749,20 @@ static driver_t npuep_driver = {
 };
 
 /*
- * The module stays loaded once an IPsec association's transform points into it (npuipsec_interposed,
- * #1230): asked before anything is detached (MOD_QUIESCE, which kldunload sends first), so a
- * kldunload is refused whole, with the devices as they were. kldunload -f does not take that answer,
- * and the kernel detaches the devices before it sends MOD_UNLOAD; that is refused too, so the module
- * and its transform copy stay in memory. octep_modevent does the same on the XGS 3300 (#830).
+ * The module stays loaded once an outbound IPsec association has been given its ESP transform
+ * (npuipsec_unload_check, #1230): asked before anything is detached (MOD_QUIESCE, which kldunload
+ * sends first), so a kldunload is refused whole, with the devices as they were; and when the answer
+ * is no, nothing is interposed after it. kldunload -f does not take that answer, and the kernel
+ * detaches the devices before it sends MOD_UNLOAD; that is refused too, so the module and its
+ * transform copy stay in memory. octep_modevent does the same on the XGS 3300 (#830).
  */
 static int
 npuep_modevent(module_t mod __unused, int what, void *arg __unused)
 {
 
-	if ((what == MOD_QUIESCE || what == MOD_UNLOAD) && npuipsec_interposed()) {
-		printf("npuep: an IPsec association's transform points into this module: it stays loaded "
-		    "until the host restarts\n");
+	if ((what == MOD_QUIESCE || what == MOD_UNLOAD) && npuipsec_unload_check()) {
+		printf("npuep: an IPsec association has been given this module's ESP transform since it "
+		    "loaded: it stays loaded until the host restarts\n");
 		return (EBUSY);
 	}
 	return (0);

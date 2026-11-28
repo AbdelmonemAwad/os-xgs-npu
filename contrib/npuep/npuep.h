@@ -421,6 +421,8 @@ void	npunwa_detach(void);
  * (#1230).
  */
 int	npuipsec_interposed(void);
+/* The unload's question: true when something is interposed; otherwise nothing is from now on. */
+int	npuipsec_unload_check(void);
 
 /* What address the datapath gave one front port's interface. ENXIO if it never came up. */
 int	npugiu_front_mac(int idx, uint8_t *out);

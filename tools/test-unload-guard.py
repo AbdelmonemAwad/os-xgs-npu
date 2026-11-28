@@ -56,7 +56,7 @@ def body(src, name):
 
 DRIVERS = [
     # driver, the file with DRIVER_MODULE, the file with the answer, the answer, the kept transform
-    ('npuep', 'contrib/npuep/npuep.c', 'contrib/npuep/npuipsec.c', 'npuipsec_interposed',
+    ('npuep', 'contrib/npuep/npuep.c', 'contrib/npuep/npuipsec.c', 'npuipsec_unload_check',
      'npuipsec_esp_orig'),
     ('octep', 'contrib/octep/octep.c', 'contrib/octep/octep_ipsec.c', 'octep_ipsec_interposed',
      'octep_esp_orig'),

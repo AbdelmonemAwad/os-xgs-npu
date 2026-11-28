@@ -33,6 +33,7 @@ check() {
     fi
 }
 module() { kldstat | awk '/ npuep\.ko/ {print $1 "@" $3}'; }
+said() { dmesg | grep -c 'npuep: an IPsec association has been given this module.s ESP transform'; }
 ports() { ifconfig -l | tr ' ' '\n' | grep -c '^npup'; }
 active() {
     n=0
@@ -56,13 +57,19 @@ nactive=$(active)
 token=$(cat "${BOOT_TOKEN}" 2>/dev/null)
 echo "== npuep ${mod}, ${nports} front ports, ${nactive} active, an association interposed"
 
-echo "== kldunload npuep"
-kldunload npuep > /dev/null 2>&1
+# by the file it came from, as reload.sh unloads it: 07-npuep loads npuep.ko.prev when npuep.ko is for another
+# kernel, and kldunload by the name npuep would not find that file - a refusal the kernel was never asked for
+f=npuep
+kldstat -q -n npuep.ko.prev && f=npuep.ko.prev
+echo "== kldunload ${f}"
+before=$(said)
+out=$(kldunload "${f}" 2>&1)
 check "kldunload refused" $? 1
+busy=no
+echo "${out}" | grep -q 'Device busy' && busy=yes
+check "refused by the kernel (Device busy)" "${busy}" yes
 check "the same module at the same address" "$(module)" "${mod}"
-said=no
-dmesg | tail -n 20 | grep -q 'npuep: an IPsec association.s transform points into this module' && said=yes
-check "the kernel says why" "${said}" yes
+check "the kernel says why, once more than before" "$(said)" "$((before + 1))"
 check "the front ports all there" "$(ports)" "${nports}"
 check "as many active" "$(active)" "${nactive}"
 

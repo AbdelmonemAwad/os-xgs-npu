@@ -16,7 +16,8 @@
 #
 # ARMADA (XGS 1xx): the coprocessor reset from the host (its MCP2210, as at boot), its config space
 # waited for, the driver unloaded and loaded again, and its settings and the bridge put back - unless an
-# IPsec association points into the driver: it stays loaded until the appliance restarts (#1230), its
+# outbound IPsec association has been given the driver's ESP transform: it then stays loaded until the
+# appliance restarts (#1230), its
 # device cannot be taken up again without a load (docs/npuep/porting-notes.md), and so nothing is
 # reset and fastpath.py restarts the appliance.
 #
@@ -213,11 +214,12 @@ if [ "${FAMILY}" = armada ]; then
 		say "the driver came from neither npuep.ko nor npuep.ko.prev; not taken up in place - nothing reset, the driver left as it is"
 		exit 1
 	fi
-	# And a driver an IPsec association points into: it refuses kldunload until the appliance restarts
+	# And a driver an outbound IPsec association has been given the transform of: it refuses kldunload
+	# until the appliance restarts
 	# (#1230), so the reset would leave a coprocessor nothing loads again. ipsec.interposed says it; a
 	# driver from before that node has ipsec.accepted_encrypt, raised only when the transform was taken.
 	if kldstat -q -m pci/npuep && npuep_interposed; then
-		say "an IPsec association's transform points into the driver: it stays loaded until the appliance restarts; not taken up in place - nothing reset, the driver left as it is"
+		say "an outbound IPsec association has been given the driver's ESP transform since it loaded: it stays loaded until the appliance restarts; not taken up in place - nothing reset, the driver left as it is"
 		exit 1
 	fi
 	still_stopped

@@ -392,8 +392,8 @@ class Armada(Reload, Appliance):
     # by its ipsec.interposed, or by ipsec.accepted_encrypt from a driver that predates that node.
     def refused_whole(self, done):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-        self.assertIn("an IPsec association's transform points into the driver: it stays loaded until the "
-                      "appliance restarts; not taken up in place - nothing reset", done.stdout)
+        self.assertIn("an outbound IPsec association has been given the driver's ESP transform since it loaded: "
+                      "it stays loaded until the appliance restarts; not taken up in place - nothing reset", done.stdout)
         self.assertEqual(self.calls('python3'), [])
         self.assertEqual(self.calls('kldunload'), [])
         self.assertEqual(self.calls('kldload'), [])

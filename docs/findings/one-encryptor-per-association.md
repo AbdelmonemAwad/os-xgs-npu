@@ -136,8 +136,9 @@ nonce: the review followed the sequence number, which the peer's window had made
   ([taken up in place](../measurements/coprocessor-recovery-2026-10-26.md)). The documented coprocessor reboot began with that
   unload; whether stopping without unloading is enough for it has not been measured. The XGS 136's
   driver had no such refusal until 2026-11-28, when a reload with a tunnel up stopped its host
-  ([issue 1230](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1230)); it refuses the same way now, with no detach and attach in place: its
-  device comes back only with a load.
+  ([issue 1230](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1230)); it refuses the same way now, measured with a tunnel up, `kldunload -f`
+  included ([measured](../measurements/unload-refusal-136-2026-11-28.md)), with no detach and attach in
+  place: its device comes back only with a load.
 - The softc the output step uses was forgotten by `dp.stop` and never found again by `dp.start`:
   forwarded packets would have fallen through to the kernel's cipher while tagged ones went to the
   coprocessor.
