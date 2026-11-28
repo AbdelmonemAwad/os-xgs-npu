@@ -18,11 +18,18 @@ if [ "$(id -u)" != "0" ]; then
     exit 1
 fi
 
-if kldstat -q -m pci/npuep; then
-    echo "== npuep is loaded; unload it yourself when you are ready =="
+# npuep: once an IPsec association's transform points into it, it refuses kldunload until the appliance
+# restarts (#1230) - its ipsec.interposed, or ipsec.accepted_encrypt from a driver that predates that node.
+# Otherwise it can be unloaded, and the coprocessor reset after the unload, never before: a reset under a
+# loaded driver can stop the host (reload.sh, #780). Until 2026-11-28 this said to reset it first.
+npuep_v=$(sysctl -n dev.npuep.0.ipsec.interposed 2>/dev/null || { a=$(sysctl -n dev.npuep.0.ipsec.accepted_encrypt 2>/dev/null || echo 0); [ "${a:-0}" -gt 0 ] 2>/dev/null && echo 1 || echo 0; })
+if kldstat -q -m pci/npuep && [ "${npuep_v}" = 1 ]; then
+    echo "== npuep is loaded and stays loaded until the next reboot (an IPsec association points into it) =="
+elif kldstat -q -m pci/npuep; then
+    echo "== npuep is loaded; unload it yourself when you are ready, or restart the appliance =="
     echo "   kldunload $(kldstat -q -n npuep.ko.prev && echo npuep.ko.prev || echo npuep)"
-    echo "   (pulse the NPU's reset first - it raises doorbells by writing the MSI message"
-    echo "    itself, so freed vectors mean its writes land on whatever replaces them)"
+    echo "   (then reset the coprocessor - after the unload, never before: a reset under a loaded"
+    echo "    driver can stop the host)"
 fi
 if kldstat -q -m pci/octep; then
     echo "== octep is loaded and stays loaded until the next reboot =="

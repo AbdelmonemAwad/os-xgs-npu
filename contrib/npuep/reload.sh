@@ -110,9 +110,16 @@ esac
 # taken an outbound association it refuses kldunload until the host restarts (#1230): an association the
 # kernel cloned still names the driver's copy of the ESP transform, and a reload left one calling into
 # memory the next build had taken - a general protection fault on the lab XGS 136, 2026-11-28. Asked
-# before anything is taken down, so the ports, the coprocessor and the offload gate stay as they are.
-if kldstat -q -m pci/npuep &&
-    [ "$(sysctl -n dev.npuep.0.ipsec.interposed 2>/dev/null || echo 0)" = 1 ]; then
+# before anything is taken down, so the ports, the coprocessor and the offload gate stay as they are. A
+# driver from before that refusal has no ipsec.interposed, and it is the one an update leaves loaded
+# until the restart: its ipsec.accepted_encrypt counts the same thing - raised only when the transform
+# was taken, and never lowered - so it is asked instead, and such a driver is not unloaded either.
+interposed() {
+    v=$(sysctl -n dev.npuep.0.ipsec.interposed 2>/dev/null) && { [ "${v}" = 1 ]; return; }
+    v=$(sysctl -n dev.npuep.0.ipsec.accepted_encrypt 2>/dev/null) || return 1
+    [ "${v:-0}" -gt 0 ] 2>/dev/null
+}
+if kldstat -q -m pci/npuep && interposed; then
     echo "   an IPsec association's transform points into the loaded driver: it stays loaded until the appliance restarts." >&2
     echo "   Nothing is unloaded and the coprocessor is not reset; a restart of the appliance loads the module again." >&2
     exit 1
@@ -126,6 +133,7 @@ if kldstat -q -m pci/npuep; then
     # it - must not see its coprocessor reset under it: that is what stopped the host (issue 780).
     if kldstat -q -m pci/npuep; then
         echo "   the driver is still loaded (kldstat -m pci/npuep): the coprocessor is not reset, nothing more is done" >&2
+        echo "   (the kernel's log says why; once an IPsec association points into the driver, only a restart of the appliance loads another)" >&2
         exit 1
     fi
 fi

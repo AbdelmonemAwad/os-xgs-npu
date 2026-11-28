@@ -80,6 +80,8 @@ if [ "$1" = -n ]; then
 	dev.npuep.0.nwa.macs_from_agent) echo 14 ;;
 	dev.npuep.0.gone) echo 1 ;;
 	dev.npuep.0.heartbeat.state) echo alive ;;
+	dev.npuep.0.ipsec.interposed|dev.npuep.0.ipsec.accepted_encrypt)
+		f="$D/${2##*.}"; [ -f "$f" ] || exit 1; cat "$f" ;;
 	*) exit 1 ;;
 	esac
 	exit 0
@@ -416,6 +418,47 @@ class Reload(Appliance):
                       done.stdout + done.stderr)
         self.assertNotIn('python3', self.called(), 'the reset asked for')
         self.assertEqual(self.loaded(), [])
+
+    # #1230: once an IPsec association's transform points into the driver, it stays loaded until the
+    # appliance restarts, and reload.sh asks before anything is taken down - from the driver's
+    # ipsec.interposed, or from ipsec.accepted_encrypt when the loaded driver predates that node.
+    def refused_whole(self, done):
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("an IPsec association's transform points into the loaded driver: it stays loaded until "
+                      "the appliance restarts", done.stdout + done.stderr)
+        self.assertNotIn('kldunload', self.called())
+        self.assertNotIn('python3', self.called(), 'the reset asked for')
+        self.assertEqual(self.loaded(), [])
+        self.assertEqual(self.read('xgs-npuep-boot'), BEFORE)
+
+    def test_a_driver_an_association_points_into_is_not_unloaded(self):
+        script = self.reload()
+        self.write('npuep.ko', '')
+        self.write('interposed', '1')
+        self.refused_whole(self.run_sh(script))
+
+    def test_a_driver_from_before_the_node_that_took_an_association_is_not_unloaded(self):
+        script = self.reload()
+        self.write('npuep.ko', '')
+        self.write('accepted_encrypt', '2')
+        self.refused_whole(self.run_sh(script))
+
+    def test_force_does_not_unload_a_driver_an_association_points_into(self):
+        script = self.reload()
+        self.write('npuep.ko', '')
+        self.write('npuep.ko.kernel', 'FreeBSD 15.1 the kernel an update brought')
+        self.write('interposed', '1')
+        self.env['FORCE'] = '1'
+        self.refused_whole(self.run_sh(script))
+
+    def test_a_driver_nothing_points_into_is_loaded_again(self):
+        script = self.reload()
+        self.write('npuep.ko', '')
+        self.write('interposed', '0')
+        self.write('accepted_encrypt', '2')	# not asked: the node answers
+        done = self.run_sh(script)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.loaded(), [os.path.join(self.dir, 'npuep.ko')])
 
 
 if __name__ == '__main__':

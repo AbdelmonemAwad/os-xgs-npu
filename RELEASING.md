@@ -116,6 +116,13 @@ A fault found once is given a check that would have caught it, where it can be c
   checks that everything that would free under it refuses, then `sh contrib/octep/test-stop-writes.sh`
   with frames arriving at a front port, which stops the datapath and checks that the coprocessor writes
   nothing into a ring once it is stopped (issue 962) - the front ports stay down until a restart.
+  After any change to npuep's module event handler, its IPsec interposition or reload.sh, on the lab
+  XGS 136 with a tunnel up through a front port, `sh contrib/npuep/test-unload-refusal.sh`, which asks
+  kldunload and reload.sh to take the driver away and checks that both refuse and change nothing
+  (issue 1230).
+- **In every pull request, too:** `tools/test-unload-guard.py` holds npuep and octep to a module event
+  handler that refuses kldunload once an IPsec association's transform points into the module, and
+  npuep's reload.sh to asking before it unloads anything (issues 830 and 1230).
 
 ## The plugins
 
