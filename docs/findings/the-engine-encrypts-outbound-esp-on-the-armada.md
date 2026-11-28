@@ -34,7 +34,7 @@ association's lock, the engine started a million numbers past the kernel's count
 the transform swapped in one hold. That is the door a FORWARDED packet comes through. The copy of
 the transform is the module's own data, and an association can go on naming it with the driver never
 told - `key_updateaddresses` clones an association, pointer and all - so since 2026-11-28 the module
-stays loaded, once anything has been interposed, until the host restarts, as octep has since issue 830
+stays loaded, once anything has been interposed, until the host restarts, as octep has since [#830](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/830)
 ([issue 1230](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1230)).
 
 The first build had only that door, and the first measurement with both associations accepted was
