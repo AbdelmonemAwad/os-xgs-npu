@@ -377,6 +377,24 @@ npuipsec_can_interpose(const struct secasvar *sav)
 }
 
 /*
+ * Once npuipsec_esp_orig is set this module must stay loaded (#1230). The deinstall below puts the
+ * kernel's transform back only on the association it is given, and not every association naming the
+ * copy comes through it: key_updateaddresses clones an association, transform pointer and all, and
+ * offers the clone to no driver (key.c). On the lab XGS 136 on 2026-11-28 an association still named
+ * the copy after a reload from 0.1.0-alpha.15.2 to 0.2.0-alpha.1.1, and the next build's text sat at
+ * its address: a general protection fault in ipsec4_perform_request, from a write on a TCP socket.
+ * So npuep_modevent refuses kldunload from the first interposition until the host restarts, as
+ * octep_modevent does on the XGS 3300 (#830). Nothing clears it: the copy is module data, and an
+ * association with no record here goes from it to the kernel's own cipher (npuipsec_xf_output).
+ */
+int
+npuipsec_interposed(void)
+{
+
+	return (npuipsec_esp_orig != NULL);
+}
+
+/*
  * Which end of the association this interface is: the one owning the destination decrypts (the
  * inbound association), the one owning the source encrypts (the outbound), every other interface
  * declines. The kernel's SADB has no direction field, so this is the only way to tell them apart -
@@ -1244,9 +1262,12 @@ npuep_ipsec_sa_deinstall(if_t ifp, u_int drv_spi, void *priv)
 	 * measured on the XGS 136 as a page fault at address 0 in key_freesav, under
 	 * ipsec_accel_forget_sav_act, a minute after a reload, at the point of the reload where #603's
 	 * host had stopped before. The kernel deinstalls every association a departing interface
-	 * carries before that interface goes (ipsec_accel_ifdetach_event), so every one of them comes
-	 * through here while this module is still loaded. A dead one too: it is the one about to be
-	 * cleaned up.
+	 * carries before that interface goes (ipsec_accel_ifdetach_event), and those come through here
+	 * while this module is still loaded. A dead one too: it is the one about to be cleaned up.
+	 * Until 2026-11-28 this said that every association naming the copy comes through here. Not
+	 * every one does: a clone made by key_updateaddresses names the copy and is never offered to
+	 * a driver, so the module now stays loaded once anything is interposed (npuipsec_interposed,
+	 * #1230), and this puts back the ones that do come through.
 	 */
 	if (enc && sav != NULL && npuipsec_esp_orig != NULL && sav->tdb_xform == &npuipsec_esp_xformsw)
 		sav->tdb_xform = npuipsec_esp_orig;
@@ -2017,6 +2038,14 @@ npuep_ipsec_if_attach(if_t ifp)
 }
 
 static int
+npuep_ipsec_sysctl_interposed(SYSCTL_HANDLER_ARGS)
+{
+	int v = npuipsec_interposed();
+
+	return (sysctl_handle_int(oidp, &v, 0, req));
+}
+
+static int
 npuep_ipsec_sysctl_sas(SYSCTL_HANDLER_ARGS)
 {
 	struct npuipsec_seen c;
@@ -2102,6 +2131,10 @@ npuep_ipsec_add_sysctls(struct sysctl_ctx_list *ctx, struct sysctl_oid *parent)
 	    CTLFLAG_RD | CTLFLAG_MPSAFE, NULL, "the kernel's IPsec offload offers to the front ports");
 	if (node == NULL)
 		return;
+	SYSCTL_ADD_PROC(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "interposed",
+	    CTLTYPE_INT | CTLFLAG_RD | CTLFLAG_MPSAFE, NULL, 0, npuep_ipsec_sysctl_interposed, "I",
+	    "1 once an association's ESP transform points into this module: it stays loaded until the "
+	    "host restarts (#1230)");
 	SYSCTL_ADD_PROC(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "sas",
 	    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_MPSAFE, NULL, 0, npuep_ipsec_sysctl_sas, "A",
 	    "associations the kernel has offered to a front port (recorded; declined for now)");

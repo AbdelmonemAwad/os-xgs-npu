@@ -415,6 +415,13 @@ void	npugiu_doorbell(int index);
 int	npunwa_attach(struct npuep_facility *fac);
 void	npunwa_detach(void);
 
+/*
+ * Whether an IPsec association's ESP transform has been pointed at this module's copy (npuipsec.c):
+ * from then on the module stays loaded until the host restarts, and npuep_modevent refuses kldunload
+ * (#1230).
+ */
+int	npuipsec_interposed(void);
+
 /* What address the datapath gave one front port's interface. ENXIO if it never came up. */
 int	npugiu_front_mac(int idx, uint8_t *out);
 /* One front port takes the address given; sleeps, so no lock held. */
