@@ -79,6 +79,10 @@ def strings():
             t = f.read_text(encoding='utf-8', errors='ignore')
             for s in re.findall(r"gettext\('((?:[^'\\]|\\.)*)'\)", t):
                 found.setdefault(s, rel)
+            # A count's words, ngettext('%s association', '%s associations', $n): the catalogue
+            # keeps them under the first, with a form for each plural of the language.
+            for s in re.findall(r"ngettext\('((?:[^'\\]|\\.)*)',", t):
+                found.setdefault(s, rel)
     return found
 
 

@@ -53,6 +53,13 @@ class IpsecController extends ApiControllerBase
         ];
         $booted = (string)($decoded['tunable']['value'] ?? '0') === '1' ? '1' : '0';
         $decoded['reboot_pending'] = !empty($decoded['family']) && $decoded['setting']['ipsec_offload'] !== $booted;
+        /*
+         * The associations the engine holds, counted as the Overview's card counts them and worded
+         * with the plural form of the page's language: "1 association", and in Arabic each of its
+         * six forms. A page template has gettext() alone, so "1 associations" was all it could say.
+         */
+        $held = (int)($decoded['summary']['live_encrypt'] ?? 0) + (int)($decoded['summary']['live_decrypt'] ?? 0);
+        $decoded['held_text'] = sprintf(ngettext('%s association', '%s associations', $held), $held);
         return $decoded;
     }
 
