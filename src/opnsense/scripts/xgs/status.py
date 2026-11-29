@@ -379,7 +379,7 @@ NPUEP_DP_FIELDS = [
     ("giu.rx_bad", "malformed frames"),
     ("giu.rx_nobuf", "frames with no receive buffer"),
     ("flow.cand_pushed", "flow candidates seen in punted frames"),
-    ("flow.auto_made", "flows the sweep accelerated on its own"),
+    ("flow.auto_made", "flows accelerated on their own, by the sweep and between sweeps"),
     ("ipsec.offered", "IPsec associations the kernel offered to a front port"),
 ]
 
@@ -400,6 +400,18 @@ def npuep_handshake(word):
     named = [text for bit, text in NPUEP_HS_BITS if word & bit]
     state = "completed" if word & 0xF == 0xF else "not complete"
     return "%s; %s (word 0x%x)" % (state, ", ".join(named) if named else "nothing set", word)
+
+
+def npuep_made_at_most():
+    """How many connections the ARMADA driver makes at most, and in what: the sweep's
+    flow.make_per_sweep, one sweep a second, and since issue #885 the makes between sweeps besides,
+    flow.fast_make_per_sec while flow.fast_make is 1 - their sum a second. A driver without them
+    makes a sweep's alone."""
+    per_sweep = sysctl_int("%s.flow.make_per_sweep" % NPUEP)
+    per_sec = sysctl_int("%s.flow.fast_make_per_sec" % NPUEP)
+    if per_sweep is None or per_sec is None or sysctl_int("%s.flow.fast_make" % NPUEP) != 1:
+        return per_sweep, "sweep"
+    return per_sweep + per_sec, "second"
 
 
 def npuep_report(out):
@@ -463,6 +475,7 @@ def npuep_report(out):
     out["ports"] = ports("npup", 1, 14)
     out["fastpath"] = fastpath_share("armada")
     # The board's own figures, read with PLATFORM_READ, and what this host allocated of them.
+    made_at_most, made_per = npuep_made_at_most()
     out["limits"] = {
         "platform": sysctl("%s.rpc_channel.platform" % NPUEP),
         "board_connections": sysctl_int("%s.rpc_channel.board_conn" % NPUEP),
@@ -476,8 +489,8 @@ def npuep_report(out):
         # The board asks for a high-priority ring and this driver declares it, but posts nothing on
         # it yet: every command, the flow writes too, waits for its answer.
         "flow_writes": "each one waited for" if sysctl("%s.rpc_channel.platform" % NPUEP) is not None else None,
-        "made_at_most": sysctl_int("%s.flow.make_per_sweep" % NPUEP),
-        "made_per": "sweep",
+        "made_at_most": made_at_most,
+        "made_per": made_per,
         "ipv6_refused": sysctl_int("%s.flow.v6_refused" % NPUEP),
     }
 
