@@ -266,6 +266,14 @@ jobs:
       - name: A connection made between sweeps on the ARMADA
         run: python3 tools/test-fast-make.py
 
+      # The XGS 3300's link poll: octep_dp_link_poll and what it calls cut out of octep_dp.c, compiled with
+      # stand-ins, every warning fatal, and run tick by tick - a port a connection in hardware leaves by is
+      # read every tick and its 5 s or 10 s loss seen at once, it stays read until its return is seen, for
+      # OCTEP_DP_LINK_WATCH seconds at most, and a port carrying nothing is read at its turn alone.
+      # tools/test-link-poll.py.
+      - name: A short link loss on the XGS 3300
+        run: python3 tools/test-link-poll.py
+
       # The Overview's graphs: one sample per read of the coprocessor, seven days kept, a failed read
       # a gap. tools/test-health.py.
       - name: The Overview's graphs

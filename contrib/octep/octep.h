@@ -2606,6 +2606,12 @@ struct octep_dp_if {
 	uint16_t		 tag;
 	uint32_t		 nwaport;	/* the NetAgent port, which is not always the tag */
 	int			 link;		/* -1 unknown, 0 down, 1 up - polled, see below */
+	/*
+	 * Until when, in time_uptime seconds, this port's link is read every tick although nothing
+	 * else asks for it: set when its link was lost while a connection in hardware left by it,
+	 * 0 once the link is seen again (OCTEP_DP_LINK_WATCH, octep_dp_link_seen).
+	 */
+	time_t			 link_watch_until;
 	uint32_t		 speed;	/* Mbit/s while the link is up, 0 when it is not */
 	/*
 	 * A cage - every port but the switch's RJ45 sockets, PortN - and what the module in it is:
@@ -3230,6 +3236,15 @@ struct octep_dp_oq {
  * a capture ends, and a capture started again within that finds them still running.
  */
 #define	OCTEP_DP_CAPTURE_HOLD		5
+/*
+ * How long a front port whose link was lost while a connection in hardware left by it stays read
+ * every tick of the link poll, in seconds, unless its link is seen again first
+ * (octep_dp_link_seen). The take-out leaves no next hop naming the port, so without this it would
+ * go back to the rotation's one turn a sweep - sixteen seconds on the second XGS 3300 - and a loss
+ * of five seconds would reach the stack as one of up to twenty-one. A minute: a loss longer than
+ * that is not a blink, and its return is seen within a sweep, as every port's was before.
+ */
+#define	OCTEP_DP_LINK_WATCH		60
 
 static __inline int
 octep_rpc_cmd_is_read(uint32_t cmd)
@@ -3429,6 +3444,10 @@ struct octep_softc {
 	 * One port per tick rather than all of them, because twelve round trips at once would put
 	 * a burst of traffic on a control channel that a single misread wedges. At one a second a
 	 * change is visible within twelve, which is faster than a cable gets replugged.
+	 *
+	 * But not fast enough for a port something depends on, so three kinds of port are also
+	 * read every tick, for their link alone: a lagg member, a port a connection in hardware
+	 * leaves by, and one that lost its link while a connection did (octep_dp_link_poll).
 	 */
 	struct timeout_task	 dp_link_task;
 	uint32_t		 dp_link_next;
