@@ -57,9 +57,17 @@ class IpsecController extends ApiControllerBase
          * The associations the engine holds, counted as the Overview's card counts them and worded
          * with the plural form of the page's language: "1 association", and in Arabic each of its
          * six forms. A page template has gettext() alone, so "1 associations" was all it could say.
+         * A catalogue that translates the page but has no entry for this count yet (an
+         * opnsense-arabic older than it) gives the English forms back; the count then goes with
+         * the plural word as the card wrote it before, which that catalogue does translate.
          */
         $held = (int)($decoded['summary']['live_encrypt'] ?? 0) + (int)($decoded['summary']['live_decrypt'] ?? 0);
-        $decoded['held_text'] = sprintf(ngettext('%s association', '%s associations', $held), $held);
+        $words = ngettext('%s association', '%s associations', $held);
+        if (in_array($words, ['%s association', '%s associations'], true) && gettext('associations') !== 'associations') {
+            $decoded['held_text'] = $held . ' ' . gettext('associations');
+        } else {
+            $decoded['held_text'] = sprintf($words, $held);
+        }
         return $decoded;
     }
 
