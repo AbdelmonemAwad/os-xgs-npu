@@ -477,9 +477,9 @@ try:
     check('no scopes: the message says the approximation stands', 'rule scopes not read yet' in w.message({}), True)
     jc.time.time = real_time
 
-    # --rule-scopes: Suricata's engine analysis run on its rules, only when they changed in content,
-    # its scopes kept; what it was asked to do checked against what keeps it apart from the running
-    # Suricata.
+    # --rule-scopes: Suricata's engine analysis run on its rules, only when they changed in content and
+    # have been left alone, with Suricata settled and memory free for it (the review of 2026-11-29); its
+    # scopes kept; what it was asked to do checked against what keeps it apart from the running Suricata.
     etc = os.path.join(work, 'etc')
     os.makedirs(os.path.join(etc, 'opnsense.rules'))
     files = {'suricata.yaml': 'default-rule-path: x\n', 'installed_rules.yaml': 'rule-files:\n - a.rules\n',
@@ -493,18 +493,84 @@ try:
                        os.path.join(etc, 'opnsense.rules'), os.path.join(etc, 'conf.d'), jc.SURICATA)
     jc.ANALYSIS_DIR = os.path.join(work, 'analysis')
     jc.ANALYSIS_LOCK = os.path.join(work, 'analysis.lock')
-    runs, answer = [], {'rc': 0, 'json': RULES_JSON, 'said': ''}
+    runs, kills, consoles = [], [], []
+    answer = {'rc': 0, 'json': RULES_JSON, 'said': '', 'waits': 0, 'during': None}
+    MiB = 1 << 20
+    PAGE = 4096
+    procs = [(3 * 3600, 900 * MiB)]     # the IPS Suricata as ps lists it: (seconds run, resident bytes)
+    MEM = {'hw.physmem': 4096 * MiB, 'hw.pagesize': PAGE, 'vm.stats.vm.v_free_count': 1024 * MiB // PAGE,
+           'vm.stats.vm.v_inactive_count': 512 * MiB // PAGE, 'kstat.zfs.misc.arcstats.size': 1024 * MiB,
+           'kstat.zfs.misc.arcstats.c_min': 256 * MiB}
+    mem = dict(MEM)
 
-    def fake_suricata(cmd, **kw):
-        if cmd[0] == jc.NICE and cmd[3] == jc.SURICATA:
+    class FakeAnalysis:
+        """Suricata's engine analysis as Popen starts it: rules.json written in its log directory, its
+        words in the file it was given, and an exit after answer['waits'] looks that find it running."""
+
+        def __init__(self, cmd, stdin=None, stdout=None, stderr=None, **kw):
             runs.append(cmd)
-            logdir = cmd[cmd.index('-l') + 1]
+            consoles.append((getattr(stdout, 'name', None), stderr))
+            self.left, self.killed, self.rc = answer['waits'], False, None
             if answer['json'] is not None:
-                with open(os.path.join(logdir, 'rules.json'), 'a', encoding='utf-8') as fh:
+                with open(os.path.join(cmd[cmd.index('-l') + 1], 'rules.json'), 'a', encoding='utf-8') as fh:
                     fh.write(answer['json'])
-            return Done(answer['said'], answer['rc'])
+            if answer['said']:
+                stdout.write(answer['said'].encode('utf-8'))
+
+        def wait(self, timeout=None):
+            if self.killed:
+                self.rc = -9
+                return self.rc
+            if self.left:
+                self.left -= 1
+                if answer['during']:
+                    answer['during']()
+                raise jc.subprocess.TimeoutExpired('suricata', timeout)
+            self.rc = answer['rc']
+            return self.rc
+
+        def poll(self):
+            return self.rc
+
+        def kill(self):
+            self.killed = True
+            kills.append(1)
+
+    def fake_system(cmd, **kw):
+        if cmd[0] == jc.PS:
+            return Done(''.join('%8d %8d suricata\n' % (age, rss // 1024) for age, rss in procs)
+                        + '      50     3000 python3.11\n')
+        if cmd[0] == jc.SYSCTL:
+            return Done(''.join('%s: %d\n' % (k, mem[k]) for k in cmd[2:] if k in mem))
         return Done('', 1)
-    jc.subprocess.run = fake_suricata
+    real_popen = jc.subprocess.Popen
+    jc.subprocess.run = fake_system
+    jc.subprocess.Popen = FakeAnalysis
+    jc.peak_of_children = lambda: 700 * MiB
+    clock = [real_time() + 2 * jc.SETTLE]
+    jc.time.time = lambda: clock[0]
+
+    def add(line, name='a.rules'):
+        """A rule written now, by the clock the script reads."""
+        path = os.path.join(etc, 'opnsense.rules', name)
+        with open(path, 'a', encoding='utf-8', newline='\n') as fh:
+            fh.write(line)
+        os.utime(path, (clock[0], clock[0]))
+
+    check("ps's elapsed time, as etimes and as etime",
+          [jc.seconds_of(t) for t in ('332', '05:32', '01:05:32', '3-01:05:32', 'x')], [332, 332, 3932, 263132, None])
+    check('the running Suricata from ps, nothing else', jc.suricatas(), [(3 * 3600, 900 * MiB)])
+    check('free: the free and inactive pages, the ARC above its floor; and the RAM', jc.memory(),
+          ((1024 + 512 + 768) * MiB, 4096 * MiB))
+    del mem['kstat.zfs.misc.arcstats.size']
+    check('without ZFS, no ARC', jc.memory()[0], (1024 + 512) * MiB)
+    mem.update(MEM)
+    check('the margin: RAM / 32, never under 64 MiB', (jc.low_water(4096 * MiB), jc.low_water(1024 * MiB)),
+          (128 * MiB, 64 * MiB))
+    check('a failure tried again after an hour, then two, four, up to a day; one stopped, not',
+          [jc.retry_wait({'tries': n}) for n in (1, 2, 3, 6, 40)] + [jc.retry_wait({'final': True})],
+          [3600, 7200, 14400, 86400, 86400, None])
+
     logged.clear()
     config_drops(0)
     r = jc.refresh_scopes()
@@ -524,9 +590,12 @@ try:
           (jc.ANALYSIS_DIR, jc.ANALYSIS_DIR, True))
     check('rules.json asked for, the fast-pattern report not',
           ('engine-analysis.rules=warnings-only' in cmd, 'engine-analysis.rules-fast-pattern=no' in cmd), (True, True))
+    check('what it says goes to a file of its directory, not a pipe',
+          consoles[0], (os.path.join(jc.ANALYSIS_DIR, 'console.txt'), jc.subprocess.STDOUT))
     check('its directory removed after', os.path.exists(jc.ANALYSIS_DIR), False)
     got, rec = jc.load_scopes()
-    check('the scopes kept, as read', (got, rec.get('rules')), (scopes, len(scopes)))
+    check('the scopes kept, as read, with the memory it took', (got, rec.get('rules'), rec.get('peak')),
+          (scopes, len(scopes), 700 * MiB))
     check('the XGS log says what was read', logged[-1].startswith("the rules' scopes read from Suricata's engine analysis"), True)
     check('the summary says it', r['message'].startswith("rule scopes from Suricata's analysis of"), True)
     jc.refresh_scopes()
@@ -537,31 +606,193 @@ try:
     os.utime(rules, ns=(st0.st_mtime_ns + 5 * 10 ** 9,) * 2)
     jc.refresh_scopes()
     check('the same rules written again: not run again', len(runs), 1)
-    with open(rules, 'a', encoding='utf-8', newline='\n') as fh:
-        fh.write('drop udp any any -> any any (sid:2027863;)\n')
+
+    # Not beside Suricata's own load of the same rules: OPNsense reloads them at once after writing them
+    # (pkill -USR2), and a start, at boot or after an update of the program, loads them too.
+    n = len(logged)
+    add('drop udp any any -> any any (sid:2027863;)\n')
+    clock[0] += 60
+    r = jc.refresh_scopes()
+    check('a rule added a minute ago: put off until the rules are left alone, said in the summary',
+          (len(runs), r.get('waiting'),
+           r['message'].endswith('a new analysis waits: the rules changed less than 10 minutes ago')), (1, 'settle', True))
+    clock[0] += jc.SETTLE
     jc.refresh_scopes()
-    check('a rule added: run again', len(runs), 2)
+    check('ten minutes after the rule: run', (len(runs), 'waiting' in jc.load_scopes()[1]), (2, False))
+    add('drop tcp any any -> any any (sid:9003001;)\n')
+    clock[0] += jc.SETTLE + 1
+    procs[:] = []
+    r = jc.refresh_scopes()
+    check('no Suricata running (before its start at boot, say): put off', (len(runs), r.get('waiting')), (2, 'stopped'))
+    procs[:] = [(120, 900 * MiB)]
+    r = jc.refresh_scopes()
+    check('Suricata started two minutes ago: put off, its own load of the rules first',
+          (len(runs), r.get('waiting')), (2, 'starting'))
+    check('those waits are not in the XGS log', len(logged), n + 1)
+    procs[:] = [(jc.SETTLE + 5, 900 * MiB)]
+    jc.refresh_scopes()
+    check('Suricata running for ten minutes: run', len(runs), 3)
+
+    # Memory: as much free or reclaimable as the running Suricata holds, and the margin
+    add('drop tcp any any -> any any (sid:9003002;)\n')
+    clock[0] += jc.SETTLE + 1
+    mem.update({'vm.stats.vm.v_free_count': 300 * MiB // PAGE, 'vm.stats.vm.v_inactive_count': 100 * MiB // PAGE,
+                'kstat.zfs.misc.arcstats.size': 456 * MiB})
+    n = len(logged)
+    r = jc.refresh_scopes()
+    check('less free than Suricata holds: put off, and said in the XGS log',
+          (len(runs), r.get('waiting'), len(logged) - n,
+           'put off: too little memory free (600 MiB free or reclaimable, 1028 MiB needed)' in logged[-1]),
+          (3, 'memory', 1, True))
+    clock[0] += 60
+    jc.refresh_scopes()
+    check('said once, not every minute', (len(runs), len(logged) - n), (3, 1))
+    procs[:] = [(jc.SETTLE + 5, 2200 * MiB)]     # Suricata in the middle of a slow reload: two engines
+    mem.update(MEM)
+    r = jc.refresh_scopes()
+    check('Suricata holding two engines: what is free is not enough for a third', (len(runs), r.get('waiting')),
+          (3, 'memory'))
+    procs[:] = [(jc.SETTLE + 5, 900 * MiB)]
+    jc.refresh_scopes()
+    check('the memory back: run', len(runs), 4)
+
+    # A failure: tried again after an hour, then two, four, up to a day
     with open(os.path.join(etc, 'opnsense.rules', 'b.rules'), 'w', encoding='utf-8') as fh:
         fh.write('')
+    clock[0] += jc.SETTLE + 1
     answer.update(rc=1, json=None, said='Notice: x\nError: detect: failed to load rules <b>\n')
     jc.refresh_scopes()
-    check('a rule file added: run again', len(runs), 3)
+    check('a rule file added: run again', len(runs), 5)
     got2, rec2 = jc.load_scopes()
     check("a failed analysis keeps the scopes before it, and says why in its record and the XGS log",
           (got2 == scopes, rec2['failed']['problem'], 'failed' in logged[-1]),
           (True, 'exited 1 with 0 rules read: Error: detect: failed to load rules <b>', True))
+    check('the XGS log says when it is tried again', logged[-1].endswith('again in 1 hour or when the rules change'), True)
     check("its words are not in the summary shown on the page", '<b>' in jc.scopes_said(rec2), False)
+    clock[0] += 1800
     jc.refresh_scopes()
-    check('a failed analysis of the same rules is not tried again within the hour', len(runs), 3)
+    check('a failed analysis of the same rules is not tried again within the hour', len(runs), 5)
+    clock[0] += 1800
+    jc.refresh_scopes()
+    check('an hour after: tried again', (len(runs), jc.load_scopes()[1]['failed']['tries']), (6, 2))
+    check('failed again: the wait doubled', logged[-1].endswith('again in 2 hours or when the rules change'), True)
+    clock[0] += 3600
+    jc.refresh_scopes()
+    check('an hour after the second failure: not yet', len(runs), 6)
+    clock[0] += 3600
+    jc.refresh_scopes()
+    check('two hours after it: tried again', (len(runs), jc.load_scopes()[1]['failed']['tries']), (7, 3))
+
+    # Killed by a signal (the OOM killer's -9, say), stopped for time or for memory: not again on the
+    # same rules
+    clock[0] += 4 * 3600
+    answer.update(rc=-9, said='Notice: loading rules\n')
+    jc.refresh_scopes()
+    f = jc.load_scopes()[1]['failed']
+    check('killed by a signal: not tried again until the rules change',
+          (len(runs), f['problem'], f['final'], logged[-1].endswith('not again until the rules change')),
+          (8, 'killed by signal 9: Notice: loading rules', True, True))
+    clock[0] += 3 * 86400
+    jc.refresh_scopes()
+    check('not even days later', len(runs), 8)
+    add('drop tcp any any -> any any (sid:9003003;)\n', name='b.rules')
+    clock[0] += jc.SETTLE + 1
+    answer.update(rc=0, json=RULES_JSON, said='')
+    jc.refresh_scopes()
+    check('the rules changed: tried again, and read', (len(runs), 'failed' in jc.load_scopes()[1]), (9, False))
+    add('drop tcp any any -> any any (sid:9003004;)\n')
+    clock[0] += jc.SETTLE + 1
+    jc.ANALYSIS_TIMEOUT = -1
+    answer.update(waits=3)
+    jc.refresh_scopes()
+    jc.ANALYSIS_TIMEOUT = 900
+    f = jc.load_scopes()[1]['failed']
+    check('no answer in time: stopped, and not tried again until the rules change',
+          (len(runs), len(kills), f['problem'].startswith('no answer in'), f['final']), (10, 1, True, True))
+    add('drop tcp any any -> any any (sid:9003005;)\n')
+    clock[0] += jc.SETTLE + 1
+
+    def squeeze():
+        mem.update({'vm.stats.vm.v_free_count': 40 * MiB // PAGE, 'vm.stats.vm.v_inactive_count': 0,
+                    'kstat.zfs.misc.arcstats.size': 256 * MiB})
+    answer.update(waits=3, during=squeeze)
+    jc.refresh_scopes()
+    mem.update(MEM)
+    f = jc.load_scopes()[1]['failed']
+    check('what is free fell under the margin while it ran: stopped, not tried again until the rules change',
+          (len(runs), len(kills), f['problem'], f['final']), (11, 2, 'stopped with 40 MiB free or reclaimable', True))
+
+    # The rules changed while it ran: its map would be of half of them
+    add('drop tcp any any -> any any (sid:9003006;)\n')
+    clock[0] += jc.SETTLE + 1
+    answer.update(waits=3, during=lambda: add('drop tcp any any -> any any (sid:9003007;)\n'))
+    r = jc.refresh_scopes()
+    rec3 = jc.load_scopes()[1]
+    check('the rules changed while it ran: stopped, its result thrown away, no failure of its own',
+          (len(runs), len(kills), r.get('waiting'), rec3['failed']['problem'], 'the rules changed while it ran' in logged[-1]),
+          (12, 3, 'changed', 'stopped with 40 MiB free or reclaimable', True))
+    answer.update(waits=0, during=None)
+    jc.refresh_scopes()
+    check('right after: the rules not yet left alone', len(runs), 12)
+    clock[0] += jc.SETTLE + 1
+    jc.refresh_scopes()
+    check('once they are: run, and read', (len(runs), 'failed' in jc.load_scopes()[1]), (13, False))
+
+    # Exit 0 with no rule read: no rule set installed yet (the XGS 136 with nothing downloaded)
+    answer.update(json=None)
     r = jc.refresh_scopes(force=True)
-    check('--force runs it anyway', len(runs), 4)
-    answer.update(rc=0, json='')
+    got3, rec3 = jc.load_scopes()
+    check('exit 0 with no rule read: a map with nothing in it, no failure',
+          (len(runs), got3, rec3.get('rules'), 'failed' in rec3, '(0 rules)' in r['message']), (14, {}, 0, False, True))
+    clock[0] += 60
+    jc.refresh_scopes()
+    check('kept: not run again every minute', len(runs), 14)
+    answer.update(json='not json\n')
     jc.refresh_scopes(force=True)
-    check('an analysis that read no rule is a failure', jc.load_scopes()[1]['failed']['problem'], 'exited 0 with 0 rules read: Error: detect: failed to load rules <b>')
+    check('exit 0 with lines none of which was read: a failure', jc.load_scopes()[1]['failed']['problem'],
+          'exited 0 with none of its 1 lines read')
+
+    # --force, by hand: whatever the setting, the rules, Suricata and the last failure - but not the memory
+    answer.update(json=RULES_JSON)
+    procs[:] = []
+    mem.update({'vm.stats.vm.v_free_count': 300 * MiB // PAGE, 'vm.stats.vm.v_inactive_count': 0,
+                'kstat.zfs.misc.arcstats.size': 256 * MiB})
+    r = jc.refresh_scopes(force=True)
+    check('--force with no Suricata running: as much free as the last analysis took', (len(runs), r.get('waiting')),
+          (15, 'memory'))
+    mem.update(MEM)
+    config_drops(0)
+    add('drop tcp any any -> any any (sid:9003008;)\n')
+    jc.refresh_scopes(force=True)
+    check('--force runs it with the setting off, no Suricata running and the rules just changed', len(runs), 16)
+    config_drops(1)
+
+    def broken():
+        raise RuntimeError('a look that failed')
+    answer.update(waits=3, during=broken)
+    try:
+        jc.analyse()
+        raised = None
+    except RuntimeError as e:
+        raised = str(e)
+    answer.update(waits=0, during=None)
+    check('stopped for any other reason: the analysis not left running, its directory removed',
+          (raised, len(kills), os.path.exists(jc.ANALYSIS_DIR)), ('a look that failed', 4, False))
+    jc.subprocess.Popen = real_popen
+    jc.time.time = real_time
     before = jc.rules_fingerprint(), jc.rules_fingerprint(content=True)
     os.remove(rules)
     after = jc.rules_fingerprint(), jc.rules_fingerprint(content=True)
     check('both fingerprints move with a rule file gone', (before[0] != after[0], before[1] != after[1]), (True, True))
+    newest = os.path.join(work, 'newest')
+    os.makedirs(newest)
+    one = os.path.join(newest, 'x.rules')
+    open(one, 'w').close()
+    os.utime(one, (1000, 1000))
+    os.utime(newest, (1000, 1000))
+    check('the time of the last change to the rules: the newest of them', jc.rules_newest(inputs=(newest,)), 1000)
+    os.remove(one)
+    check("a file removed: its folder's time, which moved", jc.rules_newest(inputs=(newest,)) > 1000, True)
 finally:
     shutil.rmtree(work, ignore_errors=True)
 

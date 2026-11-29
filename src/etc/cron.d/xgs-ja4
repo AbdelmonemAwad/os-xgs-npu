@@ -9,7 +9,9 @@
 * * * * * root /usr/local/opnsense/scripts/xgs/ja4_cut.py --for 58 > /dev/null 2>&1
 # "Cut what the IPS drops": which rules' drops are a whole connection's, read from Suricata's own
 # engine analysis of the rules it loads. Every minute it compares what those rules are made of with
-# the last analysis, and runs a new one, at the lowest priority, only when that has changed; with the
+# the last analysis, and runs a new one, at the lowest priority, only when that has changed - once ten
+# minutes have passed since their last change and since Suricata started, and with as much memory free
+# as Suricata holds; a failed one is tried again after an hour, then two, four, up to a day. With the
 # setting off, or the Intrusion Detection not in IPS mode, it ends at once. An analysis still running
 # when the next minute starts keeps its own lock, and the new run ends.
 * * * * * root /usr/local/opnsense/scripts/xgs/ja4_cut.py --rule-scopes > /dev/null 2>&1

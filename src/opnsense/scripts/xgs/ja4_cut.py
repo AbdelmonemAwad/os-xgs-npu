@@ -25,7 +25,9 @@ docs/measurements/ja4-cut-2026-10-19.md.
                             last connection that presented it - to find the one to list
     ja4_cut.py --rule-scopes
                             Suricata's engine analysis run again if the rules it loads have changed,
-                            while its drops are cut (cron, every minute); --force runs it anyway
+                            while its drops are cut (cron, every minute), once they and Suricata
+                            have been left alone for ten minutes and memory is free for it; --force
+                            runs it anyway, and puts it off only for memory
 
 SURICATA'S DROPS CUT IN HARDWARE TOO (ff-10, since 2026-11-14). XGS: Settings "Cut what the IPS drops"
 (general.cut_ips_drops): an alert the Intrusion Detection logs as blocked - its IPS policy dropped a
@@ -60,6 +62,24 @@ no ports and matches no state. Until the analysis has been read, and for a
 rule it did not have, the approximation of 2026-11-14 stands: only TCP, and not Suricata's own event
 rules by their signature ids (2200000-2299999) - some of which, the application-layer events of a
 transaction (an HTTP request's, say), in fact drop the flow.
+
+WHEN THE ANALYSIS RUNS (the review of 2026-11-29). It loads a second detection engine next to the IPS's
+own, Hyperscan's compile included, and nice limits only its processor time. So it waits until the rules
+have been left alone for SETTLE (ten minutes): installRules.py has written them all, and OPNsense's
+reload of them, sent at once after it (`installRules.py && pkill -USR2 suricata`, its ids reload and
+update actions), has had that long. A reload swaps the engine inside the running Suricata, whose start
+stays before the rules' time, so that start alone cannot say the load is over; it waits as long after
+Suricata's start too (at boot, or after an update of the program: a start loads the rules), and not at
+all while no Suricata runs (no drop is logged then). It needs as much memory free or reclaimable - free
+and inactive pages, and the ZFS ARC above its floor - as the running Suricata holds, and a margin of
+RAM / LOW_WATER; otherwise it is put off, said once in the XGS log, and looked at again each minute.
+While it runs it is stopped if the rules change (its map would be of half of them: it runs again once
+they are left alone), if what is free falls under that margin, or after ANALYSIS_TIMEOUT. A failed
+analysis is tried again after an hour, then two, four and on up to a day; one stopped for time or
+memory, or killed by a signal, not until the rules change. One that exits 0 with no rule read - no rule
+set installed yet - is a map with nothing in it, kept until the rules change. Until 2026-11-29 it ran
+in the first minute after any change, beside Suricata's own load of the same rules, and a failure was
+tried again every hour whatever its cause.
 
 The block lists of os-blocklists and XGS: Settings' own lists are cut by their addresses (lists_cut.py,
 and os-blocklists' cut.py for the lists it owns), not here.
@@ -108,8 +128,20 @@ SCOPES = os.path.join(STATE_DIR, 'rule-scopes.json')
 ANALYSIS_DIR = os.path.join(STATE_DIR, 'analysis')      # its log and data directory, emptied each run
 ANALYSIS_LOCK = os.path.join(STATE_DIR, 'analysis.lock')
 ANALYSIS_TIMEOUT = 900      # seconds; it loads the rules as Suricata's own start does
-RETRY = 3600                # seconds before an analysis that failed on the same rules is tried again
 NICE = '/usr/bin/nice'
+PS = '/bin/ps'
+SYSCTL = '/sbin/sysctl'
+# When an analysis may run (the review of 2026-11-29): it is a second detection engine next to the
+# IPS's, so only once Suricata's own load of the same rules is over and memory is free for it.
+SETTLE = 600                # seconds the rules, and the running Suricata, must have been left alone
+RETRY = 3600                # seconds before an analysis that failed on the same rules is tried again,
+RETRY_MAX = 86400           # doubled with each failure up to a day
+POLL = 2                    # seconds between two looks at a running analysis
+LOW_WATER = 32              # a running analysis is stopped when what is free falls under RAM / this,
+LOW_WATER_MIN = 64 << 20    # and never under this many bytes
+# what is free or reclaimable now: free and inactive pages, and the ZFS ARC above its floor
+MEMORY_OIDS = ('hw.physmem', 'hw.pagesize', 'vm.stats.vm.v_free_count', 'vm.stats.vm.v_inactive_count',
+               'kstat.zfs.misc.arcstats.size', 'kstat.zfs.misc.arcstats.c_min')
 
 # protocol, TLS version, SNI or not, cipher and extension counts, the ALPN's first and last character;
 # then the two truncated hashes - https://github.com/FoxIO-LLC/ja4
@@ -401,16 +433,128 @@ def read_scopes(fh):
     return out
 
 
-def analyse():
-    """Suricata's engine analysis of the rules it loads: ({rule_key: scope}, seconds it took, None), or
-    (None, seconds, what went wrong). It is Suricata loading its configuration and rules as at its
-    start, and stopping there: at the lowest priority, with ANALYSIS_DIR as its log directory (rules.json
-    and rules_analysis.txt, only the warnings in that one) and as its data directory (where a dataset a
-    rule saves would be written at its exit, rather than over the running Suricata's), the fast-pattern
-    report off, the detection engine's grouping at its smallest (a rule's type is set from the rule alone,
-    SignatureSetType() in src/detect-engine-build.c), and nothing to its syslog, where the running
-    Suricata's lines are: what it says goes to its console, and its last line into the record when it
-    fails. Both directories are removed after."""
+def rules_newest(inputs=None):
+    """The time of the last change to what the rules are made of: RULES_INPUTS themselves, a folder's
+    time moving when a file in it is added or removed, and the files in each folder; None if none is
+    there."""
+    newest = None
+    for path in list(RULES_INPUTS if inputs is None else inputs) + rules_files(inputs):
+        try:
+            m = os.stat(path).st_mtime
+        except OSError:
+            continue
+        newest = m if newest is None else max(newest, m)
+    return newest
+
+
+def seconds_of(text):
+    """ps's elapsed time as seconds: etimes' decimal seconds, or etime's [[dd-]hh:]mm:ss; None if neither."""
+    text = text.strip()
+    if text.isdigit():
+        return int(text)
+    m = re.match(r'^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$', text)
+    if not m:
+        return None
+    days, hours, minutes, secs = m.groups()
+    return int(days or 0) * 86400 + int(hours or 0) * 3600 + int(minutes) * 60 + int(secs)
+
+
+def suricatas():
+    """[(seconds it has run, its resident memory in bytes)] for every Suricata process now - the IPS,
+    and nothing of this script's, since an analysis is looked for only under its lock with none running;
+    None when ps could not be read. Each column its own -o: FreeBSD's ps takes the rest of an argument
+    after '=' as the header."""
+    try:
+        done = subprocess.run([PS, '-ax', '-o', 'etimes=', '-o', 'rss=', '-o', 'comm='], capture_output=True,
+                              text=True, errors='replace', timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    out = []
+    for line in (done.stdout or '').splitlines():
+        parts = line.split(None, 2)
+        if len(parts) != 3 or parts[2].strip() != 'suricata':
+            continue
+        age = seconds_of(parts[0])
+        if age is not None and parts[1].isdigit():
+            out.append((age, int(parts[1]) * 1024))     # ps's rss is in KiB
+    return out
+
+
+def memory():
+    """(bytes free or reclaimable now, bytes of RAM), or (None, None) when sysctl does not say them: the
+    free and inactive pages, and the ZFS ARC above its floor (c_min), which it gives back when memory
+    runs short - on a box that has run a while the ARC holds most of what is not in use. -i: a box
+    without ZFS has no arcstats."""
+    try:
+        done = subprocess.run([SYSCTL, '-i'] + list(MEMORY_OIDS), capture_output=True, text=True,
+                              errors='replace', timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None, None
+    vals = {}
+    for line in (done.stdout or '').splitlines():
+        name, sep, value = line.partition(':')
+        if sep and value.strip().isdigit():
+            vals[name.strip()] = int(value.strip())
+    try:
+        free = (vals['vm.stats.vm.v_free_count'] + vals['vm.stats.vm.v_inactive_count']) * vals['hw.pagesize']
+        ram = vals['hw.physmem']
+    except KeyError:
+        return None, None
+    arc, floor = vals.get('kstat.zfs.misc.arcstats.size'), vals.get('kstat.zfs.misc.arcstats.c_min')
+    if arc is not None and floor is not None:
+        free += max(0, arc - floor)
+    return free, ram
+
+
+def low_water(ram):
+    """The bytes an analysis leaves free: RAM / LOW_WATER, never under LOW_WATER_MIN."""
+    return max(LOW_WATER_MIN, (ram or 0) // LOW_WATER)
+
+
+def peak_of_children():
+    """The largest resident memory, in bytes, of a child this run has waited for: the analysis's, the
+    others (ps, sysctl, nice's exec of Suricata is the same process) being small. None if not known."""
+    try:
+        import resource
+        kib = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss    # KiB on FreeBSD and Linux
+    except (ImportError, OSError, ValueError, AttributeError):
+        return None
+    return kib * 1024 if kib > 0 else None
+
+
+def last_line(path):
+    """The last line that is not blank in the last 64 KiB of path, at most 300 characters; '' if none."""
+    try:
+        with open(path, 'rb') as fh:
+            fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, fh.tell() - 65536))
+            text = fh.read().decode('utf-8', 'replace')
+    except OSError:
+        return ''
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return lines[-1][:300] if lines else ''
+
+
+def analyse(quick=None):
+    """Suricata's engine analysis of the rules it loads, as a dict: scopes ({rule_key: scope}, or None when
+    it failed), took (seconds), problem (what went wrong, or None), final (stopped for time or memory, or
+    killed by a signal: the same rules are not tried again), changed (the rules changed while it ran, its
+    result thrown away) and peak (its largest resident memory in bytes, or None).
+
+    It is Suricata loading its configuration and rules as at its start, and stopping there: at the lowest
+    priority, with ANALYSIS_DIR as its log directory (rules.json and rules_analysis.txt, only the warnings
+    in that one) and as its data directory (where a dataset a rule saves would be written at its exit,
+    rather than over the running Suricata's), the fast-pattern report off, the detection engine's grouping
+    at its smallest (a rule's type is set from the rule alone, SignatureSetType() in
+    src/detect-engine-build.c), and nothing to its syslog, where the running Suricata's lines are: what it
+    says goes to a file there (not a pipe, which a long list of rules it refuses would fill), and its last
+    line into the record when it fails. Looked at every POLL seconds: stopped after ANALYSIS_TIMEOUT, when
+    the rules' quick fingerprint moves from quick, or when what is free falls under low_water(); and
+    never left running when this stops for any other reason. An exit 0 with no rule read (no
+    rules.json: Suricata writes a line a rule) is a map with nothing in it; one whose lines were not read
+    is a failure. Both directories are removed after."""
     shutil.rmtree(ANALYSIS_DIR, ignore_errors=True)
     os.makedirs(ANALYSIS_DIR, mode=0o700)
     cmd = [NICE, '-n', '20', SURICATA, '-c', SURICATA_CONF, '--engine-analysis',
@@ -418,33 +562,125 @@ def analyse():
            '--set', 'engine-analysis.rules=warnings-only', '--set', 'engine-analysis.rules-fast-pattern=no',
            '--set', 'detect.profile=low', '--set', 'detect.sgh-mpm-context=single',
            '--set', 'logging.outputs.0.syslog.enabled=no']
+    out = {'scopes': None, 'took': 0.0, 'problem': None, 'final': False, 'changed': False, 'peak': None}
+    console = os.path.join(ANALYSIS_DIR, 'console.txt')
     started = time.monotonic()
+    proc = None
     try:
         try:
-            done = subprocess.run(cmd, capture_output=True, text=True, errors='replace',
-                                  timeout=ANALYSIS_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            return None, time.monotonic() - started, 'no answer in %d seconds' % ANALYSIS_TIMEOUT
-        except (OSError, subprocess.SubprocessError) as e:
-            return None, time.monotonic() - started, 'could not be run: %s' % e
-        took = time.monotonic() - started
+            with open(console, 'wb') as said:
+                proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
+        except (OSError, subprocess.SubprocessError, ValueError) as e:
+            out['problem'] = 'could not be run: %s' % e
+            out['took'] = time.monotonic() - started
+            return out
+        stop = None
+        while True:
+            try:
+                rc = proc.wait(timeout=POLL)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            if time.monotonic() - started > ANALYSIS_TIMEOUT:
+                stop = ('no answer in %d seconds' % ANALYSIS_TIMEOUT, True, False)
+            elif quick is not None and rules_fingerprint() != quick:
+                stop = ('the rules changed while it ran', False, True)
+            else:
+                free, ram = memory()
+                if free is not None and free < low_water(ram):
+                    stop = ('stopped with %d MiB free or reclaimable' % (free >> 20), True, False)
+            if stop:
+                proc.kill()
+                proc.wait()
+                break
+        out['took'] = time.monotonic() - started
+        out['peak'] = peak_of_children()
+        tail = last_line(console)
+        if stop:
+            out['problem'], out['final'], out['changed'] = stop
+            return out
+        lines = [0]
+
+        def counted(fh):
+            for line in fh:
+                if line.strip():
+                    lines[0] += 1
+                yield line
         try:
             with open(os.path.join(ANALYSIS_DIR, 'rules.json'), encoding='utf-8', errors='replace') as fh:
-                scopes = read_scopes(fh)
+                scopes = read_scopes(counted(fh))
         except OSError:
             scopes = {}
-        if done.returncode != 0 or not scopes:
-            said = [ln for ln in ((done.stdout or '') + (done.stderr or '')).splitlines() if ln.strip()]
-            return None, took, 'exited %d with %d rules read%s' % (
-                done.returncode, len(scopes), (': ' + said[-1].strip()[:300]) if said else '')
-        return scopes, took, None
+        if rc < 0:
+            out['problem'], out['final'] = 'killed by signal %d%s' % (-rc, (': ' + tail) if tail else ''), True
+        elif rc != 0:
+            out['problem'] = 'exited %d with %d rules read%s' % (rc, len(scopes), (': ' + tail) if tail else '')
+        elif lines[0] and not scopes:
+            out['problem'] = 'exited 0 with none of its %d lines read%s' % (lines[0], (': ' + tail) if tail else '')
+        else:
+            out['scopes'] = scopes
+        return out
     finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
         shutil.rmtree(ANALYSIS_DIR, ignore_errors=True)
+
+
+def retry_wait(failed):
+    """Seconds before an analysis that failed on these rules is tried again - RETRY, doubled with each
+    failure on them up to RETRY_MAX - or None: not until they change."""
+    if failed.get('final'):
+        return None
+    tries = min(20, max(1, int(failed.get('tries') or 1)))
+    return min(RETRY * 2 ** (tries - 1), RETRY_MAX)
+
+
+def due(failed, now):
+    wait = retry_wait(failed)
+    return wait is not None and now - (failed.get('at') or 0) >= wait
+
+
+def hours(seconds):
+    n = max(1, int(round(seconds / 3600.0)))
+    return '%d hour%s' % (n, '' if n == 1 else 's')
+
+
+# Why an analysis waits, in a few words of this script's own (the summary is shown on XGS: Settings);
+# those marked True are said in the XGS log, once for the same rules and the same reason.
+WAITS = {
+    'settle': ('the rules changed less than %d minutes ago' % (SETTLE // 60), False),
+    'starting': ('Suricata started less than %d minutes ago' % (SETTLE // 60), False),
+    'stopped': ('Suricata is not running', False),
+    'processes': ("Suricata's processes could not be listed", True),
+    'memory': ('too little memory free', True),
+    'memory-unknown': ('the free memory could not be read', True),
+    'changed': ('the rules changed while it ran', True),
+}
+
+
+def put_off(rec, kind, now, quick=None, content=None, detail=None):
+    """The analysis put off for kind (WAITS): kept in the record, and said in the XGS log, only when the
+    reason or the rules are new - not every minute."""
+    old = rec.get('waiting') or {}
+    if old.get('kind') != kind or old.get('content') != content:
+        rec['waiting'] = {'kind': kind, 'since': int(now), 'fingerprint': quick, 'content': content}
+        save(SCOPES, rec)
+        if WAITS[kind][1]:
+            log("Suricata's engine analysis of its rules put off: %s%s; looked at again every minute" % (
+                WAITS[kind][0], (' (%s)' % detail) if detail else ''))
+    return {'message': scopes_said(rec), 'waiting': kind}
 
 
 def refresh_scopes(force=False):
     """--rule-scopes: Suricata's engine analysis run again when the rules it loads have changed in
-    content, while Suricata's drops are cut; its scopes kept in SCOPES for the watch. A summary."""
+    content, while Suricata's drops are cut; its scopes kept in SCOPES for the watch. A summary.
+
+    Every minute the files' sizes and times (quick); their content only when those moved and have been
+    left alone for SETTLE; the analysis only when the content moved, Suricata has run for SETTLE, and
+    memory is free for it (memory(): as much as the running Suricata holds - or, with none running, as
+    the last analysis took - and low_water() more). force (by hand) runs it whatever the rules, the
+    setting, Suricata and the last failure, and is put off only for memory."""
     on, problem = drops_setting()
     if not (on and not problem) and not force:
         return {'message': 'rule scopes: not read - ' + (problem or 'what the IPS drops is not cut')}
@@ -457,39 +693,75 @@ def refresh_scopes(force=False):
             return {'message': 'rule scopes: an analysis is running'}
         rec = load(SCOPES, {})
         failed = rec.get('failed') or {}
+        made = 'made' in rec        # an analysis read, a map with no rule in it included
+        now = time.time()
         quick = rules_fingerprint()
-        # the files' sizes and times first, every minute; their content only when those moved
-        if not force and rec.get('scopes') and rec.get('fingerprint') == quick:
+        if not force and made and rec.get('fingerprint') == quick:
             return {'message': scopes_said(rec)}
-        retry = time.time() - failed.get('at', 0) < RETRY
-        if not force and retry and failed.get('fingerprint') == quick:
+        if not force and failed.get('fingerprint') == quick and not due(failed, now):
             return {'message': scopes_said(rec)}
-        content = rules_fingerprint(content=True)
-        if not force and rec.get('scopes') and rec.get('content') == content:
+        # left alone for SETTLE: installRules.py has written them all, and the reload OPNsense sends
+        # after it has had that long. A time ahead of the clock (set back since) does not hold it.
+        newest = rules_newest()
+        if not force and newest is not None and 0 <= now - newest < SETTLE:
+            return put_off(rec, 'settle', now)
+        waiting = rec.get('waiting') or {}
+        if waiting.get('content') and waiting.get('fingerprint') == quick:
+            content = waiting['content']        # put off on these rules before: not hashed again
+        else:
+            content = rules_fingerprint(content=True)
+        if not force and made and rec.get('content') == content:
             rec['fingerprint'] = quick      # written again, the same rules: nothing to read
+            rec.pop('waiting', None)
             save(SCOPES, rec)
             return {'message': scopes_said(rec)}
-        if not force and retry and failed.get('content') == content:
+        if not force and failed.get('content') == content and not due(failed, now):
             failed['fingerprint'] = quick
+            rec.pop('waiting', None)
             save(SCOPES, rec)
             return {'message': scopes_said(rec)}
-        scopes, took, why = analyse()
+        running = suricatas()
+        if not force:
+            if running is None:
+                return put_off(rec, 'processes', now, quick, content)
+            if not running:
+                return put_off(rec, 'stopped', now, quick, content)
+            if min(age for age, _rss in running) < SETTLE:
+                return put_off(rec, 'starting', now, quick, content)
+        need = max(rss for _age, rss in running) if running else (rec.get('peak') or failed.get('peak') or 0)
+        free, ram = memory()
+        if free is None:
+            return put_off(rec, 'memory-unknown', now, quick, content)
+        if free < need + low_water(ram):
+            return put_off(rec, 'memory', now, quick, content, '%d MiB free or reclaimable, %d MiB needed' % (
+                free >> 20, (need + low_water(ram)) >> 20))
+        got = analyse(quick)
         now = int(time.time())
-        if scopes is None:
-            rec['failed'] = {'fingerprint': quick, 'content': content, 'at': now, 'took': round(took, 1),
-                             'problem': why}
+        if got['changed']:
+            return put_off(rec, 'changed', now, None, content)
+        if got['scopes'] is None:
+            tries = (int(failed.get('tries') or 1) + 1) if failed.get('content') == content else 1
+            rec['failed'] = {'fingerprint': quick, 'content': content, 'at': now, 'took': round(got['took'], 1),
+                             'problem': got['problem'], 'tries': tries, 'final': got['final'],
+                             'peak': got['peak'] or failed.get('peak')}
+            rec.pop('waiting', None)
             save(SCOPES, rec)
-            log("Suricata's engine analysis of its rules failed, the rules' scopes not read: %s; "
-                'again in an hour or when the rules change' % why)
+            wait = retry_wait(rec['failed'])
+            log("Suricata's engine analysis of its rules failed, the rules' scopes not read: %s; %s" % (
+                got['problem'], 'not again until the rules change' if wait is None
+                else 'again in %s or when the rules change' % hours(wait)))
             return {'message': scopes_said(rec)}
+        scopes = got['scopes']
         by = {}
         for key, scope in scopes.items():
             by.setdefault(scope, []).append(key)
-        rec = {'fingerprint': quick, 'content': content, 'made': now, 'took': round(took, 1),
-               'rules': len(scopes), 'scopes': {s: sorted(keys) for s, keys in by.items()}}
+        rec = {'fingerprint': quick, 'content': content, 'made': now, 'took': round(got['took'], 1),
+               'rules': len(scopes), 'scopes': {s: sorted(keys) for s, keys in by.items()},
+               'peak': got['peak'] or rec.get('peak')}
         save(SCOPES, rec)
-        log("the rules' scopes read from Suricata's engine analysis in %d s: %d rules, %s" % (
-            round(took), len(scopes), ', '.join('%d %s' % (len(by[s]), s) for s in sorted(by))))
+        log("the rules' scopes read from Suricata's engine analysis in %d s%s: %d rules%s" % (
+            round(got['took']), (', %d MiB at most' % (got['peak'] >> 20)) if got['peak'] else '',
+            len(scopes), ''.join(', %d %s' % (len(by[s]), s) for s in sorted(by))))
         return {'message': scopes_said(rec), 'rules': len(scopes)}
     finally:
         lock.close()
@@ -509,16 +781,21 @@ def load_scopes():
 def scopes_said(rec):
     """The state of the rules' scopes in a few words, for the summary (shown on XGS: Settings after
     an apply, so never with Suricata's own words in it: those are in the XGS log and in SCOPES)."""
+    failed = rec.get('failed') or {}
     if rec.get('made'):
         text = "rule scopes from Suricata's analysis of %s UTC (%d rules)" % (
             time.strftime('%Y-%m-%d %H:%M', time.gmtime(rec['made'])), rec.get('rules', 0))
-        if (rec.get('failed') or {}).get('at', 0) > rec['made']:
+        if failed.get('at', 0) > rec['made']:
             text += ", its analysis of the rules since failed (the XGS log says why)"
-        return text
-    if rec.get('failed'):
-        return ("rule scopes not read, Suricata's analysis failed (the XGS log says why): "
+    elif failed:
+        text = ("rule scopes not read, Suricata's analysis failed (the XGS log says why): "
                 "only TCP cut, not Suricata's event rules")
-    return "rule scopes not read yet: only TCP cut, not Suricata's event rules"
+    else:
+        text = "rule scopes not read yet: only TCP cut, not Suricata's event rules"
+    kind = (rec.get('waiting') or {}).get('kind')
+    if kind in WAITS:
+        text += '; a new analysis waits: ' + WAITS[kind][0]
+    return text
 
 
 class Watch:
