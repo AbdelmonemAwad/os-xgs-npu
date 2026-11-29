@@ -119,7 +119,7 @@ try:
 
     class Done:
         def __init__(self, out='', rc=0):
-            self.stdout, self.returncode = out, rc
+            self.stdout, self.returncode, self.stderr = out, rc, ''
 
     ss_fails = []
 
@@ -348,6 +348,220 @@ try:
     w3.once()
     check('two minutes back at most, should its own record have gone', w3.status.get('drops_since'), now + 430 - 120)
     jc.time.time = real_time
+
+    # Which drops are a connection's (Q3, 2026-11-29): each rule's scope as Suricata's engine analysis
+    # writes it in rules.json - these lines are Suricata 8.0's, cut to the keys read - and the
+    # decision made from it. Until then a signature id range and TCP alone stood for it.
+    RULES_JSON = '\n'.join([
+        # an ET content rule on a TCP stream, no scope named: pkt_stream
+        '{"class":"threat detection","raw":"drop tcp ...","id":2019401,"gid":1,"rev":5,"msg":"x",'
+        '"app_proto":"unknown","requirements":["payload","flow"],'
+        '"match_policy":{"actions":["alert","drop"],"scope":"flow_if_stateful"},"type":"pkt_stream"}',
+        # a DNS query rule (a sticky buffer): app_tx, the flow
+        '{"id":2027863,"gid":1,"rev":3,"msg":"x","app_proto":"dns",'
+        '"match_policy":{"actions":["alert","drop"],"scope":"flow"},"type":"app_tx"}',
+        # Suricata's own decoder event: the frame
+        '{"id":2200003,"gid":1,"rev":2,"msg":"SURICATA IPv4 truncated packet",'
+        '"match_policy":{"actions":["alert","drop"],"scope":"packet"},"type":"de_only"}',
+        # one of its application-layer events of a transaction, in the same range: the flow
+        '{"id":2221002,"gid":1,"rev":1,"msg":"SURICATA HTTP request field too long",'
+        '"match_policy":{"actions":["alert","drop"],"scope":"flow"},"type":"app_tx"}',
+        # a UDP content rule: one frame
+        '{"id":2100000,"gid":1,"rev":1,"msg":"x",'
+        '"match_policy":{"actions":["alert","drop"],"scope":"packet"},"type":"pkt"}',
+        # a rule that names its scope, drop:packet on an app-layer match
+        '{"id":3000001,"gid":1,"rev":1,"msg":"x",'
+        '"match_policy":{"actions":["alert","drop"],"scope":"packet"},"type":"app_tx"}',
+        # an older Suricata's line, with no match_policy: its type decides
+        '{"id":3000002,"gid":1,"rev":1,"msg":"x","type":"ip_only"}',
+        # a rule of another generator with the same signature id as a first one
+        '{"id":2019401,"gid":3,"rev":1,"msg":"x","match_policy":{"scope":"packet"},"type":"pkt"}',
+        'not json', '{"gid":1,"msg":"no id"}', '{"id":3000003,"type":"something new"}', ''])
+    scopes = jc.read_scopes(RULES_JSON.splitlines(True))
+    check("each rule's scope from rules.json, by generator and signature id", scopes, {
+        '1:2019401': 'flow_if_stateful', '1:2027863': 'flow', '1:2200003': 'packet', '1:2221002': 'flow',
+        '1:2100000': 'packet', '1:3000001': 'packet', '1:3000002': 'flow', '3:2019401': 'packet'})
+
+    def blocked(sid, proto='tcp', stream=None, gid=1):
+        return {'ja4': None, 'drop': sid, 'gid': gid, 'stream': stream, 'proto': proto}
+    for what, ev, want in (
+            ('a TCP content rule: the flow, its match taken as one on the stream', blocked(2019401), None),
+            ('the same, the alert saying it matched the stream', blocked(2019401, stream=1), None),
+            ('the same, the alert saying it matched the frame alone', blocked(2019401, stream=0), 'the frame alone'),
+            ('a UDP DNS rule whose drop is the flow: cut', blocked(2027863, proto='udp'), None),
+            ("Suricata's decoder event: the frame alone", blocked(2200003), 'the frame alone'),
+            ("an application-layer event in Suricata's range that drops the flow: cut",
+             blocked(2221002), None),
+            ('a UDP content rule: the frame alone', blocked(2100000, proto='udp'), 'the frame alone'),
+            ('drop:packet named by the rule: the frame alone', blocked(3000001), 'the frame alone'),
+            ('a stream rule on UDP is no stateful match', blocked(2019401, proto='udp'), 'the frame alone'),
+            ('the generator is part of the rule', blocked(2019401, gid=3), 'the frame alone'),
+            ('a rule the analysis did not have, TCP: as before, cut', blocked(2019999), None),
+            ('a rule the analysis did not have, UDP: as before, not', blocked(2019998, proto='udp'), 'not TCP'),
+            ("a rule the analysis did not have in Suricata's range: as before, not",
+             blocked(2210045), "an event rule of Suricata's")):
+        check('scope: ' + what, jc.drop_left(ev, scopes), want)
+    check('no scopes read: the event range as before', jc.drop_left(blocked(2221002)), "an event rule of Suricata's")
+    check('no scopes read: UDP as before', jc.drop_left(blocked(2027863, proto='udp')), 'not TCP')
+
+    # the alert's own words: gid and stream, as Suricata 8.0 writes them (stream only with payloads)
+    AL = ('{"timestamp":"%s","flow_id":3,"event_type":"alert","src_ip":"192.0.2.50","src_port":53000,'
+          '"dest_ip":"203.0.113.53","dest_port":53,"proto":"UDP","alert":{"action":"blocked","gid":1,'
+          '"signature_id":2027863,"rev":3,"signature":"x"}%s}\n')
+    with open(jc.EVE, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write(AL % (T1, ''))
+        fh.write(AL % (T1, ',"payload_printable":"x","stream":0'))
+    with open(jc.EVE, 'rb') as fh:
+        _, evs = jc.tls_events(fh, drops=True)
+    check("a blocked alert's generator and stream read", [(e['gid'], e['stream'], e['proto']) for e in evs],
+          [(1, None, 'udp'), (1, 0, 'udp')])
+
+    # The watch with the scopes written: a UDP connection Suricata dropped for the flow is cut, a TCP
+    # one whose drop was the frame alone is not, and a new record is read at the next reading.
+    jc.SCOPES = os.path.join(work, 'rule-scopes.json')
+    jc.save(jc.SCOPES, {'made': int(now), 'rules': 3, 'scopes': {
+        'flow': ['1:2027863'], 'packet': ['1:2100000', '1:2200003']}})
+    SS3 = ('all udp 203.0.113.53:53 <- 192.0.2.50:53000       MULTIPLE:SINGLE\n'
+           '   age 00:00:03, expires in 00:00:30, 1:1 pkts, 70:120 bytes, rule 96\n'
+           '   id: d52ad56a00000000 creatorid: 41397420\n'
+           'all tcp 203.0.113.80:80 <- 192.0.2.51:41000       ESTABLISHED:ESTABLISHED\n'
+           '   age 00:00:03, expires in 24:00:00, 10:10 pkts, 1000:1000 bytes, rule 96\n'
+           '   id: e52ad56a00000000 creatorid: 41397420\n')
+
+    def fake_run3(cmd, **kw):
+        if cmd[0] == jc.PFCTL and cmd[1:] == ['-ss', '-vv']:
+            return Done(SS3)
+        if cmd[0] == jc.PFCTL and cmd[1:3] == ['-k', 'id']:
+            killed.append(cmd[4])
+            return Done()
+        return Done('', 1)
+    jc.subprocess.run = fake_run3
+    jc.STATUS = os.path.join(work, 'status-scopes.json')
+    T2 = '2026-10-19T03:05:00.641496+0000'
+    t2 = jc.stamp(T2)
+    jc.time.time = lambda: t2 + 1
+    config_drops(1)
+    with open(jc.EVE, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write('\n')
+    w = jc.Watch()
+    w.status = {}
+    w.once()
+    w.status['drops_since'] = t2 - 10
+    killed.clear()
+    with open(jc.EVE, 'a', encoding='utf-8', newline='\n') as fh:
+        fh.write(AL % (T2, ''))
+        fh.write(alert(T2, '192.0.2.51', 41000, '203.0.113.80', 80, 'blocked', sid=2100000))
+        fh.write(alert(T2, '192.0.2.51', 41000, '203.0.113.80', 80, 'blocked', sid=2200003))
+    jc.time.time = lambda: t2 + 4
+    s = w.once()
+    check("with the rules' scopes: the UDP flow dropped is cut, the TCP frames dropped alone are not",
+          killed, ['d52ad56a00000000'])
+    check('the drops left counted by why', (w.status.get('drops_left'), w.status.get('drops_left_why')),
+          (2, {'the frame alone': 2}))
+    check('the message says where the scopes came from', "rule scopes from Suricata's analysis of" in w.message(s), True)
+    killed.clear()
+    jc.save(jc.SCOPES, {'made': int(now), 'rules': 1, 'scopes': {'flow': ['1:2100000']}})
+    os.utime(jc.SCOPES, ns=(os.stat(jc.SCOPES).st_mtime_ns + 10 ** 9,) * 2)
+    with open(jc.EVE, 'a', encoding='utf-8', newline='\n') as fh:
+        fh.write(alert(T2, '192.0.2.51', 41000, '203.0.113.80', 80, 'blocked', sid=2100000))
+    s = w.once()
+    check('scopes written again are read at the next reading', killed, ['e52ad56a00000000'])
+    config_drops(0)
+    w.once()
+    check("drops not cut: the rules' scopes not kept in memory", w.scopes, {})
+    config_drops(1)
+    w.once()
+    check('cut again: read again', w.scopes, {'1:2100000': 'flow'})
+    os.remove(jc.SCOPES)
+    w.once()
+    check('no scopes: the message says the approximation stands', 'rule scopes not read yet' in w.message({}), True)
+    jc.time.time = real_time
+
+    # --rule-scopes: Suricata's engine analysis run on its rules, only when they changed in content,
+    # its scopes kept; what it was asked to do checked against what keeps it apart from the running
+    # Suricata.
+    etc = os.path.join(work, 'etc')
+    os.makedirs(os.path.join(etc, 'opnsense.rules'))
+    files = {'suricata.yaml': 'default-rule-path: x\n', 'installed_rules.yaml': 'rule-files:\n - a.rules\n',
+             os.path.join('opnsense.rules', 'a.rules'): 'drop tcp any any -> any any (sid:2019401;)\n',
+             'suricata': 'a program'}
+    for name, text in files.items():
+        with open(os.path.join(etc, name), 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write(text)
+    jc.SURICATA = os.path.join(etc, 'suricata')
+    jc.RULES_INPUTS = (os.path.join(etc, 'suricata.yaml'), os.path.join(etc, 'installed_rules.yaml'),
+                       os.path.join(etc, 'opnsense.rules'), os.path.join(etc, 'conf.d'), jc.SURICATA)
+    jc.ANALYSIS_DIR = os.path.join(work, 'analysis')
+    jc.ANALYSIS_LOCK = os.path.join(work, 'analysis.lock')
+    runs, answer = [], {'rc': 0, 'json': RULES_JSON, 'said': ''}
+
+    def fake_suricata(cmd, **kw):
+        if cmd[0] == jc.NICE and cmd[3] == jc.SURICATA:
+            runs.append(cmd)
+            logdir = cmd[cmd.index('-l') + 1]
+            if answer['json'] is not None:
+                with open(os.path.join(logdir, 'rules.json'), 'a', encoding='utf-8') as fh:
+                    fh.write(answer['json'])
+            return Done(answer['said'], answer['rc'])
+        return Done('', 1)
+    jc.subprocess.run = fake_suricata
+    logged.clear()
+    config_drops(0)
+    r = jc.refresh_scopes()
+    check('drops not cut: no analysis', (runs, r['message']),
+          ([], "rule scopes: not read - what the IPS drops is not cut"))
+    config_drops(1, mode='pcap')
+    check('IDS mode: no analysis', (jc.refresh_scopes(), runs),
+          ({'message': 'rule scopes: not read - the Intrusion Detection is in IDS mode and drops nothing'}, []))
+    config_drops(1)
+    r = jc.refresh_scopes()
+    cmd = runs[0] if runs else []
+    check('the analysis is run once', len(runs), 1)
+    check('at the lowest priority, on the configuration Suricata runs with',
+          cmd[:7], [jc.NICE, '-n', '20', jc.SURICATA, '-c', jc.SURICATA_CONF, '--engine-analysis'])
+    check('its log and data directory its own, and nothing to its syslog',
+          (cmd[cmd.index('-l') + 1], cmd[cmd.index('--data-dir') + 1], 'logging.outputs.0.syslog.enabled=no' in cmd),
+          (jc.ANALYSIS_DIR, jc.ANALYSIS_DIR, True))
+    check('rules.json asked for, the fast-pattern report not',
+          ('engine-analysis.rules=warnings-only' in cmd, 'engine-analysis.rules-fast-pattern=no' in cmd), (True, True))
+    check('its directory removed after', os.path.exists(jc.ANALYSIS_DIR), False)
+    got, rec = jc.load_scopes()
+    check('the scopes kept, as read', (got, rec.get('rules')), (scopes, len(scopes)))
+    check('the XGS log says what was read', logged[-1].startswith("the rules' scopes read from Suricata's engine analysis"), True)
+    check('the summary says it', r['message'].startswith("rule scopes from Suricata's analysis of"), True)
+    jc.refresh_scopes()
+    check('the rules unchanged: not run again', len(runs), 1)
+    # OPNsense's rule update writes the same rules again: a new time, the same bytes
+    rules = os.path.join(etc, 'opnsense.rules', 'a.rules')
+    st0 = os.stat(rules)
+    os.utime(rules, ns=(st0.st_mtime_ns + 5 * 10 ** 9,) * 2)
+    jc.refresh_scopes()
+    check('the same rules written again: not run again', len(runs), 1)
+    with open(rules, 'a', encoding='utf-8', newline='\n') as fh:
+        fh.write('drop udp any any -> any any (sid:2027863;)\n')
+    jc.refresh_scopes()
+    check('a rule added: run again', len(runs), 2)
+    with open(os.path.join(etc, 'opnsense.rules', 'b.rules'), 'w', encoding='utf-8') as fh:
+        fh.write('')
+    answer.update(rc=1, json=None, said='Notice: x\nError: detect: failed to load rules <b>\n')
+    jc.refresh_scopes()
+    check('a rule file added: run again', len(runs), 3)
+    got2, rec2 = jc.load_scopes()
+    check("a failed analysis keeps the scopes before it, and says why in its record and the XGS log",
+          (got2 == scopes, rec2['failed']['problem'], 'failed' in logged[-1]),
+          (True, 'exited 1 with 0 rules read: Error: detect: failed to load rules <b>', True))
+    check("its words are not in the summary shown on the page", '<b>' in jc.scopes_said(rec2), False)
+    jc.refresh_scopes()
+    check('a failed analysis of the same rules is not tried again within the hour', len(runs), 3)
+    r = jc.refresh_scopes(force=True)
+    check('--force runs it anyway', len(runs), 4)
+    answer.update(rc=0, json='')
+    jc.refresh_scopes(force=True)
+    check('an analysis that read no rule is a failure', jc.load_scopes()[1]['failed']['problem'], 'exited 0 with 0 rules read: Error: detect: failed to load rules <b>')
+    before = jc.rules_fingerprint(), jc.rules_fingerprint(content=True)
+    os.remove(rules)
+    after = jc.rules_fingerprint(), jc.rules_fingerprint(content=True)
+    check('both fingerprints move with a rule file gone', (before[0] != after[0], before[1] != after[1]), (True, True))
 finally:
     shutil.rmtree(work, ignore_errors=True)
 

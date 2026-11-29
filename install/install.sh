@@ -262,7 +262,8 @@ install -d -m 0755 "${PREFIX}/etc/cron.d"
 install -m 0644 "${SRC}/src/etc/cron.d/xgs-lists" "${PREFIX}/etc/cron.d/xgs-lists"
 # TLS fingerprints whose connections are cut (scripts/xgs/ja4_cut.py): started every minute, it reads
 # the Intrusion Detection's log every two seconds while a fingerprint is listed, and ends at once
-# when none is.
+# when none is. With "Cut what the IPS drops" on, a second line reads the scopes of Suricata's rules
+# from its engine analysis, run again only when the rules have changed.
 install -m 0644 "${SRC}/src/etc/cron.d/xgs-ja4" "${PREFIX}/etc/cron.d/xgs-ja4"
 # Unusual traffic, reported and never blocked (scripts/xgs/anomaly.py): every minute, ending at once
 # while the setting is off.

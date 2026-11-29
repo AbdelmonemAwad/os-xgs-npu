@@ -23,20 +23,46 @@ docs/measurements/ja4-cut-2026-10-19.md.
     ja4_cut.py --status     print the last run's record
     ja4_cut.py --seen       the fingerprints in the log now, the most frequent first, each with the
                             last connection that presented it - to find the one to list
+    ja4_cut.py --rule-scopes
+                            Suricata's engine analysis run again if the rules it loads have changed,
+                            while its drops are cut (cron, every minute); --force runs it anyway
 
 SURICATA'S DROPS CUT IN HARDWARE TOO (ff-10, since 2026-11-14). XGS: Settings "Cut what the IPS drops"
-(general.cut_ips_drops): every alert the Intrusion Detection logs as blocked - its IPS policy dropped
-a frame of that connection - is cut the same way, its pf states killed and, with "Cut in hardware" on,
-its flow given the DROP verdict on the coprocessor first. Suricata drops only the frames it sees; a
-connection already carried by the coprocessor, or put there after the inspector's depth ("Inspect,
-then hardware"), would otherwise go on there. It acts only while the Intrusion Detection runs in IPS
-mode (Netmap or Divert; in IDS mode nothing is logged as blocked), and only on what was logged since
-it began to: turned on, or back on, it does not reach back. Not every blocked alert is a cut (the
-review of 2026-11-14): Suricata ends the whole connection for most rules, but a few drop the one frame
-and let the connection go on - its own decoder, stream and application-layer event rules (signature ids
-2200000-2299999), and a match on a UDP or ICMP frame - and a UDP frame is easily forged with another's
-addresses to have its connection cut. So only TCP is cut, and not for those event rules. The block lists of os-blocklists and XGS: Settings' own lists are cut by their
-addresses (lists_cut.py, and os-blocklists' cut.py for the lists it owns), not here.
+(general.cut_ips_drops): an alert the Intrusion Detection logs as blocked - its IPS policy dropped a
+frame of that connection - is cut the same way, its pf states killed and, with "Cut in hardware" on,
+its flow given the DROP verdict on the coprocessor first, when Suricata dropped the whole connection
+with that frame. Suricata drops only the frames it sees; a connection already carried by the
+coprocessor, or put there after the inspector's depth ("Inspect, then hardware"), would otherwise go on
+there. It acts only while the Intrusion Detection runs in IPS mode (Netmap or Divert; in IDS mode
+nothing is logged as blocked), and only on what was logged since it began to: turned on, or back on,
+it does not reach back.
+
+WHICH DROPS ARE A CONNECTION'S (since 2026-11-29, Q3 of the plan's page check). Suricata decides it per
+rule: a drop rule that names its scope (drop:flow, drop:packet) has that one, and one that does not
+takes its type's - the whole flow for a rule on addresses alone, on the protocol detected or on
+application-layer data; the flow if the match was stateful for one on the content of a TCP stream; the
+frame alone for one on a single frame or a decoder event (FlowApplySignatureActions(), at
+`if (s->action_scope == ACTION_SCOPE_FLOW)` - src/detect-engine-alert.c:507 in suricata-8.0.8 - and
+signature_properties[], src/detect-engine.c:116 there). Its engine analysis writes each rule's scope
+(rules.json, match_policy.scope: EngineAnalysisRules2(), src/detect-engine-analyzer.c:1131 there), so
+`--rule-scopes` runs `suricata --engine-analysis` on the rules it loads - at the lowest priority, with
+a log and a data directory of its own and nothing sent to its syslog - whenever what they are made of
+(RULES_INPUTS) has changed in content, and keeps the scopes in rule-scopes.json for the watch. A
+stateful match is one made on the reassembled stream or on a transaction: the alert's "stream" says
+which when the Intrusion Detection logs payloads (AlertJson(), at `SCJbSetUint(jb, "stream", stream)`,
+src/output-json-alert.c:831 there); when it does not, a TCP match is taken as one on the stream, since
+Suricata inspects a segment it has added to its stream there and not on the frame
+(DetectEngineInspectRulePayloadMatches(), at `(p->flags & PKT_STREAM_ADD)`, src/detect-engine.c:1898
+there). Until 2026-11-29 UDP was never cut, its frames being easily forged with another's addresses;
+it is now, for a rule whose drop is the flow's, because Suricata drops that connection itself: a frame
+forged to match such a rule costs the connection as much through Suricata alone. An ICMP alert names
+no ports and matches no state. Until the analysis has been read, and for a
+rule it did not have, the approximation of 2026-11-14 stands: only TCP, and not Suricata's own event
+rules by their signature ids (2200000-2299999) - some of which, the application-layer events of a
+transaction (an HTTP request's, say), in fact drop the flow.
+
+The block lists of os-blocklists and XGS: Settings' own lists are cut by their addresses (lists_cut.py,
+and os-blocklists' cut.py for the lists it owns), not here.
 
 A fingerprint newly listed is looked for in the whole log since it was last rotated, so listing one
 cuts what is already open with it. A state is cut only when pf made it no later than the log line
@@ -44,10 +70,12 @@ that names its connection, so a later connection that happens to reuse the same 
 for it. Never fails its caller; what it could not do is in the summary and in the XGS log.
 """
 import fcntl
+import hashlib
 import ipaddress
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -66,6 +94,22 @@ PFCTL = '/sbin/pfctl'
 TAG = 'xgs-ja4'
 EVERY = 2           # seconds between two readings of the log in --for
 SLACK = 5           # seconds a state may be younger than its log line: Suricata stamps the packet
+
+# Suricata's engine analysis of the rules it loads (--rule-scopes): what each rule's drop applies to.
+SURICATA = '/usr/local/bin/suricata'
+SURICATA_CONF = '/usr/local/etc/suricata/suricata.yaml'
+# What the rules Suricata loads are made of on OPNsense 26.7: its configuration (the template, which
+# includes installed_rules.yaml and conf.d/*.yaml), the rule files and datasets installRules.py writes
+# to opnsense.rules, and the program itself, whose rule types may change with its version. A folder
+# stands for the files in it.
+RULES_INPUTS = ('/usr/local/etc/suricata/suricata.yaml', '/usr/local/etc/suricata/installed_rules.yaml',
+                '/usr/local/etc/suricata/opnsense.rules', '/usr/local/etc/suricata/conf.d', SURICATA)
+SCOPES = os.path.join(STATE_DIR, 'rule-scopes.json')
+ANALYSIS_DIR = os.path.join(STATE_DIR, 'analysis')      # its log and data directory, emptied each run
+ANALYSIS_LOCK = os.path.join(STATE_DIR, 'analysis.lock')
+ANALYSIS_TIMEOUT = 900      # seconds; it loads the rules as Suricata's own start does
+RETRY = 3600                # seconds before an analysis that failed on the same rules is tried again
+NICE = '/usr/bin/nice'
 
 # protocol, TLS version, SNI or not, cipher and extension counts, the ALPN's first and last character;
 # then the two truncated hashes - https://github.com/FoxIO-LLC/ja4
@@ -111,9 +155,21 @@ def settings():
 IPS_MODES = ('netmap', 'divert')
 # Suricata's own event rules - decoder, stream and application-layer events (decoder-events.rules,
 # stream-events.rules and the rest of its rules folder) - take signature ids 2200000-2299999 by its
-# convention, and drop the frame, not the connection (their action applies to the packet, Suricata
-# 8.0 detect-engine-build.c). Their blocked alerts are not cuts.
+# convention. Until 2026-11-29 their blocked alerts were never cuts, as dropping the frame and not the
+# connection (their action applies to the packet, Suricata 8.0 detect-engine-build.c): true of the
+# decoder's and the stream's, which are matched on the packet, but not of an application-layer event
+# of a transaction, which goes in the app-layer-events buffer (DetectAppLayerEventSetup(), at
+# `g_applayer_events_list_id) == NULL`, src/detect-app-layer-event.c:287 in suricata-8.0.8), makes its
+# rule an app_tx one and drops the flow. The range is now only the approximation used for a rule whose
+# scope has not been read from Suricata (drop_left).
 EVENT_SIDS = range(2200000, 2300000)
+
+# The scope of a rule's drop by its type, for a rules.json without match_policy.scope (Suricata before
+# 8.0): suricata-8.0.8's signature_properties[] (src/detect-engine.c:116), which is what
+# match_policy.scope says for a rule that names none.
+TYPE_SCOPE = {'ip_only': 'flow', 'like_ip_only': 'flow', 'pd_only': 'flow', 'de_only': 'packet',
+              'pkt': 'packet', 'pkt_stream': 'flow_if_stateful', 'stream': 'flow_if_stateful',
+              'app_layer': 'flow', 'app_tx': 'flow'}
 
 
 def drops_setting():
@@ -132,15 +188,30 @@ def drops_setting():
     return on, None
 
 
-def drop_left(ev):
-    """Why a blocked alert is not a cut, or None when it is one: only TCP - a UDP or ICMP frame is
-    easily forged with another's addresses, and Suricata drops such a frame alone - and not one of
-    Suricata's own event rules, which drop the frame and let the connection go on."""
-    if ev.get('proto') != 'tcp':
-        return 'not TCP'
-    if ev.get('drop') in EVENT_SIDS:
-        return 'an event rule of Suricata\'s, which drops the frame alone'
-    return None
+def rule_key(gid, sid):
+    return '%d:%d' % (gid, sid)
+
+
+def drop_left(ev, scopes=None):
+    """Why a blocked alert is not a cut, or None when it is one: Suricata dropped the whole connection
+    with its frame. scopes is {rule_key: scope} from Suricata's engine analysis; a rule it has no
+    scope for is decided as until 2026-11-29 - only TCP, and not one of Suricata's own event rules by
+    their signature ids."""
+    scope = (scopes or {}).get(rule_key(ev.get('gid') or 1, ev.get('drop') or 0))
+    if scope is None:
+        if ev.get('proto') != 'tcp':
+            return 'not TCP'
+        if ev.get('drop') in EVENT_SIDS:
+            return 'an event rule of Suricata\'s'
+        return None
+    if scope == 'flow':
+        return None
+    # a stateful match: on the stream or a transaction. The alert says which only while payloads are
+    # logged ("stream", 0 or 1); otherwise a TCP match is taken as one on the stream - Suricata
+    # matches a segment it has added to its stream there and not on the frame
+    if scope == 'flow_if_stateful' and ev.get('proto') == 'tcp' and ev.get('stream') != 0:
+        return None
+    return 'the frame alone'
 
 
 def stamp(text):
@@ -153,8 +224,9 @@ def stamp(text):
 
 def tls_events(fh, drops=False):
     """(offset of the next whole line, [event]) for every TLS line with a JA4 from fh's position, and
-    with drops every alert the IPS logged as blocked (its 'drop' the rule's signature id); a last line
-    not yet ended is left for the next reading."""
+    with drops every alert the IPS logged as blocked (its 'drop' the rule's signature id, with its
+    'gid', and 'stream' as the alert says it, or None); a last line not yet ended is left for the next
+    reading."""
     out = []
     pos = fh.tell()
     for raw in iter(fh.readline, b''):
@@ -166,8 +238,11 @@ def tls_events(fh, drops=False):
                 ev = json.loads(raw)
                 if ev['alert'].get('action') != 'blocked':
                     continue
+                stream = ev.get('stream')
                 out.append({
                     'ja4': None, 'drop': int(ev['alert'].get('signature_id') or 0),
+                    'gid': int(ev['alert'].get('gid') or 1),
+                    'stream': int(stream) if isinstance(stream, int) else None,
                     'at': stamp(ev.get('timestamp')), 'proto': str(ev.get('proto', '')).lower(),
                     'src': (str(ipaddress.ip_address(ev['src_ip'])), int(ev['src_port'])),
                     'dst': (str(ipaddress.ip_address(ev['dest_ip'])), int(ev['dest_port'])),
@@ -272,6 +347,180 @@ def save(path, data):
     os.replace(tmp, path)
 
 
+def rules_files(inputs=None):
+    """The files RULES_INPUTS stand for, each folder by the files in it, in a fixed order."""
+    out = []
+    for top in RULES_INPUTS if inputs is None else inputs:
+        if os.path.isdir(top):
+            try:
+                names = sorted(os.listdir(top))
+            except OSError:
+                names = []
+            out += [p for p in (os.path.join(top, n) for n in names) if os.path.isfile(p)]
+        else:
+            out.append(top)
+    return out
+
+
+def rules_fingerprint(content=False, inputs=None):
+    """A digest of what the rules Suricata loads are made of: every file's path with its size and time
+    of change, or with content its bytes - so a rule update that writes the same rules again (OPNsense's
+    does, every time) is told from a change. A file that is not there counts as such."""
+    h = hashlib.sha256()
+    for path in rules_files(inputs):
+        h.update(path.encode('utf-8', 'replace') + b'\0')
+        try:
+            if content:
+                with open(path, 'rb') as fh:
+                    for block in iter(lambda: fh.read(1 << 20), b''):
+                        h.update(block)
+            else:
+                st = os.stat(path)
+                h.update(b'%d %d' % (st.st_size, st.st_mtime_ns))
+        except OSError:
+            h.update(b'-')
+        h.update(b'\n')
+    return h.hexdigest()
+
+
+def read_scopes(fh):
+    """{rule_key: scope} from the lines of Suricata's rules.json, one rule a line: match_policy.scope,
+    or the scope of the rule's type where there is none (TYPE_SCOPE)."""
+    out = {}
+    for line in fh:
+        try:
+            r = json.loads(line)
+            key = rule_key(int(r.get('gid') or 1), int(r['id']))
+            policy = r.get('match_policy')
+            scope = policy.get('scope') if isinstance(policy, dict) else None
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        scope = scope or TYPE_SCOPE.get(r.get('type'))
+        if isinstance(scope, str):
+            out[key] = scope
+    return out
+
+
+def analyse():
+    """Suricata's engine analysis of the rules it loads: ({rule_key: scope}, seconds it took, None), or
+    (None, seconds, what went wrong). It is Suricata loading its configuration and rules as at its
+    start, and stopping there: at the lowest priority, with ANALYSIS_DIR as its log directory (rules.json
+    and rules_analysis.txt, only the warnings in that one) and as its data directory (where a dataset a
+    rule saves would be written at its exit, rather than over the running Suricata's), the fast-pattern
+    report off, the detection engine's grouping at its smallest (a rule's type is set from the rule alone,
+    SignatureSetType() in src/detect-engine-build.c), and nothing to its syslog, where the running
+    Suricata's lines are: what it says goes to its console, and its last line into the record when it
+    fails. Both directories are removed after."""
+    shutil.rmtree(ANALYSIS_DIR, ignore_errors=True)
+    os.makedirs(ANALYSIS_DIR, mode=0o700)
+    cmd = [NICE, '-n', '20', SURICATA, '-c', SURICATA_CONF, '--engine-analysis',
+           '-l', ANALYSIS_DIR, '--data-dir', ANALYSIS_DIR,
+           '--set', 'engine-analysis.rules=warnings-only', '--set', 'engine-analysis.rules-fast-pattern=no',
+           '--set', 'detect.profile=low', '--set', 'detect.sgh-mpm-context=single',
+           '--set', 'logging.outputs.0.syslog.enabled=no']
+    started = time.monotonic()
+    try:
+        try:
+            done = subprocess.run(cmd, capture_output=True, text=True, errors='replace',
+                                  timeout=ANALYSIS_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return None, time.monotonic() - started, 'no answer in %d seconds' % ANALYSIS_TIMEOUT
+        except (OSError, subprocess.SubprocessError) as e:
+            return None, time.monotonic() - started, 'could not be run: %s' % e
+        took = time.monotonic() - started
+        try:
+            with open(os.path.join(ANALYSIS_DIR, 'rules.json'), encoding='utf-8', errors='replace') as fh:
+                scopes = read_scopes(fh)
+        except OSError:
+            scopes = {}
+        if done.returncode != 0 or not scopes:
+            said = [ln for ln in ((done.stdout or '') + (done.stderr or '')).splitlines() if ln.strip()]
+            return None, took, 'exited %d with %d rules read%s' % (
+                done.returncode, len(scopes), (': ' + said[-1].strip()[:300]) if said else '')
+        return scopes, took, None
+    finally:
+        shutil.rmtree(ANALYSIS_DIR, ignore_errors=True)
+
+
+def refresh_scopes(force=False):
+    """--rule-scopes: Suricata's engine analysis run again when the rules it loads have changed in
+    content, while Suricata's drops are cut; its scopes kept in SCOPES for the watch. A summary."""
+    on, problem = drops_setting()
+    if not (on and not problem) and not force:
+        return {'message': 'rule scopes: not read - ' + (problem or 'what the IPS drops is not cut')}
+    os.makedirs(STATE_DIR, exist_ok=True)
+    lock = open(ANALYSIS_LOCK, 'w')
+    try:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return {'message': 'rule scopes: an analysis is running'}
+        rec = load(SCOPES, {})
+        failed = rec.get('failed') or {}
+        quick = rules_fingerprint()
+        # the files' sizes and times first, every minute; their content only when those moved
+        if not force and rec.get('scopes') and rec.get('fingerprint') == quick:
+            return {'message': scopes_said(rec)}
+        retry = time.time() - failed.get('at', 0) < RETRY
+        if not force and retry and failed.get('fingerprint') == quick:
+            return {'message': scopes_said(rec)}
+        content = rules_fingerprint(content=True)
+        if not force and rec.get('scopes') and rec.get('content') == content:
+            rec['fingerprint'] = quick      # written again, the same rules: nothing to read
+            save(SCOPES, rec)
+            return {'message': scopes_said(rec)}
+        if not force and retry and failed.get('content') == content:
+            failed['fingerprint'] = quick
+            save(SCOPES, rec)
+            return {'message': scopes_said(rec)}
+        scopes, took, why = analyse()
+        now = int(time.time())
+        if scopes is None:
+            rec['failed'] = {'fingerprint': quick, 'content': content, 'at': now, 'took': round(took, 1),
+                             'problem': why}
+            save(SCOPES, rec)
+            log("Suricata's engine analysis of its rules failed, the rules' scopes not read: %s; "
+                'again in an hour or when the rules change' % why)
+            return {'message': scopes_said(rec)}
+        by = {}
+        for key, scope in scopes.items():
+            by.setdefault(scope, []).append(key)
+        rec = {'fingerprint': quick, 'content': content, 'made': now, 'took': round(took, 1),
+               'rules': len(scopes), 'scopes': {s: sorted(keys) for s, keys in by.items()}}
+        save(SCOPES, rec)
+        log("the rules' scopes read from Suricata's engine analysis in %d s: %d rules, %s" % (
+            round(took), len(scopes), ', '.join('%d %s' % (len(by[s]), s) for s in sorted(by))))
+        return {'message': scopes_said(rec), 'rules': len(scopes)}
+    finally:
+        lock.close()
+
+
+def load_scopes():
+    """{rule_key: scope} from SCOPES, and the record without them."""
+    rec = load(SCOPES, {})
+    scopes = {}
+    for scope, keys in (rec.pop('scopes', None) or {}).items():
+        if isinstance(keys, list):
+            for key in keys:
+                scopes[key] = scope
+    return scopes, rec
+
+
+def scopes_said(rec):
+    """The state of the rules' scopes in a few words, for the summary (shown on XGS: Settings after
+    an apply, so never with Suricata's own words in it: those are in the XGS log and in SCOPES)."""
+    if rec.get('made'):
+        text = "rule scopes from Suricata's analysis of %s UTC (%d rules)" % (
+            time.strftime('%Y-%m-%d %H:%M', time.gmtime(rec['made'])), rec.get('rules', 0))
+        if (rec.get('failed') or {}).get('at', 0) > rec['made']:
+            text += ", its analysis of the rules since failed (the XGS log says why)"
+        return text
+    if rec.get('failed'):
+        return ("rule scopes not read, Suricata's analysis failed (the XGS log says why): "
+                "only TCP cut, not Suricata's event rules")
+    return "rule scopes not read yet: only TCP cut, not Suricata's event rules"
+
+
 class Watch:
     """One reading of the log at a time, with where the last one stopped kept in memory and saved
     when something was cut and at the end - not every two seconds."""
@@ -281,6 +530,7 @@ class Watch:
         self.config_mtime = None
         self.listed, self.problem, self.bad = [], None, []
         self.drops, self.drops_problem = False, None
+        self.scopes, self.scopes_rec, self.scopes_mtime = {}, {}, None
 
     def reload(self):
         try:
@@ -291,6 +541,18 @@ class Watch:
             self.config_mtime = m
             self.listed, self.problem, self.bad = settings()
             self.drops, self.drops_problem = drops_setting()
+        # the rules' scopes, while Suricata's drops are cut: read again when --rule-scopes has
+        # written them
+        if not (self.drops and not self.drops_problem):
+            self.scopes, self.scopes_rec, self.scopes_mtime = {}, {}, None
+            return
+        try:
+            m = os.stat(SCOPES).st_mtime_ns
+        except OSError:
+            m = -1
+        if m != self.scopes_mtime:
+            self.scopes_mtime = m
+            self.scopes, self.scopes_rec = load_scopes()
 
     def once(self):
         self.reload()
@@ -332,15 +594,23 @@ class Watch:
         want = set(listed)
         matched = [e for e in events if e['ja4'] in want and (e['ja4'] in fresh or e['offset'] >= known)]
         # a drop only once: from where the last reading stopped, never again with a fresh fingerprint;
-        # logged since the watch began; and only one that is a cut (drop_left)
+        # logged since the watch began; and only one that is a cut (drop_left), counted by why not
         since = st.get('drops_since') or 0
         new_drops = [e for e in events if e.get('drop') is not None and e['offset'] >= known
                      and e['at'] is not None and e['at'] >= since]
-        left = [e for e in new_drops if drop_left(e)]
-        if left:
-            summary['drops_left'] = len(left)
-            st['drops_left'] = st.get('drops_left', 0) + len(left)
-        matched += [e for e in new_drops if not drop_left(e)]
+        why_left = {}
+        for e in new_drops:
+            why = drop_left(e, self.scopes)
+            if why:
+                why_left[why] = why_left.get(why, 0) + 1
+            else:
+                matched.append(e)
+        if why_left:
+            summary['drops_left'] = sum(why_left.values())
+            st['drops_left'] = st.get('drops_left', 0) + summary['drops_left']
+            totals_left = st.setdefault('drops_left_why', {})
+            for why, n in why_left.items():
+                totals_left[why] = totals_left.get(why, 0) + n
         summary['matched'] = len(matched)
         read_to = {'inode': info.st_ino, 'offset': end, 'listed': listed}
         if not matched:
@@ -411,10 +681,14 @@ class Watch:
             text += '; what the IPS drops: %d connection%s cut in all' % (
                 self.status.get('drops_cut', 0), '' if self.status.get('drops_cut', 0) == 1 else 's')
             if self.status.get('drops_left'):
-                text += ', %d drop%s not cut (not TCP, or an event rule of Suricata\'s)' % (
-                    self.status['drops_left'], '' if self.status['drops_left'] == 1 else 's')
+                why = self.status.get('drops_left_why') or {}
+                text += ', %d drop%s not cut%s' % (
+                    self.status['drops_left'], '' if self.status['drops_left'] == 1 else 's',
+                    ' (%s)' % ', '.join('%s: %d' % (w, why[w]) for w in sorted(why)) if why else '')
             if self.drops_problem:
                 text += ' - ' + self.drops_problem
+            else:
+                text += '; ' + scopes_said(self.scopes_rec)
         return 'cut by TLS fingerprint: ' + text
 
     def save(self):
@@ -448,6 +722,13 @@ def main(argv):
         return 0
     if '--seen' in argv:
         print(json.dumps(seen(), indent=1))
+        return 0
+    if '--rule-scopes' in argv:
+        try:
+            print(json.dumps(refresh_scopes(force='--force' in argv), sort_keys=True))
+        except Exception as e:      # never fail cron
+            log(f'rule scopes: stopped - {e}')
+            print(json.dumps({'message': f'rule scopes: stopped - {e}'}))
         return 0
     seconds = 0
     if '--for' in argv:
