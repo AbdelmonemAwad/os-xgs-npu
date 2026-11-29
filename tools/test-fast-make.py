@@ -13,14 +13,17 @@ path asks instead. This reads contrib/npuep/npuflow.c and holds it to:
   slot held or with this second's makes spent - and kicking the fast task for a queued slot;
 - the fast task running the let-go pass only when a let-go connection's frame asked for it, and the
   makes always, each with npuflow_make, a run's and a second's budget spent, a refusal holding the slot;
+- the makes resting a hundredth of a second after every run: a run begun sooner makes nothing and
+  leaves the queue, so that a slow coprocessor does not have runs that make follow each other unbroken;
 - the sweep clearing the held slots, still making on its own, and staying one second;
 - the knobs and counters registered with the defaults the XGS 3300's driver has;
 
 Then the asking and the run themselves - npuflow_fast_ask, npuflow_fast_make and their helpers, cut out
 of npuflow.c - are compiled with stand-ins for the rest of the driver, every warning fatal, and run: when
 a tuple is asked for, what a run makes and spends, what a refusal holds, a full table, a switched-off
-setting, and the flow lock let go around each make. And scripts/xgs/status.py is held to the most
-connections the driver makes now, from a made-up sysctl tree.
+setting, the flow lock let go around each make, the rest after a run, and the runs' pace simulated with
+makes that take no time and with makes that let ticks go by. And scripts/xgs/status.py is held to the
+most connections the driver makes now, from a made-up sysctl tree.
 
 What is not had here: a build against FreeBSD's headers (done on an appliance with the kernel's sources)
 and any run on an XGS 136 - contrib/npuep/test-fast-make.sh is that.
@@ -90,6 +93,10 @@ for name, want in (('NPUFLOW_FAST_MAKE_LOG2', '4'), ('NPUFLOW_FAST_MAKE_PER_RUN'
                    ('NPUFLOW_FAST_MAKE_PER_SEC', '8000')):
     m = re.search(r'#define\s+' + name + r'\s+(\S+)', src)
     check(f'{name} is {want}', m is not None and m.group(1) == want, m.group(1) if m else 'not defined')
+# The rest after a run: a hundredth of a second, a tick at least.
+m = re.search(r'#define\s+NPUFLOW_FAST_GAP\s+(.+)$', src, flags=re.M)
+check('NPUFLOW_FAST_GAP is a hundredth of a second, a tick at least',
+      m is not None and m.group(1).strip() == '(hz / 100 > 0 ? hz / 100 : 1)', m.group(1) if m else 'not defined')
 
 ask = squash(body(src, 'npuflow_fast_ask'))
 check('npuflow_fast_ask is defined', bool(ask))
@@ -121,24 +128,27 @@ check('npuflow_cand_push kicks for a queued slot as for a let-go connection',
 check('npuflow_cand_push says when the let-go pass is wanted',
       'atomic_store_rel_int(&sc->fast_letgo, 1);' in push)
 # The pace scripts/xgs/status.py's ceiling is computed from: a kick a hundredth of a second after the
-# last run ended, and the kick let go as a run starts, so one more can follow it - two a hundredth.
+# last run ended; one let go as a run starts may follow it straight after, but makes nothing (below).
 check('npuflow_cand_push kicks a hundredth of a second after the last run at the soonest',
-      '(u_int)(ticks - sc->fast_last) >= (u_int)(hz / 100 > 0 ? hz / 100 : 1);' in push)
+      '(u_int)(ticks - sc->fast_last) >= (u_int)NPUFLOW_FAST_GAP;' in push)
 
 fast = squash(body(src, 'npuflow_fast'))
 check('npuflow_fast runs the let-go pass only when it was asked for',
       'if (atomic_readandclear_int(&sc->fast_letgo) != 0) npuflow_letgo(sc);' in fast)
-check('npuflow_fast runs the makes between sweeps', 'npuflow_fast_make(sc);' in fast)
-at = [fast.find(n) for n in ('atomic_store_rel_int(&sc->fast_kicked, 0);', 'npuflow_fast_make(sc);',
-                             'sc->fast_last = ticks;')]
-check('npuflow_fast lets the kick go before its work and marks the run\'s end after it - the pace '
-      'status.py counts on', -1 not in at and at == sorted(at), at)
+check('npuflow_fast runs the makes between sweeps, with the time the run began',
+      'npuflow_fast_make(sc, start);' in fast)
+at = [fast.find(n) for n in ('atomic_store_rel_int(&sc->fast_kicked, 0);', 'start = ticks;', 'npuflow_letgo(sc);',
+                             'npuflow_fast_make(sc, start);', 'sc->fast_last = ticks;')]
+check('npuflow_fast lets the kick go, then takes the run\'s start before the let-go pass, makes, and marks '
+      'the run\'s end after it - the pace status.py counts on', -1 not in at and at == sorted(at), at)
 
 run = squash(body(src, 'npuflow_fast_make'))
 check('npuflow_fast_make is defined', bool(run))
 for what, needle in (
         ('lets the queue go with flow.fast_make 0 or the sweep stopped',
          'if (sc->fast_make == 0 || sc->period <= 0 || sc->conn == NULL) { npuflow_fast_drop(sc, 0);'),
+        ('makes nothing, and leaves the queue, in a run begun within a hundredth of the last one\'s end',
+         'if ((u_int)(start - sc->fast_last) < (u_int)NPUFLOW_FAST_GAP) { FLOW_UNLOCK(sc); return; }'),
         ('takes no more than a run may', 'n < run'),
         ('nor more than this second has left', 'sc->fm_left != 0'),
         ('spends the second\'s makes', 'sc->fm_left--;'),
@@ -150,6 +160,10 @@ for what, needle in (
         ('holds a refused slot for the sweep', 'npuflow_fm_hold(sc, sc->fm_slot[i]);'),
         ('stops for the second at a full table', 'if (err == ENOSPC) { sc->fm_left = 0;')):
     check(f'npuflow_fast_make {what}', needle in run)
+at = [run.find(n) for n in ('npuflow_fast_drop(sc, 0);', '(u_int)(start - sc->fast_last) <',
+                            'npuflow_fast_refill(sc);', 'npuflow_make(')]
+check('npuflow_fast_make lets a switched-off queue go first, and rests before it spends or makes anything',
+      -1 not in at and at == sorted(at), at)
 m = re.search(r'run = (.*?);', run)
 check('a run takes 1 to the queue\'s length',
       m is not None and 'NPUFLOW_FAST_MAKE_QLEN' in m.group(1) and '== 0 ? 1' in m.group(1))
@@ -501,11 +515,12 @@ test_what_it_does_not_ask_for(void)
 	CHECK(frame(1) == 0, "nothing before the table is allocated");
 }
 
+/* A run of the makes alone, begun now. */
 static void
 run(void)
 {
 	sx_xlock(&SC.sx);
-	npuflow_fast_make(&SC);
+	npuflow_fast_make(&SC, ticks);
 	sx_xunlock(&SC.sx);
 	CHECK(!locked, "a run ends with the flow lock let go");
 }
@@ -662,6 +677,54 @@ test_switched_off(void)
 	    "flow.fast_make 0 lets the queue go, nothing made and nothing counted spent");
 }
 
+/*
+ * The rest: a run begun within a hundredth of the last one's end makes nothing and leaves the queue -
+ * the run a kick queued while a long one was under way, which starts the moment that one ends.
+ */
+static void
+test_the_rest(void)
+{
+	int f, gap = NPUFLOW_FAST_GAP;
+
+	reset();
+	cand(3, 9, IPPROTO_TCP, 15);
+	frame(3);
+	SC.fast_last = ticks - gap + 1;
+	run();
+	CHECK(makes == 0 && SC.fm_n == 1 && SC.cand[3].fm_due == 1 && SC.fast_make_tries == 0 &&
+	    SC.fm_left == NPUFLOW_FAST_MAKE_PER_SEC && SC.fast_make_spent == 0,
+	    "a run begun a tick short of a hundredth after the last one's end makes nothing, spends nothing "
+	    "and leaves the queue as it was");
+	SC.fast_last = ticks - gap;
+	run();
+	CHECK(makes == 1 && SC.fm_n == 0 && SC.cand[3].fm_due == 0, "a run begun a hundredth after it makes");
+	reset();
+	for (f = 0; f < 16; f++)
+		push(50, IPPROTO_TCP, 0);
+	CHECK(SC.fm_n == 1 && queued_task, "a slot asked for and the task queued");
+	SC.fast_last = ticks;	/* while a run was under way, which has just ended */
+	SC.fast_letgo = 1;	/* and a let-go connection's frame asked for the pass */
+	task();
+	CHECK(letgo_runs == 1 && makes == 0 && SC.fm_n == 1 && SC.cand[50].fm_due == 1,
+	    "the run straight after it runs the let-go pass and leaves the makes queued");
+	CHECK(SC.fast_last == ticks && SC.fast_runs == 1, "and marks its own end, from which the rest counts");
+	ticks += gap - 1;
+	push(51, IPPROTO_TCP, 0);
+	CHECK(!queued_task, "a frame within the hundredth kicks nothing");
+	ticks += 1;
+	push(51, IPPROTO_TCP, 0);
+	CHECK(queued_task, "a frame a hundredth on kicks");
+	task();
+	CHECK(makes == 1 && made_ids[0] == 1050 && SC.fm_n == 0, "and that run makes the slot that waited");
+	reset();
+	cand(4, 4, IPPROTO_TCP, 15);
+	frame(4);
+	SC.fast_make = 0;
+	SC.fast_last = ticks;
+	run();
+	CHECK(SC.fm_n == 0 && SC.cand[4].fm_due == 0, "a switched-off setting lets the queue go even within the rest");
+}
+
 static void
 test_the_sweep_stopped(void)
 {
@@ -746,17 +809,31 @@ sim_tick(void)
 		push(sim_port++, IPPROTO_TCP, 0);
 }
 
+/* What one window of the simulation saw. */
+struct pace {
+	uint64_t runs, made;
+	int make_runs;		/* runs that tried to make anything */
+	int busy;		/* ticks inside them: the channel at work for the makes */
+	int longest;		/* the longest of them */
+	int rest_least;		/* the least rest before one, from the last run's end */
+	int too_soon;		/* those begun within a hundredth of the last run's end */
+};
+
 /*
  * span ticks of new connections, per_tick a tick, each asking at its first frame so that the queue
  * never runs dry, with a make that lets a tick go by every makes_per_tick (0: makes take no time).
- * Every punted frame is a chance to kick, and the fast task runs as soon as it is queued.
+ * Every punted frame is a chance to kick, and the fast task runs as soon as it is queued - straight
+ * after the run during which it was kicked, as the task queue's thread runs it.
  */
 static void
-sim_window(int span, int per_tick, int makes_per_tick, uint64_t *runs, uint64_t *made)
+sim_window(int span, int per_tick, int makes_per_tick, struct pace *p)
 {
-	int end;
+	int end, t0, last_end, gap = NPUFLOW_FAST_GAP;
+	uint64_t tries0;
 
 	reset();
+	memset(p, 0, sizeof(*p));
+	p->rest_least = -1;
 	SC.fast_make_log2 = 0;
 	sim = 1;
 	sim_per_tick = per_tick;
@@ -764,45 +841,79 @@ sim_window(int span, int per_tick, int makes_per_tick, uint64_t *runs, uint64_t 
 	sim_mk = 0;
 	sim_port = 1000;
 	end = ticks + span;
+	last_end = SC.fast_last;
 	while (ticks < end) {
-		if (queued_task)
+		if (queued_task) {
+			t0 = ticks;
+			tries0 = SC.fast_make_tries;
 			task();
-		else
+			if (SC.fast_make_tries != tries0) {
+				p->make_runs++;
+				p->busy += ticks - t0;
+				if (ticks - t0 > p->longest)
+					p->longest = ticks - t0;
+				if (p->rest_least < 0 || t0 - last_end < p->rest_least)
+					p->rest_least = t0 - last_end;
+				if (t0 - last_end < gap)
+					p->too_soon++;
+			}
+			last_end = ticks;
+		} else
 			sim_tick();
 	}
 	sim = 0;
-	*runs = SC.fast_runs;
-	*made = SC.fast_made;
+	p->runs = SC.fast_runs;
+	p->made = SC.fast_made;
 }
 
 static void
 test_the_pace(void)
 {
 	static const int cost[] = { 0, 1, 2, 4, 8, 16 };
-	uint64_t runs, made, most_runs, most_made;
+	struct pace p;
+	uint64_t most_runs, most_make_runs, most_made;
 	unsigned i;
-	int span = 2000, gap = hz / 100 > 0 ? hz / 100 : 1;
-	char what[200];
+	int span = 2000, gap = NPUFLOW_FAST_GAP;
+	char what[300];
 
-	/* status.py's ceiling: two runs a hundredth, sixteen a run, the second's 8,000 never reached */
-	most_runs = 2 * (uint64_t)span / gap + 2;
-	most_made = most_runs * NPUFLOW_FAST_MAKE_PER_RUN;
+	/*
+	 * status.py's ceiling: a run that makes a hundredth after the last run's end at the soonest,
+	 * sixteen a run, the second's 8,000 never reached. A run kicked during one that makes may start
+	 * straight after it, so the runs of every kind are two a hundredth at most.
+	 */
+	most_make_runs = (uint64_t)span / gap + 1;
+	most_made = most_make_runs * NPUFLOW_FAST_MAKE_PER_RUN;
+	most_runs = 2 * most_make_runs;
 	for (i = 0; i < sizeof(cost) / sizeof(cost[0]); i++) {
-		sim_window(span, 3, cost[i], &runs, &made);
-		snprintf(what, sizeof(what), "makes a tick every %d: %ju runs and %ju made in %d ticks, "
-		    "at most %ju and %ju", cost[i], (uintmax_t)runs, (uintmax_t)made, span,
-		    (uintmax_t)most_runs, (uintmax_t)most_made);
-		CHECK(runs > 2 && runs <= most_runs && made <= most_made, what);
+		sim_window(span, 3, cost[i], &p);
+		snprintf(what, sizeof(what), "makes a tick every %d: %ju runs, %d of them making, %ju made in %d "
+		    "ticks (at most %ju runs that make and %ju made); the makes' runs took %d ticks, the longest "
+		    "%d, the least rest before one %d", cost[i], (uintmax_t)p.runs, p.make_runs, (uintmax_t)p.made,
+		    span, (uintmax_t)most_make_runs, (uintmax_t)most_made, p.busy, p.longest, p.rest_least);
+		CHECK(p.make_runs > 2 && (uint64_t)p.make_runs <= most_make_runs && p.runs <= most_runs &&
+		    p.made <= most_made, what);
+		CHECK(p.too_soon == 0 && p.rest_least >= gap,
+		    "no run that makes begins within a hundredth of the last run's end");
+		/* each run that makes rests a hundredth first: rests and runs together fit in the window */
+		CHECK((uint64_t)p.make_runs * gap + p.busy <= (uint64_t)span + p.longest + gap,
+		    "the control channel rests a hundredth for every run that makes, however long the runs take");
 		/* the first runs find the queue still filling; every one after takes its sixteen */
-		CHECK(made <= runs * NPUFLOW_FAST_MAKE_PER_RUN && made >= (runs - 2) * NPUFLOW_FAST_MAKE_PER_RUN,
+		CHECK(p.made <= (uint64_t)p.make_runs * NPUFLOW_FAST_MAKE_PER_RUN &&
+		    p.made >= (uint64_t)(p.make_runs - 2) * NPUFLOW_FAST_MAKE_PER_RUN,
 		    "a run takes flow.fast_make_per_run while the queue holds that many");
 		CHECK(SC.fast_make_spent == 0, "the pace binds before flow.fast_make_per_sec's 8,000");
 		if (cost[i] == 0)
-			CHECK(runs + 1 >= (uint64_t)span / gap && runs <= (uint64_t)span / gap + 1,
-			    "runs that take no time: one a hundredth");
-		if (cost[i] == 4)
-			CHECK(runs > (uint64_t)span / gap + 1,
-			    "runs that take time: a frame during one queues the next straight after it");
+			CHECK(p.runs + 1 >= (uint64_t)span / gap && p.runs <= (uint64_t)span / gap + 1 &&
+			    p.runs == (uint64_t)p.make_runs, "runs that take no time: one a hundredth, each making");
+		if (cost[i] > 0) {
+			CHECK(p.runs > (uint64_t)p.make_runs,
+			    "runs that take time: a frame during one queues the next straight after it, which "
+			    "makes nothing");
+			CHECK(p.longest >= NPUFLOW_FAST_MAKE_PER_RUN / cost[i] &&
+			    (uint64_t)p.make_runs <= (uint64_t)span / (gap + NPUFLOW_FAST_MAKE_PER_RUN / cost[i]) + 2,
+			    "and the longer a run takes, the fewer runs make: one each run's length and a "
+			    "hundredth, the first two finding the queue still filling");
+		}
 		CHECK(letgo_runs == 0, "and no let-go pass for any of them");
 		printf("pace: %s\n", what);
 	}
@@ -818,6 +929,7 @@ main(void)
 	test_the_budgets();
 	test_a_full_table_and_a_silent_channel();
 	test_switched_off();
+	test_the_rest();
 	test_the_sweep_stopped();
 	test_through_the_receive_path();
 	test_the_pace();
@@ -834,7 +946,8 @@ if CC is None:
     print('skip the asking and the run compiled: no C compiler here')
 elif all(cut):
     defines = '\n'.join(define(n) for n in ('NPUFLOW_FAST_MAKE_LOG2', 'NPUFLOW_FAST_MAKE_PER_RUN',
-                                             'NPUFLOW_FAST_MAKE_PER_SEC', 'NPUFLOW_FAST_MAKE_QLEN'))
+                                             'NPUFLOW_FAST_MAKE_PER_SEC', 'NPUFLOW_FAST_MAKE_QLEN',
+                                             'NPUFLOW_FAST_GAP'))
     asserts = '\n'.join(re.findall(r'^CTASSERT\(NPUFLOW_CAND_MAX.*$', RAW, re.M))
     harness = (STANDINS.replace('@DEFINES@', defines) + asserts + '\n#line 1 "npuflow.c, cut"\n' +
                '\n'.join(cut) + HARNESS)
@@ -883,20 +996,21 @@ def made_at_most(**changed):
     return status.npuep_made_at_most()
 
 
-# The ceiling the code has: sixteen a run, two runs a hundredth of a second - 3,200 - and the sweep's 256;
-# not the 8,000 of flow.fast_make_per_sec, which the runs reach only above forty a run.
+# The ceiling the code has: sixteen a run, a hundred runs that make a second - 1,600 - and the sweep's 256;
+# not the 8,000 of flow.fast_make_per_sec, which the runs reach only above eighty a run.
 for what, changed, want in (
-        ('the defaults: the sweep\'s 256 and the runs\' 3,200, a second', {}, (3456, 'second')),
-        ('forty a run is the most the pace allows under the second\'s 8,000',
-         {'flow_fast_make_per_run': 40}, (8256, 'second')),
-        ('above forty a run, flow.fast_make_per_sec binds', {'flow_fast_make_per_run': 100}, (8256, 'second')),
-        ('a run of 0 is one, as the run takes it', {'flow_fast_make_per_run': 0}, (456, 'second')),
+        ('the defaults: the sweep\'s 256 and the runs\' 1,600, a second', {}, (1856, 'second')),
+        ('forty a run: 4,000', {'flow_fast_make_per_run': 40}, (4256, 'second')),
+        ('eighty a run is the most the pace allows under the second\'s 8,000',
+         {'flow_fast_make_per_run': 80}, (8256, 'second')),
+        ('above eighty a run, flow.fast_make_per_sec binds', {'flow_fast_make_per_run': 100}, (8256, 'second')),
+        ('a run of 0 is one, as the run takes it', {'flow_fast_make_per_run': 0}, (356, 'second')),
         ('a run is 256 at most, as the run takes it',
-         {'flow_fast_make_per_run': 1000, 'flow_fast_make_per_sec': 100000}, (51456, 'second')),
+         {'flow_fast_make_per_run': 1000, 'flow_fast_make_per_sec': 100000}, (25856, 'second')),
         ('a lower second\'s figure binds below the pace', {'flow_fast_make_per_sec': 1000}, (1256, 'second')),
-        ('a sweep every half second makes twice the sweep\'s', {'flow_period': 500}, (3712, 'second')),
-        ('kern.hz 100: a hundredth is one tick, the same 200 runs', {'kern_hz': 100, 'flow_period': 100},
-         (3456, 'second')),
+        ('a sweep every half second makes twice the sweep\'s', {'flow_period': 500}, (2112, 'second')),
+        ('kern.hz 100: a hundredth is one tick, the same 100 runs', {'kern_hz': 100, 'flow_period': 100},
+         (1856, 'second')),
         ('flow.fast_make 0: the sweep\'s alone', {'flow_fast_make': 0}, (256, 'sweep')),
         ('flow.period 0: nothing made between sweeps', {'flow_period': 0}, (256, 'sweep')),
         ('a driver without flow.fast_make: the sweep\'s alone',

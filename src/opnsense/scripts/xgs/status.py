@@ -406,12 +406,12 @@ def npuep_made_at_most():
     """How many connections the ARMADA driver makes at most on its own, and in what. The sweep makes
     flow.make_per_sweep, one sweep every flow.period ticks - a second by default. Since issue #885,
     while flow.fast_make is on and the sweep runs, the runs between sweeps make more, and what bounds
-    them is their pace: flow.fast_make_per_run a run (1 to 256), and at most two runs a hundredth of
-    a second - a kick waits a hundredth after the last run ended, and one more can be queued while
-    a run is under way (npuflow.c, at NPUFLOW_FAST_MAKE_PER_RUN) - and never more than
-    flow.fast_make_per_sec in a second. Their sum a second: 256 and 3,200 with the defaults, not the
-    8,000 of flow.fast_make_per_sec, which the runs reach only above forty a run. A driver without
-    them, or with them off, makes a sweep's alone."""
+    them is their pace: flow.fast_make_per_run a run (1 to 256), and a run makes only when it began
+    a hundredth of a second or more after the last run ended, so a hundred such runs a second at
+    most, fewer while the coprocessor is slow to answer (npuflow.c, at NPUFLOW_FAST_MAKE_PER_RUN) -
+    and never more than flow.fast_make_per_sec in a second. Their sum a second: 256 and 1,600 with
+    the defaults, not the 8,000 of flow.fast_make_per_sec, which the runs reach only above eighty a
+    run. A driver without them, or with them off, makes a sweep's alone."""
     per_sweep = sysctl_int("%s.flow.make_per_sweep" % NPUEP)
     if per_sweep is None:
         return None, "sweep"
@@ -424,7 +424,7 @@ def npuep_made_at_most():
         return per_sweep, "sweep"
     run = 1 if per_run == 0 else min(per_run, 256)
     gap = max(hz // 100, 1)
-    between = min(per_sec, run * 2 * hz // gap)
+    between = min(per_sec, run * hz // gap)
     return per_sweep * hz // period + between, "second"
 
 

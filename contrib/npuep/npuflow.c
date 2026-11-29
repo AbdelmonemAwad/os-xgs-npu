@@ -269,12 +269,15 @@ struct npuflow_conn {
  * both are sysctls, flow.fast_make_per_run and flow.fast_make_per_sec. The queue holds as many
  * slots as a run can be allowed to take.
  *
- * What binds first is the pace of the runs, not the third figure. A kick waits a hundredth of a
- * second after the last run ended (npuflow_cand_push), and one more can be queued while a run is
- * under way (npuflow_fast lets the kick go before it starts), so there are at most two runs a
- * hundredth of a second: 200 a second, 3,200 connections with sixteen a run, fewer while the
- * channel takes its time over each answer. The 8,000 a second binds only with more than forty a
- * run. scripts/xgs/status.py shows the owner that ceiling, not the third figure.
+ * What binds first is the pace of the runs, not the third figure. A run makes nothing unless it
+ * began a hundredth of a second or more after the last run ended, whatever that run did
+ * (NPUFLOW_FAST_GAP). A kick waits as long (npuflow_cand_push); one queued while a run is under way
+ * starts straight after it and runs the let-go pass if that was asked for, but leaves the makes
+ * queued for the next. So the runs that make are a hundredth apart at least: 100 a second, 1,600
+ * connections with sixteen a run. And when the coprocessor's answers slow, a run takes longer and
+ * the next that makes still waits its hundredth from that run's end, so the control channel rests
+ * after every run however long it took, and fewer are made. The 8,000 a second binds only with
+ * more than eighty a run. scripts/xgs/status.py shows the owner that ceiling, not the third figure.
  *
  * And nothing is asked for or made while the sweep is stopped (flow.period 0): the keepalive that
  * takes a connection out once pf lets its state go, the candidates' ageing and the clearing of a
@@ -285,6 +288,11 @@ struct npuflow_conn {
 #define	NPUFLOW_FAST_MAKE_PER_RUN	16
 #define	NPUFLOW_FAST_MAKE_PER_SEC	8000
 #define	NPUFLOW_FAST_MAKE_QLEN		256
+/*
+ * The fast task's rest: a hundredth of a second, one tick at least. A kick waits it after a run has
+ * ended (npuflow_cand_push), and a run begun sooner makes nothing (npuflow_fast_make).
+ */
+#define	NPUFLOW_FAST_GAP		(hz / 100 > 0 ? hz / 100 : 1)
 /*
  * And at most this many connections asked of pf by the keepalive per sweep, from where the last
  * sweep stopped: a million connections asked every second would be the whole of a core.
@@ -406,7 +414,7 @@ struct npuflow_softc {
 	uint64_t		 remade;	/* let go by the fast path, made again from new identities */
 	uint64_t		 revived, revive_failed, fast_runs;
 	uint64_t		 remake_held;	/* given back soon after made: left with the host a while */
-	int			 fast_last;	/* ticks at the last let-go pass a kick ran */
+	int			 fast_last;	/* ticks at the end of the fast task's last run */
 	uint64_t		 held_us_last, held_us_max;	/* the sweep's upkeep, under sx */
 	uint64_t		 sloppy_marked;	/* pf states told to stop judging sequence numbers */
 	int			 pf_sloppy;	/* 1 (default) marks them; 0 only to measure without */
@@ -924,12 +932,14 @@ npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 		 * 201 milliseconds at a time. A slot asked for and not kicked for waits in the queue,
 		 * and a later frame - of any flow - kicks for it once the hundredth has gone by. The
 		 * hundredth is counted from the end of the last run, and npuflow_fast lets the kick go
-		 * as it starts, so a frame while a run is under way can queue the next straight after
-		 * it: two runs a hundredth at most, the ceiling NPUFLOW_FAST_MAKE_PER_RUN's comment
-		 * and scripts/xgs/status.py give.
+		 * as it starts, so a frame while a long run is under way can queue the next straight
+		 * after it; that one runs the let-go pass if it was asked for and leaves the makes to
+		 * a run a hundredth later (npuflow_fast_make), so the makes rest a hundredth after
+		 * every run however long the coprocessor took over it - the ceiling
+		 * NPUFLOW_FAST_MAKE_PER_RUN's comment and scripts/xgs/status.py give.
 		 */
 		kick = (letgo || sc->fm_n != 0) &&
-		    (u_int)(ticks - sc->fast_last) >= (u_int)(hz / 100 > 0 ? hz / 100 : 1);
+		    (u_int)(ticks - sc->fast_last) >= (u_int)NPUFLOW_FAST_GAP;
 	}
 	FLOW_UNLOCK(sc);
 	if (letgo)
@@ -4481,11 +4491,16 @@ out:
  * other. A refused attempt holds its slot until the sweep has been round, so that one asking is one
  * attempt however many runs go by; a full table spends the second; and a channel that did not
  * answer ends the run, the slots it had taken held for the sweep. With flow.fast_make 0, or the
- * sweep stopped (flow.period 0), the queue is let go and nothing is made. Under sc->sx, inside
- * curvnet.
+ * sweep stopped (flow.period 0), the queue is let go and nothing is made.
+ *
+ * And a run that began (start, in ticks) less than a hundredth of a second after the last run
+ * ended makes nothing and leaves the queue as it is, for the next kick a hundredth on: a run
+ * queued while a long one was under way starts the moment that one ends, and making in it would
+ * keep the control channel busy without a break exactly when the coprocessor's answers have
+ * slowed. Under sc->sx, inside curvnet.
  */
 static void
-npuflow_fast_make(struct npuflow_softc *sc)
+npuflow_fast_make(struct npuflow_softc *sc, int start)
 {
 	struct npuep_flow_cand *c;
 	uint32_t s;
@@ -4494,6 +4509,10 @@ npuflow_fast_make(struct npuflow_softc *sc)
 	FLOW_LOCK(sc);
 	if (sc->fast_make == 0 || sc->period <= 0 || sc->conn == NULL) {
 		npuflow_fast_drop(sc, 0);
+		FLOW_UNLOCK(sc);
+		return;
+	}
+	if ((u_int)(start - sc->fast_last) < (u_int)NPUFLOW_FAST_GAP) {
 		FLOW_UNLOCK(sc);
 		return;
 	}
@@ -4548,20 +4567,24 @@ npuflow_fast_make(struct npuflow_softc *sc)
 
 /*
  * The receive path's kick (npuflow_cand_push): the let-go connections now, not at the next sweep,
- * when a frame of one asked for that; and the connections asked for between sweeps (flow.fast_make).
+ * when a frame of one asked for that; and the connections asked for between sweeps (flow.fast_make),
+ * if the run began a hundredth of a second or more after the last one ended - counted from before
+ * the let-go pass, so that a long pass is no rest for the makes either.
  */
 static void
 npuflow_fast(void *arg, int pending __unused)
 {
 	struct npuflow_softc *sc = arg;
+	int start;
 
 	CURVNET_SET(vnet0);
 	sx_xlock(&sc->sx);
 	atomic_store_rel_int(&sc->fast_kicked, 0);
+	start = ticks;
 	if (!sc->detaching && sc->autom) {
 		if (atomic_readandclear_int(&sc->fast_letgo) != 0)
 			npuflow_letgo(sc);
-		npuflow_fast_make(sc);
+		npuflow_fast_make(sc, start);
 	}
 	sc->fast_runs++;
 	sc->fast_last = ticks;
@@ -6203,12 +6226,13 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    "time the count doubles. An instrument");
 		SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_make_per_run", CTLFLAG_RW,
 		    &sc->fast_make_per_run, 0, "connections one run between sweeps may try to make, "
-		    "1 to 256. There are two runs a hundredth of a second at most, so this times 200 is "
-		    "the most made between sweeps in a second, with 16 3,200");
+		    "1 to 256. A run makes only a hundredth of a second or more after the last run "
+		    "ended, so a hundred runs a second at most: this times 100 is the most made between "
+		    "sweeps in a second, with 16 1,600, and fewer while the coprocessor is slow to answer");
 		SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_make_per_sec", CTLFLAG_RW,
 		    &sc->fast_make_per_sec, 0, "connections the runs of one second may try to make "
 		    "between sweeps, besides the sweep's flow.make_per_sweep. The runs' pace binds "
-		    "first, flow.fast_make_per_run times 200, so this only with more than 40 a run");
+		    "first, flow.fast_make_per_run times 100, so this only with more than 80 a run");
 		SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_make_left", CTLFLAG_RD,
 		    &sc->fm_left, 0, "what the runs of this second may still try to make");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_made", CTLFLAG_RD,
