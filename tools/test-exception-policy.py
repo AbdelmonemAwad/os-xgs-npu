@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
-"""scripts/xgs/status.py's exception_policy on a made-up suricata.yaml and conf.d: what Suricata does
-at its own limits, as XGS: Settings shows it beside "Drop when the inspection stops".
+"""scripts/xgs/status.py's exception_policy on a made-up suricata.yaml and the files it includes: what
+Suricata does at its own limits, as XGS: Settings shows it beside "Drop when the inspection stops".
 
     python3 tools/test-exception-policy.py
 
@@ -57,16 +57,20 @@ app-layer:
 OVERLAY = "stream.midstream: true\nstream.midstream-policy: pass-flow\n"
 
 
+def write(path, text):
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+
+
 with tempfile.TemporaryDirectory() as tmp:
     main = os.path.join(tmp, 'suricata.yaml')
     confd = os.path.join(tmp, 'conf.d')
     os.makedirs(confd)
 
-    check('no suricata.yaml: nothing read', st.exception_policy(main, confd), None)
+    check('no suricata.yaml: nothing read', st.exception_policy(main), None)
 
-    with open(main, 'w', encoding='utf-8') as f:
-        f.write(MAIN)
-    got = st.exception_policy(main, confd)
+    write(main, MAIN)
+    got = st.exception_policy(main)
     check('the master switch, its comment cut', got['master'], 'ignore')
     check('each limit set apart, by its path from the indent', got['set'], {
         'stream.midstream-policy': 'ignore',
@@ -74,15 +78,48 @@ with tempfile.TemporaryDirectory() as tmp:
         'app-layer.error-policy': 'drop-packet',
     })
 
-    with open(os.path.join(confd, 'xgs-inspector.yaml'), 'w', encoding='utf-8') as f:
-        f.write(OVERLAY)
-    got = st.exception_policy(main, confd)
-    check('a dotted key in conf.d wins over suricata.yaml', got['set']['stream.midstream-policy'], 'pass-flow')
-    check('and leaves the master switch', got['master'], 'ignore')
+    # conf.d as OPNsense's IDS template lists it at the end of suricata.yaml: installed_rules.yaml by
+    # a relative name, then the folder's files by their full names in the folder's own order (here
+    # b-first.yaml before a-second.yaml). c-not-listed.yaml came into the folder after the last
+    # reload, so Suricata does not read it. As the 2026-11-29 lab's copies on the second XGS 3300,
+    # where suricata --dump-config gave exactly these values.
+    write(os.path.join(confd, 'xgs-inspector.yaml'), OVERLAY)
+    write(os.path.join(confd, 'b-first.yaml'), 'stream.memcap-policy: drop-packet\ndefrag:\n  memcap-policy: drop-flow\n')
+    write(os.path.join(confd, 'a-second.yaml'), 'defrag.memcap-policy: pass-packet\nflow:\n  memcap-policy: bypass\n')
+    write(os.path.join(confd, 'c-not-listed.yaml'), 'app-layer.error-policy: drop-flow\n')
+    write(os.path.join(tmp, 'installed_rules.yaml'), '%YAML 1.1\n---\nrule-files:\n  - emerging-scan.rules\n')
+    listed = [os.path.join(confd, n) for n in ('xgs-inspector.yaml', 'b-first.yaml', 'a-second.yaml')]
+    write(main, MAIN + '\ninclude:\n  - installed_rules.yaml\n' + ''.join('  - %s\n' % n for n in listed))
+    got = st.exception_policy(main)
+    check('a dotted key in an included file wins over suricata.yaml', got['set']['stream.midstream-policy'], 'pass-flow')
+    check('the include list\'s order decides, not the names\' order', got['set']['defrag.memcap-policy'], 'pass-packet')
+    check('a file in conf.d the list does not name is not read', got['set']['app-layer.error-policy'], 'drop-packet')
+    check('every value as Suricata read them', got, {'master': 'ignore', 'set': {
+        'stream.midstream-policy': 'pass-flow',
+        'stream.reassembly.memcap-policy': 'drop-flow',
+        'stream.memcap-policy': 'drop-packet',
+        'defrag.memcap-policy': 'pass-packet',
+        'flow.memcap-policy': 'bypass',
+        'app-layer.error-policy': 'drop-packet',
+    }})
 
-    with open(main, 'w', encoding='utf-8') as f:
-        f.write('%YAML 1.1\n---\nstream:\n  memcap: 64mb\n')
-    got = st.exception_policy(main, confd)
+    # An include read where it stands: a line after it in suricata.yaml wins. A scalar include by a
+    # relative name, a flow list, a key: !include read under that key, a named file that is missing
+    # passed over, and a file that includes itself read without end.
+    write(os.path.join(tmp, 'early.yaml'), 'app-layer:\n  error-policy: drop-flow\nexception-policy: pass-flow\n')
+    write(os.path.join(tmp, 'stream.yaml'), 'midstream-policy: reject   # under stream\n')
+    write(os.path.join(tmp, 'again.yaml'), 'flow.memcap-policy: drop-flow\ninclude: again.yaml\n')
+    write(main, '%YAML 1.1\n---\ninclude: early.yaml\napp-layer:\n  error-policy: ignore\n'
+                'stream: !include stream.yaml\ninclude: [missing.yaml, "again.yaml"]\n')
+    got = st.exception_policy(main)
+    check('an include read where it stands, a later line winning', got, {'master': 'pass-flow', 'set': {
+        'app-layer.error-policy': 'ignore',
+        'stream.midstream-policy': 'reject',
+        'flow.memcap-policy': 'drop-flow',
+    }})
+
+    write(main, '%YAML 1.1\n---\nstream:\n  memcap: 64mb\n')
+    got = st.exception_policy(main)
     check('no master switch: None, the page says Suricata\'s default', got['master'], None)
 
 print('%d failure(s)' % failures if failures else 'every check passed')

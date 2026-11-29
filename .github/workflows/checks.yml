@@ -223,7 +223,7 @@ jobs:
       - name: The IPS ports' MTU warning
         run: python3 tools/test-ids-mtu.py
 
-      # What Suricata does at its own limits, read from suricata.yaml and conf.d for XGS: Settings.
+      # What Suricata does at its own limits, read from suricata.yaml and the files it includes, for XGS: Settings.
       - name: Suricata's exception policy as Settings shows it
         run: python3 tools/test-exception-policy.py
 

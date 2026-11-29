@@ -212,8 +212,9 @@ Trust: Certificates, VPN: IPsec: Connections and XGS: Settings - each reaching i
 not what it saves with.
 On **Security**, under **Drop when the inspection stops** - which is about a Suricata that is not reading -
 **Suricata at its own limits** shows what a running Suricata does when one of its own limits is reached: its
-exception policy, read from suricata.yaml and conf.d, the master switch and each limit set apart from it,
-every value with what it does in words. This plugin sets none of them.
+exception policy, read from suricata.yaml and the conf.d files its include list names, in the order Suricata
+reads them, the master switch and each limit set apart from it, every value with what it does in words.
+This plugin sets none of them.
 Since 2026-10-19 that tab has **Cut open connections when listed**: block lists whose additions cut
 the connections already open ([measured](../measurements/lists-cut-2026-10-19.md)), and **Cut
 connections by TLS fingerprint**: JA4 fingerprints whose connections are cut, read from the
