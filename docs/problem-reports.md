@@ -102,7 +102,8 @@ was there before.
 ### A restart without a shutdown
 
 `rc.reboot`, `rc.halt` and `rc.shutdown` all run `rc.syshook stop`, and `stop/90-xgs-report` writes the
-time down there. At boot, a boot before this one that left no such line, and no `shutdown` record in
+time down there, and the boot it ends (below, *A reboot in order whatever the clock did*). At boot, a
+boot before this one that left no such line, and no `shutdown` record in
 the login accounting (`reboot(8)` at a shell bypasses the hook but not that), did not shut down. The
 report says what is known about why:
 
@@ -167,6 +168,23 @@ program's own "panic: " line there was taken for the kernel's. The report's evid
 with the line on them, and the buffer went with the memory - and still reads as an orderly shutdown.
 Both were found in a review of the code and are tested with stand-ins (`tools/test-reporter.py`, and
 the early hook in `tools/test-hooks.py`), not yet on an appliance.
+
+**A reboot in order whatever the clock did** (#701). The line and the shutdown record are told from
+the boot's start by the clock, and a clock stepped back within the boot puts them before it: an XGS
+126 started by a clock an hour ahead, the clock was put back, and its reboot was filed as a reset on
+2026-11-14. Two things now say it without the clock. The look at each boot writes the boot's start,
+as it keeps it in `boots.json`, into the kernel's environment (`xgs.report.boot`), which every boot
+gets new from the loader and no step moves; `stop/90-xgs-report` writes it after the time, and a
+line that names a boot ended that boot and no other. Where the look did not run, or kenv refused the
+name, the line is the time alone and is told by the clock as before. And where the line does not
+settle it, the kernel's own sync of the disks ("Syncing disks", "All buffers synced") in the message
+buffer the restart kept, no panic there, and the chipset's record of a reboot (bit 19) without the
+reset pin or the watchdog after it (16, 25) say the kernel rebooted in order. That needs the buffer,
+which a restart does not always keep. On the second XGS 3300 on 2026-11-29 a boot started by a
+clock an hour ahead, was looked at, had the clock stepped back by ntpd, and was rebooted: no report,
+where the release's reporter, run on that boot's own records, filed `unexpected reset warm bits 19`;
+the buffer had kept the sync. The line that names its boot is tested with stand-ins
+(`tools/test-reporter.py`, the stop hook itself among them), not yet on an appliance.
 
 **What the host's chipset recorded** goes in too, since 2026-10-18. The AMD FCH beside the host's
 processor keeps the cause of the last reset in `FCH::PM::S5_RESET_STATUS` - power-management register

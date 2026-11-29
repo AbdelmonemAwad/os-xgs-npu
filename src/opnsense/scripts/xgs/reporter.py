@@ -1461,18 +1461,38 @@ def from_crash(seen):
 
 # -------------------------------------------------------------------------------- the reset check
 
+# In the kernel's environment, this boot's start as its look wrote it down - boots.json's last_boot
+# (from_reset). The stop hook 90-xgs-report copies it into its line, and the next look knows by it which
+# boot that line ended, whatever the clock did within that boot (#701). The loader gives every boot an
+# environment of its own, so the name is this boot's or not there: no clock step moves it.
+LOOKED = 'xgs.report.boot'
+
+
 def clean_since(previous, until=None):
     """Whether the boot that started at `previous` ended in an orderly shutdown - began one: what is
     read here is written as a shutdown starts, and the kernel's part comes after it (from_reset).
     `until`: the next boot's start, where that boot is not this one but one that went before it got as
     far as this check - its end is then found before it or not at all."""
-    # Written by rc.syshook.d/stop/90-xgs-report, which rc.reboot, rc.halt and rc.shutdown all run.
+    # Written by rc.syshook.d/stop/90-xgs-report, which rc.reboot, rc.halt and rc.shutdown all run:
+    # the time, and the boot it ended as that boot's look wrote it down (LOOKED), where the look ran.
     try:
         with open(os.path.join(STATE, 'clean-shutdown'), 'r', encoding='utf-8') as handle:
-            marker = handle.read().strip()
+            words = handle.read().split()
     except OSError:
-        marker = ''
-    if marker.isdigit() and int(marker) >= previous and (until is None or int(marker) < until):
+        words = []
+    # A LINE THAT NAMES ITS BOOT ENDED THAT BOOT, AND NO OTHER, WHATEVER THE CLOCK SAID. Told by its time
+    # alone, a line written after the clock went back within the boot falls before the boot's start: an
+    # XGS 126's started by a clock an hour ahead, the clock was put back, and its reboot was filed as a
+    # reset (#701, 2026-11-14). The kernel's sync in the message buffer says it too (kernel_rebooted()),
+    # but only where the restart kept the buffer, and the second XGS 3300 did not keep it through one of
+    # its orderly reboots of 2026-11-29. The other way, a clock put forward within a boot puts its line
+    # after the start of a later boot that went before its own look, and told by the time the line was
+    # taken for that later boot's end. A line with its time alone - a boot whose look did not run, or a
+    # stop hook from before 2026-11-30 - is told by the clock, as before.
+    if len(words) > 1 and words[1].isdigit():
+        if int(words[1]) == previous:
+            return True
+    elif words and words[0].isdigit() and int(words[0]) >= previous and (until is None or int(words[0]) < until):
         return True
     # A shutdown that did not pass through rc.syshook (reboot(8) at a shell) still leaves its utx
     # record. last(1) prints it with the year when asked, before the time - "shutdown time  Sat Oct
@@ -1706,7 +1726,9 @@ def from_reset():
     seen = record.get('dumps') if isinstance(record.get('dumps'), list) else None
     left = record.get('dump_left') if isinstance(record.get('dump_left'), bool) else None
     previous = chain[-1] if chain else 0
-    ended = bool(previous and boot and previous != boot)
+    # A look run again in the boot whose look wrote `previous` down - by hand, after the clock was
+    # stepped and moved kern.boottime - is in that same boot: none ended since (LOOKED).
+    ended = bool(previous and boot and previous != boot and kenv(LOOKED) != str(previous))
     orderly = ended and clean_since(previous)
     boots = run(['/sbin/dmesg', '-a']).split('---<<BOOT>>---') if ended else []
     kept = len(boots) > 2
@@ -1806,6 +1828,9 @@ def from_reset():
     # and what this boot's savecore saved and left, for the next boot's look to tell a dump of its own
     save('boots.json', {'last_boot': boot, 'previous': previous, 'dumps': sorted(dumps_saved()),
                         'dump_left': on_device})
+    # and this boot as written down there, for its stop hook to name in its line (LOOKED)
+    if boot:
+        run(['/bin/kenv', '%s=%d' % (LOOKED, boot)])
     # The shutdown's record, this boot's own from the early hook, and the boots judged above: this
     # boot got as far as its look.
     for name in ('clean-shutdown', 'boot-started', 'boots-unreported'):
