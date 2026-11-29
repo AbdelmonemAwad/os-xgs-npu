@@ -268,6 +268,18 @@ struct npuflow_conn {
  * (octep.h, at OCTEP_FAST_MAKE_LOG2). What they cost this family's flow lock is not measured yet;
  * both are sysctls, flow.fast_make_per_run and flow.fast_make_per_sec. The queue holds as many
  * slots as a run can be allowed to take.
+ *
+ * What binds first is the pace of the runs, not the third figure. A kick waits a hundredth of a
+ * second after the last run ended (npuflow_cand_push), and one more can be queued while a run is
+ * under way (npuflow_fast lets the kick go before it starts), so there are at most two runs a
+ * hundredth of a second: 200 a second, 3,200 connections with sixteen a run, fewer while the
+ * channel takes its time over each answer. The 8,000 a second binds only with more than forty a
+ * run. scripts/xgs/status.py shows the owner that ceiling, not the third figure.
+ *
+ * And nothing is asked for or made while the sweep is stopped (flow.period 0): the keepalive that
+ * takes a connection out once pf lets its state go, the candidates' ageing and the clearing of a
+ * refused slot are all the sweep's, so with no sweep nothing new goes into hardware, as before -
+ * the OCTEON TX driver's fast task likewise does nothing while its poll is not running.
  */
 #define	NPUFLOW_FAST_MAKE_LOG2		4
 #define	NPUFLOW_FAST_MAKE_PER_RUN	16
@@ -798,16 +810,17 @@ npuflow_fast_drop(struct npuflow_softc *sc, int spent)
  * its 32nd, its 64th. Not for a frame that ends a connection, nor for a protocol but TCP and UDP;
  * not for a connection given back soon after it was made and waiting out its hold (npuflow_letgo),
  * nor one flow.netmap_gate keeps with the host; not for a slot whose attempt was refused, until
- * the sweep has been round; and not once this second's makes are spent. Two tuples that take
- * turns in one slot never count far, and are the sweep's, as every connection was before. Caller
- * holds FLOW_LOCK. 1 when the slot was queued.
+ * the sweep has been round; and not once this second's makes are spent. Nothing while the sweep
+ * is stopped (flow.period 0), which alone takes a connection out once pf lets its state go and
+ * clears a refused slot. Two tuples that take turns in one slot never count far, and are the
+ * sweep's, as every connection was before. Caller holds FLOW_LOCK. 1 when the slot was queued.
  */
 static int
 npuflow_fast_ask(struct npuflow_softc *sc, struct npuep_flow_cand *c, uint32_t s)
 {
 	uint32_t need;
 
-	if (sc->fast_make == 0 || sc->conn == NULL || c->fm_due || c->closing ||
+	if (sc->fast_make == 0 || sc->period <= 0 || sc->conn == NULL || c->fm_due || c->closing ||
 	    (c->tuple.proto != IPPROTO_TCP && c->tuple.proto != IPPROTO_UDP))
 		return (0);
 	need = 1u << (sc->fast_make_log2 < 16 ? sc->fast_make_log2 : 16);
@@ -909,7 +922,11 @@ npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 		 * and a connection given back and waiting to be revived punts every frame - measured
 		 * with a wait in the table, 131,974 passes in 12 seconds and the table held for up to
 		 * 201 milliseconds at a time. A slot asked for and not kicked for waits in the queue,
-		 * and a later frame - of any flow - kicks for it once the hundredth has gone by.
+		 * and a later frame - of any flow - kicks for it once the hundredth has gone by. The
+		 * hundredth is counted from the end of the last run, and npuflow_fast lets the kick go
+		 * as it starts, so a frame while a run is under way can queue the next straight after
+		 * it: two runs a hundredth at most, the ceiling NPUFLOW_FAST_MAKE_PER_RUN's comment
+		 * and scripts/xgs/status.py give.
 		 */
 		kick = (letgo || sc->fm_n != 0) &&
 		    (u_int)(ticks - sc->fast_last) >= (u_int)(hz / 100 > 0 ? hz / 100 : 1);
@@ -4463,7 +4480,9 @@ out:
  * once they are spent the queue is let go, and the sweep takes those candidates as it takes every
  * other. A refused attempt holds its slot until the sweep has been round, so that one asking is one
  * attempt however many runs go by; a full table spends the second; and a channel that did not
- * answer ends the run, the slots it had taken held for the sweep. Under sc->sx, inside curvnet.
+ * answer ends the run, the slots it had taken held for the sweep. With flow.fast_make 0, or the
+ * sweep stopped (flow.period 0), the queue is let go and nothing is made. Under sc->sx, inside
+ * curvnet.
  */
 static void
 npuflow_fast_make(struct npuflow_softc *sc)
@@ -4473,7 +4492,7 @@ npuflow_fast_make(struct npuflow_softc *sc)
 	int i, k, n, ci, err, run;
 
 	FLOW_LOCK(sc);
-	if (sc->fast_make == 0 || sc->conn == NULL) {
+	if (sc->fast_make == 0 || sc->period <= 0 || sc->conn == NULL) {
 		npuflow_fast_drop(sc, 0);
 		FLOW_UNLOCK(sc);
 		return;
@@ -6175,7 +6194,8 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    "of its directions has had a run of frames punted, instead of at the next sweep - TCP "
 		    "and UDP, at most flow.fast_make_per_run a run and flow.fast_make_per_sec a second, "
 		    "the sweep's own makes besides (issue #885). 0 leaves the making to the sweep, which "
-		    "is how the difference is measured. Needs flow.auto");
+		    "is how the difference is measured. Needs flow.auto, and the sweep: nothing is made "
+		    "between sweeps while flow.period is 0");
 		SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_make_log2", CTLFLAG_RW,
 		    &sc->fast_make_log2, 0, "how many frames one tuple must have had punted in a row - "
 		    "since it took its candidate slot, or since the table last held its connection - "
@@ -6183,10 +6203,12 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    "time the count doubles. An instrument");
 		SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_make_per_run", CTLFLAG_RW,
 		    &sc->fast_make_per_run, 0, "connections one run between sweeps may try to make, "
-		    "1 to 256");
+		    "1 to 256. There are two runs a hundredth of a second at most, so this times 200 is "
+		    "the most made between sweeps in a second, with 16 3,200");
 		SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_make_per_sec", CTLFLAG_RW,
 		    &sc->fast_make_per_sec, 0, "connections the runs of one second may try to make "
-		    "between sweeps, besides the sweep's flow.make_per_sweep");
+		    "between sweeps, besides the sweep's flow.make_per_sweep. The runs' pace binds "
+		    "first, flow.fast_make_per_run times 200, so this only with more than 40 a run");
 		SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_make_left", CTLFLAG_RD,
 		    &sc->fm_left, 0, "what the runs of this second may still try to make");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_made", CTLFLAG_RD,

@@ -55,8 +55,12 @@ average answer took 138 microseconds over the first 399 commands after a boot, a
 to 256 connections a second (`flow.make_per_sweep`). Since
 [issue 885](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/885) a new connection is also made between
 sweeps, when one of its directions has had sixteen frames handed to the host, as the XGS 3300 makes one
-between polls: up to 16 a run and 8,000 a second besides the sweep's (`flow.fast_make_per_run`,
-`flow.fast_make_per_sec`), the XGS 3300's figures. What they cost the XGS 136 is not measured yet.
+between polls: up to 16 a run (`flow.fast_make_per_run`), and a run waits a hundredth of a second after
+the last one ended, with one more queued while one is under way - at most two runs a hundredth, so at
+most 3,200 a second besides the sweep's, fewer while each answer takes its time. The 8,000 a second of
+`flow.fast_make_per_sec`, the XGS 3300's figure, binds only with more than 40 a run. Nothing is made
+between sweeps while the sweep is stopped (`flow.period` 0). What they cost the XGS 136 is not
+measured yet.
 
 **Transmit rings.** The OCTEON TX host sends on as many of the board's datapath rings as it has
 CPUs, up to seven beside the first: on the XGS 3300, forwarding with offload off went from 4.31 to
@@ -90,7 +94,8 @@ All are loader tunables (System: Settings: Tunables, then a reboot) or sysctls t
 | `dev.octep.0.dp.fast_make_per_sec` | OCTEON TX | connections made a second at most | 8000 |
 | `hw.npuep.flow_max` | ARMADA | connection table size, 1,024 to 2,000,000 | the board's, capped by a 16th of memory |
 | `dev.npuep.0.flow.make_per_sweep` | ARMADA | ~~connections made a second at most~~ connections a sweep makes at most, one sweep a second | 256 |
-| `dev.npuep.0.flow.fast_make_per_sec` | ARMADA | connections made between sweeps a second at most, besides the sweep's | 8000 |
+| `dev.npuep.0.flow.fast_make_per_run` | ARMADA | connections one run between sweeps makes at most, two runs a hundredth of a second at most: 3,200 a second at the default, besides the sweep's | 16 |
+| `dev.npuep.0.flow.fast_make_per_sec` | ARMADA | connections made between sweeps a second at most, besides the sweep's; below the runs' pace only with more than 40 a run | 8000 |
 | `hw.npuep.giu.txq` | ARMADA | transmit queues the stack sends on; 1 sends everything on the first, as before 2026-10-18 | 4, capped by CPUs |
 
 The driver says on every boot which it used and why:

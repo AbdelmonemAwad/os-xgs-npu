@@ -95,6 +95,7 @@ ask = squash(body(src, 'npuflow_fast_ask'))
 check('npuflow_fast_ask is defined', bool(ask))
 for what, needle in (
         ('asks nothing with flow.fast_make 0', 'sc->fast_make == 0'),
+        ('nor while the sweep is stopped (flow.period 0)', 'sc->period <= 0'),
         ('nor before the table is allocated', 'sc->conn == NULL'),
         ('nor twice for one candidate', 'c->fm_due'),
         ('nor for a frame that ends a connection', 'c->closing'),
@@ -119,16 +120,25 @@ check('npuflow_cand_push kicks for a queued slot as for a let-go connection',
       'kick = (letgo || sc->fm_n != 0) &&' in push)
 check('npuflow_cand_push says when the let-go pass is wanted',
       'atomic_store_rel_int(&sc->fast_letgo, 1);' in push)
+# The pace scripts/xgs/status.py's ceiling is computed from: a kick a hundredth of a second after the
+# last run ended, and the kick let go as a run starts, so one more can follow it - two a hundredth.
+check('npuflow_cand_push kicks a hundredth of a second after the last run at the soonest',
+      '(u_int)(ticks - sc->fast_last) >= (u_int)(hz / 100 > 0 ? hz / 100 : 1);' in push)
 
 fast = squash(body(src, 'npuflow_fast'))
 check('npuflow_fast runs the let-go pass only when it was asked for',
       'if (atomic_readandclear_int(&sc->fast_letgo) != 0) npuflow_letgo(sc);' in fast)
 check('npuflow_fast runs the makes between sweeps', 'npuflow_fast_make(sc);' in fast)
+at = [fast.find(n) for n in ('atomic_store_rel_int(&sc->fast_kicked, 0);', 'npuflow_fast_make(sc);',
+                             'sc->fast_last = ticks;')]
+check('npuflow_fast lets the kick go before its work and marks the run\'s end after it - the pace '
+      'status.py counts on', -1 not in at and at == sorted(at), at)
 
 run = squash(body(src, 'npuflow_fast_make'))
 check('npuflow_fast_make is defined', bool(run))
 for what, needle in (
-        ('lets the queue go with flow.fast_make 0', 'if (sc->fast_make == 0 || sc->conn == NULL) { npuflow_fast_drop(sc, 0);'),
+        ('lets the queue go with flow.fast_make 0 or the sweep stopped',
+         'if (sc->fast_make == 0 || sc->period <= 0 || sc->conn == NULL) { npuflow_fast_drop(sc, 0);'),
         ('takes no more than a run may', 'n < run'),
         ('nor more than this second has left', 'sc->fm_left != 0'),
         ('spends the second\'s makes', 'sc->fm_left--;'),
@@ -183,6 +193,10 @@ STANDINS = r"""
 #include <string.h>
 typedef unsigned int u_int;
 #define CTASSERT(x) _Static_assert(x, #x)
+#define __unused __attribute__((__unused__))
+#define bzero(p, n) memset((p), 0, (n))
+#define CURVNET_SET(v) ((void)0)
+#define CURVNET_RESTORE() ((void)0)
 #define IPPROTO_TCP 6
 #define IPPROTO_UDP 17
 #define ENOSPC 28
@@ -195,17 +209,29 @@ static int ticks = 5000, hz = 1000, locked, failures;
 #define FLOW_LOCK(sc) do { CHECK(!locked, "the flow lock taken twice"); locked = 1; } while (0)
 #define FLOW_UNLOCK(sc) do { CHECK(locked, "the flow lock let go unheld"); locked = 0; } while (0)
 struct npuep_pf_tuple { uint32_t sip, dip; uint16_t sport, dport; uint8_t af, proto; };
+struct npuep_tcp_seg { int valid; };
 struct npuep_flow_cand {
 	struct npuep_pf_tuple tuple;
-	uint32_t id, frames, fm_run;
-	uint8_t closing, nm_port, fm_due;
-	int hold_until;
+	uint32_t id, rev, frames, fm_run;
+	uint16_t tag, vlan;
+	uint8_t closing, nm_port, fm_due, mac[12];
+	int port, when, hold_until;
+	struct npuep_tcp_seg seg;
 };
-struct npuflow_conn { struct npuep_pf_tuple tuple[2]; };
+struct npuflow_conn { struct npuep_pf_tuple tuple[2]; int making, when; };
+struct taskqueue;
+struct task { int unused; };
+struct sx { int held; };
 @DEFINES@
 struct npuflow_softc {
 	struct npuflow_conn *conn;
 	struct npuep_flow_cand cand[NPUFLOW_CAND_MAX];
+	int autom, detaching, period, fast_last;
+	uint64_t seen_again, replaced, pushed, fast_runs;
+	struct sx sx;
+	struct taskqueue *tq;
+	struct task fast_task;
+	volatile u_int fast_kicked, fast_letgo;
 	int fast_make;
 	u_int fast_make_log2, fast_make_per_run, fast_make_per_sec, fm_left;
 	int fm_sec, fm_n;
@@ -216,10 +242,18 @@ struct npuflow_softc {
 	uint64_t fast_made, fast_make_asked, fast_make_tries, fast_make_refused, fast_make_spent;
 	uint64_t fast_make_qfull, auto_made;
 };
-/* The rest of the driver, as far as these reach: the table, the make and its time. */
+static struct npuflow_softc *npuflow_sc;
+/*
+ * The rest of the driver and the kernel, as far as these reach: the table, the make and its time,
+ * the let-go pass, the candidate's slot, the task queue, the atomics and sx. And the rest of the box
+ * while a make waits for its answer (sim): every so many makes a tick goes by, and in it new
+ * connections' frames come in on the other CPUs.
+ */
 static struct npuflow_conn TABLE[1];
-static int in_table = -1, make_err, makes, made_marks;
+static int in_table = -1, make_err, makes, made_marks, letgo_runs, queued_task, enqueues;
+static int sim, sim_makes_per_tick, sim_mk;
 static uint32_t made_ids[64];
+static void sim_tick(void);
 static int
 npuflow_conn_find(struct npuflow_softc *sc, const struct npuep_pf_tuple *t)
 {
@@ -231,6 +265,7 @@ static int
 npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, void *sb)
 {
 	CHECK(!locked, "a make called with the flow lock held - it sleeps in a command");
+	CHECK(sc->sx.held, "a make outside sx");
 	CHECK(sc->cand[slot].id == id, "the make named the candidate it was given");
 	CHECK(sb == NULL, "a make between sweeps writes no answer");
 	if (makes < 64)
@@ -239,7 +274,11 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, void *sb)
 	if (make_err == 0) {
 		in_table = sc->cand[slot].tuple.sport;
 		TABLE[0].tuple[0] = sc->cand[slot].tuple;
+		TABLE[0].making = 0;
+		TABLE[0].when = ticks;
 	}
+	if (sim && sim_makes_per_tick > 0 && ++sim_mk % sim_makes_per_tick == 0)
+		sim_tick();
 	return (make_err);
 }
 static void
@@ -250,6 +289,66 @@ npuflow_cand_made(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2])
 	CHECK(locked, "the make's time kept without the flow lock");
 	made_marks++;
 }
+static void
+npuflow_letgo(struct npuflow_softc *sc)
+{
+	CHECK(sc->sx.held && !locked, "the let-go pass under sx, the flow lock its own");
+	letgo_runs++;
+}
+static uint32_t
+npuflow_cand_slot(const struct npuep_pf_tuple *t)
+{
+	return (t->sport % NPUFLOW_CAND_MAX);
+}
+static int
+npuflow_tuple_same(const struct npuep_pf_tuple *a, const struct npuep_pf_tuple *b)
+{
+	return (a->sip == b->sip && a->dip == b->dip && a->sport == b->sport && a->dport == b->dport &&
+	    a->af == b->af && a->proto == b->proto);
+}
+static int
+taskqueue_enqueue(struct taskqueue *tq, struct task *t)
+{
+	(void)tq;
+	(void)t;
+	CHECK(!locked, "the task queued with the flow lock held");
+	enqueues++;
+	queued_task = 1;
+	return (0);
+}
+static inline void
+atomic_store_rel_int(volatile u_int *p, u_int v)
+{
+	*p = v;
+}
+static inline u_int
+atomic_readandclear_int(volatile u_int *p)
+{
+	u_int v = *p;
+
+	*p = 0;
+	return (v);
+}
+static inline int
+atomic_cmpset_int(volatile u_int *p, u_int old, u_int new)
+{
+	if (*p != old)
+		return (0);
+	*p = new;
+	return (1);
+}
+static void
+sx_xlock(struct sx *x)
+{
+	CHECK(!x->held, "sx taken twice");
+	x->held = 1;
+}
+static void
+sx_xunlock(struct sx *x)
+{
+	CHECK(x->held, "sx let go unheld");
+	x->held = 0;
+}
 """
 
 HARNESS = r"""
@@ -259,7 +358,12 @@ static void
 reset(void)
 {
 	memset(&SC, 0, sizeof(SC));
+	memset(TABLE, 0, sizeof(TABLE));
+	npuflow_sc = &SC;
 	SC.conn = TABLE;
+	SC.autom = 1;
+	SC.period = hz;
+	SC.fast_last = ticks - hz;
 	SC.fast_make = 1;
 	SC.fast_make_log2 = NPUFLOW_FAST_MAKE_LOG2;
 	SC.fast_make_per_run = NPUFLOW_FAST_MAKE_PER_RUN;
@@ -270,6 +374,34 @@ reset(void)
 	make_err = 0;
 	makes = 0;
 	made_marks = 0;
+	letgo_runs = 0;
+	queued_task = 0;
+	enqueues = 0;
+	sim = 0;
+}
+
+/* A punted frame of the connection from `port`, through the receive path's own npuflow_cand_push. */
+static void
+push(uint16_t port, uint8_t proto, int closing)
+{
+	struct npuep_pf_tuple t;
+	struct npuep_tcp_seg seg = { 0 };
+	uint8_t mac[12] = { 0 };
+
+	memset(&t, 0, sizeof(t));
+	t.sport = port;
+	t.proto = proto;
+	npuflow_cand_push(1, 0, 1000u + port, 1, &t, closing, &seg, mac, 0);
+}
+
+/* The fast task, as its queue's thread runs it once it was queued. */
+static void
+task(void)
+{
+	CHECK(queued_task, "the fast task run without being queued");
+	queued_task = 0;
+	npuflow_fast(&SC, 0);
+	CHECK(!locked && !SC.sx.held, "the fast task ends with both locks let go");
 }
 
 /* A candidate in slot s for a connection from port `port`, with `frames` punted. */
@@ -372,7 +504,9 @@ test_what_it_does_not_ask_for(void)
 static void
 run(void)
 {
+	sx_xlock(&SC.sx);
 	npuflow_fast_make(&SC);
+	sx_xunlock(&SC.sx);
 	CHECK(!locked, "a run ends with the flow lock let go");
 }
 
@@ -528,6 +662,152 @@ test_switched_off(void)
 	    "flow.fast_make 0 lets the queue go, nothing made and nothing counted spent");
 }
 
+static void
+test_the_sweep_stopped(void)
+{
+	int f;
+
+	reset();
+	SC.period = 0;
+	for (f = 0; f < 64; f++)
+		push(43, IPPROTO_TCP, 0);
+	CHECK(SC.fm_n == 0 && SC.fast_make_asked == 0 && enqueues == 0,
+	    "flow.period 0: nothing asked for and no kick, at the 16th frame or after");
+	reset();
+	for (f = 0; f < 16; f++)
+		push(44, IPPROTO_TCP, 0);
+	CHECK(SC.fm_n == 1 && queued_task, "asked for while the sweep ran");
+	SC.period = 0;
+	task();
+	CHECK(makes == 0 && SC.fm_n == 0 && SC.cand[44].fm_due == 0 && SC.fast_make_spent == 0,
+	    "and stopping the sweep lets it go unmade, nothing counted spent");
+}
+
+static void
+test_through_the_receive_path(void)
+{
+	int f;
+
+	reset();
+	for (f = 1; f <= 15; f++)
+		push(40, IPPROTO_TCP, 0);
+	CHECK(SC.fm_n == 0 && enqueues == 0, "fifteen frames of a new connection ask for nothing");
+	push(40, IPPROTO_TCP, 0);
+	CHECK(SC.fm_n == 1 && SC.fm_q[0] == 40 && enqueues == 1 && SC.fast_kicked == 1,
+	    "the sixteenth queues its slot and kicks the fast task");
+	for (f = 0; f < 16; f++)
+		push(40, IPPROTO_TCP, 0);
+	CHECK(SC.fm_n == 1 && enqueues == 1, "the next frames neither queue it again nor kick again");
+	task();
+	CHECK(makes == 1 && made_ids[0] == 1040 && SC.fast_kicked == 0 && SC.fast_last == ticks &&
+	    SC.fast_runs == 1, "the run makes it, lets the kick go and marks its end");
+	CHECK(letgo_runs == 0, "a kick for a make alone runs no let-go pass over the table");
+	push(40, IPPROTO_TCP, 0);
+	CHECK(SC.cand[40].fm_run == 0 && SC.fast_letgo == 0 && !queued_task,
+	    "a frame of a connection the table holds starts its count again; one just made is not let go");
+	ticks += hz / 4;
+	push(40, IPPROTO_TCP, 0);
+	CHECK(SC.fast_letgo == 1 && queued_task, "a quarter of a second on, its frame asks for the let-go pass");
+	task();
+	CHECK(letgo_runs == 1 && SC.fast_letgo == 0 && makes == 1, "which the run makes, and nothing more");
+	reset();
+	SC.fast_last = ticks;	/* a run has just ended */
+	for (f = 0; f < 16; f++)
+		push(41, IPPROTO_TCP, 0);
+	CHECK(SC.fm_n == 1 && enqueues == 0, "a slot asked for within a hundredth of the last run waits");
+	ticks += hz / 100;
+	push(42, IPPROTO_TCP, 0);
+	CHECK(enqueues == 1, "and a later frame of any flow kicks for it once the hundredth is over");
+	task();
+	CHECK(makes == 1 && made_ids[0] == 1041, "the slot that waited is made");
+	reset();
+	SC.detaching = 1;
+	for (f = 0; f < 16; f++)
+		push(45, IPPROTO_TCP, 0);
+	CHECK(SC.fm_n == 0 && enqueues == 0, "nothing while the driver is going away");
+	reset();
+	for (f = 0; f < 15; f++)
+		push(46, IPPROTO_TCP, 0);
+	push(46, IPPROTO_TCP, 1);
+	CHECK(SC.fm_n == 0, "a sixteenth frame that ends the connection asks for nothing");
+}
+
+/* The rest of the box: a tick goes by, and frames of new connections come in. */
+static int sim_per_tick;
+static uint16_t sim_port;
+
+static void
+sim_tick(void)
+{
+	int k;
+
+	ticks++;
+	for (k = 0; k < sim_per_tick; k++)
+		push(sim_port++, IPPROTO_TCP, 0);
+}
+
+/*
+ * span ticks of new connections, per_tick a tick, each asking at its first frame so that the queue
+ * never runs dry, with a make that lets a tick go by every makes_per_tick (0: makes take no time).
+ * Every punted frame is a chance to kick, and the fast task runs as soon as it is queued.
+ */
+static void
+sim_window(int span, int per_tick, int makes_per_tick, uint64_t *runs, uint64_t *made)
+{
+	int end;
+
+	reset();
+	SC.fast_make_log2 = 0;
+	sim = 1;
+	sim_per_tick = per_tick;
+	sim_makes_per_tick = makes_per_tick;
+	sim_mk = 0;
+	sim_port = 1000;
+	end = ticks + span;
+	while (ticks < end) {
+		if (queued_task)
+			task();
+		else
+			sim_tick();
+	}
+	sim = 0;
+	*runs = SC.fast_runs;
+	*made = SC.fast_made;
+}
+
+static void
+test_the_pace(void)
+{
+	static const int cost[] = { 0, 1, 2, 4, 8, 16 };
+	uint64_t runs, made, most_runs, most_made;
+	unsigned i;
+	int span = 2000, gap = hz / 100 > 0 ? hz / 100 : 1;
+	char what[200];
+
+	/* status.py's ceiling: two runs a hundredth, sixteen a run, the second's 8,000 never reached */
+	most_runs = 2 * (uint64_t)span / gap + 2;
+	most_made = most_runs * NPUFLOW_FAST_MAKE_PER_RUN;
+	for (i = 0; i < sizeof(cost) / sizeof(cost[0]); i++) {
+		sim_window(span, 3, cost[i], &runs, &made);
+		snprintf(what, sizeof(what), "makes a tick every %d: %ju runs and %ju made in %d ticks, "
+		    "at most %ju and %ju", cost[i], (uintmax_t)runs, (uintmax_t)made, span,
+		    (uintmax_t)most_runs, (uintmax_t)most_made);
+		CHECK(runs > 2 && runs <= most_runs && made <= most_made, what);
+		/* the first runs find the queue still filling; every one after takes its sixteen */
+		CHECK(made <= runs * NPUFLOW_FAST_MAKE_PER_RUN && made >= (runs - 2) * NPUFLOW_FAST_MAKE_PER_RUN,
+		    "a run takes flow.fast_make_per_run while the queue holds that many");
+		CHECK(SC.fast_make_spent == 0, "the pace binds before flow.fast_make_per_sec's 8,000");
+		if (cost[i] == 0)
+			CHECK(runs + 1 >= (uint64_t)span / gap && runs <= (uint64_t)span / gap + 1,
+			    "runs that take no time: one a hundredth");
+		if (cost[i] == 4)
+			CHECK(runs > (uint64_t)span / gap + 1,
+			    "runs that take time: a frame during one queues the next straight after it");
+		CHECK(letgo_runs == 0, "and no let-go pass for any of them");
+		printf("pace: %s\n", what);
+	}
+}
+
 int
 main(void)
 {
@@ -538,6 +818,9 @@ main(void)
 	test_the_budgets();
 	test_a_full_table_and_a_silent_channel();
 	test_switched_off();
+	test_the_sweep_stopped();
+	test_through_the_receive_path();
+	test_the_pace();
 	printf("%d failures\n", failures);
 	return (failures != 0);
 }
@@ -545,8 +828,8 @@ main(void)
 
 CC = shutil.which('cc') or shutil.which('gcc') or shutil.which('clang')
 cut = [function(n) for n in ('npuflow_fm_held', 'npuflow_fm_hold', 'npuflow_fast_refill', 'npuflow_fast_drop',
-                             'npuflow_fast_ask', 'npuflow_fast_make')]
-check('the asking and the run are cut out of npuflow.c', all(cut))
+                             'npuflow_fast_ask', 'npuflow_cand_push', 'npuflow_fast_make', 'npuflow_fast')]
+check('the asking, the receive path\'s push, the run and the fast task are cut out of npuflow.c', all(cut))
 if CC is None:
     print('skip the asking and the run compiled: no C compiler here')
 elif all(cut):
@@ -563,14 +846,16 @@ elif all(cut):
         built = subprocess.run([CC, '-std=gnu11', '-Wall', '-Wextra', '-Wno-unused-parameter',
                                 '-Wno-unused-function', '-Werror', '-o', exe, c_file],
                                capture_output=True, text=True)
-        check('the asking and the run compile with every warning fatal', built.returncode == 0,
+        check('the cut-out code compiles with every warning fatal', built.returncode == 0,
               built.stderr.strip())
         if built.returncode == 0:
             ran = subprocess.run([exe], capture_output=True, text=True, timeout=60)
             for line in ran.stdout.splitlines():
                 if line.startswith('FAIL'):
                     print(line)
-            check('the asking and the run do what they say', ran.returncode == 0 and '0 failures' in ran.stdout,
+                elif line.startswith('pace: '):
+                    print('     ' + line)
+            check('the cut-out code does what it says', ran.returncode == 0 and '0 failures' in ran.stdout,
                   ran.stdout.strip().splitlines()[-1] if ran.stdout.strip() else ran.stderr.strip())
 
 
@@ -579,15 +864,48 @@ def tree(values):
     status.sysctl_int = lambda name: int(values[name]) if name in values else None
 
 
-tree({'dev.npuep.0.flow.make_per_sweep': '256', 'dev.npuep.0.flow.fast_make': '1',
-      'dev.npuep.0.flow.fast_make_per_sec': '8000'})
-check('status: the sweep\'s and the second\'s makes, a second', status.npuep_made_at_most(), (8256, 'second'))
-tree({'dev.npuep.0.flow.make_per_sweep': '256', 'dev.npuep.0.flow.fast_make': '0',
-      'dev.npuep.0.flow.fast_make_per_sec': '8000'})
-check('status: flow.fast_make 0, the sweep\'s alone', status.npuep_made_at_most(), (256, 'sweep'))
-tree({'dev.npuep.0.flow.make_per_sweep': '256'})
-check('status: a driver without it, the sweep\'s alone', status.npuep_made_at_most(), (256, 'sweep'))
-tree({})
-check('status: no driver, nothing', status.npuep_made_at_most(), (None, 'sweep'))
+DEFAULTS = {'kern.hz': '1000', 'dev.npuep.0.flow.make_per_sweep': '256', 'dev.npuep.0.flow.period': '1000',
+            'dev.npuep.0.flow.fast_make': '1', 'dev.npuep.0.flow.fast_make_per_run': '16',
+            'dev.npuep.0.flow.fast_make_per_sec': '8000'}
+
+
+def made_at_most(**changed):
+    """status.npuep_made_at_most() on the driver's defaults, with the leaves named changed (None removes
+    one): flow_fast_make_per_run=... is dev.npuep.0.flow.fast_make_per_run, kern_hz=... is kern.hz."""
+    values = dict(DEFAULTS)
+    for key, value in changed.items():
+        name = 'kern.hz' if key == 'kern_hz' else 'dev.npuep.0.' + key.replace('flow_', 'flow.', 1)
+        if value is None:
+            values.pop(name, None)
+        else:
+            values[name] = str(value)
+    tree(values)
+    return status.npuep_made_at_most()
+
+
+# The ceiling the code has: sixteen a run, two runs a hundredth of a second - 3,200 - and the sweep's 256;
+# not the 8,000 of flow.fast_make_per_sec, which the runs reach only above forty a run.
+for what, changed, want in (
+        ('the defaults: the sweep\'s 256 and the runs\' 3,200, a second', {}, (3456, 'second')),
+        ('forty a run is the most the pace allows under the second\'s 8,000',
+         {'flow_fast_make_per_run': 40}, (8256, 'second')),
+        ('above forty a run, flow.fast_make_per_sec binds', {'flow_fast_make_per_run': 100}, (8256, 'second')),
+        ('a run of 0 is one, as the run takes it', {'flow_fast_make_per_run': 0}, (456, 'second')),
+        ('a run is 256 at most, as the run takes it',
+         {'flow_fast_make_per_run': 1000, 'flow_fast_make_per_sec': 100000}, (51456, 'second')),
+        ('a lower second\'s figure binds below the pace', {'flow_fast_make_per_sec': 1000}, (1256, 'second')),
+        ('a sweep every half second makes twice the sweep\'s', {'flow_period': 500}, (3712, 'second')),
+        ('kern.hz 100: a hundredth is one tick, the same 200 runs', {'kern_hz': 100, 'flow_period': 100},
+         (3456, 'second')),
+        ('flow.fast_make 0: the sweep\'s alone', {'flow_fast_make': 0}, (256, 'sweep')),
+        ('flow.period 0: nothing made between sweeps', {'flow_period': 0}, (256, 'sweep')),
+        ('a driver without flow.fast_make: the sweep\'s alone',
+         {'flow_fast_make': None, 'flow_fast_make_per_run': None, 'flow_fast_make_per_sec': None},
+         (256, 'sweep')),
+        ('no driver: nothing', {'flow_make_per_sweep': None, 'flow_fast_make': None, 'flow_period': None,
+                                'flow_fast_make_per_run': None, 'flow_fast_make_per_sec': None},
+         (None, 'sweep'))):
+    got = made_at_most(**changed)
+    check(f'status: {what}', got == want, f'{got}, not {want}')
 
 sys.exit(1 if failures else 0)

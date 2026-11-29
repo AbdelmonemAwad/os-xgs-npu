@@ -16,6 +16,16 @@
 # over, and the CPUs busy. With 1 and connections asked for, some must have been made between sweeps;
 # with 0, none may be asked for or made. flow.fast_make is put back as it was found.
 #
+# The risk on the appliance is the coprocessor's: every make is two commands on the control channel,
+# and with 1 they can come a few thousand a second where the sweep sent 256, a rate nobody has
+# measured on this family. So the channel and the heartbeat are read before and after the window, and
+# a channel that stalled or timed a command out, a heartbeat that went late, stopped or is no longer
+# alive, or a coprocessor taken as gone, fails the run whatever the counters say. The answers' average
+# wait in the window and the longest since the driver loaded are reported beside it, and the frames the
+# host took beside the plan's mark for the 2026-11-03 load: about 190,000 or fewer in ten seconds with
+# a new connection for each response, and no failed response - which only the load's own client
+# counts, so read it there.
+#
 #   sh contrib/npuep/test-fast-make.sh [seconds] [1|0]
 #
 # Run it with each setting by turns under the same load to compare them. Exit 0 when every check
@@ -23,7 +33,10 @@
 
 secs=${1:-10}
 mode=${2:-1}
-F=dev.npuep.0.flow
+D=dev.npuep.0
+F=${D}.flow
+R=${D}.rpc_channel
+H=${D}.heartbeat
 fail=0
 
 check() {
@@ -35,6 +48,11 @@ check() {
     fi
 }
 n() { sysctl -n "$1" 2>/dev/null || echo 0; }
+# rpc_channel.state: its first line is "open", with ", STALLED" once a command went unanswered; its last
+# counts the commands, those answered and those timed out
+chan() { sysctl -n ${R}.state 2>/dev/null | head -1; }
+chan_n() { v=$(sysctl -n ${R}.state 2>/dev/null | sed -n "s/.* $1 \([0-9][0-9]*\).*/\1/p"); echo "${v:-0}"; }
+healthy() { l=$(chan); case "${l}" in *STALLED*) echo stalled ;; open*) echo open ;; *) echo "not open" ;; esac; }
 # kern.cp_time: user, nice, system, interrupt and idle, summed over the CPUs - what was busy, and the total
 busy() { sysctl -n kern.cp_time | awk '{ for (i = 1; i <= NF; i++) { t += $i; if (i % 5 != 0) b += $i } } END { print b, t }'; }
 
@@ -50,6 +68,10 @@ check "the sweep is one second (flow.period is kern.hz)" "$(n ${F}.period)" "$(s
 check "flow.fast_make_log2 at its default" "$(n ${F}.fast_make_log2)" 4
 check "flow.fast_make_per_run at its default" "$(n ${F}.fast_make_per_run)" 16
 check "flow.fast_make_per_sec at its default" "$(n ${F}.fast_make_per_sec)" 8000
+echo "== the coprocessor before"
+check "the control channel is open, not stalled" "$(healthy)" open
+check "its fast path answers the heartbeat" "$(sysctl -n ${H}.state 2>/dev/null)" alive
+check "the coprocessor is not taken as gone" "$(n ${D}.gone)" 0
 
 was=$(n ${F}.fast_make)
 sysctl -q "${F}.fast_make=${mode}" > /dev/null
@@ -58,9 +80,16 @@ echo "== ${secs} s with flow.fast_make ${mode} (it was ${was}), $(n ${F}.conns) 
 rx0=$(n dev.npuep.0.giu.rx_packets); fm0=$(n ${F}.fast_made); am0=$(n ${F}.auto_made)
 as0=$(n ${F}.fast_make_asked); tr0=$(n ${F}.fast_make_tries); rf0=$(n ${F}.fast_make_refused)
 sp0=$(n ${F}.fast_make_spent); qf0=$(n ${F}.fast_make_qfull); ru0=$(n ${F}.fast_runs)
+cm0=$(chan_n commands); to0=$(chan_n "timed out"); wn0=$(n ${R}.wait_n); ws0=$(n ${R}.wait_us_sum)
+wx0=$(n ${R}.wait_us_max); ha0=$(n ${H}.answered); hl0=$(n ${H}.lates); hd0=$(n ${H}.deaths)
+hb0=$(n ${D}.heartbeats)
 c=$(busy); b0=${c% *}; t0=${c#* }
 sleep "${secs}"
 c=$(busy); b1=${c% *}; t1=${c#* }
+cm=$(( $(chan_n commands) - cm0 )); to=$(( $(chan_n "timed out") - to0 ))
+wn=$(( $(n ${R}.wait_n) - wn0 )); ws=$(( $(n ${R}.wait_us_sum) - ws0 )); wx=$(n ${R}.wait_us_max)
+ha=$(( $(n ${H}.answered) - ha0 )); hl=$(( $(n ${H}.lates) - hl0 )); hd=$(( $(n ${H}.deaths) - hd0 ))
+hb=$(( $(n ${D}.heartbeats) - hb0 ))
 rx=$(( $(n dev.npuep.0.giu.rx_packets) - rx0 )); fm=$(( $(n ${F}.fast_made) - fm0 ))
 am=$(( $(n ${F}.auto_made) - am0 )); as=$(( $(n ${F}.fast_make_asked) - as0 ))
 tr=$(( $(n ${F}.fast_make_tries) - tr0 )); rf=$(( $(n ${F}.fast_make_refused) - rf0 ))
@@ -68,11 +97,31 @@ sp=$(( $(n ${F}.fast_make_spent) - sp0 )); qf=$(( $(n ${F}.fast_make_qfull) - qf
 ru=$(( $(n ${F}.fast_runs) - ru0 ))
 sysctl -q "${F}.fast_make=${was}" > /dev/null
 
-echo "   frames the host took off the coprocessor: ${rx}"
+# the plan's mark: about 190,000 frames in ten seconds, for this window's length
+mark=$(( 190000 * secs / 10 ))
+echo "   frames the host took off the coprocessor: ${rx}; the mark for the 2026-11-03 load is about ${mark}" \
+    "or fewer in ${secs} s - $([ "${rx}" -le "${mark}" ] && echo within it || echo over it)" \
+    "(read with that load only; failed responses: the load's client, 0 wanted)"
 echo "   CPUs busy: $(awk -v b=$((b1 - b0)) -v t=$((t1 - t0)) 'BEGIN { printf "%.1f %%", t ? 100 * b / t : 0 }')"
 echo "   made between sweeps ${fm}, by the sweep $((am - fm)); asked for ${as}, tried ${tr}, refused ${rf}," \
     "passed over with the second spent ${sp}, not queued ${qf}; fast task runs ${ru}"
 echo "   $(n ${F}.conns) connections in hardware at the end"
+if [ "${wn}" -gt 0 ]; then avg="$((ws / wn)) us on average for an answer"; else avg="no answer waited for"; fi
+echo "   the control channel: ${cm} commands, ${to} timed out, ${avg}; the longest wait since the driver" \
+    "loaded ${wx0} us before, ${wx} us after"
+echo "   the heartbeat: ${ha} answered, ${hl} late, ${hd} stopped; the host's own beats ${hb}"
+echo "== the coprocessor after"
+check "the control channel is still open, not stalled" "$(healthy)" open
+check "no command timed out in the window" "${to}" 0
+check "its fast path still answers the heartbeat" "$(sysctl -n ${H}.state 2>/dev/null)" alive
+check "the heartbeat went neither late nor stopped in the window" "${hl} ${hd}" "0 0"
+check "the coprocessor is not taken as gone" "$(n ${D}.gone)" 0
+check "the host kept beating" "$([ "${hb}" -gt 0 ] && echo yes || echo no)" yes
+# a beat every heartbeat.period_ms (5000 by default): a window of two periods holds an answer
+hp=$(n ${H}.period_ms)
+if [ "${hp}" -gt 0 ] && [ $((secs * 1000)) -ge $((2 * hp)) ]; then
+    check "the fast path answered beats in the window" "$([ "${ha}" -gt 0 ] && echo yes || echo no)" yes
+fi
 if [ "${mode}" = 1 ]; then
     if [ "${as}" -gt 0 ]; then
         check "with connections asked for, some made between sweeps" "$([ "${fm}" -gt 0 ] && echo yes || echo no)" yes
