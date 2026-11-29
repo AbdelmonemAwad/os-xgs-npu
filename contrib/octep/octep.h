@@ -2609,9 +2609,12 @@ struct octep_dp_if {
 	/*
 	 * Until when, in time_uptime seconds, this port's link is read every tick although nothing
 	 * else asks for it: set when its link was lost while a connection in hardware left by it,
-	 * 0 once the link is seen again (OCTEP_DP_LINK_WATCH, octep_dp_link_seen).
+	 * 0 once the link is seen again (OCTEP_DP_LINK_WATCH, octep_dp_link_seen). Such ports, and
+	 * those a connection in hardware leaves by, are read in turn, OCTEP_DP_LINK_EXTRA of them a
+	 * tick at most: link_read_tick is the link poll's dp_link_tick at this port's last link read.
 	 */
 	time_t			 link_watch_until;
+	uint32_t		 link_read_tick;
 	uint32_t		 speed;	/* Mbit/s while the link is up, 0 when it is not */
 	/*
 	 * A cage - every port but the switch's RJ45 sockets, PortN - and what the module in it is:
@@ -3245,6 +3248,18 @@ struct octep_dp_oq {
  * that is not a blink, and its return is seen within a sweep, as every port's was before.
  */
 #define	OCTEP_DP_LINK_WATCH		60
+/*
+ * How many front ports a tick of the link poll reads besides the rotation's port and the lagg
+ * members: ports inside their OCTEP_DP_LINK_WATCH first, then ports a connection in hardware
+ * leaves by, each kind in turn by the tick of its last read (octep_dp_link_extra_next), so the
+ * cost stays the same however many ports carry. Three: the WAN and the LAN, the two ports that
+ * usually carry, and one more that lost its link are all read every tick; with every one of the
+ * second XGS 3300's sixteen ports carrying, each is read at least once in any five ticks
+ * (tools/test-link-poll.py), so a loss of five seconds is still seen; and a tick makes three link
+ * reads at most besides the rotation's and the lagg members', against the twelve the rotation's
+ * note refuses (octep_dp.c, "ONE PORT PER TICK").
+ */
+#define	OCTEP_DP_LINK_EXTRA		3
 
 static __inline int
 octep_rpc_cmd_is_read(uint32_t cmd)
@@ -3445,12 +3460,16 @@ struct octep_softc {
 	 * a burst of traffic on a control channel that a single misread wedges. At one a second a
 	 * change is visible within twelve, which is faster than a cable gets replugged.
 	 *
-	 * But not fast enough for a port something depends on, so three kinds of port are also
-	 * read every tick, for their link alone: a lagg member, a port a connection in hardware
-	 * leaves by, and one that lost its link while a connection did (octep_dp_link_poll).
+	 * But not fast enough for a port something depends on, so a lagg member is also read every
+	 * tick, for its link alone, and so are up to OCTEP_DP_LINK_EXTRA ports, in turn, of two
+	 * kinds: one that lost its link while a connection in hardware left by it, and one a
+	 * connection in hardware leaves by (octep_dp_link_poll). None of them once the rotation's
+	 * read has failed in that tick, and none after the first that fails. dp_link_tick counts
+	 * the ticks, for the turn.
 	 */
 	struct timeout_task	 dp_link_task;
 	uint32_t		 dp_link_next;
+	uint32_t		 dp_link_tick;
 	int			 dp_link_running;
 	int			 sdp_hs_state;
 	int			 sdp_hs_ticks;
