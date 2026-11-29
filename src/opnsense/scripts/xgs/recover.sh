@@ -28,7 +28,8 @@
 # Then the driver unloaded - or, while IPsec associations point into it, its device detached and
 # attached again with the module loaded - and brought up as the boot hook does (bringup.sh).
 #
-# Both: OPNsense's interfaces reloaded (rc.reload_all), to its end, and the heartbeat waited for.
+# Both: OPNsense's interfaces reloaded (rc.reload_all), to its end or for at most 300 s (#984), and
+# the heartbeat waited for.
 
 PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
 LIB=/usr/local/opnsense/scripts
@@ -341,17 +342,35 @@ say "driver up ($(since) s); OPNsense reloads its interfaces"
 # anything else is PHP stopping in it, or the script killed - a recovery not done, which fastpath.py
 # restarts the appliance for. What it said goes to a file, not a pipe: it starts the plugins' services
 # again last, and one that kept a pipe open would hold this here until fastpath.py's cap.
+#
+# And it runs under a time limit of its own, RELOAD_SECONDS (#984): on 2026-11-02 the second XGS 3300's
+# reload stopped in Unbound's reconfiguration (unbound_configure_do) and was ended only by fastpath.py's
+# cap of 900 s, the appliance restarted, and nothing in the recovery's lines said where it had waited.
+# A reload that has not ended within the limit is ended (timeout(1) exits 124), its last lines are said,
+# and the recovery goes on: the driver is up, every interface step before the one it waited in has been
+# done, and what is left is a plugin's service - DNS on 2026-11-02 - to be restarted by hand, which a
+# warning says. A restart of the appliance would cost the traffic of every port for what one service
+# holds. --foreground: only rc.reload_all is ended, not the services it started, which run on.
+# timeout -k: what does not go at the TERM is killed ten seconds later; FreeBSD's timeout exits 124 for both.
+RELOAD_SECONDS=300
 reloadlog=$(mktemp "${TMPDIR:-/tmp}/xgs-recover.XXXXXX" 2>/dev/null) || reloadlog=/dev/null
-/usr/local/etc/rc.reload_all > "${reloadlog}" 2>&1
+said_last() { tail -n 5 "${reloadlog}" 2>/dev/null | while IFS= read -r l; do say "  rc.reload_all: ${l}"; done; }
+timeout --foreground -k 10 "${RELOAD_SECONDS}" /usr/local/etc/rc.reload_all > "${reloadlog}" 2>&1
 rc=$?
-if [ "${rc}" -ne 0 ]; then
+reload_warning=
+if [ "${rc}" -eq 124 ]; then
+	say "warning: OPNsense's reload of its interfaces had not ended after ${RELOAD_SECONDS} s and was ended; the recovery goes on - a service it was reconfiguring may need a restart by hand (Unbound, #984)"
+	said_last
+	reload_warning=" (its reload of the interfaces ended at ${RELOAD_SECONDS} s; see the warning above)"
+	rc=0
+elif [ "${rc}" -ne 0 ]; then
 	say "OPNsense's reload of its interfaces did not finish (rc.reload_all exited ${rc}); not taken up in place"
-	tail -n 5 "${reloadlog}" 2>/dev/null | while IFS= read -r l; do say "  rc.reload_all: ${l}"; done
+	said_last
 fi
 [ "${reloadlog}" = /dev/null ] || rm -f "${reloadlog}"
 [ "${rc}" -eq 0 ] || exit 1
 if hb_alive 120; then
-	say "the fast path answers again: taken up in place in $(since) s"
+	say "the fast path answers again: taken up in place in $(since) s${reload_warning}"
 	# The Intrusion Detection first, once the interfaces are reloaded and the fast path answers: in
 	# Netmap mode on a front port it stays on the rings of the ports this recovery destroyed - 30,000
 	# errors a second at 98 % CPU and the traffic uninspected until restarted by hand (#1153, item M1,

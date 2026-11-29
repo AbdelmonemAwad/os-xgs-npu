@@ -106,6 +106,7 @@ class Appliance(unittest.TestCase):
         self.script(os.path.join(self.bin, 'uname'), 'echo "%s"' % KERNEL_NOW)
         self.stub(os.path.join('..', 'rc.reload_all'),
                   'cat "%s/reload-said"\nexit $(cat "%s/reload-exit")' % (d, d))
+        self.reload_seconds = 300
         self.env = dict(os.environ, PATH=self.bin + os.pathsep + '/usr/bin:/bin', XGS_RECOVER_LOCKED='1',
                         TMPDIR=os.path.join(d, 'tmp'))
 
@@ -152,6 +153,7 @@ class Appliance(unittest.TestCase):
                 ('/var/run/xgs-npuep-boot', os.path.join(d, 'xgs-npuep-boot')),
                 ('/usr/local/etc/rc.syshook.d/early/07-npuep', os.path.join(d, '07-npuep')),
                 ('/usr/local/etc/rc.reload_all', os.path.join(d, 'rc.reload_all')),
+                ('RELOAD_SECONDS=300', 'RELOAD_SECONDS=%d' % self.reload_seconds),
                 ('/usr/bin/uname', os.path.join(self.bin, 'uname')),
                 ('/boot/modules/', os.path.join(d, 'modules') + '/')):
             self.assertIn(real, text, 'nothing in recover.sh to stand in for: %s' % real)
@@ -175,6 +177,35 @@ class Reload(object):
         self.assertNotIn('taken up in place in', done.stdout)
         # nothing begun behind a recovery that was not done: the management link, the switch's ports
         self.assertEqual(self.calls('daemon'), [])
+
+    # #984: a reload that waits without end (Unbound's reconfiguration on 2026-11-02) is ended at
+    # RELOAD_SECONDS, what it said last is in the lines, and the recovery goes on with a warning (decision
+    # row 7: exit 0 and a warning) - where until then only fastpath.py's 900 s ended it, and the appliance
+    # was restarted. The stand-in waits in the real sleep, which the TERM ends.
+    def test_a_reload_that_does_not_end_is_ended_and_the_recovery_goes_on(self):
+        self.reload_seconds = 2
+        self.write('reload-said', 'Configuring interfaces...\n'
+                   'plugins_configure local (execute task : unbound_configure_do(1))')
+        self.stub(os.path.join('..', 'rc.reload_all'), 'cat "%s/reload-said"\nexec /bin/sleep 60' % self.dir)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("warning: OPNsense's reload of its interfaces had not ended after 2 s and was ended; "
+                      "the recovery goes on", done.stdout)
+        self.assertIn('rc.reload_all: plugins_configure local (execute task : unbound_configure_do(1))',
+                      done.stdout)
+        self.assertIn('taken up in place in', done.stdout)
+        self.assertIn('(its reload of the interfaces ended at 2 s; see the warning above)', done.stdout)
+        self.assertNotIn('did not finish', done.stdout)
+        self.assertEqual(len(self.calls('rc.reload_all')), 1)
+        # what follows a recovery done is begun: the management link, the switch's frame limit
+        self.assertTrue(self.calls('daemon'))
+        self.assertEqual(os.listdir(os.path.join(self.dir, 'tmp')), [], 'what the reload said is left behind')
+
+    def test_a_reload_that_finishes_in_time_says_no_warning(self):
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn('warning', done.stdout)
+        self.assertNotIn('see the warning above', done.stdout)
 
     # decision row 9 (2026-11-13): the fast path back by itself before the driver took the coprocessor as
     # gone (heartbeat.gone_ms past dead_ms) - nothing restarted, and a success
