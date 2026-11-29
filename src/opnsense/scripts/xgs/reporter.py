@@ -1534,6 +1534,28 @@ def reset_reason(boot):
     return kept
 
 
+# What the kernel prints as it syncs the disks in an orderly reboot (bufshutdown() in vfs_bio.c). A
+# panic does not sync them unless kern.sync_on_panic is set, which it is not by default.
+KERNEL_SYNC = re.compile(r'Syncing disks|All buffers synced|Final sync complete|Giving up on \d+ buffers')
+# The chipset's bits for a reboot (19: software wrote 0x6 to port 0xCF9) and for a reset that came
+# after one began: the reset pin (16) and the hardware watchdog (25).
+REBOOT_BIT = 19
+RESET_AFTER_BITS = (16, 25)
+
+
+def kernel_rebooted(prior, kernel, reason):
+    """Whether the boot that ended went by the kernel's own orderly reboot (#701): its message buffer,
+    `prior` - the lines the kernel itself wrote, `kernel` - shows the disks' sync and no panic, and the
+    chipset recorded a reboot (bit 19) and neither the reset pin nor the watchdog after it (16, 25).
+    A host with no such record (`reason` None) is not judged this way."""
+    if not isinstance(reason, dict):
+        return False
+    bits = {b.get('bit') for b in reason.get('bits', []) if isinstance(b, dict)}
+    if REBOOT_BIT not in bits or bits.intersection(RESET_AFTER_BITS):
+        return False
+    return any(KERNEL_SYNC.search(line) for line in prior if line in kernel)
+
+
 # The boots that went before this check, judged at the next that gets as far, at most: each is judged
 # from the system log, read again for it, and a boot loop left for days is a thousand of them.
 UNREPORTED_KEEP = 20
@@ -1690,6 +1712,14 @@ def from_reset():
     # release check's review of 0.1.0-alpha.15.1, reproduced in its stand-ins).
     kernel = set(run(['/sbin/dmesg']).splitlines()) if kept else set()
     panicked = any(re.search(r'Fatal trap \d+|\bpanic: ', line) for line in prior if line in kernel)
+    # AND A REBOOT THE KERNEL CARRIED OUT IN ORDER ENDED IN ORDER, WHATEVER THE CLOCK SAID OF IT. The
+    # shutdown's record is told from the boot's start by the clock, and a clock stepped back within the
+    # boot puts the record before the start: an XGS 126 started at 14:15:33 by a clock an hour ahead,
+    # the clock was put back, and its reboot was filed as a reset (#701, 2026-11-14). The kernel's own
+    # sync in the buffer the restart kept, and the chipset's record of a reboot (kernel_rebooted()), say
+    # it without the clock.
+    if ended and not orderly and not panicked and kernel_rebooted(prior, kernel, reset_reason(boot)):
+        orderly = True
     # AND A SHUTDOWN THAT BEGAN IN ORDER IS NOT ONE THAT ENDED IN ORDER. Its record is written as the
     # stop hooks run, and reboot(8)'s as that starts: OPNsense's last hook, shutdown(8) and the
     # kernel's own part - the disks' sync, every driver's shutdown method - all come after it. A panic

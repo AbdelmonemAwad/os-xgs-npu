@@ -1630,6 +1630,66 @@ class ReporterTest(unittest.TestCase):
                               '---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n')
         self.assertEqual(self.reporter.from_reset(), [])
 
+    SYNCED = ('---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n'
+              '[2049] Waiting (max 60 seconds) for system process `vnlru\' to stop... done\n'
+              '[2049] Syncing disks, vnodes remaining... 0 0 done\n'
+              '[2050] All buffers synced.\n'
+              '[2051] Uptime: 34m11s\n'
+              '[2051] Rebooting...\n'
+              '---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n')
+
+    def stepped_back(self, bits):
+        """#701's shape: the boot that ended started by a clock an hour ahead, the clock was put back
+        within it, and its stop hook's record falls before the start it was told by; the buffer the
+        restart kept holds the kernel's sync; `bits`, the chipset's record of this restart."""
+        self.reporter.save('boots.json', {'last_boot': BOOT - 1800})
+        self.shut_down(BOOT - 3600 - 60)
+        self.machine.dmesg = self.SYNCED
+        names = {11: 'no published meaning', 16: 'the system reset pin',
+                 19: 'software wrote 0x6 to port 0xCF9, as a reboot does',
+                 25: 'the hardware watchdog expired'}
+        self.write('/var/db/os-xgs-npu/reset-reason.json', json.dumps({
+            'boot': BOOT, 'value': '0x%08x' % sum(1 << b for b in bits),
+            'bits': [{'bit': b, 'reason': names[b]} for b in bits]}))
+
+    def test_a_kernel_reboot_after_the_clock_went_back_is_not_a_reset(self):
+        # 2026-11-14, an XGS 126: "Syncing disks ... All buffers synced" and bit 19, filed as a reset
+        self.stepped_back([11, 19])
+        self.assertEqual(self.reporter.from_reset(), [])
+        self.assertEqual(self.reporter.load('boots.json', {}).get('last_boot'), BOOT)
+
+    def test_the_reset_pin_or_the_watchdog_after_the_sync_is_still_a_reset(self):
+        for bit in (16, 25):
+            self.stepped_back([19, bit])
+            reset = self.reporter.from_reset()
+            self.assertEqual([p['kind'] for p in reset], ['unexpected-reset'], bit)
+            self.assertTrue(reset[0]['signature'].endswith('bits 19,%d' % bit), reset[0]['signature'])
+
+    def test_a_sync_without_a_reboot_bit_is_still_a_reset(self):
+        # no record of this boot (no such register, or a hook that did not run), or a cause but not a reboot
+        self.stepped_back([19])
+        os.unlink(os.path.join(self.root, 'var/db/os-xgs-npu/reset-reason.json'))
+        self.assertEqual([p['kind'] for p in self.reporter.from_reset()], ['unexpected-reset'])
+        self.stepped_back([11])
+        self.assertEqual([p['kind'] for p in self.reporter.from_reset()], ['unexpected-reset'])
+
+    def test_a_sync_only_another_program_wrote_is_still_a_reset(self):
+        # dmesg -a holds the console's and syslog's lines too: a sync the kernel did not write is none
+        self.stepped_back([19])
+        self.machine.console = self.SYNCED
+        self.machine.dmesg = ('---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n'
+                              '[2051] Uptime: 34m11s\n'
+                              '---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n')
+        self.assertEqual([p['kind'] for p in self.reporter.from_reset()], ['unexpected-reset'])
+
+    def test_a_panic_after_the_sync_with_a_reboot_bit_is_reported(self):
+        # kern.sync_on_panic set: the sync comes before the panic's own restart, which leaves bit 19 too
+        self.stepped_back([19])
+        self.machine.dmesg = self.SYNCED.replace('[2051] Uptime', '[2050] panic: page fault\n[2051] Uptime')
+        reset = self.reporter.from_reset()
+        self.assertEqual([p['kind'] for p in reset], ['unexpected-reset'])
+        self.assertIn('panic', reset[0]['signature'])
+
     @unittest.skipUnless(os.path.exists('/bin/sh') and sys.platform != 'win32', 'the hooks run under /bin/sh')
     def test_the_hooks_and_the_look_across_a_boot_that_went(self):
         """The early hook and the stop hook themselves, in copies that write into this test's state, and
