@@ -1524,12 +1524,25 @@ def last_lines_before(boot, since=0):
     return lines
 
 
+# In the kernel's environment, the record reset_reason.py kept at this boot, by its read_at: set as the
+# record is kept, and moved by no clock step (reset_reason.py, WHICH BOOT A RECORD IS).
+RESET_MARK = 'xgs.reset_reason.read_at'
+
+
 def reset_reason(boot):
     """What the host's chipset recorded as the cause of the reset that started this boot, as the
     start hook 06-xgs-reset-reason kept it (scripts/xgs/reset_reason.py); None when nothing was kept
-    for this boot - no such register on this host, or a hook that has not run."""
+    for this boot - no such register on this host, or a hook that has not run. This boot's record is
+    the one the kernel's environment names (RESET_MARK), whatever the clock did after it was kept;
+    where none is named, the one whose boot is `boot`, this boot's start, within five seconds - which a
+    clock step after 65-xgs-report's `follow` moves away from it."""
     kept = load_json('/var/db/os-xgs-npu/reset-reason.json')
-    if not isinstance(kept, dict) or not boot or abs(int(kept.get('boot') or 0) - boot) > 5:
+    if not isinstance(kept, dict):
+        return None
+    mark = kenv(RESET_MARK)
+    if mark:
+        return kept if mark == str(kept.get('read_at')) else None
+    if not boot or abs(int(kept.get('boot') or 0) - boot) > 5:
         return None
     return kept
 

@@ -176,7 +176,12 @@ others. The start hook `06-xgs-reset-reason` reads it early in every boot
 (`scripts/xgs/reset_reason.py`), logs it under `xgs-reset-reason`, keeps it in
 `/var/db/os-xgs-npu/reset-reason.json` and writes it back, which clears it for the next boot. Its
 named bits go into the report's fingerprint, so a watchdog reset and a sync flood are two problems,
-not one. The support bundle carries it as `reset-reason.json`.
+not one. The support bundle carries it as `reset-reason.json`. Which boot the record is of, the hook
+marks in the kernel's environment (`xgs.reset_reason.read_at`); the reporter and the Overview page's
+Last restart card take this boot's record by that mark, and only where there is none by its boot
+against `kern.boottime` within five seconds - which a clock step after `start/65-xgs-report` moved
+away from it, as ntpd's step back of an hour did on the second XGS 3300 on 2026-11-29, some three
+minutes after that hook.
 
 Why it was needed: the XGS 3300 reset itself on 2026-10-17 under a minute after its last log line,
 with the watchdog armed at 128 s, no dump and no machine-check record, and nothing on the appliance
