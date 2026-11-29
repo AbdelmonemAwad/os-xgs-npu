@@ -346,21 +346,85 @@ say "driver up ($(since) s); OPNsense reloads its interfaces"
 # And it runs under a time limit of its own, RELOAD_SECONDS (#984): on 2026-11-02 the second XGS 3300's
 # reload stopped in Unbound's reconfiguration (unbound_configure_do) and was ended only by fastpath.py's
 # cap of 900 s, the appliance restarted, and nothing in the recovery's lines said where it had waited.
-# A reload that has not ended within the limit is ended (timeout(1) exits 124), its last lines are said,
-# and the recovery goes on: the driver is up, every interface step before the one it waited in has been
-# done, and what is left is a plugin's service - DNS on 2026-11-02 - to be restarted by hand, which a
-# warning says. A restart of the appliance would cost the traffic of every port for what one service
-# holds. --foreground: only rc.reload_all is ended, not the services it started, which run on.
+# A reload that has not ended within the limit is ended (timeout(1) exits 124) and the recovery goes on
+# with a warning: the driver is up, every step of the reload before the one it waited in has been done,
+# and a restart of the appliance would cost the traffic of every port. What the reload had not reached
+# is not done, and the warning says what that is: in OPNsense 26.7 rc.reload_all ends with its local
+# services (plugins_configure local, the web GUI's last), the VPNs (plugins_configure vpn: IPsec, OpenVPN,
+# WireGuard, and the routes they reload) and the plugins' services stopped and started again
+# (rc.freebsd). On 2026-11-29 the second XGS 3300's reload, held in Unbound's stop, was ended at the
+# limit, and nothing of that was seen missing - its IPsec association up, its routes and addresses as
+# before, rc.newwanip having run the VPN step for its WAN - but that is one configuration's case.
+# --foreground: only rc.reload_all is ended, not the services it started, which run on, nor a command it
+# was waiting on, which is left and said (reload_left).
 # timeout -k: what does not go at the TERM is killed ten seconds later; FreeBSD's timeout exits 124 for both.
 RELOAD_SECONDS=300
 reloadlog=$(mktemp "${TMPDIR:-/tmp}/xgs-recover.XXXXXX" 2>/dev/null) || reloadlog=/dev/null
 said_last() { tail -n 5 "${reloadlog}" 2>/dev/null | while IFS= read -r l; do say "  rc.reload_all: ${l}"; done; }
+# Where it waited, said when it is ended. What it printed holds only the steps it had finished - on
+# 2026-11-29 its gateway monitor's, firewall's, Dnsmasq's, NTP's and OpenSSH's, while it waited in
+# Unbound's - so the step is read from the system log, where OPNsense writes each step as it begins it
+# (plugins_configure, plugins.inc): the reload's last since it began, from the day's file it began in
+# and from the next day's, which latest.log points to after midnight.
+SYSLOG=/var/log/system/latest.log
+syslog_at=$(realpath "${SYSLOG}" 2>/dev/null)
+syslog_from=0
+[ -n "${syslog_at}" ] && syslog_from=$(stat -f %z "${syslog_at}" 2>/dev/null || echo 0)
+step_begun() {
+	{
+		[ -n "${syslog_at}" ] && tail -c +$((${syslog_from:-0} + 1)) "${syslog_at}" 2>/dev/null
+		now=$(realpath "${SYSLOG}" 2>/dev/null)
+		[ -n "${now}" ] && [ "${now}" != "${syslog_at}" ] && cat "${now}" 2>/dev/null
+	} | LC_ALL=C sed -n 's|^.*/rc\.reload_all: \(plugins_configure .*\)$|\1|p' | tail -n 1
+}
+# And what it left running: the processes of this recovery's session (fastpath.py starts it in one of its
+# own) that outlived it - not this script, its lockf or the session's leader - each with what it waits in;
+# and for one that waits with flock(1) or lockf(1), the processes that hold its lock file open (fstat)
+# and are not waiting for it themselves. On 2026-11-29, with Unbound's start lock held: Unbound's stop
+# (unbound_service_stop, unbound.inc), 'flock -E 0 -o /tmp/unbound_start.lock true', which waits for that
+# lock without a limit, in lockf - and the process holding it. A restart of Unbound by hand waited behind
+# the same lock (configctl unbound restart, given 30 s, left its pluginctl -c unbound_start waiting in
+# lockf), and both went only once the holder ended: so the holder is named, where until then a restart
+# was advised. What waits is not ended here: that frees nothing, and it goes with the holder.
+reload_left() {
+	snap=$(mktemp "${TMPDIR:-/tmp}/xgs-recover.XXXXXX" 2>/dev/null) || return 0
+	ps -axww -o pid= -o ppid= -o sid= -o wchan= -o command= > "${snap}" 2>/dev/null
+	sid=$(awk -v me=$$ '$1 == me { print $3 }' "${snap}")
+	[ -n "${sid}" ] && awk -v me=$$ -v up="${PPID}" -v sid="${sid}" \
+	    '$3 == sid && $1 != me && $1 != up && $1 != sid && $2 != me' "${snap}" | head -n 5 |
+	while read -r pid ppid s wchan cmd; do
+		say "  left running by it: ${pid} (${wchan}) ${cmd}"
+		set -f
+		set -- ${cmd}
+		case ${1##*/} in flock|lockf) shift ;; *) continue ;; esac
+		lock=
+		for a; do case ${a} in /*) lock=${a}; break ;; esac; done
+		[ -n "${lock}" ] || continue
+		held=$(fstat "${lock}" 2>/dev/null | awk 'NR > 1 && !seen[$3]++ { print $3 }' | while read -r h; do
+			awk -v h="${h}" '$1 == h && $4 != "lockf" { w = $4; $1 = $2 = $3 = $4 = ""; sub(/^ +/, ""); print h " (" w ") " $0 }' "${snap}"
+		done)
+		if [ -z "${held}" ]; then
+			say "  ${lock}: nothing seen holding it (fstat)"
+			continue
+		fi
+		also=
+		[ "${lock}" = /tmp/unbound_start.lock ] && also=' - a restart of Unbound as well (configctl unbound restart)'
+		echo "${held}" | while IFS= read -r h; do
+			say "  ${lock} is held by ${h}: what waits for that lock waits until that ends${also}"
+		done
+	done
+	rm -f "${snap}"
+}
 timeout --foreground -k 10 "${RELOAD_SECONDS}" /usr/local/etc/rc.reload_all > "${reloadlog}" 2>&1
 rc=$?
 reload_warning=
 if [ "${rc}" -eq 124 ]; then
-	say "warning: OPNsense's reload of its interfaces had not ended after ${RELOAD_SECONDS} s and was ended; the recovery goes on - a service it was reconfiguring may need a restart by hand (Unbound, #984)"
+	say "warning: OPNsense's reload of its interfaces had not ended after ${RELOAD_SECONDS} s and was ended; the recovery goes on without the reload's steps after the one it waited in (#984)"
+	step=$(step_begun)
+	[ -n "${step}" ] && say "  the last step it began, as the system log has it: ${step}"
+	reload_left
 	said_last
+	say "  not done after that step: in OPNsense 26.7 the reload ends with its local services (the web GUI's last), the VPNs (IPsec, OpenVPN, WireGuard) with the routes they reload, and the plugins' services stopped and started again (rc.freebsd); the console's 'Reload all services' does them, once what the step waited for has gone"
 	reload_warning=" (its reload of the interfaces ended at ${RELOAD_SECONDS} s; see the warning above)"
 	rc=0
 elif [ "${rc}" -ne 0 ]; then

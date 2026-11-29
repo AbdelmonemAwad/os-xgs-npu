@@ -14,9 +14,12 @@ done. Two things it did not count until 2026-11-06 (a review of the code):
     (octep_detach): the first refusal was final, and the appliance was restarted (O9). It is asked
     again now, every five seconds, six times in all.
 
+And since #984 a reload that does not end is ended at a limit of its own, and the recovery goes on with a
+warning that names the step it waited in, what it left waiting and what holds the lock it waits for.
+
 recover.sh runs as a copy whose paths point at stand-ins - the driver's sysctls, kldstat, kldunload,
-devctl, pciconf, the coprocessor's console log, the reset bridge, rc.reload_all - under /bin/sh, so on
-Linux. sleep is a stand-in that does not sleep, and on the XGS 3300 each sleep is a moment in which the
+devctl, pciconf, the coprocessor's console log, the reset bridge, rc.reload_all, the system log, ps and
+fstat - under /bin/sh, so on Linux. sleep is a stand-in that does not sleep, and on the XGS 3300 each sleep is a moment in which the
 coprocessor's console says that its new boot waits for the host. Nothing here comes from an appliance.
 
     python3 tools/test-recover.py
@@ -97,6 +100,10 @@ class Appliance(unittest.TestCase):
             self.stub(os.path.join('..', '07-npuep'))
         for name in ('kldload', 'configctl', 'daemon'):
             self.stub(name)
+        # what a reload ended at its limit is looked at with (#984): no process and no open file, unless a
+        # test says otherwise - FreeBSD's ps -o sid,wchan and fstat, which Linux's do not stand in for
+        self.stub('ps')
+        self.stub('fstat')
         # the Intrusion Detection's restart (ids-ports.sh): what it says is in ids-said
         self.write('ids-said', None)
         self.stub(os.path.join('..', 'scripts', 'xgs', 'ids-ports.sh'), 'cat "%s/ids-said"' % d)
@@ -153,6 +160,7 @@ class Appliance(unittest.TestCase):
                 ('/var/run/xgs-npuep-boot', os.path.join(d, 'xgs-npuep-boot')),
                 ('/usr/local/etc/rc.syshook.d/early/07-npuep', os.path.join(d, '07-npuep')),
                 ('/usr/local/etc/rc.reload_all', os.path.join(d, 'rc.reload_all')),
+                ('/var/log/system/latest.log', os.path.join(d, 'latest.log')),
                 ('RELOAD_SECONDS=300', 'RELOAD_SECONDS=%d' % self.reload_seconds),
                 ('/usr/bin/uname', os.path.join(self.bin, 'uname')),
                 ('/boot/modules/', os.path.join(d, 'modules') + '/')):
@@ -179,27 +187,132 @@ class Reload(object):
         self.assertEqual(self.calls('daemon'), [])
 
     # #984: a reload that waits without end (Unbound's reconfiguration on 2026-11-02) is ended at
-    # RELOAD_SECONDS, what it said last is in the lines, and the recovery goes on with a warning (decision
-    # row 7: exit 0 and a warning) - where until then only fastpath.py's 900 s ended it, and the appliance
-    # was restarted. The stand-in waits in the real sleep, which the TERM ends.
+    # RELOAD_SECONDS and the recovery goes on with a warning (decision row 7: exit 0 and a warning) - where
+    # until then only fastpath.py's 900 s ended it, and the appliance was restarted. The stand-in writes
+    # its steps to the system log as OPNsense does when it begins each, prints the ones it finished, and
+    # waits in the real sleep, which the TERM ends.
+    def syslog_line(self, pid, text):
+        return ('<13>1 2026-11-29T22:04:07+00:00 OPNsense.internal opnsense %s - [meta sequenceId="7"] %s'
+                % (pid, text))
+
+    def reload_that_waits(self, steps, then=''):
+        """rc.reload_all's stand-in: each of steps written to the day's system log with its process id,
+        then then (shell), what it finished printed, and a wait that does not end."""
+        day = os.path.join(self.dir, 'system_20261129.log')
+        body = ''.join('printf "%%s\\n" "%s" >> "%s"\n' % (self.syslog_line('$$', s).replace('"', '\\"'), day)
+                       for s in steps)
+        self.stub(os.path.join('..', 'rc.reload_all'),
+                  body + then + '\ncat "%s/reload-said"\nexec /bin/sleep 60' % self.dir)
+
+    def day_log(self, name, lines):
+        """The day's system log, and latest.log pointing to it as OPNsense's does."""
+        self.write(name, '\n'.join(lines) if lines else None)
+        os.symlink(name, os.path.join(self.dir, 'latest.log'))
+
     def test_a_reload_that_does_not_end_is_ended_and_the_recovery_goes_on(self):
         self.reload_seconds = 2
-        self.write('reload-said', 'Configuring interfaces...\n'
-                   'plugins_configure local (execute task : unbound_configure_do(1))')
-        self.stub(os.path.join('..', 'rc.reload_all'), 'cat "%s/reload-said"\nexec /bin/sleep 60' % self.dir)
+        # the day's log, with an earlier reload's last step in it, which is not this one's
+        self.day_log('system_20261129.log', [self.syslog_line(
+            111, '/usr/local/etc/rc.reload_all: plugins_configure vpn (execute task : wireguard_configure_do(1))')])
+        self.write('reload-said', 'Starting NTP service...done.\nConfiguring OpenSSH...done.')
+        self.reload_that_waits([
+            '/usr/local/etc/rc.reload_all: plugins_configure local (1)',
+            '/usr/local/etc/rc.reload_all: plugins_configure local (execute task : openssh_configure_do(1))',
+            '/usr/local/etc/rc.reload_all: plugins_configure local (execute task : unbound_configure_do(1))',
+            # another script's step, at the same time: not the reload's
+            '/usr/local/etc/rc.linkup: plugins_configure dns (execute task : unbound_configure_do(,opt1))'])
+        # Unbound's stop left waiting for Unbound's start lock, which a process of another session holds;
+        # the recovery itself, its lockf and ps, which are not what the reload left
+        rows = ['    1     0     1 -      /sbin/init',
+                '$PPID   500   500 wait   /bin/sh recover.sh',
+                '  500   400   500 wait   lockf -k -t 5 /var/run/xgs-recover.lock /bin/sh recover.sh',
+                ' 9999 $PPID   500 -      ps -axww -o pid= -o ppid= -o sid= -o wchan= -o command=',
+                '70836     1   500 lockf  /usr/local/bin/flock -E 0 -o /tmp/unbound_start.lock true',
+                '74803     1   900 wait   /usr/local/bin/flock -o /tmp/unbound_start.lock /bin/sleep 900',
+                '12622  9931   900 wait   /usr/local/bin/flock -n -E 0 -o /tmp/filter_update_tables.lock '
+                '/usr/local/opnsense/scripts/filter/update_tables.py --quick']
+        self.stub('ps', 'printf "%%s\\n" %s' % ' '.join('"%s"' % r for r in rows))
+        holders = ['USER     CMD          PID   FD MOUNT      INUM MODE         SZ|DV R/W NAME',
+                   'root     flock      74803    3 /tmp        277 -rw-r--r--       0  r  /tmp/unbound_start.lock',
+                   'root     flock      70836    5 /tmp        277 -rw-r--r--       0  r  /tmp/unbound_start.lock']
+        self.stub('fstat', 'case $1 in */unbound_start.lock) printf "%%s\\n" %s ;; esac'
+                  % ' '.join('"%s"' % r for r in holders))
         done = self.recover()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("warning: OPNsense's reload of its interfaces had not ended after 2 s and was ended; "
-                      "the recovery goes on", done.stdout)
-        self.assertIn('rc.reload_all: plugins_configure local (execute task : unbound_configure_do(1))',
-                      done.stdout)
-        self.assertIn('taken up in place in', done.stdout)
-        self.assertIn('(its reload of the interfaces ended at 2 s; see the warning above)', done.stdout)
-        self.assertNotIn('did not finish', done.stdout)
+        out = done.stdout
+        warning = ("warning: OPNsense's reload of its interfaces had not ended after 2 s and was ended; "
+                   "the recovery goes on without the reload's steps after the one it waited in (#984)")
+        step = ('the last step it began, as the system log has it: '
+                'plugins_configure local (execute task : unbound_configure_do(1))')
+        left = 'left running by it: 70836 (lockf) /usr/local/bin/flock -E 0 -o /tmp/unbound_start.lock true'
+        held = ('/tmp/unbound_start.lock is held by 74803 (wait) /usr/local/bin/flock -o /tmp/unbound_start.lock '
+                '/bin/sleep 900: what waits for that lock waits until that ends - a restart of Unbound as well '
+                '(configctl unbound restart)')
+        for line in (warning, step, left, held, 'rc.reload_all: Configuring OpenSSH...done.',
+                     'not done after that step: in OPNsense 26.7 the reload ends with its local services',
+                     "(rc.freebsd); the console's 'Reload all services' does them",
+                     'taken up in place in', '(its reload of the interfaces ended at 2 s; see the warning above)'):
+            self.assertIn(line, out)
+        at = [out.index(line) for line in (warning, step, left, held, 'taken up in place in')]
+        self.assertEqual(at, sorted(at), out)
+        # an earlier reload's step, another script's, and processes not the reload's are not said
+        for line in ('wireguard', 'opt1', '12622', '9999', 'lockf -k', 'may need a restart by hand',
+                     'did not finish'):
+            self.assertNotIn(line, out)
+        self.assertEqual(out.count('left running by it'), 1, out)
         self.assertEqual(len(self.calls('rc.reload_all')), 1)
         # what follows a recovery done is begun: the management link, the switch's frame limit
         self.assertTrue(self.calls('daemon'))
         self.assertEqual(os.listdir(os.path.join(self.dir, 'tmp')), [], 'what the reload said is left behind')
+
+    # the day's log changed at midnight while the reload waited: its step is read from the new day's too
+    def test_a_reload_ended_after_midnight_names_its_step_from_the_new_day(self):
+        self.reload_seconds = 2
+        self.day_log('system_20261129.log', [])
+        late = self.syslog_line(
+            '$$', '/usr/local/etc/rc.reload_all: plugins_configure local (execute task : unbound_configure_do(1))')
+        self.reload_that_waits(
+            ['/usr/local/etc/rc.reload_all: plugins_configure local (1)'],
+            'ln -sfn system_20261130.log "%s/latest.log"\nprintf "%%s\\n" "%s" >> "%s/system_20261130.log"'
+            % (self.dir, late.replace('"', '\\"'), self.dir))
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('the last step it began, as the system log has it: '
+                      'plugins_configure local (execute task : unbound_configure_do(1))', done.stdout)
+
+    # nothing in the system log, and nothing it left: the warning and what is not done, nothing made up
+    def test_a_reload_ended_with_nothing_to_name_says_the_warning_alone(self):
+        self.reload_seconds = 2
+        self.reload_that_waits([])
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('had not ended after 2 s and was ended; the recovery goes on', done.stdout)
+        self.assertIn('not done after that step:', done.stdout)
+        for line in ('the last step it began', 'left running by it', 'is held by'):
+            self.assertNotIn(line, done.stdout)
+        self.assertEqual(os.listdir(os.path.join(self.dir, 'tmp')), [], 'what the reload said is left behind')
+
+    # each lock its processes wait for, with what holds it: a lock nothing is seen holding said so, no holder
+    # made up; another lock than Unbound's named with its holder, and no word of Unbound's restart
+    def test_each_lock_waited_for_is_said_with_its_holder_or_none(self):
+        self.reload_seconds = 2
+        self.reload_that_waits([])
+        self.stub('ps', 'printf "%s\\n" "$PPID   500   500 wait   /bin/sh recover.sh" '
+                        '"70836     1   500 lockf  /usr/local/bin/flock -E 0 -o /tmp/unbound_start.lock true" '
+                        '"70840     1   500 lockf  lockf -k /var/run/made-up.lock /bin/true" '
+                        '"70900     1   900 wait   lockf -k /var/run/made-up.lock /bin/sleep 60"')
+        self.stub('fstat', 'echo "USER     CMD          PID   FD MOUNT      INUM MODE         SZ|DV R/W NAME"\n'
+                           'case $1 in */made-up.lock) '
+                           'echo "root     lockf      70900    3 /var        12 -rw-r--r--       0  r  $1" ;; esac')
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('left running by it: 70836 (lockf) /usr/local/bin/flock', done.stdout)
+        self.assertIn('/tmp/unbound_start.lock: nothing seen holding it (fstat)', done.stdout)
+        self.assertIn('left running by it: 70840 (lockf) lockf -k /var/run/made-up.lock /bin/true', done.stdout)
+        self.assertIn('/var/run/made-up.lock is held by 70900 (wait) lockf -k /var/run/made-up.lock /bin/sleep 60: '
+                      'what waits for that lock waits until that ends\n', done.stdout)
+        self.assertEqual(done.stdout.count('is held by'), 1, done.stdout)
+        self.assertNotIn('Unbound', done.stdout)
 
     def test_a_reload_that_finishes_in_time_says_no_warning(self):
         done = self.recover()
