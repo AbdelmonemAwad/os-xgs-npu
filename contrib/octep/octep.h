@@ -2610,7 +2610,7 @@ struct octep_dp_if {
 	 * Until when, in time_uptime seconds, this port's link is read every tick although nothing
 	 * else asks for it: set when its link was lost while a connection in hardware left by it,
 	 * 0 once the link is seen again (OCTEP_DP_LINK_WATCH, octep_dp_link_seen). Such ports, and
-	 * those a connection in hardware leaves by, are read in turn, OCTEP_DP_LINK_EXTRA of them a
+	 * those a connection in hardware leaves by, are read in turn, dp.link_extra of them a
 	 * tick at most: link_read_tick is the link poll's dp_link_tick at this port's last link read.
 	 */
 	time_t			 link_watch_until;
@@ -3250,14 +3250,21 @@ struct octep_dp_oq {
 #define	OCTEP_DP_LINK_WATCH		60
 /*
  * How many front ports a tick of the link poll reads besides the rotation's port and the lagg
- * members: ports inside their OCTEP_DP_LINK_WATCH first, then ports a connection in hardware
- * leaves by, each kind in turn by the tick of its last read (octep_dp_link_extra_next), so the
- * cost stays the same however many ports carry. Three: the WAN and the LAN, the two ports that
- * usually carry, and one more that lost its link are all read every tick; with every one of the
- * second XGS 3300's sixteen ports carrying, each is read at least once in any five ticks
- * (tools/test-link-poll.py), so a loss of five seconds is still seen; and a tick makes three link
- * reads at most besides the rotation's and the lagg members', against the twelve the rotation's
- * note refuses (octep_dp.c, "ONE PORT PER TICK").
+ * members, by default (dp.link_extra; 0 is the poll of 0.2.0-alpha.1.3): ports inside their
+ * OCTEP_DP_LINK_WATCH first, then ports a connection in hardware leaves by, each kind in turn by
+ * the tick of its last read (octep_dp_link_extra_next), so the cost stays the same however many
+ * ports carry. Three: while the WAN and the LAN are the only ports that carry, they and one more
+ * that lost its link are all read every tick; and a tick makes three link reads at most besides
+ * the rotation's and the lagg members', against the twelve the rotation's note refuses
+ * (octep_dp.c, "ONE PORT PER TICK").
+ *
+ * IN TICKS, NOT SECONDS. With more ports carrying than three they are read in turn: with twelve,
+ * a LAN bridge of eleven front ports and the WAN, the reads of one port are up to four ticks
+ * apart, and with all sixteen of the second XGS 3300 up to five (tools/test-link-poll.py). A loss
+ * that falls between two reads of its port is not seen. And a tick is longer than a second: the
+ * poll arms its next run hz after its own work - these reads, the keep-alive, the sweep, the
+ * drain and the IPsec statistics - so five ticks are more than five seconds, and a loss of five
+ * seconds on a port read five ticks apart can fall between two of its reads.
  */
 #define	OCTEP_DP_LINK_EXTRA		3
 
@@ -3461,15 +3468,17 @@ struct octep_softc {
 	 * change is visible within twelve, which is faster than a cable gets replugged.
 	 *
 	 * But not fast enough for a port something depends on, so a lagg member is also read every
-	 * tick, for its link alone, and so are up to OCTEP_DP_LINK_EXTRA ports, in turn, of two
-	 * kinds: one that lost its link while a connection in hardware left by it, and one a
-	 * connection in hardware leaves by (octep_dp_link_poll). None of them once the rotation's
-	 * read has failed in that tick, and none after the first that fails. dp_link_tick counts
-	 * the ticks, for the turn.
+	 * tick, for its link alone, and so are up to dp_link_extra ports, in turn, of two kinds:
+	 * one that lost its link while a connection in hardware left by it, and one a connection
+	 * in hardware leaves by (octep_dp_link_poll). None of them once the rotation's read has
+	 * failed in that tick, and none after the first that fails. dp_link_tick counts the ticks,
+	 * for the turn. dp_link_extra is dp.link_extra, OCTEP_DP_LINK_EXTRA by default; 0 gives
+	 * the poll of 0.2.0-alpha.1.3 back.
 	 */
 	struct timeout_task	 dp_link_task;
 	uint32_t		 dp_link_next;
 	uint32_t		 dp_link_tick;
+	uint32_t		 dp_link_extra;
 	int			 dp_link_running;
 	int			 sdp_hs_state;
 	int			 sdp_hs_ticks;

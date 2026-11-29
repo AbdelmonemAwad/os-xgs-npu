@@ -12,16 +12,24 @@ second XGS 3300's Port6 taken down at its switch for 10 s and not seen
 ports are read each tick, in turn: a port that lost its link while a connection in hardware left by it,
 until its return is seen or for OCTEP_DP_LINK_WATCH seconds, first, then the ports a connection in
 hardware leaves by. None of them once the rotation's read has failed, and none after the first that
-fails.
+fails. How many is dp.link_extra, OCTEP_DP_LINK_EXTRA by default, read each tick; 0 gives the poll of
+0.2.0-alpha.1.3 back: the rotation's port and the lagg members alone, each lagg member read whatever
+the reads before it did.
 
 The poll and the functions it calls for that are cut out of octep_dp.c, compiled with stand-ins for
 the kernel and the rest of the driver around them, every warning fatal, and run tick by tick with a
 link lost on one port: a 5 s and a 10 s loss of a port a next hop in use names, away from its turn;
 the same port carrying nothing, which is read at its turn alone; a lagg member; a loss the rotation
-sees first; a loss longer than the watch; every port carrying, the bound and the turn; and NetAgent
-not answering, for every read or for one port's. The stand-in for octep_dp_link_change frees the next
-hops naming a port whose loss it is told, as octep_dp_port_down's take-out leaves them, and the
-stand-ins for the NetAgent requests refuse to be called with the softc lock held.
+sees first; a loss longer than the watch; every port carrying, the bound and the turn; NetAgent not
+answering, for every read or for one port's; and dp.link_extra at 0, above the ports, and changed
+between two ticks. The stand-in for octep_dp_link_change frees the next hops naming a port whose loss
+it is told, as octep_dp_port_down's take-out leaves them, and the stand-ins for the NetAgent requests
+refuse to be called with the softc lock held.
+
+IN TICKS. A tick here is one second of time_uptime exactly. On an appliance it is longer: the poll
+arms its next run hz after its own work, so what is seen here of a loss some ticks long is said in
+ticks, and with more ports carrying than the bound a loss shorter than the gap between two reads of
+its port, in time, is not seen (octep.h, OCTEP_DP_LINK_EXTRA).
 
 What is not had here: a build against FreeBSD's headers and the rest of the driver (that is done on an
 appliance with the kernel's sources), and any run on an XGS 3300.
@@ -110,6 +118,7 @@ struct octep_softc {
 	uint32_t		 dp_nif;
 	uint32_t		 dp_link_next;
 	uint32_t		 dp_link_tick;
+	uint32_t		 dp_link_extra;
 	struct octep_dp_if	 dp_if[OCTEP_DP_IF_MAX];
 	struct octep_nhop_ent	 dp_nhop[OCTEP_NHOP_MAX];
 	uint32_t		 dp_nhop_hi;
@@ -123,7 +132,7 @@ struct octep_softc {
 static time_t time_uptime;
 static int hz = 1000;
 static void *vnet0, *taskqueue_thread;
-static int tick, loss_port = -1, loss_from, loss_len;
+static int tick, loss_port = -1, loss_from, loss_len, locks;
 /* NetAgent not answering: for every port's read (fail_port -1) or one port's, -2 for none */
 static int fail_port = -2, fail_from, fail_len;
 
@@ -135,7 +144,7 @@ fail(const char *what)
 }
 
 /* __unused: a poll that takes no lock of its own (main's before the watch) does not call them */
-static __unused void mtx_lock(struct mtx *m) { if (m->held) fail("the softc lock taken twice"); m->held = 1; }
+static __unused void mtx_lock(struct mtx *m) { if (m->held) fail("the softc lock taken twice"); m->held = 1; locks++; }
 static __unused void mtx_unlock(struct mtx *m) { if (!m->held) fail("the softc lock let go unheld"); m->held = 0; }
 static void atomic_store_64(volatile uint64_t *p, uint64_t v) { *p = v; }
 static int taskqueue_enqueue_timeout(void *q, struct timeout_task *t, int ticks)
@@ -212,15 +221,18 @@ static struct octep_softc softc;
 static struct ifnet ifs[OCTEP_DP_IF_MAX];
 static int a_lagg;
 
-/* nif ticks lagg-mask carry-mask loss-port loss-from loss-len fail-port fail-from fail-len */
+/*
+ * nif ticks lagg-mask carry-mask loss-port loss-from loss-len fail-port fail-from fail-len
+ * link-extra link-extra-at link-extra-then: dp.link_extra, and what it is set to at a tick (-1 never)
+ */
 int
 main(int argc, char **argv)
 {
 	struct octep_softc *sc = &softc;
-	uint32_t nif, lagg, carry, p, k;
-	int ticks;
+	uint32_t nif, lagg, carry, p, k, extra_then;
+	int ticks, extra_at;
 
-	if (argc != 11)
+	if (argc != 14)
 		return (2);
 	nif = (uint32_t)strtoul(argv[1], NULL, 0);
 	ticks = atoi(argv[2]);
@@ -232,6 +244,9 @@ main(int argc, char **argv)
 	fail_port = atoi(argv[8]);
 	fail_from = atoi(argv[9]);
 	fail_len = atoi(argv[10]);
+	sc->dp_link_extra = (uint32_t)strtoul(argv[11], NULL, 0);
+	extra_at = atoi(argv[12]);
+	extra_then = (uint32_t)strtoul(argv[13], NULL, 0);
 
 	for (p = 0; p < nif; p++) {
 		ifs[p].if_lagg = (lagg >> p) & 1 ? &a_lagg : NULL;
@@ -259,12 +274,15 @@ main(int argc, char **argv)
 
 	for (tick = 0; tick < ticks; tick++) {
 		time_uptime = 1000 + tick;
+		if (tick == extra_at)
+			sc->dp_link_extra = extra_then;
 		printf("%%d:", tick);
 		octep_dp_link_poll(sc, 0);
 		printf("\n");
 		if (sc->mtx.held)
 			fail("the softc lock left held");
 	}
+	printf("locks %%d\n", locks);
 	return (0);
 }
 '''
@@ -292,17 +310,24 @@ def build(tmp):
 
 class Run:
     """One run of the poll: for each tick, the ports whose link it read, the reads that did not come
-    back, every request in the order made, and the changes it told."""
+    back, every request in the order made, and the changes it told; and how many times the softc lock
+    was taken. extra is dp.link_extra (OCTEP_DP_LINK_EXTRA when None), set to extra_then at tick
+    extra_at."""
 
     def __init__(self, exe, nif=16, ticks=40, lagg=(), carry=(), port=-1, start=0, length=0,
-                 fail=-2, fail_start=0, fail_length=0):
+                 fail=-2, fail_start=0, fail_length=0, extra=None, extra_at=-1, extra_then=0):
         mask = lambda ports: str(sum(1 << p for p in ports))
+        if extra is None:
+            extra = int(constant('OCTEP_DP_LINK_EXTRA') or 3)
         ran = subprocess.run([exe, str(nif), str(ticks), mask(lagg), mask(carry), str(port), str(start),
-                              str(length), str(fail), str(fail_start), str(fail_length)],
+                              str(length), str(fail), str(fail_start), str(fail_length), str(extra),
+                              str(extra_at), str(extra_then)],
                              capture_output=True, text=True, timeout=60)
         self.out = ran.stdout
         self.code = ran.returncode
         self.reads, self.failed, self.asked, self.events = [], [], [], []
+        m = re.search(r'^locks (\d+)$', ran.stdout, re.M)
+        self.locks = int(m.group(1)) if m else None
         for line in ran.stdout.splitlines():
             m = re.fullmatch(r'(\d+):(.*)', line)
             if not m:
@@ -419,12 +444,43 @@ class LinkPoll(unittest.TestCase):
             gaps = [b - a for a, b in zip(at, at[1:]) if a >= 16]
             self.assertLessEqual(max(gaps), 5, 'port %d read at %s' % (p, at))
 
-    def test_with_every_port_carrying_a_5_s_loss_is_seen_wherever_it_falls(self):
+    def test_with_every_port_carrying_a_loss_of_five_ticks_is_seen_wherever_it_falls(self):
         for start in range(20, 36):
             r = self.run_poll(ticks=60, carry=range(16), port=6, start=start, length=5)
             down = [t for t, e, p in r.events if e == '-']
             self.assertEqual(len(down), 1, 'start %d: %s' % (start, r.events))
             self.assertTrue(start <= down[0] < start + 5, 'start %d: %s' % (start, r.events))
+
+    # In ticks, not seconds: a tick on an appliance is a second and the poll's own work after it, and
+    # with more ports carrying than the bound a port's reads are ticks apart. The numbers are the ones
+    # octep.h gives at OCTEP_DP_LINK_EXTRA, for its default.
+
+    def gaps(self, carrying):
+        """How many ticks apart the reads of each carrying port are, once the rotation has been round."""
+        r = self.run_poll(ticks=200, carry=range(carrying))
+        out = []
+        for p in range(carrying):
+            at = r.read_at(p)
+            out += [b - a for a, b in zip(at, at[1:]) if a >= 32]
+        return out
+
+    def test_how_many_ticks_apart_a_carrying_port_is_read(self):
+        self.assertEqual(self.extra(), 3, 'the numbers below and in octep.h are for a bound of 3')
+        for carrying, apart in ((1, 1), (3, 1), (4, 2), (12, 4), (16, 5)):
+            self.assertEqual(max(self.gaps(carrying)), apart, '%d carrying' % carrying)
+
+    def test_a_loss_shorter_than_the_gap_between_two_reads_can_fall_between_them(self):
+        # Sixteen carrying: a loss of four ticks of Port6, whose reads can be five apart, goes unseen
+        # at some of the ticks it can start at, and is seen at the others.
+        unseen = [start for start in range(20, 52)
+                  if not [e for e in self.run_poll(ticks=70, carry=range(16), port=6, start=start,
+                                                   length=4).events if e[1] == '-']]
+        self.assertTrue(unseen)
+        self.assertLess(len(unseen), 32)
+        # Three carrying: each is read every tick, so a loss of one tick is seen wherever it falls.
+        for start in range(20, 36):
+            r = self.run_poll(ticks=50, carry=[2, 6, 9], port=6, start=start, length=1)
+            self.assertEqual(r.events, [(start, '-', 6), (start + 1, '+', 6)], 'start %d' % start)
 
     def test_a_port_that_lost_its_link_comes_before_the_ports_that_carry(self):
         # Every port carrying: once its loss is seen it is read every tick, so its return is seen
@@ -467,6 +523,50 @@ class LinkPoll(unittest.TestCase):
             self.assertEqual(r.asked[t][-1], 'x3', 'tick %d: %s' % (t, r.asked[t]))
             self.assertNotIn('r6', r.asked[t][r.asked[t].index('x3'):], 'tick %d' % t)
         self.assertEqual(r.events, [])
+
+    # dp.link_extra: the bound, read each tick, and a loader tunable. 0 is the poll of 0.2.0-alpha.1.3,
+    # for a comparison and as the way back without a downgrade if the reads beside the rotation
+    # trouble a box's NetAgent.
+
+    def test_link_extra_0_reads_the_rotation_s_port_and_the_lagg_members_alone(self):
+        # As the release did: Port6's loss away from its turn is not seen, and the next hops are not
+        # walked, so the softc lock is never taken.
+        r = self.run_poll(ticks=48, extra=0, lagg=[9], carry=[2, 6], port=6, start=8, length=5)
+        for t, asked in enumerate(r.asked):
+            self.assertEqual(asked, ['r%d' % (t % 16)] + ([] if t % 16 == 9 else ['r9']), 'tick %d' % t)
+        self.assertEqual(r.events, [])
+        self.assertEqual(r.locks, 0)
+
+    def test_link_extra_0_reads_every_lagg_member_after_a_failed_read_as_the_release_did(self):
+        r = self.run_poll(extra=0, lagg=[9, 10], carry=[6], fail=-1, fail_start=8, fail_length=3)
+        for t in range(8, 11):
+            rot = t % 16
+            self.assertEqual(r.asked[t], ['x%d' % p for p in [rot] + [p for p in (9, 10) if p != rot]],
+                             'tick %d' % t)
+        self.assertEqual(r.events, [])
+
+    def test_link_extra_set_between_two_ticks_holds_from_the_next(self):
+        # 3 to 0 at tick 12, with Port6 inside its watch: neither it nor Port2 is read beside the
+        # rotation any more, and Port6's return is seen at its turn.
+        r = self.run_poll(ticks=40, carry=[2, 6], port=6, start=8, length=20, extra_at=12, extra_then=0)
+        self.assertEqual(r.read_at(6), list(range(12)) + [22, 38])
+        self.assertEqual(r.read_at(2), list(range(12)) + [18, 34])
+        self.assertEqual(r.events, [(8, '-', 6), (38, '+', 6)])
+        # 0 to the default at tick 20: the ports that carry are read every tick from it, and a loss
+        # after it is seen at once (and its return, after which the stand-in makes nothing by it).
+        r = self.run_poll(ticks=40, extra=0, carry=[2, 6], port=6, start=24, length=5, extra_at=20,
+                          extra_then=self.extra())
+        self.assertEqual(r.read_at(6), [6] + list(range(20, 30)) + [38])
+        self.assertEqual(r.read_at(2), [2, 18] + list(range(20, 40)))
+        self.assertEqual(r.events, [(24, '-', 6), (29, '+', 6)])
+        self.assertEqual(r.locks, 20)
+
+    def test_link_extra_above_the_ports_reads_each_carrying_port_once_a_tick(self):
+        for extra in (16, 0xffffffff):
+            r = self.run_poll(ticks=48, extra=extra, lagg=[14], carry=range(11))
+            for t, reads in enumerate(r.reads):
+                self.assertEqual(sorted(reads), sorted(set(range(11)) | {14, t % 16}), 'tick %d' % t)
+                self.assertEqual(len(reads), len(set(reads)), 'a port read twice in tick %d' % t)
 
 
 if __name__ == '__main__':
