@@ -13,26 +13,41 @@
 # their defaults and that the sweep is still one second, then counts one window with flow.fast_make set
 # as asked while a load runs through the appliance from outside: the frames the host took off the
 # coprocessor, the connections made between sweeps and by the sweep, the attempts refused or passed
-# over, and the CPUs busy. With 1 and connections asked for, some must have been made between sweeps;
-# with 0, none may be asked for or made. flow.fast_make is put back as it was found.
+# over, the table's churn, and the CPUs busy. With 1 and connections asked for, some must have been
+# made between sweeps; with 0, none may be asked for or made. flow.fast_make is put back as it was
+# found.
 #
 # The risk on the appliance is the coprocessor's: every make is two commands on the control channel,
-# and with 1 they can come a few thousand a second where the sweep sent 256, a rate nobody has
-# measured on this family. So the channel and the heartbeat are read before and after the window, and
-# a channel that stalled or timed a command out, a heartbeat that went late, stopped or is no longer
-# alive, or a coprocessor taken as gone, fails the run whatever the counters say. The answers' average
-# wait in the window and the longest since the driver loaded are reported beside it, and the frames the
-# host took beside the plan's mark for the 2026-11-03 load: about 190,000 or fewer in ten seconds with
-# a new connection for each response, and no failed response - which only the load's own client
-# counts, so read it there.
+# and with 1 they can come up to 1,600 a second besides the sweep's 256, a rate nobody has measured on
+# this family. So the channel and the heartbeat are read before and after the window, and a channel
+# that stalled or timed a command out, a heartbeat that went late, stopped or is no longer alive, or a
+# coprocessor taken as gone, fails the run whatever the counters say. The answers' average wait in the
+# window and the longest since the driver loaded are reported beside it.
 #
-#   sh contrib/npuep/test-fast-make.sh [seconds] [1|0]
+# The risk to the connections is the other one, and it is not in these counters. On 2026-11-03 a sweep
+# ten times a second (flow.period 100) made new connections sooner, and with 1,024 connections kept
+# open (keep-alive) 39 to 154 responses failed in three of six runs, and one in a fourth, where three
+# runs at flow.period 1000 failed none; with a new connection for each response (closing), one
+# response failed in four runs, at flow.period 1000. Why the keep-alive runs failed was not found.
+# This change makes a connection sooner still, at its sixteenth frame, so the keep-alive load is the
+# one that can show that failure again, and a run that passes on the closing load alone is not the
+# plan's "0 failed responses". Run both loads, each with 1 and 0 by turns, and read the failed
+# responses at the load's client: this script cannot see them. The frames the host took are held to
+# the plan's mark for the closing load only: about 190,000 or fewer in ten seconds.
 #
-# Run it with each setting by turns under the same load to compare them. Exit 0 when every check
-# passed, otherwise the number that failed.
+# For the comparison the window also counts the table's churn: connections made, taken out and, of
+# those, gone with pf's state (flow.flows' first line, flow.auto_gone), and connections the fast path
+# gave back, revived or remade (flow.revived, flow.revive_failed, flow.remade) - the keep-alive runs
+# at flow.period 100 revived 14 to 49 connections in their first 20 s, those at 1000 3 to 7.
+#
+#   sh contrib/npuep/test-fast-make.sh [seconds] [1|0] [close|keepalive]
+#
+# The third names the load running through the appliance, for the output; without it both notes are
+# printed. Exit 0 when every check passed, otherwise the number that failed.
 
 secs=${1:-10}
 mode=${2:-1}
+load=${3:-}
 D=dev.npuep.0
 F=${D}.flow
 R=${D}.rpc_channel
@@ -55,8 +70,15 @@ chan_n() { v=$(sysctl -n ${R}.state 2>/dev/null | sed -n "s/.* $1 \([0-9][0-9]*\
 healthy() { l=$(chan); case "${l}" in *STALLED*) echo stalled ;; open*) echo open ;; *) echo "not open" ;; esac; }
 # kern.cp_time: user, nice, system, interrupt and idle, summed over the CPUs - what was busy, and the total
 busy() { sysctl -n kern.cp_time | awk '{ for (i = 1; i <= NF; i++) { t += $i; if (i % 5 != 0) b += $i } } END { print b, t }'; }
+# flow.flows' first line: "... | made N (auto N) taken N gone N | ..." - the connections made and taken
+# out have no sysctl of their own
+made_taken() {
+    sysctl -n ${F}.flows 2>/dev/null | head -1 |
+        sed -n 's/.* made \([0-9][0-9]*\) (auto [0-9]*) taken \([0-9][0-9]*\) gone.*/\1 \2/p' | grep . || echo "0 0"
+}
 
 case "${mode}" in 0|1) ;; *) echo "the setting is 1 or 0, not ${mode}"; exit 1 ;; esac
+case "${load}" in ''|close|keepalive) ;; *) echo "the load is close or keepalive, not ${load}"; exit 1 ;; esac
 case "${secs}" in ''|*[!0-9]*) echo "seconds is a number, not ${secs}"; exit 1 ;; esac
 kldstat -q -m pci/npuep || { echo "npuep is not loaded - nothing to test"; exit 1; }
 sysctl -N "${F}.fast_make" > /dev/null 2>&1 ||
@@ -76,7 +98,10 @@ check "the coprocessor is not taken as gone" "$(n ${D}.gone)" 0
 was=$(n ${F}.fast_make)
 sysctl -q "${F}.fast_make=${mode}" > /dev/null
 sleep 1	# a run that began under the old setting has ended
-echo "== ${secs} s with flow.fast_make ${mode} (it was ${was}), $(n ${F}.conns) connections in hardware at the start"
+echo "== ${secs} s with flow.fast_make ${mode} (it was ${was}), $(n ${F}.conns) connections in hardware at the start," \
+    "load: ${load:-not named}"
+c=$(made_taken); mk0=${c% *}; tk0=${c#* }
+ag0=$(n ${F}.auto_gone); rv0=$(n ${F}.revived); rvf0=$(n ${F}.revive_failed); rk0=$(n ${F}.remade)
 rx0=$(n dev.npuep.0.giu.rx_packets); fm0=$(n ${F}.fast_made); am0=$(n ${F}.auto_made)
 as0=$(n ${F}.fast_make_asked); tr0=$(n ${F}.fast_make_tries); rf0=$(n ${F}.fast_make_refused)
 sp0=$(n ${F}.fast_make_spent); qf0=$(n ${F}.fast_make_qfull); ru0=$(n ${F}.fast_runs)
@@ -95,16 +120,26 @@ am=$(( $(n ${F}.auto_made) - am0 )); as=$(( $(n ${F}.fast_make_asked) - as0 ))
 tr=$(( $(n ${F}.fast_make_tries) - tr0 )); rf=$(( $(n ${F}.fast_make_refused) - rf0 ))
 sp=$(( $(n ${F}.fast_make_spent) - sp0 )); qf=$(( $(n ${F}.fast_make_qfull) - qf0 ))
 ru=$(( $(n ${F}.fast_runs) - ru0 ))
+ag=$(( $(n ${F}.auto_gone) - ag0 )); rv=$(( $(n ${F}.revived) - rv0 ))
+rvf=$(( $(n ${F}.revive_failed) - rvf0 )); rk=$(( $(n ${F}.remade) - rk0 ))
+c=$(made_taken); mk=$(( ${c% *} - mk0 )); tk=$(( ${c#* } - tk0 ))
 sysctl -q "${F}.fast_make=${was}" > /dev/null
 
-# the plan's mark: about 190,000 frames in ten seconds, for this window's length
+# the plan's mark for the closing load: about 190,000 frames in ten seconds, for this window's length
 mark=$(( 190000 * secs / 10 ))
-echo "   frames the host took off the coprocessor: ${rx}; the mark for the 2026-11-03 load is about ${mark}" \
-    "or fewer in ${secs} s - $([ "${rx}" -le "${mark}" ] && echo within it || echo over it)" \
-    "(read with that load only; failed responses: the load's client, 0 wanted)"
+case "${load}" in
+keepalive)
+    echo "   frames the host took off the coprocessor: ${rx} (the plan's mark is for the closing load)" ;;
+*)
+    only=; [ -z "${load}" ] && only=" (with that load only)"
+    echo "   frames the host took off the coprocessor: ${rx}; the mark for the closing load of 2026-11-03 is" \
+        "about ${mark} or fewer in ${secs} s - $([ "${rx}" -le "${mark}" ] && echo within it || echo over it)${only}" ;;
+esac
 echo "   CPUs busy: $(awk -v b=$((b1 - b0)) -v t=$((t1 - t0)) 'BEGIN { printf "%.1f %%", t ? 100 * b / t : 0 }')"
 echo "   made between sweeps ${fm}, by the sweep $((am - fm)); asked for ${as}, tried ${tr}, refused ${rf}," \
     "passed over with the second spent ${sp}, not queued ${qf}; fast task runs ${ru}"
+echo "   the table's churn: made ${mk}, taken out ${tk}, of them gone with pf's state ${ag}; given back by the" \
+    "fast path and revived ${rv}, revivals not taken ${rvf}, remade ${rk}"
 echo "   $(n ${F}.conns) connections in hardware at the end"
 if [ "${wn}" -gt 0 ]; then avg="$((ws / wn)) us on average for an answer"; else avg="no answer waited for"; fi
 echo "   the control channel: ${cm} commands, ${to} timed out, ${avg}; the longest wait since the driver" \
@@ -135,4 +170,17 @@ fi
 check "flow.fast_make put back" "$(n ${F}.fast_make)" "${was}"
 
 [ "${fail}" -eq 0 ] && echo "== every check passed" || echo "== ${fail} check(s) failed"
+# what this script cannot see, and what the plan's 0 failed responses needs
+case "${load}" in
+close)
+    echo "== failed responses: read them at the load's client, 0 wanted; and run the keep-alive load too," \
+        "with 1 and 0 by turns - the closing load alone does not answer for it" ;;
+keepalive)
+    echo "== failed responses: read them at the load's client, 0 wanted with 1 as with 0 - on 2026-11-03" \
+        "this load failed 39 to 154 in three of six runs with the sweep ten times a second" ;;
+*)
+    echo "== failed responses: read them at the load's client, 0 wanted; the plan needs both loads, closing" \
+        "and keep-alive, each with 1 and 0 by turns - on 2026-11-03 keep-alive runs failed up to 154," \
+        "closing ones 1" ;;
+esac
 exit "${fail}"
