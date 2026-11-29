@@ -72,6 +72,39 @@
             return '<div class="alert alert-warning" role="alert" style="margin: 15px 0 0;">' + text + '</div>';
         }
 
+        /* What Suricata does at its own limits (status.py, exception_policy): the master switch, then
+           each limit set apart from it, each value with what it does in words. */
+        function exception_note(ids) {
+            const ep = ids ? ids.exception_policy : null;
+            if (!ep) {
+                return '<span class="text-muted">' + "{{ lang._('The files Suricata starts with could not be read.') }}" + '</span>';
+            }
+            const words = {
+                'drop-flow': "{{ lang._('drops the frame and the rest of its connection') }}",
+                'drop-packet': "{{ lang._('drops the frame') }}",
+                'reject': "{{ lang._('drops the frame and rejects its connection') }}",
+                'pass-flow': "{{ lang._('lets the connection through without inspecting the rest of it') }}",
+                'bypass': "{{ lang._('lets the connection through without inspecting the rest of it') }}",
+                'pass-packet': "{{ lang._('lets the frame through uninspected') }}",
+                'ignore': "{{ lang._('goes on, and what it could not inspect passes') }}",
+                'auto': "{{ lang._('in IPS mode drops the connection, or the frame where it cannot') }}"
+            };
+            function value(v) {
+                const code = '<code>' + $('<span/>').text(v).html() + '</code>';
+                return words[v] ? code + ' <span class="text-muted">' + words[v] + '</span>' : code;
+            }
+            let html = '<div>' + "{{ lang._('For every limit:') }}" + ' ' + (ep.master ? value(ep.master) :
+                '<span class="text-muted">' + "{{ lang._('not set in its files, so its own default applies') }}" + '</span>') + '</div>';
+            const keys = Object.keys(ep.set || {}).sort();
+            if (keys.length) {
+                html += '<div>' + "{{ lang._('Set apart for one limit:') }}" + '</div>';
+                keys.forEach(function (k) {
+                    html += '<div>&nbsp;&nbsp;<code>' + $('<span/>').text(k).html() + '</code> ' + value(ep.set[k]) + '</div>';
+                });
+            }
+            return html;
+        }
+
         /* Where each Captive Portal zone runs and why, as cp_users.py last decided (status.py,
            captive_portal): the reasons are codes, worded here. */
         function cp_zones(cp) {
@@ -114,6 +147,7 @@
                 $('#xgs_ids').html(ids_note(data && data.intrusion_detection));
                 $('#xgs_now_cp').html(cp_zones(data && data.captive_portal));
                 show_family(data && data.board ? data.board.family : null);
+                $('#xgs_now_exception').html(exception_note(data && data.intrusion_detection));
                 $('#xgs_now_offload').html(bit === true || bit === false ?
                     badge(bit, "{{ lang._('On') }}", "{{ lang._('Off') }}") :
                     '<span class="text-warning">' + (data && data.present ?

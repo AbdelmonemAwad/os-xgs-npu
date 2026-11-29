@@ -223,6 +223,10 @@ jobs:
       - name: The IPS ports' MTU warning
         run: python3 tools/test-ids-mtu.py
 
+      # What Suricata does at its own limits, read from suricata.yaml and conf.d for XGS: Settings.
+      - name: Suricata's exception policy as Settings shows it
+        run: python3 tools/test-exception-policy.py
+
       # And which connections in hardware either cut drops on the coprocessor first, from each
       # driver's own table: a connection matched wrongly is one dropped for nothing. Each verdict
       # carries the revision the table showed, so an index given to another connection between the

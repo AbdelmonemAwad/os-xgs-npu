@@ -21,7 +21,9 @@ Read-only. It posts no RPC command, sets no sysctl and touches no file; a status
 change the state of a firewall's datapath would be a poor trade for a table of numbers.
 """
 
+import glob
 import json
+import os
 import re
 import subprocess
 import sys
@@ -656,7 +658,50 @@ def intrusion_detection(path=CONFIG):
         out["mtu_over"] = ids_mtu.check(root)["over"]
     except Exception:
         out["mtu_over"] = []
+    out["exception_policy"] = exception_policy()
     return out
+
+
+SURICATA_YAML = "/usr/local/etc/suricata/suricata.yaml"
+SURICATA_CONFD = "/usr/local/etc/suricata/conf.d"
+
+
+def exception_policy(main=SURICATA_YAML, confd=SURICATA_CONFD):
+    """What Suricata does at its own limits, as the files it starts with say: its exception policy
+    (exception-policy, the master switch) and every particular one set (stream.memcap-policy,
+    stream.midstream-policy, flow.memcap-policy, defrag.memcap-policy, app-layer.error-policy and
+    their like). The vendor's own system calls this "fail close": with a limit reached, new
+    connections are dropped. Shown on XGS: Settings beside "Drop when the inspection stops", which is
+    about Suricata not running at all; this is what it does while it runs.
+
+    {"master": value or None, "set": {dotted key: value}}, the later file winning as Suricata reads
+    them: suricata.yaml, then conf.d/*.yaml in name order. None when suricata.yaml cannot be read.
+    Read as text, line by line, with each key's path from its indent - no YAML library is on every
+    OPNsense - and a key with dots in it (as xgs-inspector.yaml writes them) taken as its path."""
+    found = {}
+    for name in [main] + sorted(glob.glob(os.path.join(confd, "*.yaml"))):
+        try:
+            with open(name, encoding="utf-8", errors="replace") as handle:
+                lines = handle.read().splitlines()
+        except OSError:
+            if name == main:
+                return None
+            continue
+        stack = []
+        for line in lines:
+            m = re.match(r"^( *)([A-Za-z0-9_.-]+):(?:[ \t]+(.*?))?[ \t]*$", line)
+            if not m:
+                continue
+            indent, key, value = len(m.group(1)), m.group(2), (m.group(3) or "")
+            while stack and stack[-1][0] >= indent:
+                stack.pop()
+            stack.append((indent, key))
+            value = re.sub(r"[ \t]+#.*$", "", value).strip().strip("'\"")
+            path = ".".join(k for _, k in stack)
+            if value and (path == "exception-policy" or path.endswith("-policy")):
+                found[path] = value
+    master = found.pop("exception-policy", None)
+    return {"master": master, "set": found}
 
 
 CP_ZONES = "/var/db/os-xgs-npu/cp/zones.json"
