@@ -309,7 +309,8 @@ class Chip(unittest.TestCase):
         self.assertIn('limit port=3 mbit=100 set=0x8005 found=0x8000', self.state_lines())
         # port 0's pause left on, and said: with it on a full limited port held back the other ports
         self.assertIn("note: port 0's pause is left as found; while it is on and Port3 is full at its limit, "
-                      "the coprocessor's traffic to the other ports slows too", self.out)
+                      "the coprocessor's traffic to the other ports slows too (measured on the XGS 3300, and on "
+                      "the XGS 136, where F1 lost pings)", self.out)
         self.assertEqual([w for w in self.changes() if w[:2] == (0, 2)], [])
         self.assertEqual(self.run_sw('show'), 0)
         self.assertIn('Port3 (switch port 3): mirror none; egress limit about 96.0 Mbit/s', self.out)

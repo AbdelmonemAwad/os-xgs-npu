@@ -48,7 +48,8 @@ and that only 0x88 or 0x8c, no TCAM entry but 3 and 255 ever flushed or loaded. 
   - show counts an entry's hits from its counter as read before the load, kept in the state;
   - after a coprocessor boot, reapply sets it all again, port 0's pause last, and keeps the found
     values;
-  - writes on the XGS 3300 alone: the XGS 3100 and the XGS 136 refused before the coprocessor is asked;
+  - writes on the XGS 3300 alone: the XGS 3100 and the XGS 136 refused before the coprocessor is asked,
+    on the XGS 136 a limit alone too, whose words still turn port 0's pause off;
     on the XGS 136 show reads port registers alone, no TCAM operation; no switch tool on the
     coprocessor, said, and nothing read.
 
@@ -1289,6 +1290,19 @@ class Chip136(Chip):
         self.assertEqual(self.run_q('can'), 0)
         self.assertEqual(json.loads(self.out)['writes'], False)
         self.assertEqual(json.loads(self.out)['why'], 'read-only')
+
+    def test_a_limit_refused_and_its_words_turn_the_pause_off(self):
+        # by hand on the XGS 136 on 2026-11-30, Port8 limited and full with port 0's pause on: 38.5 % of
+        # the frames lost inside the coprocessor and F1 hurt. A limit alone is refused there before the
+        # coprocessor is asked, and the words it would make still turn the pause off (no bus either)
+        self.want({'limits': {'Port8': 100000}})
+        for args in (['apply'], ['reapply'], ['reapply', '--boot']):
+            self.assertEqual(self.run_q(*args), 2, args)
+            self.assertEqual((self.npu_calls(), self.log()), (0, []), args)
+        self.assertEqual(self.run_q('words'), 0, self.err)
+        got = json.loads(self.out)
+        self.assertEqual((got['pause'], got['limits']['8']['0x0a']), ('0x9088', '0x81f4'))
+        self.assertEqual((self.npu_calls(), self.log()), (0, []))
 
     def test_show_reads_port_registers_alone(self):
         self.assertEqual(self.run_q('show'), 0, self.err)

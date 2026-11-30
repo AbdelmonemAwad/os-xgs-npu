@@ -139,7 +139,21 @@ and to 649 and 911 with a strict class; with the pause off (weights written by t
 limit) it kept 861 to 877, with 4.7 to 11.7 thousand retransmissions a minute. Without a limit, Port8
 filled at line rate, Port6 kept 617 and 856 with the pause on and 709 with it off. So a limit turns the
 pause off as weights do, and is set only once the pause is off and taken away before it is put back.
-Not measured: a limit with strict classes alone, and the pause turned off by this tool for it.
+Measured with this tool on the same appliance on 2026-11-30, by UDP alone: a strict class and Port8's
+limit, the pause turned off before the limit (read back 0x1088), port 0 sent no pause frame (141 to
+482 thousand a window with the pause on), and the class kept 99.65 to 100 % of its frames (90.8 to
+93.8 % with the pause on, at the higher load). By UDP Port6 held beside the full Port8 with the pause
+on as well, so the TCP stall itself, with the pause turned off by this tool, is not measured yet.
+On the XGS 136 (vendor version 21), where this tool writes nothing, the same registers were set by
+hand on 2026-11-30, and the pause cost more there. Port8 at 0x0a 0x8005 with port 0's pause on and no
+class, 160 Mbit/s offered by UDP from the host for 15 s: 61.4 % of the frames left Port8, 95.8 Mbit/s,
+and the switch discarded none; the other 38.5 % were lost inside the coprocessor and counted nowhere -
+the host's interface and its ring to the coprocessor dropped none. F1, the port that model is reached
+through, whose frames to and from the host cross port 0 as well, lost 5 of 70 pings and answered
+others in 231 to 234 ms during the send. With a class's entry on port 0 too (DSCP 46 to queue 7), the
+pause still on, the same load reached the switch whole: every EF frame left in queue 7, the switch
+discarded what DSCP 0 sent beyond the limit at Port8 (84,707 frames), and F1 lost nothing. So a limit
+there turns the pause off as here, should that family ever take writes (ONE MODEL WRITES, below).
 
 THE EGRESS LIMIT, per port, not per queue: port register 0x09 bits 6:0 (eDec) and 0x0a bits 15:14
 (count mode: 2, layer-2 bytes) and 13:0 (N). UMSD's scale (Amethyst_msdPortCtrl.c,
@@ -179,9 +193,18 @@ again.
 ONE MODEL WRITES. Only the XGS 3300 (assembly AMDA0202-0004), the model all of this was measured on,
 takes writes. The others of its family - the XGS 2100, 2300 and 3100 - read only, until they are run.
 The XGS 136's family is read only as well: its switch is the same chip, but its network agent shares the
-bus and reads of the host's have taken ports down there (#639, #706), and its TCAM has never been read.
+bus, and reads of the host's have taken ports down there (#639, #706). Its TCAM was read and loaded
+once, by hand, on 2026-11-30 (vendor version 21): the vendor's entries in the XGS 3300's layout, 3 and
+255 free, and entry 3 as above classified every EF frame of a window (53,570, TCAMCounter1 the same).
+But in that hour the agent took two ports' state wrongly again. It reported Port8 down for 4 min 27 s,
+just after that window's put-back and counter reads, while its link was up (the switch's status for
+it read 0x0e0f, linked, three times, and the far end stayed up), and the host sent nothing out of it
+until the agent answered up again, two seconds after a medium request that found the port's settings
+in place; and it reported F2's empty cage up for 3 min 10 s during a read-only pass over the vendor's
+entries (its status read 0x0249, no link, five times).
 So "show" there reads port registers alone - port 0's 0x04, 0x08 and 0x0d - and no TCAM operation at
-all, and apply, reapply and clear refuse before anything is asked.
+all, and apply, reapply and clear refuse before anything is asked. A limit asked there is refused with
+the rest, before port 0's pause is ever in question (A LIMIT AND THE PAUSE, above).
 """
 
 import json

@@ -48,8 +48,11 @@
 #           the coprocessor's flow control - as found, on, and with it on a limited port that is full
 #           held back what the coprocessor sent to the other ports as well: on the second XGS 3300 on
 #           2026-11-29, Port8 at 0x0a 0x8005 and full, a stream out of Port6 fell from 934 Mbit/s to
-#           5.3 to 257, where with the pause off it kept 861 to 877. "limit set" says so; switch_qos.py
-#           turns the pause off with its limits.
+#           5.3 to 257, where with the pause off it kept 861 to 877. On the XGS 136 on 2026-11-30, Port8
+#           at 0x0a 0x8005 and full, 38.5 % of the frames sent to it were lost inside the coprocessor and
+#           counted nowhere, the switch discarding none, and F1 - the port that model is reached through,
+#           behind port 0 as well - lost 5 of 70 pings during the send. "limit set" says so;
+#           switch_qos.py turns the pause off with its limits, on the one model it writes.
 #   pirl    HELD: not set by this tool. The ingress rate limiter, resource 0 of the port, as Marvell's
 #           open UMSD driver (BSD-3, Amethyst_msdPIRL.c) sets one, held UDP near the rate (96.8 Mbit/s
 #           asked 100, then 86.3), but four TCP streams fell to 5 to 13 Mbit/s at that limit whatever the
@@ -532,7 +535,7 @@ limit)
 		num "$3" && [ "$3" -ge 1 ] || die "a rate in whole Mbit/s, 1 or more" 64
 		[ "$3" -le 480 ] || die "$3 Mbit/s: the egress limit has no step between 480 Mbit/s and the line rate (480/N, measured); nothing written" 64
 		limit_set "${P}" "$3" || exit 1
-		echo "note: port 0's pause is left as found; while it is on and $(name "${P}") is full at its limit, the coprocessor's traffic to the other ports slows too (measured on the XGS 3300)"
+		echo "note: port 0's pause is left as found; while it is on and $(name "${P}") is full at its limit, the coprocessor's traffic to the other ports slows too (measured on the XGS 3300, and on the XGS 136, where F1 lost pings)"
 		;;
 	off)
 		[ $# -eq 2 ] || usage
