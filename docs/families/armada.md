@@ -102,17 +102,26 @@ one and cleared the fall-back - 2 min 59 s in all - and the host came up on p4 w
 loaded, all fourteen ports present and the WAN lease back, nothing done by hand.
 
 Measured again on 2026-10-30, on the XGS 136: the update from OPNsense 26.7.7 to 26.7.8 brought the kernel
-from p4 (n284159) to p6 (n284176). The follower built the module from the staged set before the
-update's own reboot - the p4 one kept as `npuep.ko.prev` with its stamp - and the host came up on
-p6 with the module loaded and the five front ports that had link before; `install/verify.sh` then
-read 10 passed, 0 failed. The README's kernel badge carried ~~n284159~~ until that day.
+from p4 (n284159) to p6 (n284176). The follower built the module from ~~the staged set~~ the kernel
+the update had put in `/boot/kernel` before the update's own reboot - the p4 one kept as
+`npuep.ko.prev` with its stamp - and the host came up on p6 with the module loaded and the five front
+ports that had link before; `install/verify.sh` then read 10 passed, 0 failed. The README's kernel
+badge carried ~~n284159~~ until that day.
 
 Measured again on 2026-11-16, on the XGS 136: the update from OPNsense 26.7.8 to 26.7.9 brought a new
-kernel under the same label - p6, from n284176 to n284285. The follower built the module from the
-staged set before the update's own reboot - the n284176 one kept as `npuep.ko.prev` with its stamp -
-and the host came up on n284285 with the module loaded and the five front ports that had link
-before; `install/verify.sh` then read 14 passed, 0 failed. The README's kernel badge carried
-~~n284176~~ until that day.
+kernel under the same label - p6, from n284176 to n284285. The follower built the module from
+~~the staged set~~ the kernel the update had put in `/boot/kernel` before the update's own reboot -
+the n284176 one kept as `npuep.ko.prev` with its stamp - and the host came up on n284285 with the
+module loaded and the five front ports that had link before; `install/verify.sh` then read 14
+passed, 0 failed. The README's kernel badge carried ~~n284176~~ until that day.
+
+Corrected on 2026-11-30: the paragraphs of 2026-10-30 and 2026-11-16 said the module was built from
+the staged set. An update of OPNsense stages no kernel set - it puts the new kernel in `/boot/kernel`
+and reboots five seconds later, as [the pages](../guide/the-pages.md#xgs-updates) say from OPNsense's
+own `update.sh`, and as the firmware log of the update to 26.7.10 on the second XGS 3300 read: the
+base and kernel sets fetched, the kernel installed, then the base, then the reboot. Only an upgrade
+to a new major release stages one. The follower reads `/boot/kernel/kernel` in that case, and built
+from it.
 
 Since 2026-10-30 the fall-back to `kernel.old` is held until the module matches, not for one boot
 ([measured on the first XGS 3300](../measurements/xgs3300.md#a-kernel-update-must-not-cost-the-front-ports));

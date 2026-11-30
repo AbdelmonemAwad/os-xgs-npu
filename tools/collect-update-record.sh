@@ -14,7 +14,7 @@
 # 'sh -s' because root's login shell is csh on OPNsense.
 #
 # WHY. compat.json, the README's badges and the machine pages say which kernel each appliance runs
-# with a driver built for it. Until 2026-12-01 a person typed those after each update, from what the
+# with a driver built for it. Until 2026-11-30 a person typed those after each update, from what the
 # appliance showed - kern.version, the module's stamp, install/verify.sh's summary - and a line typed
 # by hand is a line that can be wrong. This prints those facts as the appliance has them, and
 # record-update.py writes the record from them, or refuses where they do not hold.

@@ -76,7 +76,7 @@ ARMADA = '\n'.join([
     "from p4 (n284159) to p6 (n284176). The README's kernel badge carried ~~n284159~~ until that day.", '',
     'Measured again on 2026-11-16, on the XGS 136: the update from OPNsense 26.7.8 to 26.7.9 brought a new',
     "kernel under the same label. The README's kernel badge carried", '~~n284176~~ until that day.', '',
-    'Corrected on 2026-12-01: the paragraphs of 2026-10-30 and 2026-11-16 said the module was built from',
+    'Corrected on 2026-11-30: the paragraphs of 2026-10-30 and 2026-11-16 said the module was built from',
     'the staged set.', '',
     'Since 2026-10-30 the fall-back to `kernel.old` is held until the module matches.', '',
     '    sh install/install.sh', '', '## The coprocessor from the host', '', 'Its console.', ''])
@@ -91,7 +91,7 @@ XGS3300 = '\n'.join([
     'p4 (n284159) to p6 (n284176).', '',
     'Measured on 2026-11-16, on the second XGS 3300: the update from OPNsense 26.7.8 to 26.7.9 brought a new kernel '
     'under the same label - p6, from n284176 to n284285.', '',
-    'Corrected on 2026-12-01: the paragraphs of 2026-10-30 and 2026-11-16 said `octep` was built from the staged set.',
+    'Corrected on 2026-11-30: the paragraphs of 2026-10-30 and 2026-11-16 said `octep` was built from the staged set.',
     '',
     'Measured on 2026-10-30, on the first XGS 3300: **the fall-back now holds until the module matches.**', '',
     '## Where the time goes', '', 'A boot.', '']) % (OLDER, OLD)
@@ -294,7 +294,7 @@ class Recorded(unittest.TestCase):
         para = page.split('Measured again on 2026-12-01, on the XGS 136:')
         self.assertEqual(len(para), 2, 'the paragraph is not there once')
         # after the paragraph of 2026-11-16 and the note that corrects it
-        self.assertTrue(para[0].endswith('~~n284176~~ until that day.\n\nCorrected on 2026-12-01: the paragraphs of '
+        self.assertTrue(para[0].endswith('~~n284176~~ until that day.\n\nCorrected on 2026-11-30: the paragraphs of '
                                          '2026-10-30 and 2026-11-16 said the module was built from\nthe staged set.'
                                          '\n\n'), para[0][-300:])
         self.assertTrue(para[1].split('\n\n')[1].startswith('Since 2026-10-30 the fall-back'), para[1][:1200])

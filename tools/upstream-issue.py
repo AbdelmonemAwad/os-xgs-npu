@@ -14,7 +14,7 @@ tidy reads the open issues the workflow opened (gh issue list --json number,titl
 object a line, {"number": N, "comment": "..."}, for each to close: one of a release compat.json has
 reached, and one of a release a newer one has overtaken, where the newer one's issue is given.
 
-WHY. Until 2026-12-01 the issue asked for the follow by hand - build.sh, install.sh, the coprocessor
+WHY. Until 2026-11-30 the issue asked for the follow by hand - build.sh, install.sh, the coprocessor
 restarted with reload.sh, verify.sh, then "update compat.json" - which the appliances had long done by
 themselves: on the second XGS 3300 the update to 26.7.10 (issue 1243) was followed with nothing done by
 hand. It says now what an appliance does by itself, what the new kernel changed for the drivers, what

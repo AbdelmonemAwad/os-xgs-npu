@@ -14,7 +14,7 @@ name: upstream
 # kernel.old before it fetches anything, until the module matches. On the second XGS 3300 the update
 # to 26.7.10 (issue 1243) was followed that way with nothing done by hand.
 #
-# Until 2026-12-01 the issue this raises still asked for that by hand - build.sh, install.sh, the
+# Until 2026-11-30 the issue this raises still asked for that by hand - build.sh, install.sh, the
 # coprocessor restarted, verify.sh - and then for compat.json to be typed, and a person closed it. What
 # no appliance can say is whether the new kernel changed something the drivers use, and whether the
 # project's record - compat.json, the badges, the machine pages - says which kernel each board has been
@@ -34,7 +34,7 @@ name: upstream
 
 on:
   schedule:
-    # Every day; once a week until 2026-12-01. An owner's appliance may take a release the day it is
+    # Every day; once a week until 2026-11-30. An owner's appliance may take a release the day it is
     # out, and what its kernel changed is worth knowing by then.
     - cron: '17 6 * * *'
   # and when compat.json changes on main, so that an issue closes with the record that answers it
@@ -166,7 +166,7 @@ jobs:
       # Its own issues alone, as above, by their title: the one of a release compat.json has reached -
       # record-update.py moves upstream_release only once every board runs that release's kernel - and
       # the one of a release that a newer one, with an issue of its own now, has overtaken. Until
-      # 2026-12-01 a person closed each by hand.
+      # 2026-11-30 a person closed each by hand.
       - name: Close what compat.json has caught up with
         if: steps.compare.outputs.read == 'yes'
         env:

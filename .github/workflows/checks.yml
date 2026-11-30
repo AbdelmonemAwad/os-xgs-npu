@@ -70,7 +70,7 @@ jobs:
           # the step only when the last file failed, so any other broken file passed (until
           # 2026-11-06, with 37 of these files never read at all). And tools/*.sh, piped to an
           # appliance over ssh as they are - collect-update-record.sh after every update - since
-          # 2026-12-01.
+          # 2026-11-30.
           rc=0
           for f in install/*.sh pkg/*.sh contrib/npuep/*.sh contrib/octep/*.sh src/etc/rc.syshook.d/*/* \
                    src/opnsense/scripts/**/*.sh tools/*.sh; do
@@ -510,20 +510,20 @@ jobs:
 
       # What upstream.yml says of a new release's kernel: a made-up kernel tree of two commits read
       # against a made-up driver's includes, and the drivers' own includes, each one a header the tree can
-      # hold (2026-12-01). tools/test-kernel-diff.py.
+      # hold (2026-11-30). tools/test-kernel-diff.py.
       - name: The kernel's sources read against the drivers
         run: python3 tools/test-kernel-diff.py
 
       # The issue upstream.yml raises asks for nothing an appliance does by itself, and the ones it
       # closes are its own, of a release compat.json has reached or one a newer release has overtaken
-      # (2026-12-01). tools/test-upstream-issue.py.
+      # (2026-11-30). tools/test-upstream-issue.py.
       - name: The upstream issue, and the ones it closes
         run: python3 tools/test-upstream-issue.py
 
       # compat.json, the badges and the machine pages written from what an appliance reports after an
       # update - an XGS 3300 first, then an XGS 136, the top-level fields only once both run the new
       # kernel - and every record refused that does not hold, with no file changed; and
-      # collect-update-record.sh with its commands stood in for (2026-12-01). tools/test-record-update.py.
+      # collect-update-record.sh with its commands stood in for (2026-11-30). tools/test-record-update.py.
       - name: The record of an update followed on an appliance
         run: python3 tools/test-record-update.py
 
