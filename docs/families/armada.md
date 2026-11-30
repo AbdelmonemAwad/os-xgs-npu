@@ -31,7 +31,7 @@ holds the remainder.
 | 3 | all fourteen front ports - bound, addressed, presented; F1 with a ~~1000BASE-SX~~ copper module, an SFP-GE-T, since 2026-10-19 (read from the coprocessor's own log; ~~the host still calls it fibre~~ its port reports `1000baseT`, read from the module, since [#533](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/533) - [measured](../measurements/cage-medium-2026-10-19.md)), two streams of 2 GB through it counted to the frame ([measured](../measurements/xgs136-counts-2026-10-19.md#how-it-was-measured)) | ~~90%~~ 95% | 8 | ~~0.80~~ 0.40 | ~~the two SFP cages, F1 and F2, have never had a module in them~~ ~~F2 has never had a module in it~~ F2 holds a module too, an SFP-GE-T, with nothing on its other end yet |
 | 4 | receive service - the rings polled every millisecond, 1,024 frames a pass | ~~90%~~ ~~95%~~ 100% | 6 | ~~0.60~~ ~~0.30~~ 0 | ~~receive is polled, not driven by the coprocessor's interrupts~~ the coprocessor's doorbells drive it since 2026-10-20 - 948 Mbit/s into the host with the poll at 10 ms, where the poll alone gave 270 ([measured](../measurements/rx-msix-136-2026-10-20.md)); ~~a loader tunable, off by default until a soak runs with it on~~ on by default since [an hour with it on](../measurements/rx-msix-136-2026-10-20.md#an-hour-with-the-doorbells-on) |
 | 5 | performance - the gigabit link full from MTU 1,000 (908 to 961 clear, IPsec 2 to 8% below); HTTP the datasheet's way, the link full ([measured](../measurements/xgs136-http-2026-10-29.md), 2026-10-29) | 80% | 7 | 1.40 | the 2.5G labels 11 and 12 not measured at 2.5G; ~~the datasheet's way not taken~~ taken 2026-10-29 - and with a new connection for each response three quarters of the frames still cross the host ([885](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/885)) |
-| 6 | persistence - boot hook, a kernel stamp that is enforced, the kernel followed through 26.7 to ~~26.7.7~~ ~~26.7.8~~ 26.7.9 ([measured](#building-and-running-it) on ~~2026-10-30~~ 2026-11-16) with nothing done by hand, the switch's jumbo mode, IPsec offload and the temperature at every boot | 100% | 5 | - | |
+| 6 | persistence - boot hook, a kernel stamp that is enforced, the kernel followed through 26.7 to ~~26.7.7~~ ~~26.7.8~~ ~~26.7.9~~ 26.7.10 ([measured](#building-and-running-it) on ~~2026-10-30~~ ~~2026-11-16~~ 2026-11-30) with nothing done by hand, the switch's jumbo mode, IPsec offload and the temperature at every boot | 100% | 5 | - | |
 | 7 | resilience - two hours of TLS through the box with the flow maker on, 795 GiB and not a byte changed ([measured](../measurements/xgs136-soak-2026-10-19.md)); a connection the fast path gives back no longer loops ([measured](../measurements/xgs136-giveback-2026-10-19.md)) | ~~50%~~ ~~80%~~ ~~85%~~ ~~95%~~ 100% | 4 | ~~2.00~~ ~~0.80~~ ~~0.60~~ ~~0.20~~ - | ~~no long soak under load on this board yet~~ ~~a stream at a third of its speed for minutes after some boots ([531](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/531))~~ those slow minutes were the bench PC's, not the 136's ([measured](../measurements/xgs136-after-boot-2026-10-19.md#the-runs-that-settle-it-2026-10-20)); ~~no soak through the IPsec engine yet~~ an hour of TLS through the tunnel, 378 GiB and not a byte changed, 303 million frames decrypted on the engine and none bad ([measured](../measurements/soak-ipsec-136-2026-10-20.md)) - ~~an hour, where the clear-text soak ran two~~ and two hours the same evening, 756 GiB and not a byte changed, 605 million frames decrypted on the engine and none bad ([measured](../measurements/soak-ipsec-136-2026-10-20.md#two-hours-the-same-evening)) |
 | 8 | protocol and hardware understanding | ~~95%~~ ~~90%~~ 93% | 15 | ~~0.75~~ ~~1.50~~ 1.05 | **2026-10-25: every one of the discoveries measured on this board** ([680](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/680) closed); not yet understood: an XGS 107's frames tagged for no port ([748](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/748)), and flow offload over vendor version 23 on this family, which no board here runs. **re-weighed 2026-10-22**: a sweep of the vendor's sources and the coprocessor's own log found capabilities this project had not understood - [the discoveries](../findings/discoveries-2026-10-22.md); [383](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/383) - another board of this family whose facility table never appears |
 | 9 | the control plane | 100% | 10 | - | |
@@ -102,17 +102,33 @@ one and cleared the fall-back - 2 min 59 s in all - and the host came up on p4 w
 loaded, all fourteen ports present and the WAN lease back, nothing done by hand.
 
 Measured again on 2026-10-30, on the XGS 136: the update from OPNsense 26.7.7 to 26.7.8 brought the kernel
-from p4 (n284159) to p6 (n284176). The follower built the module from the staged set before the
-update's own reboot - the p4 one kept as `npuep.ko.prev` with its stamp - and the host came up on
-p6 with the module loaded and the five front ports that had link before; `install/verify.sh` then
-read 10 passed, 0 failed. The README's kernel badge carried ~~n284159~~ until that day.
+from p4 (n284159) to p6 (n284176). The follower built the module from ~~the staged set~~ the kernel
+the update had put in `/boot/kernel` before the update's own reboot - the p4 one kept as
+`npuep.ko.prev` with its stamp - and the host came up on p6 with the module loaded and the five front
+ports that had link before; `install/verify.sh` then read 10 passed, 0 failed. The README's kernel
+badge carried ~~n284159~~ until that day.
 
 Measured again on 2026-11-16, on the XGS 136: the update from OPNsense 26.7.8 to 26.7.9 brought a new
-kernel under the same label - p6, from n284176 to n284285. The follower built the module from the
-staged set before the update's own reboot - the n284176 one kept as `npuep.ko.prev` with its stamp -
-and the host came up on n284285 with the module loaded and the five front ports that had link
-before; `install/verify.sh` then read 14 passed, 0 failed. The README's kernel badge carried
-~~n284176~~ until that day.
+kernel under the same label - p6, from n284176 to n284285. The follower built the module from
+~~the staged set~~ the kernel the update had put in `/boot/kernel` before the update's own reboot -
+the n284176 one kept as `npuep.ko.prev` with its stamp - and the host came up on n284285 with the
+module loaded and the five front ports that had link before; `install/verify.sh` then read 14
+passed, 0 failed. The README's kernel badge carried ~~n284176~~ until that day.
+
+Corrected on 2026-11-30: the paragraphs of 2026-10-30 and 2026-11-16 said the module was built from
+the staged set. An update of OPNsense stages no kernel set - it puts the new kernel in `/boot/kernel`
+and reboots five seconds later, as [the pages](../guide/the-pages.md#xgs-updates) say from OPNsense's
+own `update.sh`, and as the firmware log of the update to 26.7.10 on the second XGS 3300 read: the
+base and kernel sets fetched, the kernel installed, then the base, then the reboot. Only an upgrade
+to a new major release stages one. The follower reads `/boot/kernel/kernel` in that case, and built
+from it.
+
+Measured again on 2026-11-30, on the XGS 136: the update from OPNsense 26.7.9 to 26.7.10 brought the
+kernel from p6 (n284285) to p7 (n284337). The follower built the module for the new kernel in
+`/boot/kernel` at 21:51:43 UTC, before the boot that brought the host up on it at 21:52:31 - the
+n284285 one kept as `npuep.ko.prev` with its stamp - and the host came up on n284337 with the module
+loaded and the 5 front ports that had link before; `install/verify.sh` then read 15 passed, 0
+failed. The README's kernel badge carried ~~n284285~~ until that day.
 
 Since 2026-10-30 the fall-back to `kernel.old` is held until the module matches, not for one boot
 ([measured on the first XGS 3300](../measurements/xgs3300.md#a-kernel-update-must-not-cost-the-front-ports));
