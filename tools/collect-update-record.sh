@@ -1,0 +1,104 @@
+#!/bin/sh
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+# What an appliance says of itself around an OPNsense update, for tools/record-update.py. It reads and
+# changes nothing, and it is not installed: it is piped to the appliance from a checkout, as root -
+#
+#	ssh root@<appliance> 'sh -s' < tools/collect-update-record.sh > before.txt
+#	(the update, from System: Firmware)
+#	ssh root@<appliance> 'sh -s' < tools/collect-update-record.sh > after.txt
+#	python3 tools/record-update.py --name 'the XGS 136' --before before.txt --after after.txt
+#
+# 'sh -s' because root's login shell is csh on OPNsense.
+#
+# WHY. compat.json, the README's badges and the machine pages say which kernel each appliance runs
+# with a driver built for it. Until 2026-12-01 a person typed those after each update, from what the
+# appliance showed - kern.version, the module's stamp, install/verify.sh's summary - and a line typed
+# by hand is a line that can be wrong. This prints those facts as the appliance has them, and
+# record-update.py writes the record from them, or refuses where they do not hold.
+#
+# WHAT IT PRINTS: KEY=value lines, then install/verify.sh's whole output, whose own header says it is
+# meant to be pasted where anyone can read it. No address, MAC, serial or host name: the front ports are
+# counted, not listed, and the appliance is named by its model and assembly number.
+
+# Every path a variable, and STANDINS a directory searched first, so that tools/test-record-update.py
+# runs this away from an appliance.
+PATH=${STANDINS:+${STANDINS}:}/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+: ${VERIFY:=/usr/local/opnsense/scripts/npuctl/verify.sh}
+: ${MODELS:=/usr/local/opnsense/scripts/xgs/models.py}
+: ${RESULT:=/var/db/os-xgs-npu/kernel-follow.result}
+: ${MODDIR:=/boot/modules}
+: ${KERNEL:=/boot/kernel/kernel}
+
+# KEY=value, the value on one line
+kv() {
+	printf '%s=%s\n' "$1" "$(printf '%s' "$2" | head -n 1)"
+}
+# one key of the follower's record of its last run
+recorded() {
+	sed -n "s/^$1=//p" "${RESULT}" 2>/dev/null | tail -n 1
+}
+
+echo "#### record"
+kv record 1
+kv taken_at "$(date -u +%s)"
+kv opnsense "$(opnsense-version 2>/dev/null)"
+kv freebsd "$(uname -r)"
+kv kern_version "$(uname -v | sed 's/[[:space:]]*$//')"
+kv kern_osreldate "$(sysctl -n kern.osreldate 2>/dev/null)"
+# the kernel in /boot: the one the last boot took, unless that boot was sent to kernel.old
+kv boot_kernel "$(strings -a "${KERNEL}" 2>/dev/null | grep -m1 -E '^FreeBSD [0-9].*stable/[^ ]+')"
+kv booted "$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ sec = \([0-9]*\),.*/\1/p')"
+
+# models.py: <assembly> <family> <model, spaces as _> <front ports>
+set -- $(python3 "${MODELS}" < /dev/null 2>/dev/null)
+kv assembly "${1:-}"
+kv family "${2:-}"
+kv model "$(printf '%s' "${3:-}" | tr _ ' ')"
+set --
+
+# the driver: the module installed, as install/kernel-follow.sh chooses it
+if [ -f "${MODDIR}/octep.ko" ]; then
+	d=octep prefix=oxp
+elif [ -f "${MODDIR}/npuep.ko" ]; then
+	d=npuep prefix=npup
+else
+	d= prefix=
+fi
+kv driver "${d}"
+if [ -n "${d}" ]; then
+	kv module_stamp "$(cat "${MODDIR}/${d}.ko.kernel" 2>/dev/null)"
+	kv module_prev_stamp "$(cat "${MODDIR}/${d}.ko.prev.kernel" 2>/dev/null)"
+	if kldstat -q -m "pci/${d}" 2>/dev/null; then kv module_loaded 1; else kv module_loaded 0; fi
+	kv heartbeat "$(sysctl -n "dev.${d}.0.heartbeat.state" 2>/dev/null)"
+	n=0 up=0
+	for i in $(ifconfig -l 2>/dev/null); do
+		case "${i}" in
+		"${prefix}"[0-9]*)
+			n=$((n + 1))
+			ifconfig "${i}" 2>/dev/null | grep -q 'status: active' && up=$((up + 1))
+			;;
+		esac
+	done
+	kv ports "${n}"
+	kv ports_active "${up}"
+fi
+kv follow_result "$(recorded result)"
+kv follow_target "$(recorded target)"
+kv follow_at "$(recorded at)"
+kv follow_built_at "$(recorded built_at)"
+
+echo "#### verify.sh"
+if [ -f "${VERIFY}" ]; then
+	# from /dev/null: this script is read from standard input, and what reads it would take the rest
+	sh "${VERIFY}" < /dev/null 2>&1
+	rc=$?
+else
+	echo "no ${VERIFY}"
+	rc=127
+fi
+echo "#### verify.sh exit"
+kv verify_exit "${rc}"
+echo "#### end"

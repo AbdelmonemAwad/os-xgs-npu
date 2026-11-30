@@ -4,26 +4,43 @@
 #
 name: upstream
 
-# Watch for a new OPNsense release, because one of them will break this and nothing else will say so.
+# Watch for a new OPNsense release, say what its kernel changed for the drivers, and close the issue
+# once the project's record has caught up with it.
 #
-# The kernel module is built against one kernel's headers. When OPNsense moves to a new FreeBSD,
-# the installed module stops loading - and the boot hook is deliberately written to exit 0 rather
-# than block a boot, so the appliance comes up quietly with no front ports and no error anyone
-# would connect to an update they applied last week.
+# Every OPNsense release ships a kernel, a point release included, and the drivers are C against one
+# kernel's headers. On an appliance that needs nobody: install/kernel-follow.sh rebuilds the driver for
+# the kernel an update installs, before the update's own reboot - in its five-minute run, or in the
+# reboot's stop hook, which holds the reboot until the build is done - and sends the next boot to
+# kernel.old before it fetches anything, until the module matches. On the second XGS 3300 the update
+# to 26.7.10 (issue 1243) was followed that way with nothing done by hand.
 #
-# This job cannot detect that. There is no Sophos appliance on a GitHub runner. What it CAN do is
-# notice that upstream moved and say so while the reason is still obvious, so that
-# install/verify.sh gets run on the hardware before the next reboot rather than after it.
+# Until 2026-12-01 the issue this raises still asked for that by hand - build.sh, install.sh, the
+# coprocessor restarted, verify.sh - and then for compat.json to be typed, and a person closed it. What
+# no appliance can say is whether the new kernel changed something the drivers use, and whether the
+# project's record - compat.json, the badges, the machine pages - says which kernel each board has been
+# seen to run with its driver. So at each new release this:
 #
-# It compares the latest tag of opnsense/core against compat.json, which records what this was
-# last verified against. Change compat.json only when verify.sh has passed on real hardware.
+#   - reads the release's kernel sources against the kernel compat.json records and against the headers
+#     the drivers include (tools/kernel-diff.py), and puts that in the issue it raises;
+#   - says in the issue what an appliance does by itself, what to check after the update, and how the
+#     record is written (tools/collect-update-record.sh on each appliance, tools/record-update.py) -
+#     tools/upstream-issue.py writes it;
+#   - closes the issue once compat.json's upstream_release has reached the release, which
+#     record-update.py moves only when every board in compat.json runs that release's kernel - and the
+#     issue of an older release a newer one has overtaken.
+#
+# There is no Sophos appliance on a GitHub runner, so nothing here says that a driver works: each
+# appliance's own check does, install/verify.sh, which record-update.py reads.
 
 on:
   schedule:
-    # Weekly. OPNsense ships roughly every six months with point releases between, so this is far
-    # more often than it needs to be - which is the right side to err on for a check whose whole
-    # job is to not be late.
-    - cron: '17 6 * * 1'
+    # Every day; once a week until 2026-12-01. An owner's appliance may take a release the day it is
+    # out, and what its kernel changed is worth knowing by then.
+    - cron: '17 6 * * *'
+  # and when compat.json changes on main, so that an issue closes with the record that answers it
+  push:
+    branches: [ main ]
+    paths: [ compat.json ]
   workflow_dispatch:
 
 permissions:
@@ -46,6 +63,7 @@ jobs:
 
           tested=$(python3 -c "import json;d=json.load(open('compat.json'));print(d.get('upstream_release') or d['opnsense'])")
           echo "tested against: ${tested}"
+          echo "tested=${tested}" >> "$GITHUB_OUTPUT"
 
           # The tag list: opnsense/core publishes its versions as tags and has no GitHub release at all,
           # so the release list this read until 2026-11-06 was always empty and nothing was ever
@@ -56,9 +74,11 @@ jobs:
           if [ -z "${latest}" ]; then
             echo "could not read the tag list; not failing the job over a transient API error"
             echo "moved=no" >> "$GITHUB_OUTPUT"
+            echo "read=no" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "upstream latest: ${latest}"
+          echo "read=yes" >> "$GITHUB_OUTPUT"
 
           # Compare the WHOLE version, not just the major.minor.
           #
@@ -78,61 +98,92 @@ jobs:
           else
             echo "moved=yes" >> "$GITHUB_OUTPUT"
             echo "latest=${latest}" >> "$GITHUB_OUTPUT"
-            echo "tested=${tested}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Raise an issue, once
+      # The two commits in github.com/opnsense/src - the one compat.json's kern_version names and the
+      # one the new release's tag names - at depth 1 and without their blobs: a few MB, and the lines
+      # counted fetch only the files that changed. Whatever fails here, the issue still opens and says
+      # that the sources were not read.
+      - name: Read the new kernel's sources against the drivers
+        id: sources
         if: steps.compare.outputs.moved == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
           LATEST: ${{ steps.compare.outputs.latest }}
           TESTED: ${{ steps.compare.outputs.tested }}
         run: |
-          set -eu
-          title="OPNsense ${LATEST} is out; this is verified against ${TESTED}"
+          set -u
+          : > kernel-diff.md
+          old=$(python3 -c "import json,re;m=re.search(r'-n[0-9]+-([0-9a-f]+)',json.load(open('compat.json'))['kern_version']);print(m.group(1) if m else '')")
+          old_full=$(gh api "repos/opnsense/src/commits/${old:-none}" --jq .sha 2>/dev/null || true)
+          new_full=$(gh api "repos/opnsense/src/commits/${LATEST}" --jq .sha 2>/dev/null || true)
+          if [ -z "${old_full}" ] || [ -z "${new_full}" ]; then
+            echo "no commit in opnsense/src for ${old:-compat.json's kernel} or for the tag ${LATEST}"
+            exit 0
+          fi
+          echo "source=${new_full}" >> "$GITHUB_OUTPUT"
+          src="${RUNNER_TEMP}/opnsense-src"
+          git init -q "${src}"
+          git -C "${src}" remote add origin https://github.com/opnsense/src.git
+          if ! git -C "${src}" fetch -q --depth=1 --filter=blob:none --no-tags origin "${old_full}" "${new_full}"; then
+            echo "the two commits could not be fetched"
+            exit 0
+          fi
+          python3 tools/kernel-diff.py --src "${src}" --old "${old_full}" --new "${new_full}" \
+            --old-name "${TESTED}" --new-name "${LATEST}" > kernel-diff.md || : > kernel-diff.md
+          cat kernel-diff.md
 
-          # Do not reopen the same conversation every Monday. Its own issue alone: one opened by this
+      - name: Raise an issue, once
+        id: raise
+        if: steps.compare.outputs.moved == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.compare.outputs.latest }}
+          TESTED: ${{ steps.compare.outputs.tested }}
+          SOURCE: ${{ steps.sources.outputs.source }}
+        run: |
+          set -eu
+          title=$(python3 tools/upstream-issue.py title --latest "${LATEST}" --tested "${TESTED}")
+
+          # Do not reopen the same conversation every day. Its own issue alone: one opened by this
           # repository's workflows (the Actions app), with this title exactly - until 2026-11-06 any
           # open issue whose title held these words was taken, and a lookup that failed opened another.
           existing=$(TITLE="${title}" gh issue list --state open --author app/github-actions --search "in:title \"${title}\"" --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
           if [ -n "${existing}" ]; then
             echo "issue #${existing} is already open"
+            echo "number=${existing}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
+          python3 tools/upstream-issue.py body --latest "${LATEST}" --tested "${TESTED}" --diff kernel-diff.md \
+            ${SOURCE:+--source "${SOURCE}"} > issue-body.md
           # `compatibility`, a label the repository has; `upstream`, put on here until 2026-11-06, is
           # not one, and gh refuses an issue with a label that does not exist.
-          gh issue create --title "${title}" --label compatibility --body "$(cat <<EOF
-          Upstream moved to **${LATEST}**. \`compat.json\` records **${TESTED}**.
+          url=$(gh issue create --title "${title}" --label compatibility --body-file issue-body.md)
+          echo "opened ${url}"
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
 
-          This is not a failure - it is the point at which the kernel module stops being known to work.
-
-          **What actually breaks.** \`contrib/npuep\` is C against one kernel's headers, and an OPNsense
-          release ships a kernel set even when it is only a point release - so do not check the version
-          labels, because they do not move. Compare \`sysctl -n kern.version\` against \`kern_version\`
-          in \`compat.json\`.
-
-          Note also that the module will very likely **load anyway**. Its kernel dependency is a range
-          running to the end of the branch, so a mismatch inside 15.x is not refused and nothing is
-          printed; \`install/verify.sh\` compares the build stamp instead. Where it genuinely does not
-          load, the boot hook
-          \`07-npuep\` then exits 0 by design, because a firewall that boots late is better than one that
-          does not boot - so the appliance comes up with **no front ports and no error that points here**.
-
-          **Before updating the appliance**
-
-          1. Note the FreeBSD version the new release carries.
-          2. Keep console access. If the front ports are the appliance's only path in, an update that
-             breaks the module locks you out of everything but the serial console.
-
-          **After updating**
-
-          1. \`sh contrib/npuep/build.sh\` on the appliance, then reinstall: \`./install/install.sh\`.
-          2. **Restart the coprocessor.** The datapath attaches once per coprocessor boot, so a rebuilt
-             module is not enough on its own. \`sh contrib/npuep/reload.sh\` pulses its reset line, waits
-             for its facility table and reloads - verified to bring all fourteen ports back without
-             touching the power. A cold power cycle also works if that does not.
-          3. \`sh install/verify.sh\` and read every line.
-          4. Only when that passes, update \`compat.json\` and close this issue.
-          EOF
-          )"
+      # Its own issues alone, as above, by their title: the one of a release compat.json has reached -
+      # record-update.py moves upstream_release only once every board runs that release's kernel - and
+      # the one of a release that a newer one, with an issue of its own now, has overtaken. Until
+      # 2026-12-01 a person closed each by hand.
+      - name: Close what compat.json has caught up with
+        if: steps.compare.outputs.read == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.compare.outputs.latest }}
+          TESTED: ${{ steps.compare.outputs.tested }}
+          NEW: ${{ steps.raise.outputs.number }}
+        run: |
+          set -eu
+          since=$(gh api "repos/${GITHUB_REPOSITORY}/commits?path=compat.json&per_page=1" --jq '.[0].sha' 2>/dev/null || true)
+          gh issue list --state open --author app/github-actions --label compatibility --limit 100 \
+            --json number,title > open-issues.json
+          python3 tools/upstream-issue.py tidy --tested "${TESTED}" ${LATEST:+--latest "${LATEST}"} \
+            ${NEW:+--new "${NEW}"} ${since:+--since "${since}"} < open-issues.json > closing.jsonl
+          while IFS= read -r line; do
+            number=$(printf '%s' "${line}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["number"])')
+            printf '%s' "${line}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["comment"])' > comment.md
+            gh issue close "${number}" --comment "$(cat comment.md)"
+            echo "closed #${number}"
+          done < closing.jsonl
