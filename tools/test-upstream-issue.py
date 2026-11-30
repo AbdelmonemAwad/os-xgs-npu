@@ -4,16 +4,20 @@
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
 #
 """tools/upstream-issue.py: the issue upstream.yml raises asks for nothing an appliance does by itself and
-says what to check, and the issues it closes are its own, of a release compat.json has reached or of one a
-newer release has overtaken - never one of a release still ahead of the record, nor anyone else's.
+says what to check, and the issues it closes are its own, of a release compat.json has reached, of one a
+newer release has overtaken, or an older one of the new release's - never one of a release still ahead of
+the record, the one the run raised, nor anyone else's. And upstream.yml's step that compares the tags with
+compat.json, run with gh stood in for: it raises an issue for a later release only.
 
     python3 tools/test-upstream-issue.py
 """
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -95,6 +99,80 @@ class Tidy(unittest.TestCase):
         lines = [json.loads(line) for line in p.stdout.splitlines()]
         self.assertEqual([x['number'] for x in lines], [1179, 1243])
         self.assertTrue(all('since abcdef012345' in x['comment'] for x in lines))
+
+    def test_the_issue_this_run_raised_or_found_is_never_closed(self):
+        # a record ahead of the newest tag: the run that raised it would close it, and raise it again
+        # the next day
+        issue = [{'number': 1300, 'title': 'OPNsense 26.7.10 is out; this is verified against 26.7.11'}]
+        self.assertEqual(ui.tidy(issue, '26.7.11', latest='26.7.10', new=1300), [])
+
+    def test_an_older_issue_of_the_same_release_goes_for_the_new_one(self):
+        # upstream_release moved from 26.7.8 to 26.7.9 while 26.7.10's issue was open: the next run
+        # finds no issue titled "... against 26.7.9" and opens one
+        issues = [{'number': 1243, 'title': 'OPNsense 26.7.10 is out; this is verified against 26.7.8'},
+                  {'number': 1301, 'title': 'OPNsense 26.7.10 is out; this is verified against 26.7.9'}]
+        self.assertEqual(ui.tidy(issues, '26.7.9', latest='26.7.10', new=1301),
+                         [(1243, 'compat.json records OPNsense 26.7.9 now, and #1301 follows 26.7.10 from there. '
+                                 'Closed by the upstream workflow.')])
+        # and none of them without the new one's issue
+        self.assertEqual(ui.tidy(issues, '26.7.9', latest='26.7.10'), [])
+
+
+class Newer(unittest.TestCase):
+    """Whether the latest tag is a later release than the one compat.json records - and the
+    workflow's step that asks it, run as the workflow runs it, with gh's tag list stood in for."""
+
+    def test_only_a_later_release_is_newer(self):
+        for latest, tested, answer in (('26.7.10', '26.7.9', True), ('26.7.9', '26.7.10', False),
+                                       ('26.7.10', '26.7.10', False), ('26.7.1', '26.7', True),
+                                       ('27.1', '26.7.12', True), ('v26.7.10', '26.7.10', False)):
+            self.assertIs(ui.newer(latest, tested), answer, (latest, tested))
+        p = subprocess.run([sys.executable, TOOL, 'newer', '--latest', '26.7.9', '--tested', '26.7.11'],
+                           capture_output=True, text=True, check=True)
+        self.assertEqual(p.stdout, 'no\n')
+
+    def compare(self, tags, upstream_release):
+        """GITHUB_OUTPUT of upstream.yml's compare step: compat.json recording upstream_release, the tags
+        the ones opnsense/core publishes"""
+        with open(os.path.join(HERE, '..', '.github', 'workflows', 'upstream.yml'), encoding='utf-8') as f:
+            lines = f.read().split('\n')
+        at = lines.index('      - name: Compare the latest OPNsense release with compat.json')
+        at = next(i for i in range(at, len(lines)) if lines[i].strip() == 'run: |')
+        step = []
+        for line in lines[at + 1:]:
+            if line.strip() and not line.startswith(' ' * 10):
+                break
+            step.append(line[10:])
+        with tempfile.TemporaryDirectory(prefix='upstream-compare-') as tmp:
+            os.makedirs(os.path.join(tmp, 'tools'))
+            os.makedirs(os.path.join(tmp, 'bin'))
+            shutil.copyfile(TOOL, os.path.join(tmp, 'tools', 'upstream-issue.py'))
+            with open(os.path.join(tmp, 'compat.json'), 'w', encoding='utf-8') as f:
+                json.dump({'opnsense': upstream_release, 'upstream_release': upstream_release}, f)
+            stubs = {'gh': 'printf "%%s\\n" %s' % ' '.join(tags),
+                     'python3': 'exec "%s" "$@"' % sys.executable.replace('\\', '/')}
+            for name, body in stubs.items():
+                with open(os.path.join(tmp, 'bin', name), 'w', encoding='utf-8', newline='\n') as f:
+                    f.write('#!/bin/sh\n%s\n' % body)
+                os.chmod(os.path.join(tmp, 'bin', name), 0o755)
+            with open(os.path.join(tmp, 'step.sh'), 'w', encoding='utf-8', newline='\n') as f:
+                f.write('\n'.join(step) + '\n')
+            out = os.path.join(tmp, 'output')
+            env = dict(os.environ, GITHUB_OUTPUT=out, GH_TOKEN='')
+            env['PATH'] = os.path.join(tmp, 'bin') + os.pathsep + env['PATH']
+            p = subprocess.run(['sh', 'step.sh'], cwd=tmp, env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            with open(out, encoding='utf-8') as f:
+                return dict(line.split('=', 1) for line in f.read().splitlines())
+
+    def test_the_workflow_raises_for_a_later_release_only(self):
+        self.assertEqual(self.compare(['27.1.a', '26.7.10', '26.7.9', '26.7'], '26.7.9'),
+                         {'tested': '26.7.9', 'read': 'yes', 'moved': 'yes', 'latest': '26.7.10'})
+        # a record written ahead of the newest tag, or a tag list read short
+        self.assertEqual(self.compare(['26.7.10', '26.7.9'], '26.7.11'),
+                         {'tested': '26.7.11', 'read': 'yes', 'moved': 'no'})
+        self.assertEqual(self.compare(['26.7.9', '26.7.8'], '26.7.9'),
+                         {'tested': '26.7.9', 'read': 'yes', 'moved': 'no'})
 
 
 if __name__ == '__main__':

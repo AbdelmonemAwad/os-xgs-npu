@@ -518,8 +518,9 @@ jobs:
         run: python3 tools/test-kernel-diff.py
 
       # The issue upstream.yml raises asks for nothing an appliance does by itself, and the ones it
-      # closes are its own, of a release compat.json has reached or one a newer release has overtaken
-      # (2026-11-30). tools/test-upstream-issue.py.
+      # closes are its own, of a release compat.json has reached, one a newer release has overtaken
+      # or an older one of the same release, never the one the run raised; and upstream.yml's own step
+      # raises one for a later release only (2026-11-30). tools/test-upstream-issue.py.
       - name: The upstream issue, and the ones it closes
         run: python3 tools/test-upstream-issue.py
 

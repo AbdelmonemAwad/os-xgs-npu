@@ -27,7 +27,8 @@ name: upstream
 #     tools/upstream-issue.py writes it;
 #   - closes the issue once compat.json's upstream_release has reached the release, which
 #     record-update.py moves only when every board in compat.json runs that release's kernel - and the
-#     issue of an older release a newer one has overtaken.
+#     issue of an older release a newer one has overtaken, or of the same release against an older
+#     record. It raises one only for a release later than the one compat.json records.
 #
 # There is no Sophos appliance on a GitHub runner, so nothing here says that a driver works: each
 # appliance's own check does, install/verify.sh, which record-update.py reads.
@@ -91,9 +92,13 @@ jobs:
           #
           # A point release is therefore the COMMON case of what this file exists to catch, and
           # the old comparison was blind to exactly that case.
-          norm() { echo "$1" | sed -E 's/^v//'; }
-          if [ "$(norm "${latest}")" = "$(norm "${tested}")" ]; then
-            echo "still ${tested} - nothing to do"
+          #
+          # And only a LATER release (2026-11-30). Until then any other one counted: a tag list read
+          # short, or a record written ahead of the newest tag, raised "OPNsense <older> is out" - which
+          # the step that closes issues, below, would close in the same run as a release compat.json has
+          # reached, and the next day raise again. Releases compare as numbers, 26.7.10 after 26.7.9.
+          if [ "$(python3 tools/upstream-issue.py newer --latest "${latest}" --tested "${tested}")" != yes ]; then
+            echo "still ${tested}, and ${latest} is no later release - nothing to do"
             echo "moved=no" >> "$GITHUB_OUTPUT"
           else
             echo "moved=yes" >> "$GITHUB_OUTPUT"
@@ -165,8 +170,9 @@ jobs:
 
       # Its own issues alone, as above, by their title: the one of a release compat.json has reached -
       # record-update.py moves upstream_release only once every board runs that release's kernel - and
-      # the one of a release that a newer one, with an issue of its own now, has overtaken. Until
-      # 2026-11-30 a person closed each by hand.
+      # the one of a release that a newer one, with an issue of its own now, has overtaken, and one of
+      # the same release raised against an older record (its title names the release recorded then).
+      # Never the one this run raised or found. Until 2026-11-30 a person closed each by hand.
       - name: Close what compat.json has caught up with
         if: steps.compare.outputs.read == 'yes'
         env:
