@@ -185,7 +185,8 @@ clock an hour ahead, was looked at, had the clock stepped back by ntpd, and was 
 where the release's reporter, run on that boot's own records, filed `unexpected reset warm bits 19`;
 the buffer had kept the sync. The line that names its boot is tested with stand-ins
 (`tools/test-reporter.py`, the stop hook itself among them), and on the same appliance on 2026-11-30
-the same way again, where it named the boot and nothing was filed (*Tested*, below).
+the same way again, where it named the boot and nothing was filed. On the XGS 136 the same day an
+orderly reboot with the change in place filed nothing either (*Tested*, below).
 
 **What the host's chipset recorded** goes in too, since 2026-10-18. The AMD FCH beside the host's
 processor keeps the cause of the last reset in `FCH::PM::S5_RESET_STATUS` - power-management register
@@ -297,9 +298,10 @@ place, again and again - the restart of 2026-10-29 by the XGS 3300's reset butto
 unexpected two minutes into the boot after (#701); and the ARMADA family - owners' XGS 126 (#625,
 #657, #812) and an XGS 107w (#880).
 
-**A reboot in order whatever the clock did** (#701), on the second XGS 3300 with OPNsense 26.7.9_1,
-installed over 0.2.0-alpha.1.3 with `install/install.sh` from the change's own tree. The reporting
-mode was manual throughout, so nothing could be sent; the queue held 17 reports before and after.
+**A reboot in order whatever the clock did** (#701), on the second XGS 3300 and, on 2026-11-30, on
+the XGS 136, both with OPNsense 26.7.9_1, installed over 0.2.0-alpha.1.3 with `install/install.sh`
+from the change's own tree. The reporting mode was manual throughout, so nothing could be sent; the
+3300's queue held 17 reports before and after.
 
 - 2026-11-29 (UTC), the rule of the kernel's sync alone: the clock was set 3600 s ahead and the
   appliance restarted, so the next boot started an hour ahead and the look at boot kept that start.
@@ -322,14 +324,25 @@ mode was manual throughout, so nothing could be sent; the queue held 17 reports 
   buffer cleared gave one (`unexpected reset cold bits 19`); the time alone with the real buffer gave
   none; the release's reporter gave `unexpected reset warm bits 19`. Afterwards the release was put
   back with its own installer and `scripts/npuctl/verify.sh` gave 10 passed, 0 failed, 1 worth a look.
+- 2026-11-30 (UTC), the whole change on the XGS 136 (the ARMADA family, vendor version 21 on the
+  coprocessor), with the clock left alone. The install took 25 s; the driver module was rebuilt to the
+  same bytes and not reloaded. One orderly reboot (`sync`, then `shutdown -r now`): the appliance
+  answered again 124 s after the command. No panic, fatal trap or watchdog in the message buffer and
+  no new dump; the buffer had kept the boot before's "Syncing disks ... done" and "All buffers
+  synced". The boot after it filed nothing: the queue, 21 reports, was byte for byte as before.
+  `xgs.report.boot` held the `last_boot` kept in `boots.json`. The chipset's record was 0x00080800
+  (bits 11 and 19, a reboot), the same as at the boot before, and the Overview's Last restart card's
+  data (`status.py`) gave it for the new boot, with `xgs.reset_reason.read_at` equal to the record's
+  own read time. Afterwards the release was put back with its own installer (its 165 files as before)
+  and `scripts/npuctl/verify.sh` gave 15 passed, 0 failed, 1 worth a look.
 - With stand-ins on a PC: `tools/test-reporter.py` 98 tests, `tools/test-reset-reason.py` 5.
 
-Not tried on an appliance: the real stop hook's own line was not read at either boot, since the look
+Not tried on an appliance: the real stop hook's own line was not read at any of these boots, since the look
 at boot takes it a few seconds before a login can (shown instead by the copy above and by the outcome).
 A reset by the reset pin or by the watchdog after an orderly sync (bits 16 and 25) needs a power pull
-or the power button at the appliance, and is covered by the stand-ins only. The ARMADA family was
-not run: the XGS 136 did not answer on its management link on 2026-11-30, and it has no chipset reset
-record, so only the line that names its boot applies there.
+or the power button at the appliance, and is covered by the stand-ins only. On the XGS 136 the boot
+before the reboot had run the release's look, so its stop hook wrote the time alone: a line that
+names its boot was not ended by a reboot there, and that reboot did not have the clock stepped back.
 
 ## Counting the appliance
 
