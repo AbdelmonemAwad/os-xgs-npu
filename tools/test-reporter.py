@@ -64,6 +64,17 @@ class Machine:
         self.next_kernel = KERNEL	# the version /boot/kernel/kernel carries: the running one, until an update
         self.on_disk = '15.1-RELEASE-p4'	# freebsd-version -k: the kernel on disk, the running one until an update
         self.last = 'shutdown time                              Thu Jan  1 2026 06:57\n'
+        self.envs = {}			# the kernel's environment as kenv set it, by boot: the loader gives each its own
+
+    def env(self):
+        """This boot's kernel environment, as the reporter and the hooks set it."""
+        return self.envs.setdefault(self.boot, {})
+
+    def step(self, seconds):
+        """The clock stepped within this boot: kern.boottime moves with it, the environment stays."""
+        env = self.env()
+        self.boot += seconds
+        self.envs[self.boot] = env
 
     def run(self, argv, timeout=10):
         name = argv[0]
@@ -77,6 +88,11 @@ class Machine:
                 'kern.shutdown.dumpdevname': 'ada0p3',
             }.get(argv[-1], self.heartbeat.get(argv[-1].replace('dev.octep.0.heartbeat.', ''), '')
                   if argv[-1].startswith('dev.octep.0.heartbeat.') else '')
+        if name == '/bin/kenv' and '=' in argv[-1]:
+            self.env().__setitem__(*argv[-1].split('=', 1))
+            return ''
+        if name == '/bin/kenv' and argv[-1] in self.env():
+            return self.env()[argv[-1]]
         if name == '/bin/kenv':
             return {
                 'smbios.system.serial': SERIAL, 'smbios.planar.serial': SERIAL,
@@ -1488,11 +1504,12 @@ class ReporterTest(unittest.TestCase):
         with open(os.path.join(self.state, 'boots-unreported'), 'w') as handle:
             handle.write(''.join('%d\n' % b for b in boots))
 
-    def shut_down(self, when):
-        """The stop hook's record of a shutdown begun in order."""
+    def shut_down(self, when, boot=None):
+        """The stop hook's record of a shutdown begun in order: its time, and the boot it ended as that
+        boot's look wrote it down, where the look ran."""
         os.makedirs(self.state, exist_ok=True)
         with open(os.path.join(self.state, 'clean-shutdown'), 'w') as handle:
-            handle.write('%d\n' % when)
+            handle.write('%d\n' % when if boot is None else '%d %d\n' % (when, boot))
 
     def resets(self):
         return [e for e in self.reporter.entries().values() if e['kind'] == 'unexpected-reset']
@@ -1630,46 +1647,187 @@ class ReporterTest(unittest.TestCase):
                               '---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n')
         self.assertEqual(self.reporter.from_reset(), [])
 
+    SYNCED = ('---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n'
+              '[2049] Waiting (max 60 seconds) for system process `vnlru\' to stop... done\n'
+              '[2049] Syncing disks, vnodes remaining... 0 0 done\n'
+              '[2050] All buffers synced.\n'
+              '[2051] Uptime: 34m11s\n'
+              '[2051] Rebooting...\n'
+              '---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n')
+
+    def stepped_back(self, bits):
+        """#701's shape: the boot that ended started by a clock an hour ahead, the clock was put back
+        within it, and its stop hook's record falls before the start it was told by; the buffer the
+        restart kept holds the kernel's sync; `bits`, the chipset's record of this restart."""
+        self.reporter.save('boots.json', {'last_boot': BOOT - 1800})
+        self.shut_down(BOOT - 3600 - 60)
+        self.machine.dmesg = self.SYNCED
+        names = {11: 'no published meaning', 16: 'the system reset pin',
+                 19: 'software wrote 0x6 to port 0xCF9, as a reboot does',
+                 25: 'the hardware watchdog expired'}
+        self.write('/var/db/os-xgs-npu/reset-reason.json', json.dumps({
+            'boot': BOOT, 'value': '0x%08x' % sum(1 << b for b in bits),
+            'bits': [{'bit': b, 'reason': names[b]} for b in bits]}))
+
+    def test_a_kernel_reboot_after_the_clock_went_back_is_not_a_reset(self):
+        # 2026-11-14, an XGS 126: "Syncing disks ... All buffers synced" and bit 19, filed as a reset
+        self.stepped_back([11, 19])
+        self.assertEqual(self.reporter.from_reset(), [])
+        self.assertEqual(self.reporter.load('boots.json', {}).get('last_boot'), BOOT)
+
+    def test_the_reset_pin_or_the_watchdog_after_the_sync_is_still_a_reset(self):
+        for bit in (16, 25):
+            self.stepped_back([19, bit])
+            reset = self.reporter.from_reset()
+            self.assertEqual([p['kind'] for p in reset], ['unexpected-reset'], bit)
+            self.assertTrue(reset[0]['signature'].endswith('bits 19,%d' % bit), reset[0]['signature'])
+
+    def test_a_sync_without_a_reboot_bit_is_still_a_reset(self):
+        # no record of this boot (no such register, or a hook that did not run), or a cause but not a reboot
+        self.stepped_back([19])
+        os.unlink(os.path.join(self.root, 'var/db/os-xgs-npu/reset-reason.json'))
+        self.assertEqual([p['kind'] for p in self.reporter.from_reset()], ['unexpected-reset'])
+        self.stepped_back([11])
+        self.assertEqual([p['kind'] for p in self.reporter.from_reset()], ['unexpected-reset'])
+
+    def test_a_sync_only_another_program_wrote_is_still_a_reset(self):
+        # dmesg -a holds the console's and syslog's lines too: a sync the kernel did not write is none
+        self.stepped_back([19])
+        self.machine.console = self.SYNCED
+        self.machine.dmesg = ('---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n'
+                              '[2051] Uptime: 34m11s\n'
+                              '---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n')
+        self.assertEqual([p['kind'] for p in self.reporter.from_reset()], ['unexpected-reset'])
+
+    def test_a_panic_after_the_sync_with_a_reboot_bit_is_reported(self):
+        # kern.sync_on_panic set: the sync comes before the panic's own restart, which leaves bit 19 too
+        self.stepped_back([19])
+        self.machine.dmesg = self.SYNCED.replace('[2051] Uptime', '[2050] panic: page fault\n[2051] Uptime')
+        reset = self.reporter.from_reset()
+        self.assertEqual([p['kind'] for p in reset], ['unexpected-reset'])
+        self.assertIn('panic', reset[0]['signature'])
+
+    NO_BUFFER = '---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n'
+
+    def test_a_line_that_names_its_boot_ended_it_whatever_the_clock_did(self):
+        # #701 where the restart did not keep the message buffer, as one of the second XGS 3300's orderly
+        # reboots of 2026-11-29 did not: the kernel's sync cannot be read, and the stop hook's line,
+        # written after the clock went back, falls before the start its boot's look wrote down
+        self.stepped_back([11, 19])
+        self.machine.dmesg = self.NO_BUFFER
+        self.assertEqual([p['kind'] for p in self.reporter.from_reset()], ['unexpected-reset'])	# by the time
+        # the line names that start: the boot ended in order, with a chipset record or on a host with none
+        for record in (True, False):
+            self.stepped_back([11, 19])
+            self.machine.dmesg = self.NO_BUFFER
+            self.shut_down(BOOT - 3600 - 60, BOOT - 1800)
+            if not record:
+                os.unlink(os.path.join(self.root, 'var/db/os-xgs-npu/reset-reason.json'))
+            self.assertEqual(self.reporter.from_reset(), [], record)
+        # and a panic in that shutdown is still one
+        self.stepped_back([19])
+        self.shut_down(BOOT - 3600 - 60, BOOT - 1800)
+        self.machine.dmesg = self.SYNCED.replace('[2051] Uptime', '[2050] panic: page fault\n[2051] Uptime')
+        self.assertEqual([p['title'] for p in self.reporter.from_reset()],
+                         ['the appliance panicked while it shut down'])
+
+    def test_a_line_that_names_another_boot_is_not_the_end_of_this_one(self):
+        # the clock put forward within the boot looked at last: its line's time falls after the start of
+        # the boot after it, which went before its own look. Told by the time, the line was the later
+        # boot's end, and the boot looked at last one that ended without a shutdown.
+        for named, signatures in ((False, ['unexpected reset unread']), (True, ['unexpected reset cold'])):
+            self.reporter.save('boots.json', {'last_boot': BOOT - 7200})
+            self.started(BOOT - 3600)
+            self.shut_down(BOOT - 1800, BOOT - 7200 if named else None)
+            problems = self.reporter.from_reset()
+            self.assertEqual([p['signature'] for p in problems], signatures, named)
+        self.assertIn('The boot that started at %s ended without an orderly shutdown'
+                      % self.reporter.iso(BOOT - 3600), problems[0]['summary'])
+
+    def test_the_look_names_its_boot_and_a_look_again_in_it_finds_none_ended(self):
+        self.reporter.save('boots.json', {'last_boot': BOOT - 3600})
+        self.shut_down(BOOT - 60)
+        self.assertEqual(self.reporter.from_reset(), [])
+        self.assertEqual(self.machine.env().get(self.reporter.LOOKED), str(BOOT))
+        # the clock stepped back within this boot, and the look run again by hand: the same boot
+        self.machine.step(-3600)
+        self.assertEqual(self.reporter.from_reset(), [])
+        self.assertEqual(self.reporter.load('boots.json', {})['last_boot'], BOOT - 3600)
+        self.assertEqual(self.machine.env().get(self.reporter.LOOKED), str(BOOT - 3600))
+        # where kenv did not keep the name, that look took the step for a boot that ended, as before
+        self.machine.env().clear()
+        self.machine.step(3600)
+        self.assertEqual([p['kind'] for p in self.reporter.from_reset()], ['unexpected-reset'])
+
+    def at(self, when):
+        """The clock the hooks' stand-ins read, for kern.boottime and date(1) alike."""
+        with open(os.path.join(self.tmp, 'clock'), 'w') as f:
+            f.write('%d\n' % when)
+
+    def hook(self, level, name):
+        """One of the hooks, in a copy that writes into this test's state, with sysctl, date and kenv
+        answered from the test: the clock (at()) and this boot's kernel environment (Machine.env())."""
+        hooks = os.path.join(HERE, '..', 'src', 'etc', 'rc.syshook.d')
+        clock, env = os.path.join(self.tmp, 'clock'), os.path.join(self.tmp, 'kenv-value')
+        with open(env, 'w') as f:
+            f.write(self.machine.env().get('xgs.report.boot', ''))
+        with open(os.path.join(hooks, level, name), encoding='utf-8') as f:
+            text = f.read().replace('/var/db/os-xgs-npu/reports', self.state)
+        for real, stand_in in (('/sbin/sysctl', 'echo "{ sec = $(cat %s), usec = 0 } Sat Oct 17 08:52:00 2026"' % clock),
+                               ('/bin/date', 'cat %s' % clock), ('/bin/kenv', 'cat %s' % env)):
+            path = os.path.join(self.tmp, os.path.basename(real))
+            with open(path, 'w', newline='\n') as f:
+                f.write('#!/bin/sh\n' + stand_in + '\n')
+            os.chmod(path, 0o755)
+            text = text.replace(real, path)
+        path = os.path.join(self.tmp, name)
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+        self.assertEqual(subprocess.run(['/bin/sh', path], timeout=30).returncode, 0)
+
     @unittest.skipUnless(os.path.exists('/bin/sh') and sys.platform != 'win32', 'the hooks run under /bin/sh')
     def test_the_hooks_and_the_look_across_a_boot_that_went(self):
-        """The early hook and the stop hook themselves, in copies that write into this test's state, and
-        the look at boot: a boot that went in its driver's load is the one reported at the next."""
-        hooks = os.path.join(HERE, '..', 'src', 'etc', 'rc.syshook.d')
-        clock = os.path.join(self.tmp, 'clock')
-
-        def hook(level, name):
-            with open(os.path.join(hooks, level, name), encoding='utf-8') as f:
-                text = f.read().replace('/var/db/os-xgs-npu/reports', self.state)
-            for real, stand_in in (('/sbin/sysctl', 'echo "{ sec = $(cat %s), usec = 0 } Sat Oct 17 08:52:00 2026"'),
-                                   ('/bin/date', 'cat %s')):
-                path = os.path.join(self.tmp, os.path.basename(real))
-                with open(path, 'w', newline='\n') as f:
-                    f.write('#!/bin/sh\n' + stand_in % clock + '\n')
-                os.chmod(path, 0o755)
-                text = text.replace(real, path)
-            path = os.path.join(self.tmp, name)
-            with open(path, 'w', encoding='utf-8', newline='\n') as f:
-                f.write(text)
-            self.assertEqual(subprocess.run(['/bin/sh', path], timeout=30).returncode, 0)
-
-        def at(when):
-            with open(clock, 'w') as f:
-                f.write('%d\n' % when)
-
+        """The early hook and the stop hook themselves, and the look at boot: a boot that went in its
+        driver's load is the one reported at the next."""
         for boot, gone in ((BOOT - 7200, False), (BOOT - 3600, True), (BOOT, False)):
-            at(boot)
-            hook('early', '05-xgs-report')
+            self.at(boot)
+            self.machine.boot = boot
+            self.hook('early', '05-xgs-report')
             if gone:
                 continue			# it went in its driver's load, before its look
-            self.machine.boot = boot
             self.reporter.collect(at_boot=True)
-            at(boot + 3000)
+            self.at(boot + 3000)
             if boot != BOOT:
-                hook('stop', '90-xgs-report')
+                self.hook('stop', '90-xgs-report')
         reset = self.resets()
         self.assertEqual(len(reset), 1)
         self.assertIn('The boot that started at %s ended without an orderly shutdown'
                       % self.reporter.iso(BOOT - 3600), reset[0]['summary'])
+
+    @unittest.skipUnless(os.path.exists('/bin/sh') and sys.platform != 'win32', 'the hooks run under /bin/sh')
+    def test_the_stop_hook_names_the_boot_its_look_wrote_down(self):
+        """#701 through the hooks themselves, with a message buffer the restart did not keep: a boot that
+        started by a clock an hour ahead, looked at, the clock put back, then a reboot in order."""
+        self.machine.dmesg = self.NO_BUFFER
+        for kept in (True, False):
+            self.machine.envs.clear()
+            if os.path.exists(os.path.join(self.state, 'boots.json')):
+                os.unlink(os.path.join(self.state, 'boots.json'))	# no look before this boot's
+            self.machine.boot = BOOT - 3600		# the true start BOOT - 7200, read an hour ahead
+            self.at(self.machine.boot)
+            self.hook('early', '05-xgs-report')
+            self.reporter.collect(at_boot=True)
+            self.machine.step(-3600)			# ntpd's step
+            if not kept:
+                self.machine.env().clear()		# kenv refused the name: the line is the time alone
+            self.at(BOOT - 7200 + 600)
+            self.hook('stop', '90-xgs-report')
+            with open(os.path.join(self.state, 'clean-shutdown'), encoding='utf-8') as f:
+                self.assertEqual(f.read().split(), ['%d' % (BOOT - 6600)] + (['%d' % (BOOT - 3600)] if kept else []))
+            self.machine.boot = BOOT
+            self.at(BOOT)
+            self.hook('early', '05-xgs-report')
+            self.assertEqual([p['kind'] for p in self.reporter.from_reset()], [] if kept else ['unexpected-reset'])
 
     def test_untested_model_reports_are_told_apart_by_model(self):
         # #786: normalise() made AMDA0201 and AMDA0202 one string, and two models one issue.

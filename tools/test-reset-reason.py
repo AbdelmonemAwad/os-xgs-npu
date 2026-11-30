@@ -12,7 +12,9 @@ reporter's (65). Until 2026-11-06 a step of more than five seconds there lost th
 report of a restart without a shutdown, and a second `boot` after one read the cleared register and kept
 "no cause" over it. Now the boot that kept a record marks it in the kernel's environment, `boot` does
 not read again where it finds the mark, and `follow` (65-xgs-report) moves the record to the boot's
-time as it reads then. os.pread, so on Linux.
+time as it reads then. A step after `follow` moved it away again, so since 2026-11-30 the reporter and
+the Overview page (status.py's last_reset()) take this boot's record by the mark itself where there is
+one. os.pread, so on Linux.
 
     python3 tools/test-reset-reason.py
 """
@@ -63,6 +65,14 @@ class AcrossAClockStep(unittest.TestCase):
         os.environ.update({'XGS_REPORT_ROOT': self.root, 'XGS_REPORT_STATE': os.path.join(self.root, 'reports'),
                            'XGS_REPORT_CONFIG': '/conf/config.xml'})
         self.reporter = load('reporter', os.path.join(XGS, 'reporter.py'))
+        # the reporter and the Overview page read the same kernel environment
+        self.reporter.run = lambda argv, timeout=10: (self.kenv.get(argv[-1], '')
+                                                      if argv[:2] == ['/bin/kenv', '-q'] else '')
+        self.status = load('status', os.path.join(XGS, 'status.py'))
+        self.status.RESET_REASON = self.kept
+        self.status.kenv = lambda name: self.kenv.get(name)
+        self.status.sysctl = lambda name: ('{ sec = %d, usec = 0 } Sun Nov 29 21:17:54 2026' % self.clock['boot']
+                                           if name == 'kern.boottime' else None)
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -87,7 +97,7 @@ class AcrossAClockStep(unittest.TestCase):
         self.run_command('boot')					# 06-xgs-reset-reason
         self.assertEqual(self.reporter.reset_reason(BOOT)['value'], '0x02080800')
         self.clock['boot'] = BOOT + STEP				# ntpd steps the clock an hour on
-        self.assertIsNone(self.reporter.reset_reason(BOOT + STEP))
+        self.assertEqual(self.reporter.reset_reason(BOOT + STEP)['value'], '0x02080800')	# by the mark
         self.run_command('follow')					# 65-xgs-report, before the reporter
         found = self.reporter.reset_reason(BOOT + STEP)
         self.assertIsNotNone(found)
@@ -95,6 +105,27 @@ class AcrossAClockStep(unittest.TestCase):
         self.assertEqual([b['bit'] for b in found['bits']], [11, 19, 25])
         self.assertEqual(len(self.logged), 2, self.logged)		# the reset, and the step
         self.assertIn('the clock moved +3600 s', self.logged[1])
+
+    def test_a_step_after_follow_loses_the_record_to_no_reader(self):
+        # the second XGS 3300 on 2026-11-29: ntpd stepped the clock back an hour some three minutes
+        # after 65-xgs-report, and the record's boot stayed the one from before the step
+        self.run_command('boot')
+        self.run_command('follow')
+        self.clock['boot'] = BOOT - STEP
+        self.assertEqual(self.reporter.reset_reason(BOOT - STEP)['value'], '0x02080800')
+        found = self.status.last_reset()
+        self.assertEqual((found['boot'], found['value'], found['bits']), (BOOT - STEP, '0x02080800', [11, 19, 25]))
+        # while a mark is there, it names this boot's record and no other
+        self.kenv[self.module.MARK] = str(int(self.kenv[self.module.MARK]) + 1)
+        self.clock['boot'] = BOOT
+        self.assertIsNone(self.reporter.reset_reason(BOOT))
+        self.assertIsNone(self.status.last_reset())
+        # and with none, the record is told by its boot within five seconds, as before
+        self.kenv.clear()
+        self.assertEqual(self.status.last_reset()['value'], '0x02080800')
+        self.clock['boot'] = BOOT - STEP
+        self.assertIsNone(self.reporter.reset_reason(BOOT - STEP))
+        self.assertIsNone(self.status.last_reset())
 
     def test_a_second_read_after_a_step_keeps_the_cause(self):
         self.run_command('boot')

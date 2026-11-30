@@ -45,6 +45,12 @@ does not read again where it finds the mark, and `follow`, run by 65-xgs-report 
 reporter, moves the record's boot to kern.boottime as it then reads. Where kenv refuses the mark,
 both go by kern.boottime as before, and `follow` changes nothing.
 
+A step after `follow` moves kern.boottime away from the record again - on the second XGS 3300 on
+2026-11-29 ntpd stepped the clock back an hour some three minutes after 65-xgs-report - so since
+2026-11-30 the reporter and the Overview page take this boot's record by the mark itself: the record
+whose read_at the mark holds, and no other while a mark is there. Only where there is no mark do they
+compare the record's boot with kern.boottime.
+
 Only on an AMD processor of family 17h or later (Family= in dmesg.boot), where the register exists.
 Never fails the caller.
 """

@@ -483,20 +483,47 @@ def npuep_report(out):
 
 
 RESET_REASON = "/var/db/os-xgs-npu/reset-reason.json"
+# In the kernel's environment, the record reset_reason.py kept at this boot, by its read_at
+RESET_MARK = "xgs.reset_reason.read_at"
+
+
+def kenv(name):
+    """A variable of the kernel's environment, or None where it is not set or kenv cannot be run."""
+    try:
+        out = subprocess.run(["/bin/kenv", "-q", name], capture_output=True, text=True, errors='replace',
+                             timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0:
+        return None
+    return out.stdout.strip() or None
 
 
 def last_reset():
     """What the host's chipset recorded as the cause of the reset that started this boot, as the
     start hook 06-xgs-reset-reason kept it (scripts/xgs/reset_reason.py), with the boot's own time.
     None when nothing was kept for this boot: no such register on this host, or a hook that has not
-    run since the plugin was installed."""
+    run since the plugin was installed.
+
+    This boot's record is the one the kernel's environment names (RESET_MARK), whatever the clock did
+    after it was kept. Told by kern.boottime within five seconds alone, as it still is where no record
+    is named, it was lost to a clock step after 65-xgs-report's `follow`: kern.boottime moves with the
+    clock, and ntpd stepped the second XGS 3300's back an hour some three minutes after that hook on
+    2026-11-29: by kern.boottime alone, the Overview's card says "not recorded" for the rest of such
+    a boot."""
     try:
         with open(RESET_REASON, encoding="utf-8") as handle:
             kept = json.load(handle)
     except (OSError, ValueError):
         return None
     boot = re.search(r"sec = (\d+)", sysctl("kern.boottime") or "")
-    if not boot or not isinstance(kept, dict) or abs(int(kept.get("boot") or 0) - int(boot.group(1))) > 5:
+    if not boot or not isinstance(kept, dict):
+        return None
+    mark = kenv(RESET_MARK)
+    if mark is not None:
+        if mark != str(kept.get("read_at")):
+            return None
+    elif abs(int(kept.get("boot") or 0) - int(boot.group(1))) > 5:
         return None
     return {
         "boot": int(boot.group(1)),

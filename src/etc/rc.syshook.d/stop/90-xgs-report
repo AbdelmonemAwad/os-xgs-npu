@@ -14,8 +14,21 @@
 # for the shutdown's end, and a panic after it went unreported (the review's P13). That panic is in the
 # message buffer the restart keeps, where the reporter reads it now; a hang after it that only the
 # power ends leaves nothing a boot can read, and still reads as orderly.
+#
+# The line is the time, and after it the boot this shutdown ends as the reporter's look at that boot
+# wrote it down, in the kernel's environment (xgs.report.boot; reporter.py, LOOKED). The next boot
+# knows by that which boot the line ended, whatever the clock did within it: told by the time alone,
+# a line written after the clock went back within the boot fell before the boot's start, and an
+# orderly reboot was filed as a reset (#701). Where the look did not run in this boot, the name is
+# not there, and the line is the time alone, told by the clock as before.
 
 D=/var/db/os-xgs-npu/reports
 /bin/mkdir -p "${D}" 2> /dev/null
-/bin/date +%s > "${D}/clean-shutdown" 2> /dev/null
+B=$(/bin/kenv -q xgs.report.boot 2> /dev/null)
+case "${B}" in
+*[!0-9]*)
+	B=
+	;;
+esac
+echo "$(/bin/date +%s)${B:+ ${B}}" > "${D}/clean-shutdown" 2> /dev/null
 exit 0
