@@ -70,6 +70,23 @@ class ArabicLater(unittest.TestCase):
             self.assertEqual(done.returncode, 0)
             self.assertNotIn('::warning', done.stdout)
 
+    def test_a_count_in_php_is_checked_by_its_first_form(self):
+        api = os.path.join(self.root, 'src', 'opnsense', 'mvc', 'app', 'controllers', 'OPNsense', 'XGS', 'Api')
+        os.makedirs(api)
+        with open(os.path.join(api, 'CountController.php'), 'w', encoding='utf-8') as f:
+            f.write("<?php\n$t = sprintf(ngettext('%s association', '%s associations', $n), $n);\n")
+        with open(self.po, 'a', encoding='utf-8') as f:
+            f.write('\nmsgid "A string nobody has translated yet"\nmsgstr "A string, translated"\n')
+        done = self.check(False)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('NEEDS ARABIC', done.stdout)
+        self.assertIn('%s association', done.stdout)
+        with open(self.po, 'a', encoding='utf-8') as f:
+            f.write('\nmsgid "%s association"\nmsgid_plural "%s associations"\n'
+                    'msgstr[0] "none"\nmsgstr[1] "one"\n')
+        done = self.check(False)
+        self.assertEqual(done.returncode, 0, done.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

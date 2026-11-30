@@ -144,6 +144,12 @@
             <help>With Inspect, then hardware on, a new connection the coprocessor carries goes to the Intrusion Detection first. While Suricata does not read it - stopped, restarting, or exited - its frames are dropped with this on, so no connection runs in hardware uninspected; off, they pass and the connection runs in hardware without inspection, as before. It does nothing while the Intrusion Detection is off or in IDS mode, or while Inspect, then hardware is off, so a new install, whose Intrusion Detection is off, drops nothing. Followed within two seconds when the Intrusion Detection is turned on or off. On in a new install.</help>
         </field>
         <field>
+            <id>xgs_now_exception</id>
+            <label>Suricata at its own limits</label>
+            <type>info</type>
+            <help>What Suricata does while it runs and reaches one of its own limits - the memory it keeps for connections, streams or reassembly is full, a connection is taken up midway, an application-layer parser fails: its exception policy, read from the files it starts with (suricata.yaml and conf.d). Drop when the inspection stops is for a Suricata that is not reading at all; this is for one that is. drop-flow drops the frame and the rest of its connection, so new connections fail while a memory limit holds; drop-packet drops the frame; ignore, pass-packet, pass-flow and bypass let traffic through with less inspection or none; auto drops in IPS mode. One setting covers every limit unless a line below it sets one limit apart. This plugin sets none of them, and in IDS mode Suricata drops nothing whatever they say.</help>
+        </field>
+        <field>
             <id>xgs.general.ids_threads</id>
             <label>Inspection threads per port</label>
             <type>text</type>

@@ -22,6 +22,7 @@ change the state of a firewall's datapath would be a poor trade for a table of n
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -656,7 +657,94 @@ def intrusion_detection(path=CONFIG):
         out["mtu_over"] = ids_mtu.check(root)["over"]
     except Exception:
         out["mtu_over"] = []
+    out["exception_policy"] = exception_policy()
     return out
+
+
+SURICATA_YAML = "/usr/local/etc/suricata/suricata.yaml"
+
+# How deep one included file may include another: Suricata itself stops no loop, a page must.
+INCLUDE_DEPTH = 8
+
+
+def exception_policy(main=SURICATA_YAML):
+    """What Suricata does at its own limits, as the files it starts with say: its exception policy
+    (exception-policy, the master switch) and every particular one set (stream.memcap-policy,
+    stream.midstream-policy, flow.memcap-policy, defrag.memcap-policy, app-layer.error-policy and
+    their like). The vendor's own system calls this "fail close": with a limit reached, new
+    connections are dropped. Shown on XGS: Settings beside "Drop when the inspection stops", which is
+    about Suricata not running at all; this is what it does while it runs.
+
+    {"master": value or None, "set": {dotted key: value}}, a later value winning, read in the order
+    Suricata reads its files: suricata.yaml from the top, and each file an include: names read where
+    that include stands, in the order of its list, under the key that holds it; a key: !include file
+    is read under that key. A relative name is taken against suricata.yaml's folder, as Suricata
+    takes it. OPNsense's IDS template writes that list from conf.d/*.yaml as the folder was at its
+    last reload, in the folder's own order - so the list decides, not the names' order, and a file
+    put in conf.d since is not read. A named file that cannot be read is passed over (Suricata
+    would not start); None when suricata.yaml cannot be read. Read as text, line by line, with each
+    key's path from its indent - no YAML library is on every OPNsense - and a key with dots in it
+    (as xgs-inspector.yaml writes them) taken as its path."""
+    found = {}
+    folder = os.path.dirname(main)
+
+    def clean(value):
+        return re.sub(r"[ \t]+#.*$", "", value).strip().strip("'\"")
+
+    def names(value):
+        # include: a.yaml, or the same as a flow list, include: [a.yaml, b.yaml]
+        if value.startswith("[") and value.endswith("]"):
+            return [clean(v) for v in value[1:-1].split(",") if clean(v)]
+        return [value]
+
+    def read(name, prefix, depth):
+        if depth > INCLUDE_DEPTH:
+            return True
+        try:
+            with open(name if os.path.isabs(name) else os.path.join(folder, name),
+                      encoding="utf-8", errors="replace") as handle:
+                lines = handle.read().splitlines()
+        except OSError:
+            return False
+        stack = []
+        listing = None  # (indent, parent path) of an include: whose list of files follows it
+        for line in lines:
+            if listing is not None:
+                m = re.match(r"^( *)-[ \t]+(.*?)[ \t]*$", line)
+                if m and len(m.group(1)) >= listing[0]:
+                    if clean(m.group(2)):
+                        read(clean(m.group(2)), listing[1], depth + 1)
+                    continue
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                listing = None
+            m = re.match(r"^( *)([A-Za-z0-9_.-]+):(?:[ \t]+(.*?))?[ \t]*$", line)
+            if not m:
+                continue
+            indent, key, value = len(m.group(1)), m.group(2), clean(m.group(3) or "")
+            while stack and stack[-1][0] >= indent:
+                stack.pop()
+            parent = prefix + [k for _, k in stack]
+            if key == "include":
+                if value:
+                    for item in names(value):
+                        read(item, parent, depth + 1)
+                else:
+                    listing = (indent, parent)
+                continue
+            stack.append((indent, key))
+            path = ".".join(parent + [key])
+            if value.startswith("!include"):
+                if clean(value[len("!include"):]):
+                    read(clean(value[len("!include"):]), parent + [key], depth + 1)
+            elif value and (path == "exception-policy" or path.endswith("-policy")):
+                found[path] = value
+        return True
+
+    if not read(main, [], 0):
+        return None
+    master = found.pop("exception-policy", None)
+    return {"master": master, "set": found}
 
 
 CP_ZONES = "/var/db/os-xgs-npu/cp/zones.json"
