@@ -510,7 +510,10 @@ jobs:
 
       # What upstream.yml says of a new release's kernel: a made-up kernel tree of two commits read
       # against a made-up driver's includes, and the drivers' own includes, each one a header the tree can
-      # hold (2026-11-30). tools/test-kernel-diff.py.
+      # hold; the headers reached through those named, and every file of a directory they include from,
+      # never cut short - the shape of 26.7.10 among them, sys/netipsec/xform_esp.c and more than twelve
+      # other directories - and the same in a clone fetched as upstream.yml fetches it (2026-11-30).
+      # tools/test-kernel-diff.py.
       - name: The kernel's sources read against the drivers
         run: python3 tools/test-kernel-diff.py
 
