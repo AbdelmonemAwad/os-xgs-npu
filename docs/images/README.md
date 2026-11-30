@@ -19,10 +19,10 @@ to a new image, and the checks fail on one without them.
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 933 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 935 |
 | [readme/](readme/) | The README's banner and status board, drawn by tools/readme-art.py | 6 |
 
-1127 images in all.
+1129 images in all.
 
 ## The web interface
 
@@ -1220,6 +1220,15 @@ The page: [receive-path-limits-2026-11-11.md](../measurements/receive-path-limit
 | [1ms-1024.png](measurements/receive-poll-2026-10-17/1ms-1024.png) | 1 ms and 1024 frames: 773 Mbit/s | [a-hundred-polls-a-second-on-the-armada.md](../findings/a-hundred-polls-a-second-on-the-armada.md) |
 | [1ms-256.png](measurements/receive-poll-2026-10-17/1ms-256.png) | 1 ms and 256 frames: 704 Mbit/s | [a-hundred-polls-a-second-on-the-armada.md](../findings/a-hundred-polls-a-second-on-the-armada.md) |
 | [1ms-64.png](measurements/receive-poll-2026-10-17/1ms-64.png) | 1 ms and 64 frames: 185 Mbit/s | [a-hundred-polls-a-second-on-the-armada.md](../findings/a-hundred-polls-a-second-on-the-armada.md) |
+
+### measurements/recover-reload-limit-3300-2026-11-30/ (2)
+
+The page: [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-reload-limit-3300-2026-11-30.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-the-reload-ended-at-300-s-its-step-its-waiter-and-the-lock-holder-named.png](measurements/recover-reload-limit-3300-2026-11-30/01-the-reload-ended-at-300-s-its-step-its-waiter-and-the-lock-holder-named.png) | The reload held in Unbound's stop, ended at 300 s: recover.sh names the step it began (unbound_configure_do), the flock waiting in lockf, the process holding Unbound's start lock, the reload's last lines and what it left undone, then taken up in place in 573 s - and fstat of the lock with the waiter's kernel stack | [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-reload-limit-3300-2026-11-30.md) |
+| [02-a-reload-in-time-says-none-of-it.png](measurements/recover-reload-limit-3300-2026-11-30/02-a-reload-in-time-says-none-of-it.png) | A recovery with no lock held: the reload ends in time and recover.sh says none of the new lines - taken up in place in 313 s | [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-reload-limit-3300-2026-11-30.md) |
 
 ### measurements/relay-3300-2026-11-11/ (3)
 
