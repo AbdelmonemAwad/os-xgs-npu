@@ -85,6 +85,10 @@ in IPS mode, Never offloaded, IPv6 that pf translates, a full table and the othe
 each with the counter it reads - and the control facility. **Datapath counters**, **Coprocessor**
 and **Technical details** are its other tabs. In the photograph two associations are in the
 engine, and fan 0 is under speed, which the Appliance health card shows in amber.
+The IPsec engine card words its count in each language's plural: "1 association", "2 associations",
+and in Arabic each of its six forms. Read on the second XGS 3300 on 2026-11-29 and 2026-11-30 UTC, with the
+tunnel to the XGS 136 up and two associations held, in English and in Arabic, and for the counts 0 to 3, 10,
+11, 99, 100 to 103 and 111; not run on the XGS 136 and not photographed yet.
 
 Since 2026-10-28 an **Appliance health** card, beside the coprocessor's, and rows of that name under
 **Coprocessor link**: the board's own readings, which until then no XGS page showed. On the XGS 3300,
@@ -210,6 +214,15 @@ three times in a row - which decide nothing: whether a gateway is up stays with 
 Access has five privileges named "Read only: " and a page - Firewall: Aliases, Firewall: Rules [new], System:
 Trust: Certificates, VPN: IPsec: Connections and XGS: Settings - each reaching its page and what it reads with,
 not what it saves with.
+On **Security**, under **Drop when the inspection stops** - which is about a Suricata that is not reading -
+**Suricata at its own limits** shows what a running Suricata does when one of its own limits is reached: its
+exception policy, read from suricata.yaml and the conf.d files its include list names, in the order Suricata
+reads them, the master switch and each limit set apart from it, every value with what it does in words.
+This plugin sets none of them.
+Read on the second XGS 3300 on 2026-11-29 and 2026-11-30 UTC, saving nothing: the master switch and the two
+limits OPNsense's files set apart, all `ignore`, the same three values `suricata --dump-config` (Suricata
+8.0.8) gave on the same files. On copies with two files setting the same limit and a third left out of the
+include list, all six values matched it. Not run on the XGS 136 and not photographed yet.
 Since 2026-10-19 that tab has **Cut open connections when listed**: block lists whose additions cut
 the connections already open ([measured](../measurements/lists-cut-2026-10-19.md)), and **Cut
 connections by TLS fingerprint**: JA4 fingerprints whose connections are cut, read from the
