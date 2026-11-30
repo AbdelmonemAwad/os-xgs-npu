@@ -9,13 +9,15 @@ The register words, as functions (any system):
   - THE TCAM ENTRY for a DSCP, a mask and a queue: the words measured on the XGS 3300 on 2026-11-11
     and 2026-11-17 for EF to queue 7, every other register of pages 0 and 2 zero, and the operation
     words of the load the lab made (flush 0xa003, page 2 0xb803 ... page 0 0xb003); what a read-back
-    compares - the seven registers the lab read back after a load;
+    compares - every register written, on the three pages, as the lab read them back after loads on
+    2026-11-29;
   - QUEUE CONTROL's scheduling words, the WEIGHT TABLE's pairs and length, PORT 0'S FLOW CONTROL's
     two words (0x9088 the pause off, 0x908c on as the coprocessor leaves it), and the EGRESS LIMIT's
     eDec and N for 100, 480, 900 and 1000 Mbit/s as UMSD's macro gives them, a rate between steps
     taken down, and 0x09's bits other than 6:0 kept;
   - the settings file's refusals: a third class, a weight sequence that leaves a queue out, a port
-    that is not behind the switch; the census of the vendor's entries, and what counts as moved.
+    that is not behind the switch; the census of the vendor's entries, and what counts as moved;
+  - a load with its read-back, and the plan's reads, each short enough for one line of the console.
 
 The runs, against a made-up chip (a POSIX shell): npu-run.sh is a stand-in that runs the command with
 /bin/sh - and stops answering after a number of sessions, as a link that drops or a host stopped in
@@ -38,11 +40,16 @@ and that only 0x88 or 0x8c, no TCAM entry but 3 and 255 ever flushed or loaded. 
     the 0x8c the coprocessor leaves, any other value refusing the run before a write; put back first,
     0x908c, when the weights go; left as found by strict classes; kept in the state, a run cut before
     it finished by the next; a set of it that does not read back putting the whole run back, a
-    put-back of it that does not kept for the next run;
+    put-back of it that does not kept for the next run; with a limit, turned off too, the limit set
+    after it and taken away before it is put back;
+  - a load mixed in a register the seven of 2026-11-17 leave out - a frame octet on page 0 or page
+    1 - flushed in its own session, and check saying so of an entry changed there;
   - check reads entries 3 and 255, port 0's mode and its pause again;
+  - show counts an entry's hits from its counter as read before the load, kept in the state;
   - after a coprocessor boot, reapply sets it all again, port 0's pause last, and keeps the found
     values;
-  - writes on the XGS 3300 alone: the XGS 3100 and the XGS 136 refused before the coprocessor is asked;
+  - writes on the XGS 3300 alone: the XGS 3100 and the XGS 136 refused before the coprocessor is asked,
+    on the XGS 136 a limit alone too, whose words still turn port 0's pause off;
     on the XGS 136 show reads port registers alone, no TCAM operation; no switch tool on the
     coprocessor, said, and nothing read.
 
@@ -78,8 +85,10 @@ import switch_qos as sq  # noqa: E402
 # register is stuck after it; "fcstuck.<dev>.<pointer>": writes with bit 15 to that flow-control pointer
 # go nowhere, the pointer still taken; "tstuck.<entry>": loads of that entry go nowhere; "tmix.<entry>":
 # a load of that entry's page 0 lands with another word in octet 19's register, as the agent's
-# operation between two of ours would leave it; "agent": every load also changes the vendor's entry 4,
-# as the agent arming a port would.
+# operation between two of ours would leave it; "tmix0.<entry>" and "tmix1.<entry>": a load of page 0
+# lands with a word in octet 0's register (0x06), of page 1 in octet 22's (0x02) - registers the
+# seven compared before 2026-11-30 left out; "agent": every load also changes the vendor's entry 4, as
+# the agent arming a port would.
 FAKE_MVSW = r'''#!/bin/sh
 D=${FAKE_SW:?}
 [ "$1" = 0 ] && [ "$2" = 2 ] || { echo "usage"; exit 1; }
@@ -111,6 +120,8 @@ write)
 		3) if [ ! -f "$D/tstuck.$e" ]; then
 			for g in $(seq 2 27); do set_ t.$e.$pg.$g $(get r.31.$g); done
 			[ $pg -eq 0 ] && [ -f "$D/tmix.$e" ] && set_ t.$e.0.25 0xfc00
+			[ $pg -eq 0 ] && [ -f "$D/tmix0.$e" ] && set_ t.$e.0.6 0xff00
+			[ $pg -eq 1 ] && [ -f "$D/tmix1.$e" ] && set_ t.$e.1.2 0xff45
 			[ -f "$D/agent" ] && set_ t.4.0.3 0xff10
 		   fi ;;
 		4) nx=$(ls "$D" | sed -n 's/^t\.\([0-9]*\)\.0\.2$/\1/p' | sort -n | while read x; do
@@ -214,15 +225,38 @@ class Words(unittest.TestCase):
         self.assertEqual(sorted(page0), list(range(0x02, 0x1c)))
         self.assertEqual(sorted(page2), [2, 3, 4, 5, 6, 7, 8, 0x1b])
 
-    def test_a_read_back_compares_what_the_lab_read_back(self):
-        # LOAD3 read back page 0's 0x02 0x03 0x16 0x17 0x19 and page 2's 0x03 0x1b after its load
-        self.assertEqual(sq.P0_CHECKED, (0x02, 0x03, 0x16, 0x17, 0x19))
-        self.assertEqual(sq.P2_CHECKED, (0x03, 0x1b))
-        self.assertEqual(sq.checked({'dscp': 46, 'mask': 63, 'queue': 7}, 3),
-                         {'p0': {'2': 0xc740, '3': 0xff01, '22': 0xff08, '23': 0xff00, '25': 0xfcb8},
-                          'p2': {'3': 0x00f0, '27': 0x5000}})
+    def test_a_read_back_compares_every_register_written(self):
+        # the lab's dumps of 2026-11-29 read all three pages back after a load, each register as written
+        self.assertEqual(sq.P0_CHECKED, tuple(range(0x02, 0x1c)))
+        self.assertEqual(sq.P1_CHECKED, tuple(range(0x02, 0x1c)))
+        self.assertEqual(sq.P2_CHECKED, (2, 3, 4, 5, 6, 7, 8, 0x1b))
+        got = sq.checked({'dscp': 46, 'mask': 63, 'queue': 7}, 3)
+        self.assertEqual(sorted(got), ['p0', 'p1', 'p2'])
+        self.assertEqual({r: v for r, v in got['p0'].items() if v},
+                         {'2': 0xc740, '3': 0xff01, '22': 0xff08, '23': 0xff00, '25': 0xfcb8})
+        self.assertEqual(len(got['p0']), 26)
+        self.assertEqual(got['p1'], {str(r): 0 for r in range(2, 0x1c)})
+        self.assertEqual(got['p2'], {'2': 0, '3': 0x00f0, '4': 0, '5': 0, '6': 0, '7': 0, '8': 0, '27': 0x5000})
         self.assertIsNone(sq.checked(None, 3))
-        self.assertEqual(sq.checked({'dscp': 34, 'mask': 63, 'queue': 6}, 255)['p2'], {'3': 0x00e0, '27': 0x6000})
+        self.assertEqual({r: v for r, v in sq.checked({'dscp': 34, 'mask': 63, 'queue': 6}, 255)['p2'].items() if v},
+                         {'3': 0x00e0, '27': 0x6000})
+        # one word of a register the seven of 2026-11-17 left out: not the entry as set
+        mixed = sq.checked({'dscp': 46, 'mask': 63, 'queue': 7}, 3)
+        mixed['p1']['2'] = 0xff45
+        self.assertFalse(sq.same('entry:3', mixed, {'dscp': 46, 'mask': 63, 'queue': 7}))
+        self.assertTrue(sq.same('entry:3', got, {'dscp': 46, 'mask': 63, 'queue': 7}))
+
+    def test_a_session_fits_one_console_line(self):
+        # npu-run.sh types a session on the coprocessor's console as one line when the management link
+        # is down; a Linux terminal takes 4095 characters of a line at most. The load with its read-back
+        # of every register, and the plan's reads with every item, stay under it.
+        meta = {'dscp': 46, 'mask': 63, 'queue': 7}
+        start = len(sq.PRE) + len('if [ -x $M ]; then ; else echo nomvsw=1; fi') + 64
+        for e in sq.ENTRIES:
+            self.assertLess(start + len(sq.entry_cmds(e, meta) + ' echo done=1'), 4095, e)
+        keys = {'entry:3', 'entry:255', 'mode', 'pause', 'weights'} | {'sched:%d' % p for p in range(1, 11)} | \
+            {'limit:%d' % p for p in range(1, 11)}
+        self.assertLess(start + len(sq.read_cmds(keys) + sq.census_cmds('b') + ' echo end=1'), 4095)
 
     def test_tcam_entry_mask_queue_and_counter(self):
         # CS5 to EF, DSCP 40-47 under mask 0x38: TOS 0xa0 under 0xe0; queue 6, counter 2 (entry 255)
@@ -267,12 +301,15 @@ class Words(unittest.TestCase):
         self.assertEqual(sq.pause_word(sq.PAUSE_ON), 0x908c)
         # UMSD's gprtSetFlowCtrl with en false: bits 2:0 cleared, ForcedFC kept, bit 7 kept
         self.assertEqual((sq.PAUSE_ON & ~0x07) | 0x08, sq.PAUSE_OFF)
-        # set last, put back first
+        # turned off after the weights, a limit set after it; a limit taken away first, then the pause back
         steps = [('weights', [0], [1]), ('pause', 0x8c, 0x88), ('mode', 0, 1), ('limit:8', [1, 0x8000], [1, 0x8005]),
                  ('entry:3', None, {'dscp': 46, 'mask': 63, 'queue': 7})]
-        self.assertEqual([s[0] for s in sq.order(steps)], ['limit:8', 'entry:3', 'mode', 'weights', 'pause'])
+        self.assertEqual([s[0] for s in sq.order(steps)], ['entry:3', 'mode', 'weights', 'pause', 'limit:8'])
         back = [('weights', [1], [0]), ('limit:8', [1, 0x8005], [1, 0x8000]), ('pause', 0x88, 0x8c)]
-        self.assertEqual([s[0] for s in sq.order(back)], ['pause', 'limit:8', 'weights'])
+        self.assertEqual([s[0] for s in sq.order(back)], ['limit:8', 'pause', 'weights'])
+        # a limit changed, the pause off already: still last
+        self.assertEqual([s[0] for s in sq.order([('limit:8', [1, 0x8005], [0x32, 0x81f4]), ('sched:8', 0, 1)])],
+                         ['sched:8', 'limit:8'])
 
     def test_egress_limit_as_umsd_gives_it(self):
         # (eDec, N, kbit/s): AMETHYST_MSD_GET_RATE_LIMIT_PER_BYTE, N = 8,000,000 * eDec / (16 * kbit/s) up
@@ -602,7 +639,8 @@ class Chip(unittest.TestCase):
         self.assertNotIn('pause', k)
         self.assertEqual(k['mode'], {'found': 0, 'set': 1})
         self.assertEqual(k['sched:8'], {'found': 0, 'set': 1})
-        self.assertEqual(k['entry:3'], {'found': None, 'set': {'dscp': 46, 'mask': 63, 'queue': 7}})
+        # with the entry's counter as read before its load (no frame counted yet here)
+        self.assertEqual(k['entry:3'], {'found': None, 'set': {'dscp': 46, 'mask': 63, 'queue': 7}, 'counted': 0})
         self.assertIn('switch-qos: entry 3: DSCP 46 mask 0x3f -> queue 7', self.syslog())
         # every write logged with its words
         self.assertIn('switch-qos: port 0 TCAM mode 48 bytes - port 0 register 0xd 0x0000 -> 0x0001', self.syslog())
@@ -830,8 +868,9 @@ class Chip(unittest.TestCase):
         self.assertEqual(self.run_q('apply'), 0, self.err)
         self.assertEqual(self.reg('r.8.9'), 0xff5a)
         self.assertEqual(self.reg('r.8.10'), 0x8032)
-        # eDec first, then N
-        self.assertEqual([w for w in self.changes() if w[0] == 8], [(8, 9, 0xff5a), (8, 10, 0x8032)])
+        # port 0's pause off first, then eDec, then N
+        self.assertEqual([w for w in self.changes() if w[0] in (0, 8)], [(0, 2, 0x9088), (8, 9, 0xff5a), (8, 10, 0x8032)])
+        self.assertEqual(self.kept()['pause'], {'found': 0x8c, 'set': 0x88})
         self.assertEqual(self.reg('r.0.13'), 0x0000, 'no class: port 0\'s TCAM mode left alone')
         self.assertEqual(self.run_q('show'), 0)
         self.assertIn('Port8 (switch port 8): scheduling 0 (weighted, all eight queues); egress limit 900000 kbit/s '
@@ -842,8 +881,35 @@ class Chip(unittest.TestCase):
         self.assertEqual(self.kept()['limit:8']['found'], [0xff01, 0x8000])
         self.assertEqual(self.run_q('clear'), 0, self.err)
         self.assertEqual((self.reg('r.8.9'), self.reg('r.8.10')), (0xff01, 0x8000))
-        # N first, then eDec
-        self.assertEqual([w for w in self.changes() if w[0] == 8], [(8, 10, 0x8000), (8, 9, 0xff01)])
+        # N first, then eDec, and port 0's pause put back after them
+        self.assertEqual([w for w in self.changes() if w[0] in (0, 8)], [(8, 10, 0x8000), (8, 9, 0xff01), (0, 2, 0x908c)])
+        self.assertEqual(self.fc(0), 0x8c)
+        self.assertIsNone(self.kept())
+
+    def test_a_limit_turns_port0s_pause_off(self):
+        # A7 on the second XGS 3300, 2026-11-29: Port8 limited and full, the pause on, held back Port6 too
+        self.want({'classes': [{'dscp': 46, 'queue': 7}], 'scheduling': {'*': 1}, 'limits': {'Port8': 100000}})
+        self.assertEqual(self.run_q('apply'), 0, self.err)
+        self.assertEqual((self.fc(0), self.reg('r.0.2')), (0x88, 0x1088))
+        self.assertEqual(self.changes()[-3:], [(0, 2, 0x9088), (8, 9, 0x0064), (8, 10, 0x81f4)])
+        self.assertIn('switch-qos: port 0 pause off (no pause frames to the coprocessor)', self.syslog())
+        # the limit gone, the class strict alone: the limit taken away first, then the pause back
+        self.want({'classes': [{'dscp': 46, 'queue': 7}], 'scheduling': {'*': 1}})
+        self.assertEqual(self.run_q('apply'), 0, self.err)
+        self.assertEqual(self.changes(), [(8, 10, 0x8000), (8, 9, 0x0001), (0, 2, 0x908c)])
+        self.assertEqual(self.fc(0), 0x8c)
+        self.assertNotIn('pause', self.kept())
+        self.assertNotIn('limit:8', self.kept())
+        # a limit over a pause not as the coprocessor leaves it: refused, as with weights
+        self.set_fc(0, 0x0c)
+        self.want({'limits': {'Port8': 100000}})
+        self.assertEqual(self.run_q('apply'), 1)
+        self.assertIn('port 0\'s pause: its flow control (0x02 pointer 0x10) reads 0x0c', self.err)
+        self.assertEqual(self.changes(), [])
+        self.set_fc(0, 0x8c)
+        self.assertEqual(self.run_q('clear'), 0, self.err)
+        self.all_as_found()
+        self.assertEqual((self.reg('r.8.9'), self.reg('r.8.10')), (0x0001, 0x8000))
 
     def test_a_limit_not_this_tools_refuses_the_run(self):
         self.set_reg('r.4.10', 0x8005)
@@ -1017,16 +1083,21 @@ class Chip(unittest.TestCase):
 
     # ---- the TCAM engine shared with the agent ----
     def test_a_load_that_does_not_read_as_written_is_flushed_at_once(self):
-        self.flag('tmix.3')
-        self.want(self.ONE)
-        self.assertEqual(self.run_q('apply'), 1)
-        # flushed in the load's own session, before anything else was asked
-        log = self.writes()
-        load = log.index((31, 0, 0xb003))
-        self.assertIn((31, 0, 0xa003), log[load:], 'not flushed after the load')
-        self.assertIn('not read back as written: entry 3', self.err)
-        self.all_as_found()
-        self.assertIsNone(self.kept())
+        # octet 19's register, then registers the seven compared before 2026-11-30 left out: octet 0 on
+        # page 0, octet 22 on page 1 - an entry that read as set in those seven, and classified nothing
+        for mix in ('tmix.3', 'tmix0.3', 'tmix1.3'):
+            self.flag(mix)
+            self.want(self.ONE)
+            self.assertEqual(self.run_q('apply'), 1, mix)
+            # flushed in the load's own session, before anything else was asked
+            log = self.writes()
+            load = log.index((31, 0, 0xb003))
+            self.assertIn((31, 0, 0xa003), log[load:], 'not flushed after the load (%s)' % mix)
+            self.assertIn('not read back as written: entry 3', self.err)
+            self.all_as_found()
+            self.assertEqual([f for f in os.listdir(self.sw) if f.startswith('t.3.')], [], mix)
+            self.assertIsNone(self.kept())
+            self.unflag(mix)
 
     def test_a_run_during_which_the_vendors_entries_change_is_not_kept(self):
         self.flag('agent')
@@ -1046,6 +1117,11 @@ class Chip(unittest.TestCase):
         self.assertEqual(self.run_q('check', '--json'), 0, self.err)
         self.assertEqual(json.loads(self.out), {'ok': True, 'changed': [], 'read': True})
         self.assertEqual(self.changes(), [])
+        # a word in octet 22's register, on page 1, which the seven compared before 2026-11-30 left out
+        self.set_reg('t.3.1.2', 0xff45)
+        self.assertEqual(self.run_q('check', '--json'), 1)
+        self.assertEqual(json.loads(self.out)['changed'], ['entry:3'])
+        self.set_reg('t.3.1.2', 0x0000)
         self.set_reg('t.3.0.25', 0xfc88)
         self.set_reg('r.0.13', 0x0000)
         self.assertEqual(self.run_q('check', '--json'), 1)
@@ -1099,8 +1175,8 @@ class Chip(unittest.TestCase):
         self.assertEqual(self.reg('p.8.0'), 1)
         self.assertEqual(self.weights(), list(range(8)))
         self.assertEqual(self.reg('r.8.10'), 0x8032)
-        # and the pause off again, after the weights: the run's last write
-        self.assertEqual((self.fc(0), self.changes()[-1]), (0x88, (0, 2, 0x9088)))
+        # and the pause off again, after the weights, and the limit after it: the run's last writes
+        self.assertEqual((self.fc(0), self.changes()[-3:]), (0x88, [(0, 2, 0x9088), (8, 9, 0x0030), (8, 10, 0x8032)]))
         self.assertIn('after a coprocessor boot', self.syslog())
         self.assertEqual(self.kept(), kept)
         # set already: a second reapply writes nothing
@@ -1123,6 +1199,10 @@ class Chip(unittest.TestCase):
         self.assertEqual(got['weights'][-1], '0xc008')
         self.assertEqual(got['pause'], '0x9088')
         self.assertEqual(got['limits']['8'], {'edec': 90, 'n': 50, 'kbit': 900000, '0x0a': '0x8032'})
+        # a limit alone turns the pause off too
+        self.want({'limits': {'Port8': 900000}})
+        self.assertEqual(self.run_q('words'), 0, self.err)
+        self.assertEqual((json.loads(self.out)['weights'], json.loads(self.out)['pause']), (None, '0x9088'))
         self.want(self.ONE)
         self.assertEqual(self.run_q('words'), 0, self.err)
         self.assertEqual((json.loads(self.out)['weights'], json.loads(self.out)['pause']), (None, None))
@@ -1139,15 +1219,42 @@ class Chip(unittest.TestCase):
         self.assertEqual(self.npu_calls(), 0)
 
     def test_show_counts_a_class_hits(self):
+        # what earlier entries counted since the coprocessor's boot: 1,404,734 on an entry just loaded,
+        # on the second XGS 3300 on 2026-11-29
+        self.flag('ctr.0.9.1', '1404734\n')
         self.want(self.ONE)
         self.assertEqual(self.run_q('apply'), 0, self.err)
-        self.flag('ctr.0.9.1', '120471\n')
+        self.assertEqual(self.kept()['entry:3']['counted'], 1404734)
+        self.flag('ctr.0.9.1', '1525205\n')
         self.assertEqual(self.run_q('show', '--json'), 0, self.err)
         got = json.loads(self.out)
-        self.assertEqual(got['entries']['3']['hits'], '120471')
+        self.assertEqual((got['entries']['3']['hits'], got['entries']['3']['since_load']), ('1525205', 120471))
+        self.assertIn('-> queue 7, 120471 frames since it was loaded (TCAMCounter1 1525205)', got['entries']['3']['what'])
         self.assertEqual(got['ports']['Port8'], {'sched': 1, 'limit_kbit': None})
         self.assertEqual(got['pause'], {'value': 0x8c, 'on': True, 'what': 'on (0x8c), as found'})
         self.assertEqual(self.changes(), [])
+        # set already: the count from the first load kept
+        self.assertEqual(self.run_q('apply'), 0, self.err)
+        self.assertEqual((self.changes(), self.kept()['entry:3']['counted']), ([], 1404734))
+        # a counter below it - cleared, or gone round - and a state with no count, an older tool's: said
+        self.flag('ctr.0.9.1', '5\n')
+        self.assertEqual(self.run_q('show'), 0, self.err)
+        self.assertIn('TCAMCounter1 5 frames, below the 1404734 it read before the load', self.out)
+        with open(self.state) as f:
+            state = json.load(f)
+        del state['items']['entry:3']['counted']
+        with open(self.state, 'w') as f:
+            json.dump(state, f)
+        self.assertEqual(self.run_q('show', '--json'), 0, self.err)
+        got = json.loads(self.out)['entries']['3']
+        self.assertIsNone(got['since_load'])
+        self.assertIn('TCAMCounter1 5 frames since the coprocessor\'s boot, what earlier entries counted among them',
+                      got['what'])
+        # loaded again after a coprocessor boot: counted from there
+        self.boot()
+        self.flag('ctr.0.9.1', '0\n')
+        self.assertEqual(self.run_q('reapply', '--boot'), 0, self.err)
+        self.assertEqual(self.kept()['entry:3']['counted'], 0)
 
 
 class Chip3100(Chip):
@@ -1183,6 +1290,19 @@ class Chip136(Chip):
         self.assertEqual(self.run_q('can'), 0)
         self.assertEqual(json.loads(self.out)['writes'], False)
         self.assertEqual(json.loads(self.out)['why'], 'read-only')
+
+    def test_a_limit_refused_and_its_words_turn_the_pause_off(self):
+        # by hand on the XGS 136 on 2026-11-30, Port8 limited and full with port 0's pause on: 38.5 % of
+        # the frames lost inside the coprocessor and F1 hurt. A limit alone is refused there before the
+        # coprocessor is asked, and the words it would make still turn the pause off (no bus either)
+        self.want({'limits': {'Port8': 100000}})
+        for args in (['apply'], ['reapply'], ['reapply', '--boot']):
+            self.assertEqual(self.run_q(*args), 2, args)
+            self.assertEqual((self.npu_calls(), self.log()), (0, []), args)
+        self.assertEqual(self.run_q('words'), 0, self.err)
+        got = json.loads(self.out)
+        self.assertEqual((got['pause'], got['limits']['8']['0x0a']), ('0x9088', '0x81f4'))
+        self.assertEqual((self.npu_calls(), self.log()), (0, []))
 
     def test_show_reads_port_registers_alone(self):
         self.assertEqual(self.run_q('show'), 0, self.err)
