@@ -44,7 +44,12 @@
 #           second, fills that gap but limits small packets harder; not offered.) The rate asked is
 #           rounded down to a step. switch_qos.py sets eDec too, in UMSD's 10 Mbit/s steps above 100,
 #           for the plugins; "show" reads 0x09 and gives such a limit by UMSD's scale, and a port with a
-#           limit that is not this tool's is refused here as before.
+#           limit that is not this tool's is refused here as before. This tool leaves port 0's pause -
+#           the coprocessor's flow control - as found, on, and with it on a limited port that is full
+#           held back what the coprocessor sent to the other ports as well: on the second XGS 3300 on
+#           2026-11-29, Port8 at 0x0a 0x8005 and full, a stream out of Port6 fell from 934 Mbit/s to
+#           5.3 to 257, where with the pause off it kept 861 to 877. "limit set" says so; switch_qos.py
+#           turns the pause off with its limits.
 #   pirl    HELD: not set by this tool. The ingress rate limiter, resource 0 of the port, as Marvell's
 #           open UMSD driver (BSD-3, Amethyst_msdPIRL.c) sets one, held UDP near the rate (96.8 Mbit/s
 #           asked 100, then 86.3), but four TCP streams fell to 5 to 13 Mbit/s at that limit whatever the
@@ -527,6 +532,7 @@ limit)
 		num "$3" && [ "$3" -ge 1 ] || die "a rate in whole Mbit/s, 1 or more" 64
 		[ "$3" -le 480 ] || die "$3 Mbit/s: the egress limit has no step between 480 Mbit/s and the line rate (480/N, measured); nothing written" 64
 		limit_set "${P}" "$3" || exit 1
+		echo "note: port 0's pause is left as found; while it is on and $(name "${P}") is full at its limit, the coprocessor's traffic to the other ports slows too (measured on the XGS 3300)"
 		;;
 	off)
 		[ $# -eq 2 ] || usage

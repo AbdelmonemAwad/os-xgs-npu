@@ -16,7 +16,9 @@ what it has to put back.
   - THREE READS THAT AGREE: a register whose reads never agree three times in four rounds stops the
     command before anything is written; one that flickers now and then is read again and used;
   - FRONT-PORT NAMES: an unknown name, a bare number, and a port on the coprocessor's own MAC are
-    refused before the coprocessor is asked anything.
+    refused before the coprocessor is asked anything;
+  - PORT 0'S PAUSE: a limit leaves it as found, and says that with it on a full limited port slows the
+    coprocessor's traffic to the other ports.
 
 npu-run.sh is a stand-in that runs the command with /bin/sh; mvsw is a stand-in that keeps each register
 in a file and acts as the chip's PIRL, policy-pointer and VLAN-table engines do; models.py is the real
@@ -305,6 +307,10 @@ class Chip(unittest.TestCase):
         self.assertEqual(self.run_sw('limit', 'set', 'Port3', '100'), 0, self.err)
         self.assertEqual(self.reg('r.3.10'), 0x8005)
         self.assertIn('limit port=3 mbit=100 set=0x8005 found=0x8000', self.state_lines())
+        # port 0's pause left on, and said: with it on a full limited port held back the other ports
+        self.assertIn("note: port 0's pause is left as found; while it is on and Port3 is full at its limit, "
+                      "the coprocessor's traffic to the other ports slows too", self.out)
+        self.assertEqual([w for w in self.changes() if w[:2] == (0, 2)], [])
         self.assertEqual(self.run_sw('show'), 0)
         self.assertIn('Port3 (switch port 3): mirror none; egress limit about 96.0 Mbit/s', self.out)
         self.assertEqual(self.run_sw('limit', 'off', 'Port3'), 0, self.err)

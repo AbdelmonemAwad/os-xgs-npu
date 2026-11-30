@@ -17,9 +17,9 @@ in a settings file, keeps what it found, puts it back, and sets it again after e
                                      no settings file, what the state still holds put back
     switch_qos.py clear              the settings file removed first, then everything this tool set put
                                      back as found
-    switch_qos.py check [--json]     read only, a few reads: whether entries 3 and 255, port 0's TCAM
-                                     mode and its pause still hold what this tool set (the caller's
-                                     status page)
+    switch_qos.py check [--json]     read only: whether entries 3 and 255 - every register written -,
+                                     port 0's TCAM mode and its pause still hold what this tool set
+                                     (the caller's status page)
     switch_qos.py can                no bus: whether this model takes writes, and its ports behind the
                                      switch with their devices, as JSON (for the caller's page)
     switch_qos.py words              no bus: the register words the settings file makes, as JSON
@@ -31,9 +31,10 @@ apply.py), read here and never written but by "clear", which removes it before i
      "classes": [{"dscp": 46, "mask": 63, "queue": 7}],     at most two: TCAM entries 3 and 255
      "scheduling": {"*": 1},                                "*" every front port behind the switch,
                                                             or a front port's name; UMSD's mode 0-7
-     "weights": [7, 0, 6, ...],                             the chip's WRR sequence, or none; with
-                                                            one, port 0's pause is turned off
-     "limits": {"Port2": 100000}}                           a front port's egress limit, in kbit/s
+     "weights": [7, 0, 6, ...],                             the chip's WRR sequence, or none
+     "limits": {"Port2": 100000}}                           a front port's egress limit, in kbit/s;
+                                                            with weights or a limit, port 0's pause
+                                                            is turned off
 
 WHY A TCAM ENTRY ON PORT 0. Every frame the coprocessor sends into the switch waits in queue 0
 (docs/measurements/qsched-2026-10-25.md): it carries a 4-byte DSA tag whose priority is 0 on a frame
@@ -57,9 +58,16 @@ THE ENTRY, as measured (one per class; mask and queue are the caller's):
     every other page-0 and page-2 register written 0; loaded as UMSD's Amethyst_msdTCAM.c (BSD-3) and
     Linux's mv88e6390_tcam_entry_add load one: flush, page 2, page 1, page 0 last, which makes it valid.
     Then port 0's TCAM mode (port register 0x0d bits 1:0) set to 1, 48 bytes; its other bits kept.
-    What is compared when an entry is read back are the seven registers the lab read back after a load
-    on the XGS 3300 (P0_CHECKED, P2_CHECKED): the others are written 0 and not compared, as no read of
-    them after a load has been made.
+    What is compared when an entry is read back is every register written, on all three pages
+    (P0_CHECKED, P1_CHECKED, P2_CHECKED): the lab read every one of them back after loads on the second
+    XGS 3300 on 2026-11-29, each as written, the zeros among them. Before that only seven were
+    compared, the ones read back on 2026-11-17 (page 0's 0x02, 0x03, 0x16, 0x17 and 0x19, page 2's 0x03
+    and 0x1b);
+    and on 2026-11-29, in two windows of 60 s, an entry that read as set in those seven, and port 0's
+    mode as set, counted not one frame while EF crossed it (TCAMCounter1 and queue 7 +0), where three
+    later runs of the same sequence classified. Its other registers were not read in those windows and
+    the cause was not found: a word of another entry's left in a key register not compared - a frame
+    octet under a mask, from an operation of the agent's between two of this tool's - would do it.
 The vendor's own entries all key frame type 0, so they never see port 0's frames; only entries 3 and
 255 were free on the XGS 3300 (all 256 read on 2026-11-11, 254 in use). Two classes at most, then.
 Entry 255 sits behind the vendor's drop-all 254, which keys type 0 too: that it works is expected,
@@ -70,10 +78,18 @@ refused.
 THE TCAM ENGINE IS SHARED. The coprocessor's network agent loads entries through the same command
 engine, with no lock between it and this host (the agent arms a port's address with one), so an
 operation of the agent's between two of these could mix two entries' words. So, in the same session as
-each load, the entry is read back and flushed at once when it does not read as written; the vendor's
-entries beside ours - 0, 1, 2, 4 and 254 - and the TCAM's get-next after 2 and after 3 are read before
-anything is written and again after, and a run that finds them changed is refused, its writes put
-back; and "check" reads entries 3 and 255 and port 0's mode again whenever the caller asks.
+each load, the entry is read back - every register written - and flushed at once when it does not read
+as written; the vendor's entries beside ours - 0, 1, 2, 4 and 254 - and the TCAM's get-next after 2
+and after 3 are read before anything is written and again after, and a run that finds them changed is
+refused, its writes put back; and "check" reads entries 3 and 255 and port 0's mode again whenever the
+caller asks.
+
+THE HITS. An entry counts the frames it matches in its TCAM counter, port 0's TCAMCounter1 for entry 3
+and TCAMCounter2 for entry 255; the counter is not cleared when an entry is loaded, and holds what
+earlier entries counted since the coprocessor's boot (1,404,734 frames on an entry just loaded, on the
+second XGS 3300 on 2026-11-29). So each load reads the counter first, in its own session, and the
+state keeps that value with the entry; "show" gives the frames counted since the load, and the
+counter as read.
 
 SCHEDULING, per egress port: Queue Control (port register 0x1c), pointer 0, written as
 0x8000 | pointer << 8 | data and read by writing the pointer alone (UMSD Amethyst_msdQueueCtrl.c,
@@ -102,18 +118,28 @@ docs/measurements).
 PORT 0'S PAUSE: port 0's flow control, port register 0x02 (Limit and Pause Control) pointer 0x10,
 written as 0x8000 | pointer << 8 | data and read by writing the pointer alone (UMSD
 Amethyst_msdPortCtrl.c, gprtSetFlowCtrl). The coprocessor leaves 0x8c there (read as 0x108c): forced
-(bit 3), on (bit 2), both ways (bits 1:0), and bit 7, the queue controller's path. With weights in the
-settings this tool writes 0x88 after them - the pause off, as gprtSetFlowCtrl has it with en false,
-bit 7 kept: 0x9088, read back 0x1088 - and only over a 0x8c read three times alike; any other value
-refuses the run. The switch then discards at port 0's input what the coprocessor sends beyond what a
-port takes, instead of pausing the coprocessor. Without weights - strict classes alone - the pause is
-left as found, and one this tool turned off is put back, 0x908c read back 0x108c: first, before
-anything else a run puts back. A coprocessor boot puts the switch's registers back as it leaves them,
-and reapply turns the pause off again with the rest. Measured with this tool on the second XGS 3300 on
-2026-11-19, through os-trafficpriority's Apply: 0x1088 with minimums and the shares as above, 0x108c
-with strict classes alone, the pause off again after a full reboot (the coprocessor's start had left
-0x8c), 0x108c and nothing left once off. Not measured: the other front ports while one is full with
-the pause off.
+(bit 3), on (bit 2), both ways (bits 1:0), and bit 7, the queue controller's path. With weights or an
+egress limit in the settings this tool writes 0x88 - after the weights, before a limit - the pause off,
+as gprtSetFlowCtrl has it with en false, bit 7 kept: 0x9088, read back 0x1088 - and only over a 0x8c
+read three times alike; any other value refuses the run. The switch then discards at port 0's input
+what the coprocessor sends beyond what a port takes, instead of pausing the coprocessor. With neither -
+strict classes alone - the pause is left as found, and one this tool turned off is put back, 0x908c
+read back 0x108c: first, before anything else a run puts back but a limit, which goes before it. A
+coprocessor boot puts the switch's registers back as it leaves them, and reapply turns the pause off
+again with the rest. Measured with this tool on the second XGS 3300 on 2026-11-19, through
+os-trafficpriority's Apply: 0x1088 with minimums and the shares as above, 0x108c with strict classes
+alone, the pause off again after a full reboot (the coprocessor's start had left 0x8c), 0x108c and
+nothing left once off.
+
+A LIMIT AND THE PAUSE. With the pause on, a front port held to an egress limit and full held back what
+the coprocessor sent to the other ports as well. Measured on the second XGS 3300 (vendor version 22) on
+2026-11-29: Port8 limited to 100 Mbit/s (0x0a 0x8005) and filled by two TCP streams, a third one out
+of Port6 fell from 934 Mbit/s alone to 5.3, 6.2, 12.3 and 257 Mbit/s with the pause on and no class,
+and to 649 and 911 with a strict class; with the pause off (weights written by this tool, the same
+limit) it kept 861 to 877, with 4.7 to 11.7 thousand retransmissions a minute. Without a limit, Port8
+filled at line rate, Port6 kept 617 and 856 with the pause on and 709 with it off. So a limit turns the
+pause off as weights do, and is set only once the pause is off and taken away before it is put back.
+Not measured: a limit with strict classes alone, and the pause turned off by this tool for it.
 
 THE EGRESS LIMIT, per port, not per queue: port register 0x09 bits 6:0 (eDec) and 0x0a bits 15:14
 (count mode: 2, layer-2 bytes) and 13:0 (N). UMSD's scale (Amethyst_msdPortCtrl.c,
@@ -121,8 +147,11 @@ grcSetEgressRate and its macro): eDec = the rate in 64 kbit/s below 1 Mbit/s, in
 10 Mbit/s to 1 Gbit/s, in 100 Mbit/s above; N = 8,000,000 * eDec / (16 * kbit/s), rounded up; so
 100 Mbit/s is eDec 100 and N 500, 480 Mbit/s eDec 48 and N 50, 900 eDec 90 and N 50. A rate between
 the steps is taken down to one. 0x09 is read first and only its bits 6:0 are changed. Measured with
-eDec 1 as the vendor leaves it (switch.sh's 480/N steps, docs/measurements/switch-3300-2026-11-11.md);
-other values of eDec not measured. A port with a limit that is not this tool's - switch.sh's, or
+eDec 1 as the vendor leaves it (switch.sh's 480/N steps, docs/measurements/switch-3300-2026-11-11.md),
+and on Port8 of the second XGS 3300 on 2026-11-29 with eDec 90 and 70 (N 50), port 0's pause on:
+written by hand, UDP filling the port gave 897.7 and 900.4 Mbit/s at layer 2, and 696.7 and 699.8;
+written by this tool for 900 and 700 Mbit/s asked, 892.5 and 699.0. A limit turns port 0's pause off
+(A LIMIT AND THE PAUSE, above). A port with a limit that is not this tool's - switch.sh's, or
 anything else's - is refused.
 
 READS AND WRITES as switch.sh makes them, on the coprocessor through npu-run.sh and contrib/mvsw -
@@ -142,9 +171,10 @@ last wrote and read back; and, while a run writes, "pending", what it is writing
 kept before the run writes, and becomes the set one only once it has read back; a run cut short - the
 link gone, the host stopped - leaves it, and the next run takes the chip's value as this tool's when it
 is the found, the set or the pending one (or anything, for a value written in several words, the
-weights and a limit), and finishes or puts back from there: what was found is never lost. A coprocessor
-boot erases the switch's registers; reapply then finds the found values back and sets the settings
-file's again.
+weights and a limit), and finishes or puts back from there: what was found is never lost. An entry's
+item keeps besides, as "counted", its counter as read before its load (THE HITS). A coprocessor boot
+erases the switch's registers; reapply then finds the found values back and sets the settings file's
+again.
 
 ONE MODEL WRITES. Only the XGS 3300 (assembly AMDA0202-0004), the model all of this was measured on,
 takes writes. The others of its family - the XGS 2100, 2300 and 3100 - read only, until they are run.
@@ -184,10 +214,11 @@ COUNTER = {3: 1, 255: 2}               # IncTcamCtr's counter for each entry; TC
 P0_REGS = list(range(0x02, 0x1c))      # keys 0x02-0x05, then frame octets 0-21 at 0x06-0x1b: all written
 P1_REGS = list(range(0x02, 0x1c))      # frame octets 22-47: all written 0
 P2_REGS = [0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x1b]
-# what a load is compared with when read back: the registers lab-tp-p0.sh read back after one on the
-# XGS 3300 (2026-11-17); the rest are written 0 and not compared
-P0_CHECKED = (0x02, 0x03, 0x16, 0x17, 0x19)
-P2_CHECKED = (0x03, 0x1b)
+# what a load is compared with when read back: every register written, on the three pages - all read
+# back as written after loads on the second XGS 3300 (2026-11-29)
+P0_CHECKED = tuple(P0_REGS)
+P1_CHECKED = tuple(P1_REGS)
+P2_CHECKED = tuple(P2_REGS)
 CENSUS = (0, 1, 2, 4, 254)             # the vendor's entries around ours, read before and after a write
 FREE = 0x00ff                          # page 0 keys1 of an entry not in use (UMSD: no valid entry)
 KEYS1 = 0xc740                         # frame type mask 11, source-port mask 0x7xx, frame type 1
@@ -234,12 +265,13 @@ def tcam_words(dscp, mask, queue, counter):
 
 
 def checked(meta, entry):
-    """What a loaded entry reads back as, in the registers compared: {'p0': {reg: word}, 'p2': ...}, the
-    registers as strings (JSON's keys); None for a free entry (meta None)."""
+    """What a loaded entry reads back as, in the registers compared: {'p0': {reg: word}, 'p1': ...,
+    'p2': ...}, the registers as strings (JSON's keys); None for a free entry (meta None)."""
     if meta is None:
         return None
     page0, page2 = tcam_words(meta['dscp'], meta['mask'], meta['queue'], COUNTER[entry])
-    return {'p0': {str(r): page0[r] for r in P0_CHECKED}, 'p2': {str(r): page2[r] for r in P2_CHECKED}}
+    return {'p0': {str(r): page0[r] for r in P0_CHECKED}, 'p1': {str(r): 0 for r in P1_CHECKED},
+            'p2': {str(r): page2[r] for r in P2_CHECKED}}
 
 
 def tcam_op(op, entry, page=0):
@@ -479,13 +511,15 @@ def value(res, key):
 # ---- reading ----
 
 def read_entry_cmds(entry, tag='e'):
-    """An entry's page-0 keys; the rest of the compared registers only when it is in use."""
+    """An entry's page-0 keys; the rest of the compared registers, on the three pages, only when it is
+    in use."""
     regs0 = ' '.join(str(r) for r in P0_CHECKED if r != 0x02)
-    regs2 = ' '.join(str(r) for r in P2_CHECKED)
+    pages = ''.join(' o %s && for g in %s; do echo %s%dp%dr$g=$(t r 0x1f $g); done;' % (
+        x4(tcam_op(OP_READ, entry, page)), ' '.join(str(r) for r in regs), tag, entry, page)
+        for page, regs in ((1, P1_CHECKED), (2, P2_CHECKED)))
     return ('o %s && { k=$(t r 0x1f 0x02); echo %s%dp0r2=$k; if [ "$k" != %s ]; then for g in %s; do '
-            'echo %s%dp0r$g=$(t r 0x1f $g); done; o %s && for g in %s; do echo %s%dp2r$g=$(t r 0x1f $g); done; '
-            'fi; };' % (x4(tcam_op(OP_READ, entry, 0)), tag, entry, x4(FREE), regs0, tag, entry,
-                        x4(tcam_op(OP_READ, entry, 2)), regs2, tag, entry))
+            'echo %s%dp0r$g=$(t r 0x1f $g); done;%s fi; };' % (x4(tcam_op(OP_READ, entry, 0)), tag, entry, x4(FREE),
+                                                            regs0, tag, entry, pages))
 
 
 def entry_from(res, entry, tag='e'):
@@ -493,8 +527,8 @@ def entry_from(res, entry, tag='e'):
     keys1 = value(res, '%s%dp0r2' % (tag, entry))
     if keys1 == FREE:
         return None
-    return {'p0': {str(r): value(res, '%s%dp0r%d' % (tag, entry, r)) for r in P0_CHECKED},
-            'p2': {str(r): value(res, '%s%dp2r%d' % (tag, entry, r)) for r in P2_CHECKED}}
+    return {'p%d' % page: {str(r): value(res, '%s%dp%dr%d' % (tag, entry, page, r)) for r in regs}
+            for page, regs in ((0, P0_CHECKED), (1, P1_CHECKED), (2, P2_CHECKED))}
 
 
 def census_cmds(tag):
@@ -654,7 +688,8 @@ def hand_limits():
 
 def wanted(want):
     """Each item the settings ask for, by key: an entry's class, port 0's mode ('on'), a port's
-    scheduling, the weights and with them port 0's pause ('off'), a port's limit in kbit/s."""
+    scheduling, the weights, a port's limit in kbit/s, and with the weights or a limit port 0's pause
+    ('off')."""
     out = {}
     for i, (dscp, mask, queue) in enumerate(want['classes']):
         out['entry:%d' % ENTRIES[i]] = {'dscp': dscp, 'mask': mask, 'queue': queue}
@@ -664,10 +699,12 @@ def wanted(want):
         out['sched:%d' % p] = mode
     if want['weights'] is not None:
         out['weights'] = want['weights']
-        # the table's shares hold into a front port only while port 0 does not pause the coprocessor
-        out['pause'] = 'off'
     for p, kbit in want['limits'].items():
         out['limit:%d' % p] = kbit
+    if want['weights'] is not None or want['limits']:
+        # the table's shares hold into a front port only while port 0 does not pause the coprocessor; and
+        # a full port held to a limit, with the pause on, held back the coprocessor's other ports too
+        out['pause'] = 'off'
     return out
 
 
@@ -727,8 +764,13 @@ def plan(want, state, res, ports):
             known = False           # an entry reads free, as set, or as pending: anything else is not ours
         if kind == 'pause' and cut and not (same(key, cur, item.get('set')) or same(key, cur, item.get('found'))):
             known = False           # one word: as found, as set or as pending, nothing else
+        # an entry's counter as read before its load, while the entry stays as that load left it
+        counted = item.get('counted') if item is not None and kind == 'entry' and cur is not None and \
+            same(key, cur, item.get('set')) else None
         if item is not None and known:
             base[key] = {'found': item['found'], 'set': recognised(key, cur, item)}
+            if counted is not None:
+                base[key]['counted'] = counted
         if key in asked:
             target = asked[key]
             if kind == 'mode':
@@ -775,6 +817,8 @@ def plan(want, state, res, ports):
             before = recognised(key, cur, item)
             after[key] = {'found': item['found'], 'set': target}
             if same(key, cur, target):
+                if counted is not None:
+                    after[key]['counted'] = counted
                 continue
             during[key] = {'found': item['found'], 'set': before, 'pending': target}
             steps.append((key, before, target))
@@ -812,15 +856,17 @@ def recognised(key, cur, item):
 
 
 def order(steps):
-    """Safe order: port 0's pause put back before anything else; limits and scheduling; then the
-    entries taken away with port 0's TCAM mode put back before them, or loaded with the mode set after
-    them; the weights; and port 0's pause turned off last, after the weights it is there for."""
+    """Safe order: a limit taken away first, then port 0's pause put back, before anything else; the
+    scheduling; then the entries taken away with port 0's TCAM mode put back before them, or loaded
+    with the mode set after them; the weights; port 0's pause turned off after the weights it is there
+    for; and a limit set last, once the pause is off - a full port held to a limit, with the pause on,
+    held back the coprocessor's other ports too."""
     def rank(step):
         kind = step[0].partition(':')[0]
         if kind == 'pause':
             return -1 if step[2] & 0x04 else 7
         if kind == 'limit':
-            return 0
+            return 8 if step[2][1] & 0x3fff else -2
         if kind == 'sched':
             return 1
         if kind == 'mode':
@@ -834,13 +880,15 @@ def order(steps):
 # ---- writing ----
 
 def entry_cmds(entry, meta):
-    """An entry flushed, and loaded with a class's words when there is one: page 2, page 1, page 0
-    last - then, in the same session, read back and flushed at once if it does not read as written.
-    Not a word of it while the engine stays busy - no exit either, which on the console would end its
+    """An entry flushed, and loaded with a class's words when there is one: its counter read first
+    (base<entry>=, THE HITS), then page 2, page 1, page 0 last - then, in the same session, every
+    register written read back, and the entry flushed at once if one does not read as written. Not a
+    word of it while the engine stays busy - no exit either, which on the console would end its
     shell."""
     cmd = ['w 0x1f 0x01 0x0000', 'o %s' % x4(tcam_op(OP_FLUSH, entry))]
     if meta is not None:
         page0, page2 = tcam_words(meta['dscp'], meta['mask'], meta['queue'], COUNTER[entry])
+        cmd.insert(0, 'echo base%d=$(c 0 %d 1)' % (entry, 0x08 + COUNTER[entry]))
         cmd.append('o %s' % x4(tcam_op(OP_READ, entry, 2)))
         cmd += ['w 0x1f %s %s' % (hex(r), x4(page2[r])) for r in P2_REGS]
         cmd.append('o %s' % x4(tcam_op(OP_LOAD, entry, 2)))
@@ -852,10 +900,15 @@ def entry_cmds(entry, meta):
         cmd += ['w 0x1f 0x2 %s' % x4(page0[0x02]), 'w 0x1f 0x3 %s' % x4(page0[0x03])]
         cmd.append('o %s' % x4(tcam_op(OP_LOAD, entry, 0)))
         # the agent's operations share the engine: read the entry back now, in this session
-        verify = ['_ok=1', 'o %s' % x4(tcam_op(OP_READ, entry, 0))]
-        verify += ['[ "$(t r 0x1f %s)" = %s ] || _ok=0' % (hex(r), x4(page0[r])) for r in P0_CHECKED]
-        verify.append('o %s' % x4(tcam_op(OP_READ, entry, 2)))
-        verify += ['[ "$(t r 0x1f %s)" = %s ] || _ok=0' % (hex(r), x4(page2[r])) for r in P2_CHECKED]
+        # the registers written 0 in one loop a page, so that the session stays one line short enough
+        # for the console's (npu-run.sh types it there when the management link is down)
+        verify = ['_ok=1']
+        for page, words in ((0, page0), (1, dict.fromkeys(P1_CHECKED, 0)), (2, page2)):
+            regs = (P0_CHECKED, P1_CHECKED, P2_CHECKED)[page]
+            verify.append('o %s' % x4(tcam_op(OP_READ, entry, page)))
+            verify.append('for g in %s; do [ "$(t r 0x1f $g)" = 0x0000 ] || _ok=0; done' % ' '.join(
+                str(r) for r in regs if not words[r]))
+            verify += ['[ "$(t r 0x1f %s)" = %s ] || _ok=0' % (hex(r), x4(words[r])) for r in regs if words[r]]
         verify.append('if [ $_ok = 0 ]; then o %s; echo verify%d=flushed; fi' % (x4(tcam_op(OP_FLUSH, entry)), entry))
         cmd += verify
     return 'if b 0x1f 0x00; then %s; else echo tcam%d=busy; fi;' % ('; '.join(cmd), entry)
@@ -914,17 +967,19 @@ def change(step):
 def write(steps, which):
     """Write each step's value (which: 2 the new one, 1 the one before), one session each, and read
     them all back with the census after them: (the steps that did not read back as written, the census
-    as read after, whether entry 3 is in use after; or None for those two when it could not be read)."""
+    as read after, whether entry 3 is in use after - or None for those two when it could not be read -
+    and what the writing sessions said, an entry's counter before its load among it)."""
+    said = {}
     for s in steps:
         try:
-            ask(120, step_cmds(s, s[which]) + ' echo done=1')
+            said.update(ask(120, step_cmds(s, s[which]) + ' echo done=1'))
         except Failed as exc:
             print(str(exc), file=sys.stderr)
     try:
         res = ask(240, read_cmds({s[0] for s in steps}) + census_cmds('a') + ' echo end=1')
     except Failed as exc:
         print(str(exc), file=sys.stderr)
-        return list(steps), None, None
+        return list(steps), None, None, said
     bad = []
     for s in steps:
         try:
@@ -937,7 +992,7 @@ def write(steps, which):
         valid3 = entry_from(res, 3) is not None
     except Refused:
         valid3 = None
-    return bad, census_from(res, 'a'), valid3
+    return bad, census_from(res, 'a'), valid3, said
 
 
 # ---- the commands ----
@@ -982,11 +1037,16 @@ def converge(want, why, sets):
         return 0
     # what was found, and what this run writes, kept BEFORE it writes: a run cut short leaves both
     save_state(dict(after, **during), owner)
-    bad, census_after, valid3 = write(steps, 2)
+    bad, census_after, valid3, said = write(steps, 2)
     moved = census_moved(census_before, census_after, valid3) if census_after is not None else []
     if not bad and not moved:
         for s in steps:
             log('switch-qos: %s - %s (%s)' % (describe(s[0], s[2], ports), change(s), why))
+            kind, _, arg = s[0].partition(':')
+            counted = said.get('base%s' % arg, '')
+            if kind == 'entry' and s[2] is not None and counted.isdigit():
+                # the entry's counter before its load: show counts its hits from there
+                after[s[0]]['counted'] = int(counted)
         save_state(after, owner)
         return 0
     if moved:
@@ -1011,7 +1071,7 @@ def converge(want, why, sets):
                 % '; '.join(describe(s[0], s[2], ports) for s in bad))
         return 1
     undo = list(reversed(steps))
-    left, _, _ = write(undo, 1)
+    left, _, _, _ = write(undo, 1)
     if left:
         print('PUT BACK DIFFERS: %s - the state keeps what was found and what this run wrote; switch_qos.py '
               'show, then clear' % '; '.join(describe(s[0], s[1], ports) for s in left), file=sys.stderr)
@@ -1147,6 +1207,7 @@ def cmd_words():
         out['sched'][str(p)] = x4(sched_word(mode))
     if want['weights'] is not None:
         out['weights'] = [x4(v) for v in weight_words(want['weights'])]
+    if 'pause' in wanted(want):
         out['pause'] = x4(pause_word(PAUSE_OFF))
     for p, kbit in want['limits'].items():
         edec, n, got = egress(kbit)
@@ -1156,9 +1217,9 @@ def cmd_words():
 
 
 def cmd_check(as_json):
-    """Whether entries 3 and 255, port 0's TCAM mode and its pause still hold what this tool set: a few
-    reads, for the caller's status. Nothing read when this tool keeps nothing, or on a model it does not
-    write."""
+    """Whether entries 3 and 255 - every register written -, port 0's TCAM mode and its pause still
+    hold what this tool set, for the caller's status. Nothing read when this tool keeps nothing, or on a
+    model it does not write."""
     state = load_state()
     items = state.get('items', {})
     out = {'ok': True, 'changed': [], 'read': False}
@@ -1228,6 +1289,25 @@ def pause_said(byte, item):
     return said + ', neither as found nor as this tool set it'
 
 
+def hits_since(raw, counted):
+    """The frames an entry counted since its load: its counter now less what it read before the load;
+    None without a count kept, or with a counter that reads below it (cleared, or gone round)."""
+    if not isinstance(counted, int) or isinstance(counted, bool) or not str(raw or '').isdigit():
+        return None
+    return int(raw) - counted if int(raw) >= counted else None
+
+
+def hits_said(raw, since, counted, counter):
+    """An entry's hits as show says them."""
+    if since is not None:
+        return '%d frames since it was loaded (TCAMCounter%d %s)' % (since, counter, raw)
+    if isinstance(counted, int) and str(raw or '').isdigit():
+        return 'TCAMCounter%d %s frames, below the %d it read before the load: cleared or gone round since' % (
+            counter, raw, counted)
+    return 'TCAMCounter%d %s frames since the coprocessor\'s boot, what earlier entries counted among them' % (
+        counter, raw if raw is not None else '?')
+
+
 def shown(assembly, family, ports, res):
     """What show read, as lines and as values."""
     lines, out, bad = [], {'assembly': assembly, 'family': family}, []
@@ -1268,14 +1348,18 @@ def shown(assembly, family, ports, res):
                 lines.append('TCAM entry %d: unreadable' % e)
                 continue
             item = items.get('entry:%d' % e)
+            raw = res.get('h%d' % e)
+            since = None
             if cur is None:
                 what = 'free'
             elif item and same('entry:%d' % e, cur, item.get('set')):
-                what = 'this tool\'s: DSCP %d mask 0x%02x -> queue %d, %s frames' % (
-                    item['set']['dscp'], item['set']['mask'], item['set']['queue'], res.get('h%d' % e, '?'))
+                since = hits_since(raw, item.get('counted'))
+                what = 'this tool\'s: DSCP %d mask 0x%02x -> queue %d, %s' % (
+                    item['set']['dscp'], item['set']['mask'], item['set']['queue'],
+                    hits_said(raw, since, item.get('counted'), COUNTER[e]))
             else:
                 what = 'in use by something else (keys %s %s)' % (x4(cur['p0']['2']), x4(cur['p0']['3']))
-            out['entries'][str(e)] = {'what': what, 'hits': res.get('h%d' % e)}
+            out['entries'][str(e)] = {'what': what, 'hits': raw, 'since_load': since}
             lines.append('TCAM entry %d: %s' % (e, what))
         census = census_from(res, 'c')
         out['census'] = census
