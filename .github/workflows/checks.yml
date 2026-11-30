@@ -527,7 +527,9 @@ jobs:
       # compat.json, the badges and the machine pages written from what an appliance reports after an
       # update - an XGS 3300 first, then an XGS 136, the top-level fields only once both run the new
       # kernel - and every record refused that does not hold, with no file changed; and
-      # collect-update-record.sh with its commands stood in for (2026-11-30). tools/test-record-update.py.
+      # collect-update-record.sh with its commands stood in for; a record from before the update left out
+      # unsaid, or of another appliance, refused; a release that keeps the kernel moving the release;
+      # and verify.sh's addresses masked (2026-11-30). tools/test-record-update.py.
       - name: The record of an update followed on an appliance
         run: python3 tools/test-record-update.py
 

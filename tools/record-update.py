@@ -7,13 +7,15 @@
 docs/guide/measured.md's badges, and the family's machine page - written from what the appliance said
 of itself after the update (tools/collect-update-record.sh), or refused where that does not hold.
 
-    record-update.py --name 'the XGS 136' --after after.txt [--before before.txt] [--dry-run]
+    record-update.py --name 'the XGS 136' --before before.txt --after after.txt [--dry-run]
+    record-update.py --name 'the XGS 136' --no-before --after after.txt [--dry-run]
 
 --name is how the pages call the appliance ("the second XGS 3300"); --before is the same script's
-output from before the update, for the OPNsense it ran and the front ports it had with link. The board
-is the one in compat.json whose assembly number the appliance reports. Exit 0 when the record is
-written, or already says this; 2 when the appliance's word does not hold, with every reason; 1 on a
-usage error.
+output from before the update, for the OPNsense and the kernel it ran and the front ports it had with
+link. One of --before and --no-before is required: a record made without a before compares no front
+ports, and with --no-before the record says so. The board is the one in compat.json whose assembly
+number the appliance reports. Exit 0 when the record is written, or already says this; 2 when the
+appliance's word does not hold, with every reason; 1 on a usage error.
 
 WHY. After each update a person read kern.version, the module's stamp and install/verify.sh's summary
 off each appliance and typed them into five files, and upstream.yml's issue asked for exactly that
@@ -24,8 +26,12 @@ WHAT IT REFUSES. A host that does not run the kernel in /boot/kernel (a boot sen
 reboot since the update); a module not stamped for the kernel running, or not loaded; a heartbeat that
 is not alive; install/verify.sh with a failure, or without "The chain is intact."; a follower whose last
 run was for another kernel, or that recorded no build before the boot that runs it; fewer front ports
-with link than before the update; and a before and an after on the same kernel, which is no update of
-the kernel to record.
+with link than before the update; a record from before the update that is not of the same appliance -
+another assembly, model or driver - or was not taken before the boot the record after it was taken in,
+or whose kernel is not the one the module kept from before the update (.prev) is stamped for; and a
+before and an after with the same kernel and the same release of OPNsense, which is no update to
+record. Two appliances of one model are told apart by nothing the records carry: which one each came
+from is for whoever runs this to say, as --name says.
 
 WHAT IT WRITES, for that board: its kernel, verified_on and verified_how in compat.json, the new
 account first and the ones before it kept; its OPNsense, FreeBSD and kernel badges; and on its machine
@@ -34,6 +40,15 @@ before it. compat.json's top-level fields - opnsense, upstream_release, freebsd,
 kern_osreldate, kernel_sources - move only once every board in it records the new kernel: they say
 what the project is verified against, and upstream.yml closes its issue when upstream_release reaches
 the release it raised it for.
+
+A RELEASE THAT KEEPS THE KERNEL. A record that refused a before and an after on the same kernel, and
+wrote nothing where the board already recorded it, would never let upstream_release reach a release
+whose kernel is the one before it, and upstream.yml's issue of that release would stay open until a
+later one overtook it. So where the update kept the kernel the board records, and the release is a
+later one than the board's, the board's account and its OPNsense badge move to the release, and so
+do compat.json's opnsense and upstream_release once every board records that kernel; no kernel
+paragraph is written, and on the XGS 3300's page the row of what it runs says the kernel was kept. Each
+board records the release it was last seen on, as opnsense.
 """
 import argparse
 import datetime
@@ -129,11 +144,21 @@ def number(text):
     return int(text) if (text or '').isdigit() else None
 
 
+def key(version):
+    """26.7.10 as (26, 7, 10), to compare as releases compare"""
+    return tuple(int(n) for n in re.findall(r'\d+', version or ''))
+
+
+def later(a, b):
+    """whether release a is a later one than release b"""
+    return key(a) > key(b)
+
+
 def utc(seconds, fmt):
     return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime(fmt)
 
 
-def judge(after, before=None):
+def judge(after, before=None, no_before=False):
     """Every reason the record cannot be written from these, or []"""
     why = []
     run = after.get('kern_version', '')
@@ -168,12 +193,33 @@ def judge(after, before=None):
         why.append('no time recorded of the build, or of the boot')
     elif built >= booted:
         why.append('the module was built after the boot that runs it')
-    if before:
-        if before.get('kern_version') == run:
-            why.append('the record before the update has the same kernel: no new kernel to record')
-        b, a = number(before.get('ports_active')), number(after.get('ports_active'))
-        if b is not None and (a is None or a < b):
-            why.append('%s front ports with link after the update, %d before' % (a if a is not None else 'no', b))
+    if before is None:
+        if not no_before:
+            why.append('no record from before the update, so nothing compares the front ports with link: give '
+                       '--before, or --no-before, which the record then says')
+        return why
+    for field in ('assembly', 'model', 'driver'):
+        if before.get(field) != after.get(field):
+            why.append('the record from before the update is of another appliance: %s %s, and %s after' % (
+                field, before.get(field) or 'unread', after.get(field) or 'unread'))
+    taken, booted = number(before.get('taken_at')), number(after.get('booted'))
+    if taken is None or booted is None or taken >= booted:
+        why.append('the record from before the update was not taken before the boot the one after it was taken in')
+    if before.get('kern_version') == run:
+        try:
+            same = not later(release(after.get('opnsense')), release(before.get('opnsense')))
+        except Refused:
+            same = True
+        if same:
+            why.append('the record before the update has the same kernel and the same release of OPNsense: no '
+                       'update to record')
+    elif after.get('module_prev_stamp') != before.get('kern_version'):
+        why.append('the module kept from before the update (%s.ko.prev) is stamped %s, and the record from before '
+                   'the update ran %s' % (driver, after.get('module_prev_stamp') or 'for no kernel',
+                                          before.get('kern_version') or 'no kernel'))
+    b, a = number(before.get('ports_active')), number(after.get('ports_active'))
+    if b is not None and (a is None or a < b):
+        why.append('%s front ports with link after the update, %d before' % (a if a is not None else 'no', b))
     return why
 
 
@@ -200,7 +246,9 @@ def kernels(prev, run):
 
 def ports(after, before, same, other):
     a = int(after['ports_active'])
-    b = number((before or {}).get('ports_active'))
+    if before is None:
+        return '%d front ports with link, compared with nothing: no record from before the update' % a
+    b = number(before.get('ports_active'))
     if b is None:
         return '%d front ports with link' % a
     return (same % a) if a == b else other % (a, b)
@@ -332,17 +380,31 @@ def verified_how(f, name, old_on, old_how):
     return '%s. Before that, %s: %s' % (new, old_on, old_how) if old_how else new
 
 
-def record(root, name, after, before=None, dry=False):
+def board_release(compat, board):
+    """the release a board was last seen on: its own, or where its record has none - none written by
+    hand has - the one compat.json records for all of them"""
+    return board.get('opnsense') or compat.get('opnsense')
+
+
+def record(root, name, after, before=None, dry=False, no_before=False):
     """{path: new text} of every file the record changes - written unless dry - or {} where compat.json
-    already records the kernel for this board"""
-    why = judge(after, before)
+    already records the kernel and the release for this board"""
+    why = judge(after, before, no_before)
     if why:
         raise Refused('; '.join(why))
     with open(os.path.join(root, COMPAT), encoding='utf-8') as fh:
         compat = json.load(fh)
     i = board_of(compat, after)
     board = compat['boards'][i]
-    if board.get('kernel') == after['kern_version']:
+    run = after['kern_version']
+    if (before is not None and before.get('kern_version') == run) or (before is None and board.get('kernel') == run):
+        if board.get('kernel') != run:
+            raise Refused('the update kept the kernel %s, and compat.json records %s for this board: the update '
+                          'that brought this kernel is not recorded' % (run, board.get('kernel') or 'none'))
+        if not later(release(after.get('opnsense')), board_release(compat, board)):
+            return {}
+        return kept(root, name, after, before, compat, board, dry)
+    if board.get('kernel') == run:
         return {}
     f = facts(after, before, compat)
     family = board['family']
@@ -355,6 +417,7 @@ def record(root, name, after, before=None, dry=False):
                                                              'before', '%d front ports with link (%d before)')),
                                          name, board.get('verified_on'), board.get('verified_how'))
     board['kernel'] = f['run']
+    board['opnsense'] = f['rel']
     board['verified_on'] = f['date']
     if all(b.get('kernel') == f['run'] for b in compat['boards']):
         rel_, branch, _, sha = kernel(f['run'])
@@ -381,6 +444,10 @@ def record(root, name, after, before=None, dry=False):
         text = fh.read()
     changes[page] = armada_page(text, f, name) if family == 'ARMADA' else octeon_page(text, f, name, before_rel)
 
+    return write(root, changes, dry)
+
+
+def write(root, changes, dry):
     if not dry:
         for path, text in changes.items():
             with open(os.path.join(root, path), 'w', encoding='utf-8', newline='\n') as fh:
@@ -388,11 +455,63 @@ def record(root, name, after, before=None, dry=False):
     return changes
 
 
+def kept(root, name, after, before, compat, board, dry):
+    """The record of an update that kept the kernel the board records: the board's release, account
+    and OPNsense badge, compat.json's release fields once every board records that kernel, and on the
+    XGS 3300's page the row of what it runs - no kernel paragraph"""
+    run, family = after['kern_version'], board['family']
+    rel = release(after.get('opnsense'))
+    was = release(before['opnsense']) if before and before.get('opnsense') else board_release(compat, board)
+    date = utc(int(after['taken_at']), '%Y-%m-%d')
+    built = number(after.get('follow_built_at'))
+    new = ('an update from %s to %s on %s kept the kernel, %s (%s), that install/kernel-follow.sh had built %s '
+           'for%s: the host came up on it with the module loaded and %s; install/verify.sh read %d passed, %d '
+           'failed. Recorded by tools/record-update.py from what the appliance reported') % (
+               was, rel, name, patch(run), short(run), after['driver'],
+               ' on %s' % utc(built, '%Y-%m-%d at %H:%M:%S UTC') if built is not None else '',
+               ports(after, before, 'the same %d front ports with link as before', '%d front ports with link '
+                     '(%d before)'), after['summary'][0], after['summary'][1])
+    old_on, old_how = board.get('verified_on'), board.get('verified_how')
+    board['verified_how'] = '%s. Before that, %s: %s' % (new, old_on, old_how) if old_how else new
+    board['opnsense'] = rel
+    board['verified_on'] = date
+    if all(b.get('kernel') == run for b in compat['boards']) and \
+            later(rel, compat.get('upstream_release') or compat.get('opnsense')):
+        compat['opnsense'] = rel
+        compat['upstream_release'] = rel
+    changes = {COMPAT: json.dumps(compat, indent=2) + '\n'}
+    for page in BADGE_PAGES:
+        with open(os.path.join(root, page), encoding='utf-8') as fh:
+            text = fh.read()
+        new_text = badges(text, family, rel, after.get('freebsd') or kernel(run)[0], token(run))
+        if new_text != text:
+            changes[page] = new_text
+    if family == 'OCTEON_TX':
+        page = PAGES[family]
+        with open(os.path.join(root, page), encoding='utf-8') as fh:
+            lines = fh.read().split('\n')
+        for n, line in enumerate(lines):
+            if line.startswith('| operating system |') and line.endswith('and carry these since |'):
+                lines[n] = line[:-len('since |')] + (
+                    '~~since~~ until %s; OPNsense %s / `%s`, read %s after the update on %s, which kept the kernel - '
+                    'the badges carried ~~%s~~ until that day and carry these since |' % (date, rel, run, date, name,
+                                                                                          was))
+                break
+        else:
+            raise Refused('%s: no "operating system" row ending "and carry these since |"' % page)
+        changes[page] = '\n'.join(lines)
+    return write(root, changes, dry)
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--name', required=True, help="how the pages call the appliance, e.g. 'the second XGS 3300'")
     ap.add_argument('--after', required=True, help="collect-update-record.sh's output after the update")
-    ap.add_argument('--before', help='the same, from before the update')
+    whence = ap.add_mutually_exclusive_group(required=True)
+    whence.add_argument('--before', help='the same, from before the update')
+    whence.add_argument('--no-before', action='store_true',
+                        help='no record from before the update: its front ports are compared with nothing, and '
+                             'the record says so')
     ap.add_argument('--root', default=ROOT, help='the checkout to write into')
     ap.add_argument('--dry-run', action='store_true', help='say what would change, and write nothing')
     args = ap.parse_args(argv)
@@ -403,12 +522,13 @@ def main(argv):
         if args.before:
             with open(args.before, encoding='utf-8', errors='replace') as fh:
                 before = parse(fh.read())
-        changes = record(args.root, args.name, after, before, args.dry_run)
+        changes = record(args.root, args.name, after, before, args.dry_run, args.no_before)
     except Refused as e:
         print('not recorded: %s' % e, file=sys.stderr)
         return 2
     if not changes:
-        print('compat.json already records %s for this board; nothing changed' % after['kern_version'])
+        print('compat.json already records %s and OPNsense %s for this board; nothing changed' % (
+            after['kern_version'], release(after.get('opnsense'))))
         return 0
     for path in sorted(changes):
         print('%s %s' % ('would change' if args.dry_run else 'changed', path))

@@ -7,9 +7,13 @@
 - what they held before OPNsense 26.7.10, cut to what the record touches - from records as
 tools/collect-update-record.sh prints them: the update to 26.7.10 followed on an XGS 3300 and then on an
 XGS 136 - each board's fields, badges and page, and the top-level fields only once both run the new
-kernel - and every record it refuses, leaving every file as it was. Then the pages as they are now, with
-a kernel no appliance has run yet: everything the record needs is still where it looks for it. And
-collect-update-record.sh itself, its commands stood in for: what it reads, and no address.
+kernel - and every record it refuses, leaving every file as it was: among them one with no record from
+before the update that does not say so, and one from before of another appliance or taken after the
+boot. A release that keeps the kernel moves the release and writes no kernel paragraph. Then the pages
+as they are now, with a kernel no appliance has run yet: everything the record needs is still where it
+looks for it. And collect-update-record.sh itself, its commands stood in for: what it reads - a boot
+sent to kernel.old and a module not loaded among it - no address in verify.sh's output, and nothing
+taken from the input it is read from, however long.
 
     python3 tools/test-record-update.py
 """
@@ -35,6 +39,7 @@ FILES = ('compat.json', 'README.md', 'docs/guide/measured.md', 'docs/families/ar
          'docs/measurements/xgs3300.md')
 # 2026-11-30 21:25:35 UTC; the boot at 21:21:37; the build at 21:20:55
 TAKEN, BOOTED, BUILT = 1796073935, 1796073697, 1796073655
+WEEK = 7 * 86400
 
 # The five files as they stood before 26.7.10, cut to what a record reads and writes.
 SHIELDS = 'https://img.shields.io/badge/'
@@ -167,6 +172,21 @@ def before_136(**over):
     return the_136(**rec)
 
 
+def kept_3300(**over):
+    """the second XGS 3300 a week later, updated to a release that kept the kernel of 26.7.10: its
+    module the one built for it on 2026-11-30"""
+    rec = dict(opnsense='OPNsense 26.7.11 (amd64)', taken_at=TAKEN + WEEK, booted=BOOTED + WEEK,
+               follow_at=TAKEN + WEEK - 30)
+    rec.update(over)
+    return capture(**rec)
+
+
+def kept_before_3300(**over):
+    rec = dict(opnsense='OPNsense 26.7.10p1 (amd64)', taken_at=BOOTED + WEEK - 600)
+    rec.update(over)
+    return capture(**rec)
+
+
 class Recorded(unittest.TestCase):
 
     def setUp(self):
@@ -197,12 +217,12 @@ class Recorded(unittest.TestCase):
     def board(self, family):
         return next(b for b in self.compat()['boards'] if b['family'] == family)
 
-    def record(self, name, after, before=None):
-        return ru.record(self.root, name, ru.parse(after), ru.parse(before) if before else None)
+    def record(self, name, after, before=None, no_before=False):
+        return ru.record(self.root, name, ru.parse(after), ru.parse(before) if before else None, no_before=no_before)
 
-    def refused(self, after, before=None, *reasons):
+    def refused(self, after, before=None, *reasons, no_before=False):
         with self.assertRaises(ru.Refused) as caught:
-            self.record('the second XGS 3300', after, before)
+            self.record('the second XGS 3300', after, before, no_before=no_before)
         for reason in reasons:
             self.assertIn(reason, str(caught.exception))
         self.assertEqual(self.snapshot(), self.start, 'a file changed although the record was refused')
@@ -315,11 +335,78 @@ class Recorded(unittest.TestCase):
         self.assertEqual(self.record('the second XGS 3300', capture(), before_3300()), {})
         self.assertEqual(self.snapshot(), once)
 
-    def test_without_a_record_from_before_compat_json_s_release_is_the_one_it_came_from(self):
-        self.record('the second XGS 3300', capture())
+    def test_without_a_record_from_before_only_where_that_is_said_and_then_the_record_says_it(self):
+        self.refused(capture(), None, 'no record from before the update, so nothing compares the front ports with '
+                                      'link: give --before, or --no-before')
+        self.record('the second XGS 3300', capture(), no_before=True)
         b = self.board('OCTEON_TX')
+        # compat.json's release is the one it came from
         self.assertTrue(b['verified_how'].startswith('an update from 26.7.9 to 26.7.10'), b['verified_how'])
-        self.assertIn('the host came up with the module loaded and 7 front ports with link;', b['verified_how'])
+        self.assertIn('the host came up with the module loaded and 7 front ports with link, compared with nothing: '
+                      'no record from before the update;', b['verified_how'])
+        self.assertIn('7 front ports with link, compared with nothing: no record from before the update;',
+                      self.read('docs/measurements/xgs3300.md'))
+
+    def test_a_release_that_keeps_the_kernel_moves_the_release_and_writes_no_kernel_paragraph(self):
+        self.record('the second XGS 3300', capture(), before_3300())
+        self.record('the XGS 136', the_136(), before_136())
+        page_before = self.read('docs/measurements/xgs3300.md')
+        changed = self.record('the second XGS 3300', kept_3300(), kept_before_3300())
+        self.assertEqual(sorted(changed), ['README.md', 'compat.json', 'docs/guide/measured.md',
+                                           'docs/measurements/xgs3300.md'])
+        now = self.compat()
+        # every board records the kernel that release runs, so the project is verified against it
+        self.assertEqual((now['opnsense'], now['upstream_release'], now['kern_version']), ('26.7.11', '26.7.11', NEW))
+        b = self.board('OCTEON_TX')
+        self.assertEqual((b['opnsense'], b['kernel'], b['verified_on']), ('26.7.11', NEW, '2026-12-07'))
+        self.assertTrue(b['verified_how'].startswith(
+            'an update from 26.7.10 to 26.7.11 on the second XGS 3300 kept the kernel, p7 (n284337), that '
+            'install/kernel-follow.sh had built octep for on 2026-11-30 at 21:20:55 UTC: the host came up on it with '
+            'the module loaded and the same 7 front ports with link as before; install/verify.sh read 10 passed, 0 '
+            'failed. Recorded by tools/record-update.py from what the appliance reported. Before that, 2026-11-30: '
+            'an update from 26.7.9 to 26.7.10'), b['verified_how'])
+        self.assertEqual(self.board('ARMADA')['opnsense'], '26.7.10')
+        readme = self.read('README.md')
+        self.assertIn('<td><a href="docs/measurements/xgs3300.md#the-machine"><img alt="OPNsense 26.7.11" ', readme)
+        self.assertIn('<td><a href="compat.json"><img alt="OPNsense 26.7.10" ', readme)
+        self.assertIn('alt="kernel 26.7-n284337, its module built for it"', readme)
+        page = self.read('docs/measurements/xgs3300.md')
+        self.assertIn('the badges carried ~~26.7.9 and n284285~~ until that day and carry these ~~since~~ until '
+                      '2026-12-07; OPNsense 26.7.11 / `%s`, read 2026-12-07 after the update on the second XGS 3300, '
+                      'which kept the kernel - the badges carried ~~26.7.10~~ until that day and carry these since |'
+                      % NEW, page)
+        self.assertEqual(page.count('Measured on '), page_before.count('Measured on '))
+        once = self.snapshot()
+        self.assertEqual(self.record('the second XGS 3300', kept_3300(), kept_before_3300()), {})
+        self.assertEqual(self.snapshot(), once)
+
+    def test_a_release_that_keeps_the_kernel_every_board_runs_closes_its_issue(self):
+        # the XGS 136 first, on the kernel both boards record: upstream_release reaches the release
+        changed = self.record('the XGS 136', the_136(opnsense='OPNsense 26.7.10 (amd64)', freebsd='15.1-RELEASE-p6',
+                                                     kern_version=OLD, boot_kernel=OLD, module_stamp=OLD,
+                                                     follow_target=OLD), before_136())
+        self.assertEqual(sorted(changed), ['README.md', 'compat.json', 'docs/guide/measured.md'])
+        now = self.compat()
+        self.assertEqual((now['opnsense'], now['upstream_release'], now['kern_version']), ('26.7.10', '26.7.10', OLD))
+        self.assertIn('<td><a href="compat.json"><img alt="OPNsense 26.7.10" ', self.read('README.md'))
+
+    def test_a_release_that_keeps_a_kernel_this_board_has_no_record_of(self):
+        self.refused(kept_3300(), kept_before_3300(), 'the update kept the kernel %s, and compat.json records %s for '
+                                                      'this board' % (NEW, OLD))
+
+    def test_a_record_from_before_of_another_appliance(self):
+        self.refused(capture(), before_136(), 'the record from before the update is of another appliance: assembly '
+                     'AMDA0201, and AMDA0202 after', 'model XGS 136, and XGS 3300 after',
+                     'driver npuep, and octep after')
+
+    def test_a_record_from_before_taken_after_the_boot(self):
+        self.refused(capture(), before_3300(taken_at=BOOTED + 5), 'the record from before the update was not taken '
+                                                                  'before the boot the one after it was taken in')
+
+    def test_a_record_from_before_on_another_kernel_than_the_module_kept_from_it(self):
+        self.refused(capture(), before_3300(kern_version=OLDER, boot_kernel=OLDER, module_stamp=OLDER),
+                     'the module kept from before the update (octep.ko.prev) is stamped %s, and the record from before '
+                     'the update ran %s' % (OLD, OLDER))
 
     def test_a_new_kernel_under_the_same_label_is_said_to_be(self):
         same = 'FreeBSD 15.1-RELEASE-p6 stable/26.7-n284300-0123456789ab SMP'
@@ -367,7 +454,8 @@ class Recorded(unittest.TestCase):
         self.refused(capture(), capture(taken_at=TAKEN - 600), 'the record before the update has the same kernel')
 
     def test_an_appliance_compat_json_has_no_board_for(self):
-        self.refused(capture(assembly='AMDA0215'), None, 'no board in compat.json with assembly AMDA0215')
+        self.refused(capture(assembly='AMDA0215'), None, 'no board in compat.json with assembly AMDA0215',
+                     no_before=True)
 
     def test_text_that_is_not_a_record(self):
         with self.assertRaises(ru.Refused):
@@ -396,8 +484,14 @@ class LivePages(unittest.TestCase):
             future = dict(kern_version=self.FUTURE, boot_kernel=self.FUTURE, module_stamp=self.FUTURE,
                           follow_target=self.FUTURE, module_prev_stamp=now['kern_version'],
                           opnsense='OPNsense 26.7.99 (amd64)', freebsd='15.1-RELEASE-p99')
-            first = ru.record(root, 'the second XGS 3300', ru.parse(capture(**future)))
-            then = ru.record(root, 'the XGS 136', ru.parse(the_136(**future)))
+            # before: the kernel and the release compat.json records now
+            past = dict(kern_version=now['kern_version'], boot_kernel=now['kern_version'],
+                        module_stamp=now['kern_version'], follow_target=now['kern_version'],
+                        opnsense='OPNsense %s (amd64)' % now['opnsense'], freebsd=now['freebsd'])
+            first = ru.record(root, 'the second XGS 3300', ru.parse(capture(**future)),
+                              ru.parse(capture(taken_at=TAKEN - 600, **past)))
+            then = ru.record(root, 'the XGS 136', ru.parse(the_136(**future)),
+                             ru.parse(the_136(taken_at=TAKEN + 86000, **past)))
             self.assertEqual(sorted(first), ['README.md', 'compat.json', 'docs/guide/measured.md',
                                              'docs/measurements/xgs3300.md'])
             self.assertEqual(sorted(then), ['README.md', 'compat.json', 'docs/families/armada.md',
@@ -418,6 +512,12 @@ class LivePages(unittest.TestCase):
                 text = fh.read()
             self.assertIn('OPNsense 26.7.99 / `%s`, read 2026-11-30' % self.FUTURE, text)
             self.assertEqual(text.count('Measured on 2026-11-30, on the second XGS 3300:'), 1)
+
+
+# What follows the script on its standard input, past any shell's read-ahead: dash, /bin/sh on a GitHub
+# runner, reads 8 KB of a script at a time, so behind a script of a few KB alone the rest of the input was
+# already read when verify.sh ran, and verify.sh given that input instead of /dev/null took nothing.
+PAST_READ_AHEAD = ''.join('# %s\n' % ('x' * 1022) for _ in range(65))
 
 
 class Collect(unittest.TestCase):
@@ -447,17 +547,25 @@ class Collect(unittest.TestCase):
                          'case "$1" in oxp0|oxp3) echo "\tstatus: active" ;; *) echo "\tstatus: no carrier" ;; esac'),
         }
         for name, body in stubs.items():
-            path = os.path.join(bin_, name)
-            with open(path, 'w', encoding='utf-8', newline='\n') as f:
-                f.write('#!/bin/sh\n%s\n' % body)
-            os.chmod(path, 0o755)
+            self.stub(name, body)
         self.write('kernel', '\0\0%s\n\0' % NEW)
         self.write('modules/octep.ko', 'ELF\n')
         self.write('modules/octep.ko.kernel', NEW + '\n')
         self.write('modules/octep.ko.prev.kernel', OLD + '\n')
         self.write('result', 'module=/boot/modules/octep.ko\nresult=ok\nmessage=matches the kernel to follow\n'
                              'target=%s\nat=%d\nbuilt_at=%d\n' % (NEW, TAKEN, BUILT))
-        self.write('verify.sh', 'cat; echo "== summary =="; echo "  10 passed, 0 failed, 1 worth a look"\n'
+        # what it is given to read, then its note of interfaces sharing a subnet, as scripts/xgs/subnets.py
+        # writes it, and the summary
+        self.write('verify.sh', 'cat\n'
+                                'echo "== interfaces sharing a subnet =="\n'
+                                'echo "  note  two interfaces share a subnet - give each its own:"\n'
+                                'echo "          LAN (oxp0) and OPT1 (oxp1) share a subnet: oxp0 198.51.100.7/24, '
+                                'oxp1 198.51.100.8/24"\n'
+                                'echo "            198.51.100.0/24 is routed by oxp0"\n'
+                                'echo "          OPT2 (oxp2) has 2001:db8:0:1::17/64 and fe80::1%oxp2, at '
+                                'de:ad:be:ef:00:02"\n'
+                                'echo "  built at 21:20:55, OPNsense 26.7.10p1"\n'
+                                'echo "== summary =="; echo "  10 passed, 0 failed, 1 worth a look"\n'
                                 'echo "  The chain is intact."\nexit 0\n')
         self.env = dict(os.environ, STANDINS=bin_, VERIFY=self.path('verify.sh'), MODELS=self.path('models.py'),
                         RESULT=self.path('result'), MODDIR=self.path('modules'), KERNEL=self.path('kernel'))
@@ -469,11 +577,16 @@ class Collect(unittest.TestCase):
         with open(self.path(name), 'w', encoding='utf-8', newline='\n') as f:
             f.write(text)
 
+    def stub(self, name, body):
+        """a command, stood in for"""
+        self.write(os.path.join('bin', name), '#!/bin/sh\n%s\n' % body)
+        os.chmod(self.path(os.path.join('bin', name)), 0o755)
+
     def collect(self):
         with open(COLLECT, encoding='utf-8') as script:
             # as ssh runs it: the script on standard input, with whatever follows it there
-            p = subprocess.run(['sh', '-s'], input=script.read() + '\necho THE-REST-OF-STDIN\n', env=self.env,
-                               capture_output=True, text=True, timeout=60)
+            p = subprocess.run(['sh', '-s'], input=script.read() + '\n' + PAST_READ_AHEAD + 'echo THE-REST-OF-STDIN\n',
+                               env=self.env, capture_output=True, text=True, timeout=120)
         self.assertEqual(p.returncode, 0, p.stderr)
         return p.stdout
 
@@ -493,7 +606,7 @@ class Collect(unittest.TestCase):
                           'follow_built_at': str(BUILT), 'verify_exit': '0'})
         self.assertEqual(rec['summary'], (10, 0, 1))
         self.assertTrue(rec['intact'])
-        self.assertEqual(ru.judge(rec), [])
+        self.assertEqual(ru.judge(rec, no_before=True), [])
 
     def test_no_address_and_nothing_taken_from_standard_input(self):
         out = self.collect()
@@ -501,7 +614,38 @@ class Collect(unittest.TestCase):
             self.assertNotIn(private, out)
         # verify.sh is given nothing to read, and the rest of the input is run, not swallowed
         self.assertNotIn('echo THE-REST-OF-STDIN', out)
+        self.assertNotIn('xxxxxxxx', out)
         self.assertTrue(out.rstrip().endswith('THE-REST-OF-STDIN'), out[-200:])
+
+    def test_the_addresses_in_verify_sh_s_output_are_masked(self):
+        out = self.collect()
+        for private in ('198.51.100', '2001:db8', 'fe80::1', 'de:ad:be:ef:00:02'):
+            self.assertNotIn(private, out)
+        self.assertIn('share a subnet: oxp0 <ipv4>, oxp1 <ipv4>\n            <ipv4> is routed by oxp0\n'
+                      '          OPT2 (oxp2) has <ipv6> and <ipv6>, at <mac>\n', out)
+        # a time of day and a release are no address
+        self.assertIn('  built at 21:20:55, OPNsense 26.7.10p1\n', out)
+        rec = ru.parse(out)
+        self.assertEqual((rec['verify_exit'], rec['summary'], rec['intact']), ('0', (10, 0, 1), True))
+
+    def test_verify_sh_s_own_exit_status_through_the_mask(self):
+        self.write('verify.sh', 'echo "== summary =="; echo "  9 passed, 1 failed, 0 worth a look"\nexit 1\n')
+        rec = ru.parse(self.collect())
+        self.assertEqual((rec['verify_exit'], rec['summary']), ('1', (9, 1, 0)))
+
+    def test_a_boot_sent_to_kernel_old_is_read_as_one(self):
+        # the host came up on kernel.old: uname names the kernel before, /boot/kernel the new one
+        self.stub('uname', 'case "$1" in -v) echo "%s " ;; -r) echo 15.1-RELEASE-p6 ;; esac' % OLD)
+        rec = ru.parse(self.collect())
+        self.assertEqual((rec['kern_version'], rec['boot_kernel']), (OLD, NEW))
+        self.assertIn('the host runs %s, not the kernel in /boot/kernel (%s)' % (OLD, NEW),
+                      '; '.join(ru.judge(rec, no_before=True)))
+
+    def test_a_module_not_loaded_is_read_as_one(self):
+        self.stub('kldstat', 'exit 1')
+        rec = ru.parse(self.collect())
+        self.assertEqual(rec['module_loaded'], '0')
+        self.assertIn('octep is not loaded', ru.judge(rec, no_before=True))
 
 
 if __name__ == '__main__':

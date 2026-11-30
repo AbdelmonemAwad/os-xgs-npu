@@ -19,9 +19,11 @@
 # by hand is a line that can be wrong. This prints those facts as the appliance has them, and
 # record-update.py writes the record from them, or refuses where they do not hold.
 #
-# WHAT IT PRINTS: KEY=value lines, then install/verify.sh's whole output, whose own header says it is
-# meant to be pasted where anyone can read it. No address, MAC, serial or host name: the front ports are
-# counted, not listed, and the appliance is named by its model and assembly number.
+# WHAT IT PRINTS: KEY=value lines, then install/verify.sh's whole output with every address in it
+# masked. No address, MAC, serial or host name: the front ports are counted, not listed, the appliance
+# is named by its model and assembly number, and verify.sh's lines carry <ipv4>, <ipv6> and <mac>
+# where it printed one: its note of interfaces sharing a subnet names each one's address and network
+# (scripts/xgs/subnets.py).
 
 # Every path a variable, and STANDINS a directory searched first, so that tools/test-record-update.py
 # runs this away from an appliance.
@@ -39,6 +41,26 @@ kv() {
 # one key of the follower's record of its last run
 recorded() {
 	sed -n "s/^$1=//p" "${RESULT}" 2>/dev/null | tail -n 1
+}
+# Every address on standard input masked, one at a time until none is left (a match takes the
+# character after it, so two side by side are not both taken in one pass): a MAC as <mac>, an IPv4
+# address as <ipv4> and an IPv6 one as <ipv6>, each with its prefix length and an IPv6 one with its
+# zone. Not a time of day (21:20:55), a release (26.7.10) or a kernel's version: an IPv6 address is
+# one with :: in it or of eight groups.
+mask() {
+	sed -E \
+	    -e ':mac' \
+	    -e 's/(^|[^0-9A-Fa-f:-])([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}([^0-9A-Fa-f:-]|$)/\1<mac>\3/' \
+	    -e 't mac' \
+	    -e ':v4' \
+	    -e 's/(^|[^0-9.])[0-9]{1,3}(\.[0-9]{1,3}){3}(\/[0-9]{1,2})?(\.?([^0-9.]|$))/\1<ipv4>\4/' \
+	    -e 't v4' \
+	    -e ':v6' \
+	    -e 's/(^|[^0-9A-Za-z_.:])([0-9A-Fa-f]{1,4}:)*[0-9A-Fa-f]{0,4}::([0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4})*)?(%[0-9A-Za-z_.]+)?(\/[0-9]{1,3})?([^0-9A-Za-z_:]|$)/\1<ipv6>\7/' \
+	    -e 't v6' \
+	    -e ':v6full' \
+	    -e 's/(^|[^0-9A-Za-z_.:])[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){7}(%[0-9A-Za-z_.]+)?(\/[0-9]{1,3})?([^0-9A-Za-z_:]|$)/\1<ipv6>\5/' \
+	    -e 't v6full'
 }
 
 echo "#### record"
@@ -92,9 +114,11 @@ kv follow_built_at "$(recorded built_at)"
 
 echo "#### verify.sh"
 if [ -f "${VERIFY}" ]; then
-	# from /dev/null: this script is read from standard input, and what reads it would take the rest
-	sh "${VERIFY}" < /dev/null 2>&1
+	# from /dev/null: this script is read from standard input, and what reads it would take the rest.
+	# Kept whole, and its own exit status with it, before it is masked.
+	said=$(sh "${VERIFY}" < /dev/null 2>&1)
 	rc=$?
+	printf '%s\n' "${said}" | mask
 else
 	echo "no ${VERIFY}"
 	rc=127
