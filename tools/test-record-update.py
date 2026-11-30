@@ -507,11 +507,16 @@ class LivePages(unittest.TestCase):
             with open(os.path.join(root, 'docs/families/armada.md'), encoding='utf-8') as fh:
                 text = fh.read()
             self.assertIn('~~ 26.7.99 ([measured](#building-and-running-it) on ', text)
-            self.assertEqual(text.count('Measured again on 2026-12-01, on the XGS 136:'), 1)
+            # the paragraph of the made-up release, once, read with its lines joined: a real record of the
+            # fixtures' day is on the page already (2026-11-30, the update to 26.7.10), and a count of the
+            # day alone takes it too
+            self.assertEqual(' '.join(text.split()).count('Measured again on 2026-12-01, on the XGS 136: the update '
+                                                          'from OPNsense %s to 26.7.99 ' % now['opnsense']), 1)
             with open(os.path.join(root, 'docs/measurements/xgs3300.md'), encoding='utf-8') as fh:
                 text = fh.read()
             self.assertIn('OPNsense 26.7.99 / `%s`, read 2026-11-30' % self.FUTURE, text)
-            self.assertEqual(text.count('Measured on 2026-11-30, on the second XGS 3300:'), 1)
+            self.assertEqual(text.count('Measured on 2026-11-30, on the second XGS 3300: the update from OPNsense '
+                                        '%s to 26.7.99 ' % now['opnsense']), 1)
 
 
 # What follows the script on its standard input, past any shell's read-ahead: dash, /bin/sh on a GitHub
