@@ -190,6 +190,15 @@ struct npuflow_conn {
 };
 
 /*
+ * What an entry may weigh, in bytes: the table's capacity. npuflow_tables_alloc gives the table a
+ * sixteenth of the host's memory (NPUFLOW_RAM_SHARE), so a byte added above is connections taken
+ * from every host whose memory, not its board, sets the table's size. The budget is raised only
+ * with the reason written in the pull request that raises it.
+ */
+#define	NPUFLOW_CONN_BUDGET	432
+CTASSERT(sizeof(struct npuflow_conn) <= NPUFLOW_CONN_BUDGET);
+
+/*
  * The coprocessor's control messages - the vendor's cmsg_types.h - arrive on tag 254 with no port
  * of their own: an Ethernet header of zeros with type 0xEFEF, then a header of four bytes (padding,
  * type, version) and, for the statistics, num_entries (u16), num_bursts (u8) and is_bidir (u8);
@@ -223,10 +232,10 @@ struct npuflow_conn {
 /*
  * The tables are the board's own size. The XGS 136's platform block says 1,500,000 connections
  * and 65,536 next hops, and they are allocated at that size once the block has been read - on a
- * host whose memory holds them in a sixteenth (NPUFLOW_RAM_SHARE), which the XGS 136's eight
- * gigabytes do; hw.npuep.flow_max at the loader sets the size either way, never past the ceiling.
- * A board whose block never answers gets NPUFLOW_FLOW_DEFAULT after NPUFLOW_BOARD_WAIT seconds.
- * Only the XGS 136 has been measured.
+ * host whose memory holds them in a sixteenth (NPUFLOW_RAM_SHARE). The XGS 136's 8 GB hold only
+ * 1,195,441 entries of 444 bytes (NPUFLOW_CONN_BUDGET and 12), and that is its size. The loader's
+ * hw.npuep.flow_max sets it either way, never past the ceiling; a board whose block never answers
+ * gets NPUFLOW_FLOW_DEFAULT after NPUFLOW_BOARD_WAIT seconds. Only the XGS 136 has been measured.
  *
  * 256 connections and 128 next hops in fixed arrays were the bounds until 2026-10-18, "bounded for
  * a bench", each found by reading the whole table. A connection is now found through a chain of a

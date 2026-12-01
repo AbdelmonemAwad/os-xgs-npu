@@ -35,12 +35,15 @@ nothing on the far side. Both drivers read it once and print it:
 
 **The connection table** is the board's figure, or what a sixteenth of the host's memory holds if
 that is fewer. An entry, with its share of the hash chains, the free stack and the live list, is
-284 bytes on the OCTEON TX driver and about 170 on the ARMADA one.
+~~284 bytes on the OCTEON TX driver and about 170 on the ARMADA one~~ 516 bytes on the OCTEON TX
+driver and 444 on the ARMADA one: each struct's size, which `OCTEP_CONN_BUDGET` and
+`NPUFLOW_CONN_BUDGET` hold, and 12. The XGS 136's memory then holds fewer than its board's
+1,500,000 (read on 2026-11-30).
 
 | | XGS 3300 | XGS 136 | a host with 8 GB | a host with 4 GB |
 |---|---|---|---|---|
-| OCTEON TX (`octep`) | **2,000,000, 568 MB** | - | about 1.8 million | about 900,000 |
-| ARMADA (`npuep`) | - | **1,500,000, 262 MB** | the board's figure | about 1.4 million |
+| OCTEON TX (`octep`) | **2,000,000**, ~~568 MB~~ 1,032 MB | - | ~~about 1.8 million~~ about a million | ~~about 900,000~~ about 500,000 |
+| ARMADA (`npuep`) | - | ~~**1,500,000, 262 MB**~~ **1,195,441, 531 MB** | ~~the board's figure~~ about 1.2 million | ~~about 1.4 million~~ about 600,000 |
 
 The OCTEON TX driver allocates at attach, before the block is read, and the block then lowers what
 it will use if the board holds fewer. The ARMADA driver allocates when the block has been read, at
