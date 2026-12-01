@@ -84,6 +84,28 @@ class Body(unittest.TestCase):
         # what upstream.yml reads today: the repository's own list
         self.assertIn('os-quota', ui.plugins(os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'plugins.py')))
 
+    def test_a_release_that_breaks_every_plugin_stays_under_github_s_limit(self):
+        # 24 plugins, five long entries each, as contract-check.py's --markdown writes them
+        lines = '0 of 24 plugins hold against OPNsense 26.7.10.\n\n' + '\n'.join(
+            '- **os-p%d**: 60 of 61 entries no longer hold:\n' % i +
+            '\n'.join('  - classes `OPNsense\\Base\\X%d`: %s' % (j, 'no such class ' * 40) for j in range(5)) +
+            '\n  - and 55 more, in the run\'s log' for i in range(24))
+        body = ui.body('26.7.10', '26.7.9', DIFF, SOURCE, lines)
+        self.assertLessEqual(len(body), ui.LIMIT)
+        # a line a plugin still, without its entries, and where they are
+        self.assertEqual(body.count('- **os-p'), 24)
+        self.assertNotIn('OPNsense\\Base\\X0', body)
+        self.assertIn("Each entry that no longer holds is in the run's log.", body)
+        self.assertIn(DIFF.strip(), body)
+        # and a kernel diff past the limit as well: both cut, and said so
+        body = ui.body('26.7.10', '26.7.9', 'a changed line\n' * 8000, SOURCE, lines)
+        self.assertLessEqual(len(body), ui.LIMIT)
+        self.assertIn("(cut here: the rest is in the run's log)", body)
+        self.assertIn('**After the update, on an appliance**', body)
+        # a body that fits is left as it is
+        self.assertEqual(ui.body('26.7.10', '26.7.9', DIFF, SOURCE, 'short'),
+                         ui.compose('26.7.10', '26.7.9', DIFF, SOURCE, 'short'))
+
     def test_the_command_line_reads_the_plugins_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, 'contracts.md')

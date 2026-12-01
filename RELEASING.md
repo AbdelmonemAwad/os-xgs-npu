@@ -156,7 +156,10 @@ opnsense/plugins at a release's tag, and has PHP load the plugin's classes again
 checks call [.github/workflows/plugin-contract.yml](.github/workflows/plugin-contract.yml) against the
 release `compat.json` records, never a newer one, so that no OPNsense release turns a plugin's main red
 by itself; when a newer release comes out, `upstream.yml` reads every plugin's contract against it and
-the issue it raises says, a line a plugin, what no longer holds.
+the issue it raises says, a line a plugin, what no longer holds. This repository has its own
+`contract.json` as well, for its pages, hooks and models, which its checks read and `upstream.yml` reads
+with the plugins'. PHP is 8.5 in all three, as OPNsense 26.7 has it, and a check asked for the PHP lint
+where there is no PHP fails rather than pass without it.
 
 ## What a release is not
 

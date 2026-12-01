@@ -286,6 +286,20 @@ with tempfile.TemporaryDirectory() as d:
                    'files': ['/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt']}),
           ['FAIL os-quota files /usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt: not in OPNsense 0.2 '
            '(a file of that name is at /usr/local/opnsense/mvc/app/views/partials/base_form.volt)'])
+    check('texts: what a file of the trees still says, word for word',
+          ([str(f) for f in cc.check({'contract': 1, 'plugin': 'os-x', 'texts': {
+              '/usr/local/opnsense/scripts/suricata/queryAlertLog.py': ["EVE = '/var/log/suricata/eve.json'"]}}, trees)[0]],
+           without({'src/opnsense/scripts/suricata/queryAlertLog.py': "EVE = '/var/log/eve.json'\n"},
+                   {'contract': 1, 'plugin': 'os-x', 'texts': {
+                       '/usr/local/opnsense/scripts/suricata/queryAlertLog.py': ["EVE = '/var/log/suricata/eve.json'"],
+                       '/usr/local/opnsense/scripts/suricata/gone.py': ['x']}})),
+          ([], ["FAIL os-x texts /usr/local/opnsense/scripts/suricata/queryAlertLog.py: EVE = "
+                "'/var/log/suricata/eve.json': no longer said there in OPNsense 0.2",
+                'FAIL os-x texts /usr/local/opnsense/scripts/suricata/gone.py: not a file in OPNsense 0.2']))
+    many = [cc.Failure('os-x', 'classes', 'C%d' % i, 'no such class') for i in range(8)]
+    text = cc.markdown([('os-x', many, 9, False)], 'OPNsense 0.2')
+    check("markdown: a plugin's first five failures, and how many more",
+          (text.count('  - classes'), "  - and 3 more, in the run's log" in text), (5, True))
     check('a section the format does not have, a list that is not one, another format',
           ([str(f) for f in cc.check({'contract': 1, 'plugin': 'os-x', 'classez': {}, 'files': 'x'}, trees)[0]],
            [str(f) for f in cc.check({'contract': 2, 'plugin': 'os-x'}, trees)[0]]),
@@ -324,7 +338,7 @@ with tempfile.TemporaryDirectory() as d:
     # upstream.yml's step, run as the workflow runs it, with git's clones stood in for by the trees above:
     # a plugin that holds, one with no contract yet, one whose repository could not be read; then a
     # release that took a class away - a line in the issue, and still no failed step
-    def upstream_step(core_tree):
+    def upstream_step(core_tree, family=False):
         with open(os.path.join(here, '..', '.github', 'workflows', 'upstream.yml'), encoding='utf-8') as f:
             lines = f.read().split('\n')
         at = lines.index('      - name: Read every plugin against the new release')
@@ -342,6 +356,11 @@ with tempfile.TemporaryDirectory() as d:
             shutil.copyfile(os.path.join(here, tool), os.path.join(work, 'tools', tool))
         write(work, 'src/opnsense/scripts/xgs/plugins.py', "PLUGINS = [\n    ('os-quota', '/a', 'b'),\n"
                                                          "    ('os-empty', '/c', 'd'),\n    ('os-gone', '/e', 'f'),\n]\n")
+        # this repository's own contract, read with the plugins'
+        write(work, 'contract.json', json.dumps({'contract': 1, 'plugin': 'os-xgs-npu', 'files': [
+            '/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt']}))
+        if family:
+            write(work, 'family.json', json.dumps({'repositories': [{'name': 'os-quota', 'kind': 'plugin'}]}))
         sources = {'opnsense/core.git': core_tree, 'opnsense/plugins.git': plugins,
                    'AbdelmonemAwad/os-quota.git': plugin, 'AbdelmonemAwad/os-empty.git': empty}
         stand_in = ''.join('  *%s) cp -R "%s" "$dest" ;;\n' % (k, v.replace('\\', '/')) for k, v in sources.items())
@@ -356,20 +375,28 @@ with tempfile.TemporaryDirectory() as d:
             os.chmod(os.path.join(work, 'bin', n), 0o755)
         with open(os.path.join(work, 'step.sh'), 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(step) + '\n')
-        env = dict(os.environ, LATEST='0.4', RUNNER_TEMP=os.path.join(work, 'temp'), GITHUB_REPOSITORY_OWNER='AbdelmonemAwad',
-                   PLUGIN_LIST='src/opnsense/scripts/xgs/plugins.py')
+        env = dict(os.environ, LATEST='0.4', RUNNER_TEMP=os.path.join(work, 'temp'), GITHUB_REPOSITORY_OWNER='AbdelmonemAwad')
         env['PATH'] = os.path.join(work, 'bin') + os.pathsep + env['PATH']
         r = subprocess.run(['bash', '--noprofile', '--norc', '-eo', 'pipefail', 'step.sh'], cwd=work, env=env,
                            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
         with open(os.path.join(work, 'contracts.md'), encoding='utf-8') as f:
             return r.returncode, f.read(), r.stdout + r.stderr
 
-    if shutil.which('bash'):
+    # the step asks for the lint, and PHP is what it reads with: without PHP it is the check's own failure
+    which = shutil.which
+    shutil.which = lambda name, *a, **k: None if name == 'php' else which(name, *a, **k)
+    try:
+        status, out = quiet(cc.main, ['--core', core, '--plugins', plugins, '--lint', plugin])
+    finally:
+        shutil.which = which
+    check('main: --lint where no php is installed is the check\'s failure, not a pass', status, 2)
+
+    if shutil.which('bash') and shutil.which('php'):
         status, text, log = upstream_step(core)
-        check("upstream.yml's step: each plugin a line, the unread one said, the step passed",
+        check("upstream.yml's step: each plugin a line, this repository's too, the unread one said, the step passed",
               (status, text.splitlines()[0], '- **os-quota**: holds' in text, '- **os-empty**: no `contract.json`' in text,
-               text.strip().splitlines()[-1]),
-              (0, '1 of 2 plugins hold against OPNsense 0.4.', True, True,
+               '- **os-xgs-npu**: holds - 1 entries.' in text, text.strip().splitlines()[-1]),
+              (0, '2 of 3 plugins hold against OPNsense 0.4.', True, True, True,
                '- **os-gone**: its repository could not be read this time.'))
         gone = os.path.join(d, 'core-gone')
         shutil.copytree(core, gone)
@@ -377,8 +404,12 @@ with tempfile.TemporaryDirectory() as d:
         status, text, log = upstream_step(gone)
         check("... a class gone: named in the issue's line, and the step still passed",
               (status, '  - classes `OPNsense\\Core\\Config`: no such class in OPNsense 0.4' in text), (0, True))
+        status, text, log = upstream_step(core, family=True)
+        check("... the plugins family.json lists, where there is one, and plugins.py's where not",
+              (status, text.splitlines()[0], 'os-empty' in text, 'os-gone' in text), (0, '2 of 2 plugins hold against '
+                                                                                         'OPNsense 0.4.', False, False))
     else:
-        print('skip the upstream step: bash is not installed here')
+        print('skip the upstream step: bash or php is not installed here')
 
     # the lint, where PHP is installed (the runners have it)
     php = shutil.which('php')

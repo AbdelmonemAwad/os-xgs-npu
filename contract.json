@@ -1,0 +1,232 @@
+{
+  "contract": 1,
+  "plugin": "os-xgs-npu",
+  "scanned": "26.7.10",
+  "files": [
+    "/usr/local/etc/inc/auth.inc",
+    "/usr/local/etc/inc/config.inc",
+    "/usr/local/etc/inc/interfaces.inc",
+    "/usr/local/etc/inc/system.inc",
+    "/usr/local/etc/inc/util.inc",
+    "/usr/local/etc/rc.configure_interface",
+    "/usr/local/etc/rc.reboot",
+    "/usr/local/etc/rc.reload_all",
+    "/usr/local/etc/rc.syshook",
+    "/usr/local/etc/rc.syshook.d/carp",
+    "/usr/local/etc/rc.syshook.d/early",
+    "/usr/local/etc/rc.syshook.d/start",
+    "/usr/local/etc/rc.syshook.d/stop",
+    "/usr/local/etc/rc.syshook.d/upgrade",
+    "/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt",
+    "/usr/local/opnsense/mvc/app/views/layout_partials/base_tabs_content.volt",
+    "/usr/local/opnsense/mvc/app/views/layout_partials/base_tabs_header.volt",
+    "/usr/local/opnsense/mvc/script/load_phalcon.php",
+    "/usr/local/opnsense/scripts/captiveportal/lib",
+    "/usr/local/opnsense/scripts/captiveportal/lib/ipfw.py",
+    "/usr/local/opnsense/scripts/health/library/OPNsense/RRD/Stats/Base.php",
+    "/usr/local/opnsense/scripts/health/library/OPNsense/RRD/Types/Base.php",
+    "/usr/local/opnsense/scripts/routes/gateway_status.php",
+    "/usr/local/sbin/opnsense-version"
+  ],
+  "runtime": [
+    "/etc/inc/plugins.inc.d",
+    "/usr/local/bin/openssl",
+    "/usr/local/bin/suricata",
+    "/usr/local/etc/rc.d/strongswan",
+    "/usr/local/etc/suricata/suricata.yaml",
+    "/usr/local/etc/swanctl/swanctl.conf",
+    "/usr/local/sbin/configctl",
+    "/var/cache/opnsense-update",
+    "/var/captiveportal/captiveportal.sqlite",
+    "/var/lib/php/tmp/PHP_errors.log",
+    "/var/log/configd/configd_",
+    "/var/log/suricata/eve.json",
+    "/var/log/system/system_",
+    "/var/run/charon.pid",
+    "/var/run/dmesg.boot"
+  ],
+  "classes": {
+    "OPNsense\\Auth\\Base": [
+      "_authenticate"
+    ],
+    "OPNsense\\Auth\\IAuthConnector": [],
+    "OPNsense\\Base\\ApiControllerBase": [
+      "searchRecordsetBase",
+      "throwReadOnly"
+    ],
+    "OPNsense\\Base\\ApiMutableModelControllerBase": [
+      "getModel",
+      "getModelNodes",
+      "save",
+      "setAction",
+      "setActionHook",
+      "validate"
+    ],
+    "OPNsense\\Base\\BaseModel": [
+      "performValidation",
+      "serializeToConfig"
+    ],
+    "OPNsense\\Base\\BaseModelMigration": [
+      "run"
+    ],
+    "OPNsense\\Base\\FieldTypes\\BooleanField": [],
+    "OPNsense\\Base\\FieldTypes\\EmailField": [],
+    "OPNsense\\Base\\FieldTypes\\IntegerField": [],
+    "OPNsense\\Base\\FieldTypes\\InterfaceField": [],
+    "OPNsense\\Base\\FieldTypes\\ModelRelationField": [],
+    "OPNsense\\Base\\FieldTypes\\OptionField": [],
+    "OPNsense\\Base\\FieldTypes\\TextField": [],
+    "OPNsense\\Base\\IndexController": [
+      "getForm",
+      "indexAction"
+    ],
+    "OPNsense\\Core\\Backend": [
+      "configdRun",
+      "configdpRun"
+    ],
+    "OPNsense\\Core\\Config": [
+      "getInstance",
+      "lock",
+      "object",
+      "save"
+    ],
+    "OPNsense\\Core\\Tunables": [
+      "performValidation",
+      "serializeToConfig"
+    ],
+    "OPNsense\\Dnsmasq\\Dnsmasq": [],
+    "OPNsense\\Firewall\\Alias": [
+      "performValidation",
+      "serializeToConfig"
+    ],
+    "OPNsense\\Firewall\\Filter": [],
+    "OPNsense\\Firewall\\Plugin": [
+      "registerFilterRule"
+    ],
+    "OPNsense\\Interfaces\\Bridge": [],
+    "OPNsense\\System\\AbstractStatus": [
+      "collectStatus",
+      "dismissStatus"
+    ],
+    "OPNsense\\System\\SystemStatusCode": []
+  },
+  "functions": [
+    "config_read_array",
+    "does_interface_exist",
+    "isvalidpid",
+    "listtags",
+    "mwexecf",
+    "mwexecfb",
+    "system_login_configure",
+    "timeout",
+    "write_config"
+  ],
+  "hooks": [
+    "configure",
+    "cron",
+    "devices",
+    "firewall",
+    "syslog"
+  ],
+  "events": [
+    "bootup",
+    "ipsec"
+  ],
+  "configd": [
+    "captiveportal restart",
+    "captiveportal status",
+    "cron restart",
+    "filter refresh_aliases",
+    "filter reload",
+    "ids restart",
+    "interface bridge configure",
+    "interface linkup start",
+    "interface linkup stop",
+    "interface reconfigure",
+    "syslog restart",
+    "system reboot",
+    "unbound restart"
+  ],
+  "javascript": [
+    "UIBootgrid",
+    "ajaxCall",
+    "ajaxGet",
+    "bootgrid",
+    "mapDataToFormUI",
+    "saveFormToEndpoint",
+    "stdDialogConfirm",
+    "updateSystemStatus"
+  ],
+  "api": [
+    "diagnostics/system/system_temperature",
+    "trust/ca/add",
+    "trust/cert/add"
+  ],
+  "captiveportal": {
+    "cp_client_ips": [
+      "ip_address",
+      "sessionid",
+      "zoneid"
+    ],
+    "cp_clients": [
+      "deleted",
+      "ip_address",
+      "sessionid",
+      "zoneid"
+    ]
+  },
+  "config": [
+    "OPNsense/Firewall/Alias/aliases/alias",
+    "OPNsense/IDS/general",
+    "OPNsense/TrafficShaper/rules/rule",
+    "OPNsense/captiveportal/zones/zone"
+  ],
+  "unchecked": {
+    "/boot/kernel.old/kernel": "FreeBSD's",
+    "/boot/kernel/amdtemp.ko": "FreeBSD's",
+    "/boot/kernel/kernel": "FreeBSD's",
+    "/usr/local/etc/suricata/conf.d/xgs-inspector.yaml": "os-xgs-npu's own file in Suricata's conf.d, which the package reads",
+    "/usr/local/etc/swanctl/conf.d/xgs.conf": "os-xgs-npu's own file in strongswan's conf.d, which the package's swanctl.conf includes",
+    "/usr/local/etc/syslog-ng.conf.d/xgs-coprocessor-remote.conf": "os-xgs-npu's own file in syslog-ng's conf.d, which OPNsense's syslog-ng.conf includes",
+    "/usr/local/etc/syslog-ng.conf.d/xgs-coprocessor.conf": "os-xgs-npu's own file in syslog-ng's conf.d, which OPNsense's syslog-ng.conf includes",
+    "/usr/local/opnsense/scripts/appcontrol": "os-appcontrol's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/appcontrol/self-update.py": "os-appcontrol's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/blocklists": "os-blocklists's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/blocklists/self-update.py": "os-blocklists's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/fallbackcrypto": "os-fallbackcrypto's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/fallbackcrypto/self-update.py": "os-fallbackcrypto's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/fanctl": "os-fanctl's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/fanctl/self-update.py": "os-fanctl's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/frontpanel": "os-frontpanel's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/frontpanel/self-update.py": "os-frontpanel's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/kernelfollow": "os-kernelfollow's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/kernelfollow/self-update.py": "os-kernelfollow's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/linkhealth": "os-linkhealth's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/linkhealth/self-update.py": "os-linkhealth's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/modsecurity": "os-modsecurity's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/modsecurity/self-update.py": "os-modsecurity's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/netreport": "os-netreport's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/netreport/self-update.py": "os-netreport's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/portguard": "os-portguard's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/portguard/self-update.py": "os-portguard's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/quota": "os-quota's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/quota/self-update.py": "os-quota's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/trafficpriority": "os-trafficpriority's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/trafficpriority/self-update.py": "os-trafficpriority's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/useridentity": "os-useridentity's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/useridentity/self-update.py": "os-useridentity's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/watchdog": "os-watchdog's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/opnsense/scripts/watchdog/self-update.py": "os-watchdog's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/usr/local/share/opnsense-arabic/self-update.py": "opnsense-arabic's: XGS: Updates reads its self-update.py (scripts/xgs/plugins.py)",
+    "/var/crash/info": "FreeBSD's",
+    "/var/crash/textdump.tar": "FreeBSD's",
+    "/var/db/fanctl/incident.json": "os-fanctl's state: XGS: Status and the problem reporter read it",
+    "/var/db/fanctl/status.json": "os-fanctl's state: XGS: Status and the problem reporter read it",
+    "/var/db/os-kernelfollow/pinned": "os-kernelfollow's: install/uninstall.sh keeps the fall-back to kernel.old where it is armed",
+    "/var/lib/php/tmp/opnsense_menu_cache.xml": "core's MenuSystem.php writes it, by a name made at run time",
+    "/var/log/system/latest.log": "syslog-ng's, as OPNsense configures it, by a name made at run time",
+    "/var/run/kernelfollow.armed": "os-kernelfollow's: install/uninstall.sh keeps the fall-back to kernel.old where it is armed",
+    "/var/run/os-watchdog.pid": "os-watchdog's: scripts/xgs/watchdog.sh leaves the timer to its watchdogd"
+  },
+  "notes": "Hand-read after tools/contract-scan.py: the project's own installed files and run-time state taken out of unchecked; the hook levels and the health graphs' base classes checked as files."
+}

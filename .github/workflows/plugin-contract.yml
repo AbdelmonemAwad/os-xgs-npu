@@ -83,6 +83,16 @@ jobs:
             echo "opnsense/${repo} ${RELEASE}: $(git -C "${RUNNER_TEMP}/${repo}" rev-parse HEAD)"
           done
 
+      # PHP as OPNsense 26.7 has it, 8.5: the lint is PHP reading the plugin's classes, and the runner
+      # image's own PHP, where it has one, is another version. Without PHP the check fails; it is never
+      # passed with the lint left out. setup-php pinned to the commit of its release 2.40.0.
+      - name: PHP, as OPNsense has it
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: none
+
       - name: What the plugin relies on is still there
         env:
           RELEASE: ${{ steps.release.outputs.release }}

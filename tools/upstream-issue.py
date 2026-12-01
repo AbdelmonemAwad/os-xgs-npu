@@ -34,6 +34,11 @@ with nobody told but its owners. --contracts puts in the issue what tools/contra
 upstream.yml read every plugin's contract.json against the new release's trees: a line a plugin, and
 each entry that no longer holds. plugins prints the plugins it reads, a name a line, from the file that
 lists the family.
+
+THE SIZE. GitHub refuses an issue whose body is over 65,536 characters, and a release that breaks a base
+class breaks every plugin at once; gh issue create would then fail and no issue be raised at all, the
+kernel's included. The body is kept under LIMIT: past it, the plugins' section keeps a line a plugin
+without its entries, and then each section is cut, saying the rest is in the run's log.
 """
 import argparse
 import json
@@ -41,6 +46,8 @@ import re
 import sys
 
 TITLE = 'OPNsense %s is out; this is verified against %s'
+LIMIT = 60000
+CUT = '\n\n(cut here: the rest is in the run\'s log)\n'
 TITLED = re.compile(r'^OPNsense (\S+) is out; this is verified against (\S+)$')
 REPO = 'https://github.com/AbdelmonemAwad/os-xgs-npu'
 
@@ -54,7 +61,32 @@ def title(latest, tested):
     return TITLE % (latest, tested)
 
 
+def summary(contracts):
+    # the plugins' section with a line a plugin and none of the entries under it
+    return '\n'.join(line for line in contracts.splitlines() if not line.startswith('  ')) + \
+        '\n\nEach entry that no longer holds is in the run\'s log.\n'
+
+
+def cut(text, room):
+    return text if len(text) <= room else text[:max(room - len(CUT), 0)].rstrip() + CUT
+
+
 def body(latest, tested, diff=None, source=None, contracts=None):
+    text = compose(latest, tested, diff, source, contracts)
+    if len(text) <= LIMIT:
+        return text
+    contracts = summary(contracts or '') if (contracts or '').strip() else contracts
+    text = compose(latest, tested, diff, source, contracts)
+    if len(text) <= LIMIT:
+        return text
+    # what is left for the two sections, shared alike
+    rest = len(compose(latest, tested, '-', source, '-')) - 2
+    room = max((LIMIT - rest) // 2, 1000)
+    return compose(latest, tested, cut((diff or '').strip(), room) if (diff or '').strip() else diff, source,
+                   cut((contracts or '').strip(), room) if (contracts or '').strip() else contracts)
+
+
+def compose(latest, tested, diff=None, source=None, contracts=None):
     out = []
     say = out.append
     say('OPNsense **%s** is out. `compat.json` records **%s**: the release whose kernel every board it lists '

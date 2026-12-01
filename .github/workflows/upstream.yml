@@ -22,9 +22,9 @@ name: upstream
 #
 #   - reads the release's kernel sources against the kernel compat.json records and against the headers
 #     the drivers include (tools/kernel-diff.py), and puts that in the issue it raises;
-#   - reads every plugin's contract.json - what it relies on in OPNsense - against the release's
-#     opnsense/core and opnsense/plugins (tools/contract-check.py), and puts in the issue, a line a
-#     plugin, what no longer holds (since 2026-12-01);
+#   - reads every plugin's contract.json, and this repository's own - what each relies on in OPNsense -
+#     against the release's opnsense/core and opnsense/plugins (tools/contract-check.py), and puts in
+#     the issue, a line a plugin, what no longer holds (since 2026-12-01);
 #   - says in the issue what an appliance does by itself, what to check after the update, and how the
 #     record is written (tools/collect-update-record.sh on each appliance, tools/record-update.py) -
 #     tools/upstream-issue.py writes it;
@@ -108,6 +108,26 @@ jobs:
             echo "latest=${latest}" >> "$GITHUB_OUTPUT"
           fi
 
+      # The issue of this release, if one is open already: its own alone, one opened by this repository's
+      # workflows (the Actions app), with this title exactly - until 2026-11-06 any open issue whose title
+      # held these words was taken, and a lookup that failed opened another. When there is one, the
+      # plugins are not read again every day, and no second issue is raised.
+      - name: Is the release's issue open
+        id: issue
+        if: steps.compare.outputs.moved == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.compare.outputs.latest }}
+          TESTED: ${{ steps.compare.outputs.tested }}
+        run: |
+          set -eu
+          title=$(python3 tools/upstream-issue.py title --latest "${LATEST}" --tested "${TESTED}")
+          existing=$(TITLE="${title}" gh issue list --state open --author app/github-actions --search "in:title \"${title}\"" --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          if [ -n "${existing}" ]; then
+            echo "issue #${existing} is already open"
+          fi
+          echo "number=${existing}" >> "$GITHUB_OUTPUT"
+
       # The two commits in github.com/opnsense/src - the one compat.json's kern_version names and the
       # one the new release's tag names - at depth 1 and without their blobs: a few MB, and the lines
       # counted fetch only the files that changed. Whatever fails here, the issue still opens and says
@@ -147,17 +167,31 @@ jobs:
       # class or a method, a configd action, a hook, a template, a column - before an owner updates. A
       # plugin that no longer holds is a line in the issue, not a red run, and a plugin's own checks go
       # on reading it against the release compat.json records (plugin-contract.yml). Whatever fails
-      # here, the issue still opens, and says the plugins were not read.
+      # here, the issue still opens, and says the plugins were not read. This repository's own
+      # contract.json is read with them: its pages, hooks and models rely on OPNsense as a plugin's do.
+      # Not again once the release's issue is open.
+      #
+      # PHP as OPNsense 26.7 has it, 8.5, for the lint: the runner image's own, where it has one, is
+      # another version, and a release's syntax newer than it would read as every plugin's failure.
+      # setup-php pinned to the commit of its release 2.40.0.
+      - name: PHP, as OPNsense has it
+        if: steps.compare.outputs.moved == 'yes' && steps.issue.outputs.number == ''
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: none
+
       - name: Read every plugin against the new release
-        if: steps.compare.outputs.moved == 'yes'
+        if: steps.compare.outputs.moved == 'yes' && steps.issue.outputs.number == ''
         env:
           LATEST: ${{ steps.compare.outputs.latest }}
-          # The file that lists the plugins: tools/upstream-issue.py plugins reads either one.
-          # >>> SWITCH: once family.json is on main, this line is   PLUGIN_LIST: family.json
-          PLUGIN_LIST: src/opnsense/scripts/xgs/plugins.py
         run: |
           set -u
           : > contracts.md
+          # the plugins: family.json's, and plugins.py's PLUGINS in a tree from before it
+          list=family.json
+          [ -f "${list}" ] || list=src/opnsense/scripts/xgs/plugins.py
           work="${RUNNER_TEMP}/contracts"
           mkdir -p "${work}/family"
           for repo in core plugins; do
@@ -167,13 +201,15 @@ jobs:
             fi
           done
           : > "${work}/unread.md"
-          for name in $(python3 tools/upstream-issue.py plugins --list "${PLUGIN_LIST}"); do
+          for name in $(python3 tools/upstream-issue.py plugins --list "${list}"); do
             if ! git clone -q --depth 1 "https://github.com/${GITHUB_REPOSITORY_OWNER}/${name}.git" "${work}/family/${name}"; then
               echo "- **${name}**: its repository could not be read this time." >> "${work}/unread.md"
             fi
           done
           set -- "${work}"/family/*
           [ -e "$1" ] || { echo "no plugin could be read"; exit 0; }
+          # and this repository, its contract.json at the root of this checkout
+          set -- "$@" "${PWD}"
           # 0 every plugin holds, 1 one does not: both are what the issue says; anything else is the
           # check's own failure, and the issue says the plugins were not read
           status=0
@@ -192,14 +228,13 @@ jobs:
           LATEST: ${{ steps.compare.outputs.latest }}
           TESTED: ${{ steps.compare.outputs.tested }}
           SOURCE: ${{ steps.sources.outputs.source }}
+          EXISTING: ${{ steps.issue.outputs.number }}
         run: |
           set -eu
           title=$(python3 tools/upstream-issue.py title --latest "${LATEST}" --tested "${TESTED}")
 
-          # Do not reopen the same conversation every day. Its own issue alone: one opened by this
-          # repository's workflows (the Actions app), with this title exactly - until 2026-11-06 any
-          # open issue whose title held these words was taken, and a lookup that failed opened another.
-          existing=$(TITLE="${title}" gh issue list --state open --author app/github-actions --search "in:title \"${title}\"" --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          # Do not reopen the same conversation every day: the issue found above, if there is one.
+          existing="${EXISTING}"
           if [ -n "${existing}" ]; then
             echo "issue #${existing} is already open"
             echo "number=${existing}" >> "$GITHUB_OUTPUT"

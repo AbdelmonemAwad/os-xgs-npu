@@ -10,12 +10,14 @@
 
 The trees are github.com/opnsense/core and github.com/opnsense/plugins at the release's tag. Each failure
 is printed as `FAIL <plugin> <section> <entry>: <why>`, and the exit status is 1 when there is one, 0
-when every entry holds. --lint also has PHP read the plugin's files: php -l on every .php and .inc, and
-each class of its opnsense/mvc/app loaded with the trees' classes - an override whose signature no longer
-matches the method it overrides, a method the class it extends made abstract, or one an interface it
-implements added, stops PHP there. The plugin's files are the contract's directory: contract.json is at
-the root of the plugin's repository. --markdown writes a line a plugin for the issue upstream.yml raises;
---allow-absent counts a plugin tree with no contract.json as a line of its own there, not a failure.
+when every entry holds, and 2 when the check itself could not run: no tree read, or --lint asked for
+where no php is installed. --lint also has PHP read the plugin's files: php -l on every .php and .inc,
+and each class of its opnsense/mvc/app loaded with the trees' classes - an override whose signature no
+longer matches the method it overrides, a method the class it extends made abstract, or one an interface
+it implements added, stops PHP there. The plugin's files are the contract's directory: contract.json is
+at the root of the plugin's repository. --markdown writes a line a plugin for the issue upstream.yml
+raises, with the first five failures of each; --allow-absent counts a plugin tree with no contract.json
+as a line of its own there, not a failure.
 
 THE FORMAT, contract.json at a plugin repository's root - every section a list or an object, any of them
 left out or empty (tools/contract-scan.py writes a first one from the plugin's source):
@@ -42,6 +44,9 @@ left out or empty (tools/contract-scan.py writes a first one from the plugin's s
     api            module/controller[/action] of OPNsense's API it calls (firewall/alias/reconfigure)
     captiveportal  {table: [column, ...]} of the captive portal's database (cp_clients ...)
     config         paths into config.xml a model of OPNsense's declares (OPNsense/captiveportal/zones/zone)
+    texts          {path: [text, ...]}: a file the trees install, and what it must still say word for word -
+                   for what no other section reads: a Python class the plugin extends, how its handlers
+                   are found (class BaseBlocklistHandler, def get_policies(self))
     unchecked      {entry: why}: what it relies on that no OPNsense tree holds - a package's file, another
                    project's, a path made by name at run time; listed for the reader, never checked
     notes          free text
@@ -64,7 +69,7 @@ import opnsense_trees as ot                                               # noqa
 FORMAT = 1
 LISTS = ('files', 'runtime', 'functions', 'hooks', 'events', 'runs', 'configd', 'templates', 'javascript', 'api',
          'config')
-MAPS = ('classes', 'captiveportal', 'unchecked')
+MAPS = ('classes', 'captiveportal', 'texts', 'unchecked')
 OTHER = ('contract', 'plugin', 'scanned', 'notes', '_comment')
 MVC = ('src/opnsense/mvc/app/models', 'src/opnsense/mvc/app/controllers', 'src/opnsense/mvc/app/library')
 
@@ -209,6 +214,17 @@ def check(contract, trees):
         ok, why = trees.config(path)
         if not ok:
             fail('config', path, '%s in %s' % (why, where))
+    for path, texts in contract.get('texts', {}).items():
+        count += 1
+        src = trees.source(path)
+        if not src or not os.path.isfile(src):
+            fail('texts', path, 'not a file in %s%s' % (where, moved(trees, path)))
+            continue
+        body = ot.read(src)
+        for text in texts or []:
+            count += 1
+            if text not in body:
+                fail('texts', '%s: %s' % (path, text), 'no longer said there in %s' % where)
     return out, count
 
 
@@ -292,6 +308,11 @@ def load(argument, allow_absent):
     return contract, tree
 
 
+# the failures of each plugin the issue lists; a release that breaks a base class breaks every plugin
+# at once, and the issue's body has to stay under GitHub's 65,536 characters
+SHOWN = 5
+
+
 def markdown(rows, where):
     """a line a plugin: (name, failures, count, absent)"""
     out = []
@@ -302,10 +323,10 @@ def markdown(rows, where):
             out.append('- **%s**: holds - %d entries.' % (name, count))
         else:
             out.append('- **%s**: %d of %d entries no longer hold:' % (name, len(failures), count))
-            for f in failures[:20]:
+            for f in failures[:SHOWN]:
                 out.append('  - %s `%s`: %s' % (f.section, f.entry, f.why))
-            if len(failures) > 20:
-                out.append('  - and %d more, in the run\'s log' % (len(failures) - 20))
+            if len(failures) > SHOWN:
+                out.append('  - and %d more, in the run\'s log' % (len(failures) - SHOWN))
     held = sum(1 for _, failures, _, absent in rows if not failures and not absent)
     head = ('%d of %d plugins hold against %s.' % (held, len(rows), where)) if rows else 'No plugin was checked.'
     return head + '\n\n' + '\n'.join(out) + '\n'
@@ -330,7 +351,9 @@ def main(argv):
         return 2
     php = shutil.which('php') if args.lint else None
     if args.lint and not php:
-        print('php is not installed here: the PHP lint is left out')
+        # never a pass with half the check left out: a runner image without PHP is the check's failure
+        print('php is not installed here, and --lint asks for it', file=sys.stderr)
+        return 2
     loaded = [(a,) + load(a, args.allow_absent) for a in args.contracts]
     family = args.family if args.family is not None else [tree for _, _, tree in loaded]
     rows, total = [], 0
