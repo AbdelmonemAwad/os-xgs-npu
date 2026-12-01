@@ -147,6 +147,17 @@ it. The signing repository's `RELEASE_TOKEN` reaches every plugin's repository; 
 not reach fails, by name, since GitHub would not show it that repository's drafts. Measured on the
 first XGS 3300: [the plugins' signed releases](docs/measurements/signed-plugin-releases-2026-11-07.md).
 
+What a plugin relies on in OPNsense - the files and paths under `/usr/local`, the classes and methods
+it uses or extends, the configd actions it calls, its hooks, the templates it reloads, the captive
+portal's columns, Suricata's and ipfw's paths - is written in its `contract.json`, at its repository's
+root, since 2026-12-01. `tools/contract-scan.py` writes a first one from the plugin's source, which is
+read and put right by hand; `tools/contract-check.py` reads every entry against opnsense/core and
+opnsense/plugins at a release's tag, and has PHP load the plugin's classes against them. A plugin's own
+checks call [.github/workflows/plugin-contract.yml](.github/workflows/plugin-contract.yml) against the
+release `compat.json` records, never a newer one, so that no OPNsense release turns a plugin's main red
+by itself; when a newer release comes out, `upstream.yml` reads every plugin's contract against it and
+the issue it raises says, a line a plugin, what no longer holds.
+
 ## What a release is not
 
 - A push to `main` never makes one: only a new version heading in `CHANGELOG.md` does.

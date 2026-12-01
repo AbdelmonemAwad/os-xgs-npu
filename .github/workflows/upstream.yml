@@ -22,6 +22,9 @@ name: upstream
 #
 #   - reads the release's kernel sources against the kernel compat.json records and against the headers
 #     the drivers include (tools/kernel-diff.py), and puts that in the issue it raises;
+#   - reads every plugin's contract.json - what it relies on in OPNsense - against the release's
+#     opnsense/core and opnsense/plugins (tools/contract-check.py), and puts in the issue, a line a
+#     plugin, what no longer holds (since 2026-12-01);
 #   - says in the issue what an appliance does by itself, what to check after the update, and how the
 #     record is written (tools/collect-update-record.sh on each appliance, tools/record-update.py) -
 #     tools/upstream-issue.py writes it;
@@ -138,6 +141,49 @@ jobs:
             --old-name "${TESTED}" --new-name "${LATEST}" > kernel-diff.md || : > kernel-diff.md
           cat kernel-diff.md
 
+      # Every plugin's contract.json, as its main has it, read against the new release's opnsense/core
+      # and opnsense/plugins (tools/contract-check.py, PHP loading each plugin's classes against them as
+      # well): what a plugin relies on in OPNsense that the release took away or renamed - a file, a
+      # class or a method, a configd action, a hook, a template, a column - before an owner updates. A
+      # plugin that no longer holds is a line in the issue, not a red run, and a plugin's own checks go
+      # on reading it against the release compat.json records (plugin-contract.yml). Whatever fails
+      # here, the issue still opens, and says the plugins were not read.
+      - name: Read every plugin against the new release
+        if: steps.compare.outputs.moved == 'yes'
+        env:
+          LATEST: ${{ steps.compare.outputs.latest }}
+          # The file that lists the plugins: tools/upstream-issue.py plugins reads either one.
+          # >>> SWITCH: once family.json is on main, this line is   PLUGIN_LIST: family.json
+          PLUGIN_LIST: src/opnsense/scripts/xgs/plugins.py
+        run: |
+          set -u
+          : > contracts.md
+          work="${RUNNER_TEMP}/contracts"
+          mkdir -p "${work}/family"
+          for repo in core plugins; do
+            if ! git clone -q --depth 1 --branch "${LATEST}" "https://github.com/opnsense/${repo}.git" "${work}/${repo}"; then
+              echo "opnsense/${repo} has no tag ${LATEST} to read"
+              exit 0
+            fi
+          done
+          : > "${work}/unread.md"
+          for name in $(python3 tools/upstream-issue.py plugins --list "${PLUGIN_LIST}"); do
+            if ! git clone -q --depth 1 "https://github.com/${GITHUB_REPOSITORY_OWNER}/${name}.git" "${work}/family/${name}"; then
+              echo "- **${name}**: its repository could not be read this time." >> "${work}/unread.md"
+            fi
+          done
+          set -- "${work}"/family/*
+          [ -e "$1" ] || { echo "no plugin could be read"; exit 0; }
+          # 0 every plugin holds, 1 one does not: both are what the issue says; anything else is the
+          # check's own failure, and the issue says the plugins were not read
+          status=0
+          python3 tools/contract-check.py --lint --allow-absent --core "${work}/core" --plugins "${work}/plugins" \
+            --release "${LATEST}" --markdown "${work}/contracts.md" "$@" || status=$?
+          if [ "${status}" -le 1 ] && [ -s "${work}/contracts.md" ]; then
+            cat "${work}/contracts.md" "${work}/unread.md" > contracts.md
+          fi
+          cat contracts.md
+
       - name: Raise an issue, once
         id: raise
         if: steps.compare.outputs.moved == 'yes'
@@ -161,7 +207,7 @@ jobs:
           fi
 
           python3 tools/upstream-issue.py body --latest "${LATEST}" --tested "${TESTED}" --diff kernel-diff.md \
-            ${SOURCE:+--source "${SOURCE}"} > issue-body.md
+            --contracts contracts.md ${SOURCE:+--source "${SOURCE}"} > issue-body.md
           # `compatibility`, a label the repository has; `upstream`, put on here until 2026-11-06, is
           # not one, and gh refuses an issue with a label that does not exist.
           url=$(gh issue create --title "${title}" --label compatibility --body-file issue-body.md)

@@ -9,7 +9,9 @@ record, and which of its issues it closes.
     upstream-issue.py newer --latest 26.7.10 --tested 26.7.9
     upstream-issue.py title --latest 26.7.10 --tested 26.7.9
     upstream-issue.py body  --latest 26.7.10 --tested 26.7.9 [--diff kernel-diff.md] [--source <commit>]
+                            [--contracts contracts.md]
     upstream-issue.py tidy  --tested 26.7.10 [--latest 26.7.11 --new 1250] [--since <commit>] < issues.json
+    upstream-issue.py plugins --list family.json
 
 newer prints yes where the latest release is a later one than the one compat.json records, and no
 otherwise - also where it is an earlier one, which a short tag list or a record written ahead of the
@@ -25,6 +27,13 @@ themselves: on the second XGS 3300 the update to 26.7.10 (issue 1243) was follow
 hand. It says now what an appliance does by itself, what the new kernel changed for the drivers, what
 to check after the update and how the record is written; and it closes itself once compat.json has
 caught up, where a person closed it before.
+
+THE PLUGINS (since 2026-12-01). The kernel is not all a release changes: a plugin relies on OPNsense's
+files, classes, configd actions, hooks and templates, and a release that renamed one broke the plugin
+with nobody told but its owners. --contracts puts in the issue what tools/contract-check.py found when
+upstream.yml read every plugin's contract.json against the new release's trees: a line a plugin, and
+each entry that no longer holds. plugins prints the plugins it reads, a name a line, from the file that
+lists the family.
 """
 import argparse
 import json
@@ -45,7 +54,7 @@ def title(latest, tested):
     return TITLE % (latest, tested)
 
 
-def body(latest, tested, diff=None, source=None):
+def body(latest, tested, diff=None, source=None, contracts=None):
     out = []
     say = out.append
     say('OPNsense **%s** is out. `compat.json` records **%s**: the release whose kernel every board it lists '
@@ -66,6 +75,13 @@ def body(latest, tested, diff=None, source=None):
     say('')
     say((diff or '').strip() or 'Not read this time: the run could not fetch them. The drivers are rebuilt for '
         'the new kernel on every appliance whatever it would have said.')
+    say('')
+    say('**The plugins, read against %s** (`tools/contract-check.py`: each plugin\'s `contract.json` - the files, '
+        'classes and methods, configd actions, hooks, templates and database columns of OPNsense\'s it relies on - '
+        'against opnsense/core and opnsense/plugins at the tag, and its PHP loaded against them)' % latest)
+    say('')
+    say((contracts or '').strip() or 'Not checked this time: the run could not fetch the trees or the plugins. A '
+        'plugin\'s own checks still run against the release `compat.json` records.')
     say('')
     say('**After the update, on an appliance**')
     say('')
@@ -119,29 +135,54 @@ def tidy(issues, tested, latest=None, new=None, since=None):
     return closing
 
 
+def plugins(path):
+    """the plugins whose contracts upstream.yml reads, from the file that lists the family: family.json's
+    repositories of the kind plugin, or plugins.py's PLUGINS, its os-* names"""
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
+    if path.endswith('.json'):
+        return [r['name'] for r in json.loads(text).get('repositories', []) if r.get('kind') == 'plugin']
+    m = re.search(r'^PLUGINS = \[(.*?)^\]', text, re.M | re.S)
+    return re.findall(r"\('(os-[\w-]+)'", m.group(1)) if m else []
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('what', choices=('newer', 'title', 'body', 'tidy'))
+    ap.add_argument('what', choices=('newer', 'title', 'body', 'tidy', 'plugins'))
     ap.add_argument('--latest')
-    ap.add_argument('--tested', required=True)
+    ap.add_argument('--tested')
+    ap.add_argument('--list', help='plugins: family.json, or src/opnsense/scripts/xgs/plugins.py')
     ap.add_argument('--diff', help="tools/kernel-diff.py's output")
     ap.add_argument('--source', help="the commit of the new release's kernel in github.com/opnsense/src")
+    ap.add_argument('--contracts', help="tools/contract-check.py's --markdown, the plugins read against the release")
     ap.add_argument('--new', type=int, help="the number of the new release's issue")
     ap.add_argument('--since', help='the commit that last changed compat.json')
     args = ap.parse_args(argv)
+    if args.what == 'plugins':
+        for name in plugins(args.list):
+            print(name)
+        return 0
+    if not args.tested:
+        ap.error('--tested is needed by %s' % args.what)
     if args.what == 'newer':
         print('yes' if newer(args.latest, args.tested) else 'no')
     elif args.what == 'title':
         print(title(args.latest, args.tested))
     elif args.what == 'body':
-        diff = None
+        diff, contracts = None, None
         if args.diff:
             try:
                 with open(args.diff, encoding='utf-8') as f:
                     diff = f.read()
             except OSError:
                 diff = None
-        sys.stdout.write(body(args.latest, args.tested, diff, args.source))
+        if args.contracts:
+            try:
+                with open(args.contracts, encoding='utf-8') as f:
+                    contracts = f.read()
+            except OSError:
+                contracts = None
+        sys.stdout.write(body(args.latest, args.tested, diff, args.source, contracts))
     else:
         for number, comment in tidy(json.load(sys.stdin), args.tested, args.latest, args.new, args.since):
             print(json.dumps({'number': number, 'comment': comment}))

@@ -1,0 +1,91 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+name: plugin contract
+
+# Called by every plugin's own checks.yml, so that one file here, and tools/contract-check.py beside it,
+# is how all of them do it:
+#
+#   contract:
+#     uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-contract.yml@main
+#
+# A plugin's contract.json, at its repository's root, says what it relies on in OPNsense: the files and
+# paths under /usr/local, the classes and methods it uses or extends, the configd actions it calls, the
+# hooks, templates, pages' partials and scripts, the captive portal's tables and columns, Suricata's and
+# ipfw's paths (the format is in tools/contract-check.py; tools/contract-scan.py writes a first one from
+# the source). This reads each entry against opnsense/core and opnsense/plugins at a release's tag, and
+# has PHP load the plugin's classes against those trees.
+#
+# AGAINST THE RELEASE IT WAS TESTED WITH, and no other: the one os-xgs-npu's compat.json records unless
+# the caller names one. A new OPNsense release never turns a plugin's main red by itself - upstream.yml
+# reads every plugin's contract against a new release when it comes out and says what no longer holds
+# in the issue it raises - and a plugin's own pull request is held only to what its change did.
+
+on:
+  workflow_call:
+    inputs:
+      opnsense:
+        description: The OPNsense release to read the plugin against; the one os-xgs-npu's compat.json records when empty
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    name: OPNsense contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: plugin
+          persist-credentials: false
+
+      - uses: actions/checkout@v7
+        with:
+          repository: AbdelmonemAwad/os-xgs-npu
+          ref: main
+          path: .os-xgs-npu
+          sparse-checkout: |
+            compat.json
+            tools/contract-check.py
+            tools/opnsense_trees.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: The release to read it against
+        id: release
+        env:
+          WANTED: ${{ inputs.opnsense }}
+        run: |
+          set -eu
+          release="${WANTED}"
+          if [ -z "${release}" ]; then
+            release=$(python3 -c "import json;d=json.load(open('.os-xgs-npu/compat.json'));print(d.get('upstream_release') or d['opnsense'])")
+          fi
+          # a tag of opnsense/core, and nothing else, reaches the commands below
+          if ! printf '%s\n' "${release}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
+            echo "not a release: ${release}"
+            exit 1
+          fi
+          echo "OPNsense ${release}"
+          echo "release=${release}" >> "$GITHUB_OUTPUT"
+
+      - name: OPNsense's trees at that release
+        env:
+          RELEASE: ${{ steps.release.outputs.release }}
+        run: |
+          set -eu
+          for repo in core plugins; do
+            git clone -q --depth 1 --branch "${RELEASE}" "https://github.com/opnsense/${repo}.git" "${RUNNER_TEMP}/${repo}"
+            echo "opnsense/${repo} ${RELEASE}: $(git -C "${RUNNER_TEMP}/${repo}" rev-parse HEAD)"
+          done
+
+      - name: What the plugin relies on is still there
+        env:
+          RELEASE: ${{ steps.release.outputs.release }}
+        run: |
+          python3 .os-xgs-npu/tools/contract-check.py --lint --core "${RUNNER_TEMP}/core" \
+            --plugins "${RUNNER_TEMP}/plugins" --release "${RELEASE}" plugin/contract.json
