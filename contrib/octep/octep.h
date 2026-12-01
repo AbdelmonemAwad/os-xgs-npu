@@ -2232,6 +2232,15 @@ struct octep_conn {
 };
 
 /*
+ * What an entry may weigh, in bytes: the table's capacity. octep_dp_add_sysctls gives the table a
+ * 16th of the host's memory (OCTEP_FLOW_RAM_SHARE), so a byte added above is connections taken
+ * from every host whose memory, not the family's 2,000,000, sets the table's size. The budget is
+ * raised only with the reason written in the pull request that raises it.
+ */
+#define	OCTEP_CONN_BUDGET	504
+CTASSERT(sizeof(struct octep_conn) <= OCTEP_CONN_BUDGET);
+
+/*
  * The coprocessor's statistics message, CONN_STATS_BULK_UPDATE: control frame type 1 on tag 254.
  * After the four-byte control header come num_entries (u16), num_bursts (u8) and is_bidir (u8);
  * then each burst is a u32 - the first connection's index in its low 26 bits, the count less one

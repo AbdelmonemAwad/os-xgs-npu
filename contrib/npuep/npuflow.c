@@ -190,6 +190,15 @@ struct npuflow_conn {
 };
 
 /*
+ * What an entry may weigh, in bytes: the table's capacity. npuflow_tables_alloc gives the table a
+ * sixteenth of the host's memory (NPUFLOW_RAM_SHARE), so a byte added above is connections taken
+ * from every host whose memory, not its board, sets the table's size. The budget is raised only
+ * with the reason written in the pull request that raises it.
+ */
+#define	NPUFLOW_CONN_BUDGET	432
+CTASSERT(sizeof(struct npuflow_conn) <= NPUFLOW_CONN_BUDGET);
+
+/*
  * The coprocessor's control messages - the vendor's cmsg_types.h - arrive on tag 254 with no port
  * of their own: an Ethernet header of zeros with type 0xEFEF, then a header of four bytes (padding,
  * type, version) and, for the statistics, num_entries (u16), num_bursts (u8) and is_bidir (u8);
