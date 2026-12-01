@@ -374,7 +374,9 @@ const OWNER = "AbdelmonemAwad";
 const CLONED = ["os-xgs-npu", "xgs-image-builder", "os-fanctl", "os-frontpanel", "os-linkhealth", "os-netreport",
   "os-theme-xgs", "opnsense-arabic", "opnsense-rtl",
   "os-watchdog", "os-kernelfollow", "os-blocklists", "os-portguard", "os-fallbackcrypto",
-  "os-trafficpriority", "os-appcontrol", "os-useridentity", "os-quota", "os-modsecurity"];
+  "os-trafficpriority", "os-appcontrol", "os-useridentity", "os-quota", "os-modsecurity",
+  "os-configaudit", "os-whoisonline", "os-filetypes", "os-hotspotpolicy", "os-pimd",
+  "os-sflow", "os-clientless", "os-openwisp"];
 const BUILDER = "xgs-image-builder";
 const COUNTERS_TTL = 300;
 
@@ -937,6 +939,8 @@ const MIRRORED = new Set(["os-xgs-npu", "opnsense-arabic", "opnsense-rtl", "os-f
   "os-linkhealth", "os-netreport", "os-theme-xgs",
   "os-watchdog", "os-kernelfollow", "os-blocklists", "os-portguard", "os-fallbackcrypto", "os-trafficpriority",
   "os-appcontrol", "os-useridentity", "os-quota", "os-modsecurity",
+  "os-configaudit", "os-whoisonline", "os-filetypes", "os-hotspotpolicy", "os-pimd",
+  "os-sflow", "os-clientless", "os-openwisp",
   // its releases are the ready images the image builder's page offers
   "xgs-image-builder"]);
 const MIRROR_TTL = 120;

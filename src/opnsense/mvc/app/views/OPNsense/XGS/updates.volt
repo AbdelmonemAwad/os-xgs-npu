@@ -152,6 +152,35 @@
             failed: "{{ lang._('failed') }}",
             skipped: "{{ lang._('skipped') }}"
         };
+        /* What each plugin of the Plugins tab is, as scripts/xgs/plugins.py names it in English, said here in
+           the page's language; a plugin this page does not know yet keeps plugins.py's words. The two are
+           held to family.json by tools/check-family.py. */
+        const WHAT = {
+            'opnsense-arabic': "{{ lang._('Arabic translation') }}",
+            'opnsense-rtl': "{{ lang._('right-to-left layout') }}",
+            'os-fanctl': "{{ lang._('fan control') }}",
+            'os-frontpanel': "{{ lang._('front panel') }}",
+            'os-linkhealth': "{{ lang._('link health') }}",
+            'os-netreport': "{{ lang._('network report') }}",
+            'os-watchdog': "{{ lang._('hardware watchdog') }}",
+            'os-kernelfollow': "{{ lang._('kernel follower') }}",
+            'os-blocklists': "{{ lang._('block lists') }}",
+            'os-portguard': "{{ lang._('port guard') }}",
+            'os-fallbackcrypto': "{{ lang._('fallback crypto') }}",
+            'os-trafficpriority': "{{ lang._('traffic priority') }}",
+            'os-appcontrol': "{{ lang._('application control') }}",
+            'os-useridentity': "{{ lang._('user identity') }}",
+            'os-quota': "{{ lang._('quotas') }}",
+            'os-modsecurity': "{{ lang._('web application firewall') }}",
+            'os-configaudit': "{{ lang._('configuration audit') }}",
+            'os-whoisonline': "{{ lang._('who is online') }}",
+            'os-filetypes': "{{ lang._('file types') }}",
+            'os-hotspotpolicy': "{{ lang._('hotspot policy') }}",
+            'os-pimd': "{{ lang._('PIM multicast routing') }}",
+            'os-sflow': "{{ lang._('sFlow export') }}",
+            'os-clientless': "{{ lang._('clientless access') }}",
+            'os-openwisp': "{{ lang._('OpenWISP connector') }}"
+        };
         /* A kernel by its source token, 26.7-n284285-1633399de9dd of stable/26.7-n284285-1633399de9dd: the
            part that changes from one kernel to the next; the whole banner on hover. Left to right in an
            Arabic page, or its leading number moves to the far end. */
@@ -750,7 +779,7 @@
                     $latest.text(latest || '-').toggleClass('text-warning', !!p.take);
                 }
                 $('<tr/>').append(
-                    $('<td/>').append($('<b/>').text(p.name), '<br/>', $('<small class="text-muted"/>').text(plain(p.what))),
+                    $('<td/>').append($('<b/>').text(p.name), '<br/>', $('<small class="text-muted"/>').text(WHAT[p.name] ? plain(WHAT[p.name]) : plain(p.what))),
                     p.not_installed ?
                         $('<td class="text-muted"/>').text("{{ lang._('not installed') }}") :
                         $('<td/>').append(p.installed_tag ? $('<b/>').text(p.installed_tag + ' ') : '',

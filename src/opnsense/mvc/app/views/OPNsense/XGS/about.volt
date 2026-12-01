@@ -124,6 +124,14 @@
                     <a href="https://github.com/AbdelmonemAwad/os-useridentity" target="_blank" rel="noopener noreferrer">os-useridentity</a> &middot;
                     <a href="https://github.com/AbdelmonemAwad/os-quota" target="_blank" rel="noopener noreferrer">os-quota</a> &middot;
                     <a href="https://github.com/AbdelmonemAwad/os-modsecurity" target="_blank" rel="noopener noreferrer">os-modsecurity</a> &middot;
+                    <a href="https://github.com/AbdelmonemAwad/os-configaudit" target="_blank" rel="noopener noreferrer">os-configaudit</a> &middot;
+                    <a href="https://github.com/AbdelmonemAwad/os-whoisonline" target="_blank" rel="noopener noreferrer">os-whoisonline</a> &middot;
+                    <a href="https://github.com/AbdelmonemAwad/os-filetypes" target="_blank" rel="noopener noreferrer">os-filetypes</a> &middot;
+                    <a href="https://github.com/AbdelmonemAwad/os-hotspotpolicy" target="_blank" rel="noopener noreferrer">os-hotspotpolicy</a> &middot;
+                    <a href="https://github.com/AbdelmonemAwad/os-pimd" target="_blank" rel="noopener noreferrer">os-pimd</a> &middot;
+                    <a href="https://github.com/AbdelmonemAwad/os-sflow" target="_blank" rel="noopener noreferrer">os-sflow</a> &middot;
+                    <a href="https://github.com/AbdelmonemAwad/os-clientless" target="_blank" rel="noopener noreferrer">os-clientless</a> &middot;
+                    <a href="https://github.com/AbdelmonemAwad/os-openwisp" target="_blank" rel="noopener noreferrer">os-openwisp</a> &middot;
                     <a href="https://github.com/AbdelmonemAwad/os-theme-xgs" target="_blank" rel="noopener noreferrer">os-theme-xgs</a></td></tr>
             </tbody>
         </table>

@@ -80,6 +80,14 @@ Only the parts that are installed, each one's reports going to its own repositor
 | os-useridentity | `useridentity`; its firewall hook logs as `opnsense`, OPNsense's own name, so those lines are not taken by program | `OPNsense/UserIdentity`, `scripts/useridentity`, `plugins.inc.d/useridentity.inc` |
 | os-quota | `quota`; its block rules hook logs as `opnsense`, OPNsense's own name, so those lines are not taken by program | `OPNsense/Quota`, `scripts/quota`, `plugins.inc.d/quota.inc` |
 | os-modsecurity | none of its own: Apache's `httpd`, which it runs, writes its errors and ModSecurity's audit log to files of its own, not to the system log | `OPNsense/ModSecurity`, `scripts/modsecurity`, `plugins.inc.d/modsecurity.inc` |
+| os-configaudit | `cfgcheck`; syslog-ng files `config` and `audit` by name in logs of their own | `OPNsense/ConfigAudit`, `scripts/configaudit` |
+| os-whoisonline | `whoisonline` | `OPNsense/WhoIsOnline`, `scripts/whoisonline` |
+| os-filetypes | `filetypes`; not `suricata`, OPNsense's own, which carries its rules among every other | `OPNsense/FileTypes`, `scripts/filetypes` |
+| os-hotspotpolicy | `hotspotpolicy`, its scripts and its rules hook alike | `OPNsense/HotspotPolicy`, `scripts/hotspotpolicy`, `plugins.inc.d/hotspotpolicy.inc` |
+| os-pimd | `pimd`, of OPNsense's package pimd, which it runs; its rules hook logs as `opnsense`, OPNsense's own name, so those lines are not taken by program | `OPNsense/Pimd`, `scripts/pimd`, `plugins.inc.d/pimd.inc` |
+| os-sflow | `sflow`, its agent | `OPNsense/Sflow`, `scripts/sflow`, `plugins.inc.d/sflow.inc` |
+| os-clientless | `clientless`, its bridge; not `audit`, OPNsense's own audit log's name, which its sign-ins are logged under | `OPNsense/Clientless`, `scripts/clientless`, `plugins.inc.d/clientless.inc` |
+| os-openwisp | `os-openwisp` | `OPNsense/OpenWISP`, `scripts/openwisp` |
 
 | kind | found in | is a problem when |
 |---|---|---|
