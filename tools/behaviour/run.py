@@ -17,8 +17,7 @@ where it was. docs/behaviour-tests.md says how a plugin writes one.
 the box then only a label: for a run on the appliance itself.
 
 Each test is sent as `env STEP=<step> BEHAVIOUR=<name> sh -s` with its text on standard input - an
-appliance's root shell is csh, and that line is all it is asked to read - three times, in the order
-lab-box.sh's STEP=state, keep and restore set:
+appliance's root shell is csh, and that line is all it is asked to read - three times, in this order:
 
   state    reads the box, and keeps what restore will need. Exit 0: the box has what the test needs.
            Exit 2: it does not - the test is SKIPPED and nothing else is sent.

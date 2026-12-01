@@ -39,9 +39,9 @@ The body is one `case` on `STEP`, which the runner sets, with `BEHAVIOUR` set to
 | `restore` | puts back what `state` kept and takes away what `test` made | 0 when the appliance is as `state` found it |
 
 The runner sends each step as `env STEP=<step> BEHAVIOUR=<name> sh -s` with the file on standard
-input, in the order `state`, `test`, `restore` - the order of `STEP=state`, `keep` and `restore` in the
-lab's own helper. The root shell on an appliance is csh, and that line is all it is asked to read: the
-script itself is always run by `sh`. `restore` is sent after every test that started, whatever the test
+input, in the order `state`, `test`, `restore`: what the appliance has and what will be needed to put
+it back is kept before anything is changed. The root shell on an appliance is csh, and that line is all
+it is asked to read: the script itself is always run by `sh`. `restore` is sent after every test that started, whatever the test
 answered, a test that ran out of time included, so it must hold wherever the test stopped and when it
 is sent twice. A test the appliance lacks something for gets `state` only.
 

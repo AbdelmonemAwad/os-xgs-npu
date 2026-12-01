@@ -96,7 +96,7 @@ class Runner(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def run_it(self, *args, box='lab-box', tree=None):
+    def run_it(self, *args, box='appliance', tree=None):
         env = dict(os.environ, FAKE_SSH_LOG=self.log, BOX_ROOT=self.box)
         cmd = [sys.executable, RUN, tree or self.tree]
         if box:
@@ -130,7 +130,7 @@ class Runner(unittest.TestCase):
                 'f-timeout': ('FAIL', 'timeout'), 'g-bad-header': ('FAIL', 'header'),
                 'h-error': ('FAIL', 'error'), 'i-put-back': ('PASS', None), 'template': ('PASS', None)}
         self.assertEqual({k: (v['status'], v['why']) for k, v in by.items()}, want)
-        self.assertEqual((summary['plugin'], summary['box']), ('os-sample', 'lab-box'))
+        self.assertEqual((summary['plugin'], summary['box']), ('os-sample', 'appliance'))
         self.assertEqual((summary['passed'], summary['failed'], summary['skipped']), (3, 6, 1))
         # one line a test, in the tests' order, its last line or why
         self.assertEqual(len(lines), len(want), out)
@@ -155,7 +155,7 @@ class Runner(unittest.TestCase):
         self.assertLess(took, 25, 'the timed-out test was not cut at --timeout')
         # every remote line is one a csh reads as it is: env, plain words, sh -s
         for box, _, _, remote in self.calls():
-            self.assertEqual(box, 'lab-box')
+            self.assertEqual(box, 'appliance')
             self.assertRegex(remote, r'^env( [A-Z]+=[A-Za-z0-9_./-]+)+ sh -s$')
         # the box read before state and after restore: config.xml, the OPNsense version, the plugin
         self.assertEqual(sorted(by['a-pass']['box']), ['conf', 'opnsense', 'plugin'])
