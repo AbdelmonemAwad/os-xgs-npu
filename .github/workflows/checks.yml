@@ -535,6 +535,13 @@ jobs:
       - name: The plugins' release pull requests
         run: python3 tools/test-plugin-release-pr.py
 
+      # A plugin's behaviour tests run on an appliance, which no runner has: tools/behaviour/run.py sends
+      # each as `sh -s` over ssh, state, test, restore. Here it runs against a stand-in for ssh: that
+      # order, restore after a test that failed or ran out of time, a config.xml left changed, a header
+      # refused before anything is sent (docs/behaviour-tests.md).
+      - name: The behaviour tests' runner
+        run: python3 tools/test-behaviour.py
+
       # The relay against a stand-in GitHub and an in-memory store, with a key made for the run:
       # the App's signature, an issue for a new fingerprint, a comment for a repeat, the allowance.
       - uses: actions/setup-node@v7
