@@ -251,16 +251,18 @@ def report(repo, sha):
               % (sha[:12], FIND // 60))
         return 1
     print('checks.yml on %s: run %s' % (sha[:12], run))
-    deadline, pending = now() + FINISH, False
+    deadline, announced = now() + FINISH, set()
     while True:
         state = gh('api', 'repos/%s/actions/runs/%s' % (repo, run), '--jq', '.status').strip()
         found = jobs(repo, run)
         if state == 'completed':
             break
-        if found and not pending:
-            for name, _, _, link in found:
+        # pending for each job as it is listed: the jobs of a workflow checks.yml calls (contract / ...,
+        # family / ...) are listed only once the run has reached them
+        for name, _, _, link in found:
+            if name not in announced:
                 status(repo, sha, name, 'pending', 'checks.yml is running on this commit', link)
-            pending = True
+                announced.add(name)
         if now() >= deadline:
             for name, _, _, link in found:
                 status(repo, sha, name, 'error', 'checks.yml had not finished after %d minutes' % (FINISH // 60),

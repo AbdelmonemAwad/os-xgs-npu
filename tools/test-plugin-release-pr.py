@@ -143,12 +143,14 @@ JOBS = [('signed releases', 'success'), ('syntax', 'success'), ('nothing private
 class Hub:
     """gh as main() calls it: the pull request open on release-next, if any, and all it was asked; the
     checks.yml run the dispatch starts, listed after `appear` looks and completed after `finish` more,
-    with its jobs; and the commit statuses set, (commit, name, state, description, link)."""
+    with its jobs, a job named in `late` listed only after that many lists of them; and the commit
+    statuses set, (commit, name, state, description, link)."""
 
-    def __init__(self, open_pr='', jobs=None, appear=1, finish=2):
+    def __init__(self, open_pr='', jobs=None, appear=1, finish=2, late=None):
         self.open_pr, self.asked, self.statuses = open_pr, [], []
         self.jobs = JOBS if jobs is None else jobs
         self.appear, self.finish = appear, finish
+        self.late, self.listed = late or {}, 0
 
     def __call__(self, *args):
         self.asked.append(args)
@@ -181,9 +183,10 @@ class Hub:
                 return 'completed\n'
             if path == 'repos/AbdelmonemAwad/os-demo/actions/runs/4242/jobs?filter=latest&per_page=100':
                 done = self.finish == 0
+                self.listed += 1
                 return ''.join('%s\t%s\t%s\thttps://example.org/job/%d\n'
                                % (n, 'completed' if done else 'in_progress', c if done else '', i)
-                               for i, (n, c) in enumerate(self.jobs))
+                               for i, (n, c) in enumerate(self.jobs) if self.late.get(n, 0) < self.listed)
         raise AssertionError('gh %s was not expected' % ' '.join(args))
 
     def verbs(self):
@@ -379,6 +382,11 @@ with tempfile.TemporaryDirectory() as d:
           (status, {n: s[-1] for n, s in hub.states().items()}),
           (0, {'syntax': 'failure', 'nothing private': 'success', 'translations': 'error',
                'the follower': 'failure', 'other': 'success'}))
+    late = 'contract / OPNsense contract'
+    hub = Hub(jobs=JOBS + [(late, 'success')], late={late: 1}, finish=3)
+    status, out, ran = again(hub)
+    check('a job listed only once the run reaches it: pending as it appears, then its verdict, as the others',
+          (status, hub.states()), (0, dict({n: ['pending', 'success'] for n, _ in JOBS}, **{late: ['pending', 'success']})))
     hub = Hub(appear=None)
     status, out, ran = again(hub)
     check('the run never listed: said, exit 1, no status set',
