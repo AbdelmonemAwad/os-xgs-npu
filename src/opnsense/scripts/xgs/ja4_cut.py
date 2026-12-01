@@ -57,11 +57,16 @@ Suricata inspects a segment it has added to its stream there and not on the fram
 (DetectEngineInspectRulePayloadMatches(), at `(p->flags & PKT_STREAM_ADD)`, src/detect-engine.c:1898
 there). Until 2026-11-29 UDP was never cut, its frames being easily forged with another's addresses;
 it is now, for a rule whose drop is the flow's, because Suricata drops that connection itself: a frame
-forged to match such a rule costs the connection as much through Suricata alone. An ICMP alert names
-no ports and matches no state. Until the analysis has been read, and for a
-rule it did not have, the approximation of 2026-11-14 stands: only TCP, and not Suricata's own event
-rules by their signature ids (2200000-2299999) - some of which, the application-layer events of a
-transaction (an HTTP request's, say), in fact drop the flow.
+forged to match such a rule costs the connection as much through Suricata alone. A rule on the content
+of UDP datagrams is not one of those: Suricata types it as it does a content rule that may match a
+stream (pkt_stream, so its scope reads flow_if_stateful: SignatureSetType(), at
+`s->type = SIG_TYPE_PKT_STREAM`, src/detect-engine-build.c:1697 there), but only a TCP rule's content
+is looked for in a stream (SigConsolidateTcpBuffer(), src/detect-parse.c:2973 there), so its match is
+never stateful and its drop is the datagram's alone. An ICMP alert names no ports and matches no
+state. Until the analysis has been read, and for a rule it did not have, the approximation of
+2026-11-14 stands: only TCP, and not Suricata's own event rules by their signature ids
+(2200000-2299999) - some of which, the application-layer events of a transaction (an HTTP request's,
+say), in fact drop the flow.
 
 WHEN THE ANALYSIS RUNS (the review of 2026-11-29). It loads a second detection engine next to the IPS's
 own, Hyperscan's compile included, and nice limits only its processor time. So it waits until the rules
@@ -240,7 +245,9 @@ def drop_left(ev, scopes=None):
         return None
     # a stateful match: on the stream or a transaction. The alert says which only while payloads are
     # logged ("stream", 0 or 1); otherwise a TCP match is taken as one on the stream - Suricata
-    # matches a segment it has added to its stream there and not on the frame
+    # matches a segment it has added to its stream there and not on the frame. A UDP content rule
+    # is flow_if_stateful by its type (pkt_stream) too, but only TCP has a stream: its drop is the
+    # datagram's alone
     if scope == 'flow_if_stateful' and ev.get('proto') == 'tcp' and ev.get('stream') != 0:
         return None
     return 'the frame alone'

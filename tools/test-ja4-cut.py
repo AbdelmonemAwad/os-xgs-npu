@@ -366,9 +366,11 @@ try:
         # one of its application-layer events of a transaction, in the same range: the flow
         '{"id":2221002,"gid":1,"rev":1,"msg":"SURICATA HTTP request field too long",'
         '"match_policy":{"actions":["alert","drop"],"scope":"flow"},"type":"app_tx"}',
-        # a UDP content rule: one frame
+        # a UDP content rule, drop udp ... (content:"..."): Suricata 8.0.8 types it as a content rule
+        # that may match a stream, pkt_stream, as an appliance's analysis read it on 2026-12-01 -
+        # not pkt, as this line said before
         '{"id":2100000,"gid":1,"rev":1,"msg":"x",'
-        '"match_policy":{"actions":["alert","drop"],"scope":"packet"},"type":"pkt"}',
+        '"match_policy":{"actions":["alert","drop"],"scope":"flow_if_stateful"},"type":"pkt_stream"}',
         # a rule that names its scope, drop:packet on an app-layer match
         '{"id":3000001,"gid":1,"rev":1,"msg":"x",'
         '"match_policy":{"actions":["alert","drop"],"scope":"packet"},"type":"app_tx"}',
@@ -380,7 +382,7 @@ try:
     scopes = jc.read_scopes(RULES_JSON.splitlines(True))
     check("each rule's scope from rules.json, by generator and signature id", scopes, {
         '1:2019401': 'flow_if_stateful', '1:2027863': 'flow', '1:2200003': 'packet', '1:2221002': 'flow',
-        '1:2100000': 'packet', '1:3000001': 'packet', '1:3000002': 'flow', '3:2019401': 'packet'})
+        '1:2100000': 'flow_if_stateful', '1:3000001': 'packet', '1:3000002': 'flow', '3:2019401': 'packet'})
 
     def blocked(sid, proto='tcp', stream=None, gid=1):
         return {'ja4': None, 'drop': sid, 'gid': gid, 'stream': stream, 'proto': proto}
@@ -392,7 +394,10 @@ try:
             ("Suricata's decoder event: the frame alone", blocked(2200003), 'the frame alone'),
             ("an application-layer event in Suricata's range that drops the flow: cut",
              blocked(2221002), None),
-            ('a UDP content rule: the frame alone', blocked(2100000, proto='udp'), 'the frame alone'),
+            ('a UDP content rule, flow_if_stateful by its type: the frame alone, no stream on UDP',
+             blocked(2100000, proto='udp'), 'the frame alone'),
+            ('the same, the alert saying it matched the frame alone (payloads logged)',
+             blocked(2100000, proto='udp', stream=0), 'the frame alone'),
             ('drop:packet named by the rule: the frame alone', blocked(3000001), 'the frame alone'),
             ('a stream rule on UDP is no stateful match', blocked(2019401, proto='udp'), 'the frame alone'),
             ('the generator is part of the rule', blocked(2019401, gid=3), 'the frame alone'),
