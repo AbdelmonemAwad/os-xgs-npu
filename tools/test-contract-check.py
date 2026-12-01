@@ -312,12 +312,12 @@ with tempfile.TemporaryDirectory() as d:
           (status, 'FAIL os-quota classes OPNsense\\Core\\Backend: no such class in OPNsense 0.3' in out,
            '  - classes `OPNsense\\Core\\Backend`: no such class in OPNsense 0.3' in text),
           (1, True, True))
-    try:
-        quiet(cc.main, ['--core', core, '--plugins', plugins, empty])
-        absent = 'no error'
-    except FileNotFoundError:
-        absent = 'not found'
-    check('main: without --allow-absent a missing contract.json is an error', absent, 'not found')
+    broken = os.path.join(d, 'os-broken')
+    write(broken, 'contract.json', '{"contract": 1,')
+    status, out = quiet(cc.main, ['--core', core, '--plugins', plugins, empty, broken])
+    check('main: without --allow-absent a missing contract.json fails, as one that is not JSON, each by name',
+          (status, [line.split(': Expecting')[0] for line in out.splitlines() if line.startswith('FAIL')]),
+          (1, ['FAIL os-empty contract.json : not there', 'FAIL os-broken contract.json : not JSON']))
     write(core, 'src/opnsense/mvc/app/library/OPNsense/Core/Backend.php',
           CORE['src/opnsense/mvc/app/library/OPNsense/Core/Backend.php'])
 

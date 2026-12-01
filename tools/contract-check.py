@@ -278,8 +278,18 @@ def load(argument, allow_absent):
         tree, path = os.path.dirname(os.path.abspath(argument)), argument
     if not os.path.exists(path) and allow_absent:
         return None, tree
-    with open(path, encoding='utf-8') as f:
-        return json.load(f), tree
+    # one that is not there, or not JSON, is that plugin's failure, and the others are still read
+    name = os.path.basename(os.path.abspath(tree))
+    try:
+        with open(path, encoding='utf-8') as f:
+            contract = json.load(f)
+    except OSError:
+        return {'contract': FORMAT, 'plugin': name, '_unread': 'not there'}, tree
+    except ValueError as e:
+        return {'contract': FORMAT, 'plugin': name, '_unread': 'not JSON: %s' % e}, tree
+    if not isinstance(contract, dict):
+        return {'contract': FORMAT, 'plugin': name, '_unread': 'not a JSON object'}, tree
+    return contract, tree
 
 
 def markdown(rows, where):
@@ -330,9 +340,12 @@ def main(argv):
             print('%s: no contract.json' % name)
             rows.append((name, [], 0, True))
             continue
-        failures, count = check(contract, trees)
         name = contract.get('plugin') or os.path.basename(os.path.abspath(tree))
-        if php:
+        if '_unread' in contract:
+            failures, count = [Failure(name, 'contract.json', '', contract['_unread'])], 0
+        else:
+            failures, count = check(contract, trees)
+        if php and '_unread' not in contract:
             failures += lint(name, tree, trees, family, php)
         for f in failures:
             print(f)
