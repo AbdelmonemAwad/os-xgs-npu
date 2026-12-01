@@ -1635,11 +1635,11 @@ struct octep_nhop {
  * The HOST's bounds are the board's own: the platform block of the XGS 3300 says 2,000,000
  * connections, 65,536 next hops and 4,001,450 microflows, and this table is that size on a host
  * whose memory holds it in a 16th (OCTEP_FLOW_RAM_SHARE). An entry with its share of the chains,
- * the free stack and the live list is 284 bytes, so sixteen gigabytes hold the 2,000,000 in about
- * 570 MB, eight about 1.8 million, four about 900,000; a 32nd was tried first and gave the XGS 3300
- * only 1,878,637 of them. hw.octep.flow_max at the loader sets it either way, never past
- * the ceiling; a board that declares less lowers dp_conn_max to it when the block is read, so the
- * far side is never asked for an index it has not. Only the XGS 3300 has been measured.
+ * the free stack and the live list is 516 bytes (OCTEP_CONN_BUDGET and 12), so sixteen gigabytes
+ * hold the 2,000,000 in about 1,032 MB and eight about a million; a 32nd, tried with 284-byte
+ * entries, gave the XGS 3300 1,878,637. hw.octep.flow_max at the loader sets it either way, never
+ * past the ceiling; a board that declares less lowers dp_conn_max to it when the block is read, so
+ * the far side is never asked for an index it has not. Only the XGS 3300 has been measured.
  *
  * 1,024 connections and 256 next hops were the bounds until 2026-10-17, when 1,024 connections
  * through the box at once filled the table: auto_full climbed, the rest stayed with the host, and
@@ -1648,7 +1648,7 @@ struct octep_nhop {
  * at attach; a connection is found through a chain of a hash table as large as the table itself;
  * an index is handed out from a stack of those not in use; and the passes the poll makes every
  * second walk a list of the connections that exist, not the two million places they could be in.
- * What the size costs is memory - about 570 MB of the XGS 3300's sixteen gigabytes - and
+ * What the size costs is memory - about 1,032 MB of the XGS 3300's sixteen gigabytes - and
  * not time.
  */
 #define	OCTEP_FLOW_DEFAULT	2000000
