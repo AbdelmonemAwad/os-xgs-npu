@@ -259,6 +259,13 @@ jobs:
       - name: A driver an association points into stays loaded
         run: python3 tools/test-unload-guard.py
 
+      # The ARMADA driver makes a new connection between sweeps, as the XGS 3300's does between polls:
+      # the receive path asks at a tuple's 16th frame and each doubling, a run and a second each have a
+      # budget, a run makes only a hundredth of a second after the last one ended, a refusal is the
+      # sweep's, and the sweep stays a second (#885). tools/test-fast-make.py.
+      - name: A connection made between sweeps on the ARMADA
+        run: python3 tools/test-fast-make.py
+
       # The Overview's graphs: one sample per read of the coprocessor, seven days kept, a failed read
       # a gap. tools/test-health.py.
       - name: The Overview's graphs

@@ -32,7 +32,12 @@ checks that nothing frees memory a receive servicer still uses, and `sh contrib/
 with frames arriving, that the coprocessor writes nothing into a ring once it is stopped. After a change
 to npuep's module event handler, its IPsec interposition or reload.sh, `sh contrib/npuep/test-unload-refusal.sh`
 on the lab XGS 136, with a tunnel up through a front port, checks that nothing unloads the driver once an
-association points into it. RELEASING.md lists what else is checked before a release, and where.
+association points into it. After a change to how npuep makes a connection between its sweeps,
+`sh contrib/npuep/test-fast-make.sh` on the lab XGS 136 counts what flow.fast_make made and the
+table's churn, and checks that 0 leaves the making to the sweep; run it under both loads - a new
+connection for each response, and connections kept open - each with 1 and 0 by turns, and read the
+failed responses at the load's client, which the script cannot see.
+RELEASING.md lists what else is checked before a release, and where.
 
 **Console speeds differ by what is booted.** The host console is 38400 under the vendor firmware
 and 115200 under OPNsense, on the same port. The coprocessor's own console is the host's third

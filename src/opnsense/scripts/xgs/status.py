@@ -379,7 +379,7 @@ NPUEP_DP_FIELDS = [
     ("giu.rx_bad", "malformed frames"),
     ("giu.rx_nobuf", "frames with no receive buffer"),
     ("flow.cand_pushed", "flow candidates seen in punted frames"),
-    ("flow.auto_made", "flows the sweep accelerated on its own"),
+    ("flow.auto_made", "flows accelerated on their own, by the sweep and between sweeps"),
     ("ipsec.offered", "IPsec associations the kernel offered to a front port"),
 ]
 
@@ -400,6 +400,32 @@ def npuep_handshake(word):
     named = [text for bit, text in NPUEP_HS_BITS if word & bit]
     state = "completed" if word & 0xF == 0xF else "not complete"
     return "%s; %s (word 0x%x)" % (state, ", ".join(named) if named else "nothing set", word)
+
+
+def npuep_made_at_most():
+    """How many connections the ARMADA driver makes at most on its own, and in what. The sweep makes
+    flow.make_per_sweep, one sweep every flow.period ticks - a second by default. Since issue #885,
+    while flow.fast_make is on and the sweep runs, the runs between sweeps make more, and what bounds
+    them is their pace: flow.fast_make_per_run a run (1 to 256), and a run makes only when it began
+    a hundredth of a second or more after the last run ended, so a hundred such runs a second at
+    most, fewer while the coprocessor is slow to answer (npuflow.c, at NPUFLOW_FAST_MAKE_PER_RUN) -
+    and never more than flow.fast_make_per_sec in a second. Their sum a second: 256 and 1,600 with
+    the defaults, not the 8,000 of flow.fast_make_per_sec, which the runs reach only above eighty a
+    run. A driver without them, or with them off, makes a sweep's alone."""
+    per_sweep = sysctl_int("%s.flow.make_per_sweep" % NPUEP)
+    if per_sweep is None:
+        return None, "sweep"
+    fast = sysctl_int("%s.flow.fast_make" % NPUEP)
+    per_run = sysctl_int("%s.flow.fast_make_per_run" % NPUEP)
+    per_sec = sysctl_int("%s.flow.fast_make_per_sec" % NPUEP)
+    period = sysctl_int("%s.flow.period" % NPUEP)
+    hz = sysctl_int("kern.hz")
+    if None in (fast, per_run, per_sec, period, hz) or fast == 0 or period <= 0 or hz <= 0:
+        return per_sweep, "sweep"
+    run = 1 if per_run == 0 else min(per_run, 256)
+    gap = max(hz // 100, 1)
+    between = min(per_sec, run * hz // gap)
+    return per_sweep * hz // period + between, "second"
 
 
 def npuep_report(out):
@@ -463,6 +489,7 @@ def npuep_report(out):
     out["ports"] = ports("npup", 1, 14)
     out["fastpath"] = fastpath_share("armada")
     # The board's own figures, read with PLATFORM_READ, and what this host allocated of them.
+    made_at_most, made_per = npuep_made_at_most()
     out["limits"] = {
         "platform": sysctl("%s.rpc_channel.platform" % NPUEP),
         "board_connections": sysctl_int("%s.rpc_channel.board_conn" % NPUEP),
@@ -476,8 +503,8 @@ def npuep_report(out):
         # The board asks for a high-priority ring and this driver declares it, but posts nothing on
         # it yet: every command, the flow writes too, waits for its answer.
         "flow_writes": "each one waited for" if sysctl("%s.rpc_channel.platform" % NPUEP) is not None else None,
-        "made_at_most": sysctl_int("%s.flow.make_per_sweep" % NPUEP),
-        "made_per": "sweep",
+        "made_at_most": made_at_most,
+        "made_per": made_per,
         "ipv6_refused": sysctl_int("%s.flow.v6_refused" % NPUEP),
     }
 

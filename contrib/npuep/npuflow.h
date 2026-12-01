@@ -185,6 +185,14 @@ struct npuep_flow_cand {
 	 */
 	uint8_t			 nm_port;
 	uint16_t		 nm_vlan;
+	/*
+	 * Asked for between sweeps (flow.fast_make, issue #885): its slot is in the fast task's queue
+	 * and not yet taken by a run (npuflow_fast_ask, npuflow_fast_make); and the frames in a row the
+	 * asking counts - since the tuple took the slot, or since the table last held a connection for
+	 * it. Cleared with the rest.
+	 */
+	uint8_t			 fm_due;
+	uint32_t		 fm_run;
 	/* What the sweep found out, for the page; nothing is sent in this slice. */
 	uint8_t			 pf_seen;
 	uint8_t			 pf_settled;
