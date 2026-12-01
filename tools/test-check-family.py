@@ -169,6 +169,11 @@ class Repository(unittest.TestCase):
         self.edit('.github/ISSUE_TEMPLATE/measurement.yml', '        - XGS 136\n', '')
         self.fails('.github/ISSUE_TEMPLATE/measurement.yml: models (run): missing XGS 136')
 
+    def test_the_readme_s_families_table(self):
+        self.edit('README.md', 'AMDA0201 XGS 126/136, AMDA0208 XGS 116', 'AMDA0201 XGS 126/136/137')
+        self.fails("README.md: the families table, ARMADA's models: missing XGS 116; extra XGS 137",
+                   "README.md: the families table, ARMADA's boards: missing AMDA0208")
+
     def test_a_family_card_in_one_language(self):
         self.edit('website/i18n/de.json', 'XGS 87, 107, 116, 126, 136, 138', 'XGS 87, 107, 116, 126, 136')
         self.fails("website/i18n/de.json: appliances, npuep's models: missing XGS 138")

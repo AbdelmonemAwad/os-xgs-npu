@@ -22,7 +22,8 @@ plugins merged on 2026-11-30 none; the site's forms page had stayed at the thirt
 THE MODELS are website/data/devices.json's: every model of the two families with a driver, from
 scripts/xgs/models.py, and the others from tools/devices-table.py, which writes the file and whose
 --check says when it is stale. The issue forms' Appliance lists, the site's compatibility choices
-(website/build.py) and the family cards of the site's home page in each language are held to it:
+(website/build.py), the family cards of the site's home page in each language and the README's
+families table are held to it:
 a model named that the table does not have is an extra, and a model a list must offer and does not
 is missing. Which a list must offer is its COVER:
 
@@ -60,7 +61,7 @@ GITHUB = 'https://github.com/AbdelmonemAwad/'
 
 # "XGS 136", "XGS 87w", "XGS 2100, 2300, 3100 and 3300", "XGS 2380 / XGS 3180"
 # not "XGS 3300, 2026-10-13": a number a dash follows is a date
-MODEL = re.compile(r'\bXGS ?(\d{2,4}w?)\b(?!-)((?:(?:,|,? and|,? or| /| &) ?(?:XGS ?)?\d{2,4}w?\b(?!-))*)')
+MODEL = re.compile(r'\bXGS ?(\d{2,4}w?)\b(?!-)((?:(?:,|,? and|,? or| ?/| ?&) ?(?:XGS ?)?\d{2,4}w?\b(?!-))*)')
 MORE = re.compile(r'\d{2,4}w?')
 # AMDA0202-0004; a board alone, AMDA0202 or AMDA0202- in a pattern, or AMDA0*208- as one matches either
 ASSEMBLY = re.compile(r'\bAMDA(?:0\*)?0*(\d{3,4})(?:-(\d{4}))?')
@@ -447,6 +448,17 @@ def check_repository(root, problems):
                             ['XGS ' + n for n in MORE.findall(names)], [p['model'] for p in table['pages'][fam]])
             problems.differ(rel, 'appliances, %s\'s boards' % item.get('driver'),
                             ['AMDA' + n for n in re.findall(r'\d{4}', boards)], sorted(table['family_boards'][fam]))
+    # the README's families table: each family with a driver, its boards and their models
+    text = read(root, 'README.md')
+    for name, fam in (('ARMADA', 'armada'), ('OCTEON TX', 'octeontx')):
+        m = re.search(r'^\| \[%s\]\([^)]*\) \| [^|]* \| ([^|]*) \|' % re.escape(name), text, re.M)
+        if not m:
+            problems.add('README.md', 'the families table', 'no row for %s' % name)
+            continue
+        problems.differ('README.md', 'the families table, %s\'s models' % name,
+                        models_in(m.group(1)), [p['model'] for p in table['pages'][fam]])
+        problems.differ('README.md', 'the families table, %s\'s boards' % name,
+                        sorted(set(a[:8] for a in assemblies_in(m.group(1)))), sorted(table['family_boards'][fam]))
 
 
 # ------------------------------------------------------------------------------------- a plugin
