@@ -156,14 +156,14 @@
            the page's language; a plugin this page does not know yet keeps plugins.py's words. The two are
            held to family.json by tools/check-family.py. */
         const WHAT = {
-            'opnsense-arabic': "{{ lang._('the Arabic translation') }}",
+            'opnsense-arabic': "{{ lang._('Arabic translation') }}",
             'opnsense-rtl': "{{ lang._('right-to-left layout') }}",
             'os-fanctl': "{{ lang._('fan control') }}",
-            'os-frontpanel': "{{ lang._('the front panel') }}",
+            'os-frontpanel': "{{ lang._('front panel') }}",
             'os-linkhealth': "{{ lang._('link health') }}",
-            'os-netreport': "{{ lang._('the network report') }}",
-            'os-watchdog': "{{ lang._('the hardware watchdog') }}",
-            'os-kernelfollow': "{{ lang._('the kernel follower') }}",
+            'os-netreport': "{{ lang._('network report') }}",
+            'os-watchdog': "{{ lang._('hardware watchdog') }}",
+            'os-kernelfollow': "{{ lang._('kernel follower') }}",
             'os-blocklists': "{{ lang._('block lists') }}",
             'os-portguard': "{{ lang._('port guard') }}",
             'os-fallbackcrypto': "{{ lang._('fallback crypto') }}",
@@ -171,15 +171,15 @@
             'os-appcontrol': "{{ lang._('application control') }}",
             'os-useridentity': "{{ lang._('user identity') }}",
             'os-quota': "{{ lang._('quotas') }}",
-            'os-modsecurity': "{{ lang._('the web application firewall') }}",
-            'os-configaudit': "{{ lang._('the configuration audit') }}",
+            'os-modsecurity': "{{ lang._('web application firewall') }}",
+            'os-configaudit': "{{ lang._('configuration audit') }}",
             'os-whoisonline': "{{ lang._('who is online') }}",
             'os-filetypes': "{{ lang._('file types') }}",
-            'os-hotspotpolicy': "{{ lang._('the hotspot policy') }}",
+            'os-hotspotpolicy': "{{ lang._('hotspot policy') }}",
             'os-pimd': "{{ lang._('PIM multicast routing') }}",
             'os-sflow': "{{ lang._('sFlow export') }}",
             'os-clientless': "{{ lang._('clientless access') }}",
-            'os-openwisp': "{{ lang._('the OpenWISP connector') }}"
+            'os-openwisp': "{{ lang._('OpenWISP connector') }}"
         };
         /* A kernel by its source token, 26.7-n284285-1633399de9dd of stable/26.7-n284285-1633399de9dd: the
            part that changes from one kernel to the next; the whole banner on hover. Left to right in an

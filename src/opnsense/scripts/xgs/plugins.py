@@ -136,14 +136,14 @@ WAIT_STEP = 1
 # name, where its self-update.py is installed, what it is: family.json's "updates", held to it by
 # tools/check-family.py, and each one's words translated in the Plugins tab (updates.volt, WHAT)
 PLUGINS = [
-    ('opnsense-arabic', '/usr/local/share/opnsense-arabic/self-update.py', 'the Arabic translation'),
+    ('opnsense-arabic', '/usr/local/share/opnsense-arabic/self-update.py', 'Arabic translation'),
     ('opnsense-rtl', '/root/opnsense-rtl/self-update.py', 'right-to-left layout'),
     ('os-fanctl', '/usr/local/opnsense/scripts/fanctl/self-update.py', 'fan control'),
-    ('os-frontpanel', '/usr/local/opnsense/scripts/frontpanel/self-update.py', 'the front panel'),
+    ('os-frontpanel', '/usr/local/opnsense/scripts/frontpanel/self-update.py', 'front panel'),
     ('os-linkhealth', '/usr/local/opnsense/scripts/linkhealth/self-update.py', 'link health'),
-    ('os-netreport', '/usr/local/opnsense/scripts/netreport/self-update.py', 'the network report'),
-    ('os-watchdog', '/usr/local/opnsense/scripts/watchdog/self-update.py', 'the hardware watchdog'),
-    ('os-kernelfollow', '/usr/local/opnsense/scripts/kernelfollow/self-update.py', 'the kernel follower'),
+    ('os-netreport', '/usr/local/opnsense/scripts/netreport/self-update.py', 'network report'),
+    ('os-watchdog', '/usr/local/opnsense/scripts/watchdog/self-update.py', 'hardware watchdog'),
+    ('os-kernelfollow', '/usr/local/opnsense/scripts/kernelfollow/self-update.py', 'kernel follower'),
     ('os-blocklists', '/usr/local/opnsense/scripts/blocklists/self-update.py', 'block lists'),
     ('os-portguard', '/usr/local/opnsense/scripts/portguard/self-update.py', 'port guard'),
     ('os-fallbackcrypto', '/usr/local/opnsense/scripts/fallbackcrypto/self-update.py', 'fallback crypto'),
@@ -151,15 +151,15 @@ PLUGINS = [
     ('os-appcontrol', '/usr/local/opnsense/scripts/appcontrol/self-update.py', 'application control'),
     ('os-useridentity', '/usr/local/opnsense/scripts/useridentity/self-update.py', 'user identity'),
     ('os-quota', '/usr/local/opnsense/scripts/quota/self-update.py', 'quotas'),
-    ('os-modsecurity', '/usr/local/opnsense/scripts/modsecurity/self-update.py', 'the web application firewall'),
-    ('os-configaudit', '/usr/local/opnsense/scripts/configaudit/self-update.py', 'the configuration audit'),
+    ('os-modsecurity', '/usr/local/opnsense/scripts/modsecurity/self-update.py', 'web application firewall'),
+    ('os-configaudit', '/usr/local/opnsense/scripts/configaudit/self-update.py', 'configuration audit'),
     ('os-whoisonline', '/usr/local/opnsense/scripts/whoisonline/self-update.py', 'who is online'),
     ('os-filetypes', '/usr/local/opnsense/scripts/filetypes/self-update.py', 'file types'),
-    ('os-hotspotpolicy', '/usr/local/opnsense/scripts/hotspotpolicy/self-update.py', 'the hotspot policy'),
+    ('os-hotspotpolicy', '/usr/local/opnsense/scripts/hotspotpolicy/self-update.py', 'hotspot policy'),
     ('os-pimd', '/usr/local/opnsense/scripts/pimd/self-update.py', 'PIM multicast routing'),
     ('os-sflow', '/usr/local/opnsense/scripts/sflow/self-update.py', 'sFlow export'),
     ('os-clientless', '/usr/local/opnsense/scripts/clientless/self-update.py', 'clientless access'),
-    ('os-openwisp', '/usr/local/opnsense/scripts/openwisp/self-update.py', 'the OpenWISP connector'),
+    ('os-openwisp', '/usr/local/opnsense/scripts/openwisp/self-update.py', 'OpenWISP connector'),
 ]
 OWNER = 'AbdelmonemAwad'
 GITHUB = 'https://api.github.com'

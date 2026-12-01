@@ -7,7 +7,8 @@
 
     python3 tools/check-family.py                    this repository's lists; exit 1 with what differs
     python3 tools/check-family.py --list NAME        print one list of family.json, a name a line
-    python3 tools/check-family.py --plugin DIR [--member NAME] [--models PATH[:COVER]] ... [--source ROOT]
+    python3 tools/check-family.py --plugin DIR [--member NAME] [--models PATH[:COVER]] ...
+                                  [--known-gap NAMES] [--checks] [--source ROOT]
                                                      the models a plugin's files name, against ROOT's;
                                                      and NAME, its repository, one of ROOT's family.json
 
@@ -30,6 +31,9 @@ is missing. Which a list must offer is its COVER:
     run       the models the project has run (models.py marks them): the problem forms
     armada    every model of the ARMADA family
     octeontx  every model of the OCTEON TX family
+    others    every model of the table with no driver of the project's: the OCTEON TX2 ones (XGS 4300
+              to 8500) and the ones with no coprocessor (XGS 88 to 128)
+    all       every model of the table: armada, octeontx and others
     none      nothing; what it names must still be in the table
 
 A model is named by its name ("XGS 136", "XGS 2100, 2300 and 3100") or by its assembly number
@@ -43,6 +47,15 @@ say. With --member, the plugin's own repository has to be in family.json: a plug
 there is on none of os-xgs-npu's lists, as the eight of 2026-11-30 were. A file that only mentions a
 model in passing - "measured on an XGS 3300" - is no list of models, and is not given to --models.
 .github/workflows/plugin-family-check.yml runs this for a plugin's checks.yml, against os-xgs-npu's main.
+
+A KNOWN GAP (--known-gap, names joined by commas) is a model a plugin's list is known to miss, or to
+name before the table has it: it is printed, and does not fail. It is for a gap found when the list
+was first checked, until the table or the plugin is put right; a gap it does not name still fails, and
+one that is no longer a gap is printed, so that it can be taken out.
+
+--checks reads the models and the known gaps from the plugin's own .github/workflows/checks.yml, from
+its job that calls plugin-family-check.yml, so that os-xgs-npu's checks.yml runs each plugin's check
+as the plugin runs it, against a change to the table or to this file before that change reaches main.
 """
 
 import argparse
@@ -56,7 +69,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LISTS = ('parts', 'updates', 'about', 'forms', 'cloned', 'site', 'signing')
 KINDS = ('drivers', 'plugin', 'translation', 'layout', 'theme', 'builder')
-COVERS = ('run', 'armada', 'octeontx', 'none')
+COVERS = ('run', 'armada', 'octeontx', 'others', 'all', 'none')
 GITHUB = 'https://github.com/AbdelmonemAwad/'
 
 # "XGS 136", "XGS 87w", "XGS 2100, 2300, 3100 and 3300", "XGS 2380 / XGS 3180"
@@ -68,8 +81,21 @@ ASSEMBLY = re.compile(r'\bAMDA(?:0\*)?0*(\d{3,4})(?:-(\d{4}))?')
 
 
 class Problems:
-    def __init__(self):
+    def __init__(self, known=()):
         self.lines = []
+        self.notes = []
+        self.known = set(known)
+        self.seen = set()
+
+    def gaps(self, names):
+        """The names that are no known gap; a known one is kept aside, to be noted, not failed."""
+        out = []
+        for n in names:
+            if n in self.known:
+                self.seen.add(n)
+            else:
+                out.append(n)
+        return out
 
     def differ(self, where, what, have, want, ordered=False):
         """One line for a list that is not its source's: the names it misses and the ones it has extra."""
@@ -139,7 +165,7 @@ def on(m, name):
     if name == 'cloned':
         return built
     if name == 'site':
-        return bool(m.get('site'))
+        return m.get('site', built and kind != 'drivers')
     if name == 'signing':
         return kind in ('drivers', 'plugin', 'translation', 'layout')
     raise KeyError(name)
@@ -157,7 +183,8 @@ def load_models(root):
     """The table: names, assemblies and boards by what they are, from website/data/devices.json."""
     with open(os.path.join(root, 'website', 'data', 'devices.json'), encoding='utf-8') as f:
         data = json.load(f)
-    t = {'names': set(), 'assemblies': set(), 'boards': set(), 'run': [], 'pages': {}, 'family_boards': {}}
+    t = {'names': set(), 'assemblies': set(), 'boards': set(), 'run': [], 'pages': {}, 'family_boards': {},
+         'others': []}
     for p in data['pages']:
         page = {'model': p['model'], 'variants': []}
         t['pages'].setdefault(p['family_key'], []).append(page)
@@ -172,12 +199,15 @@ def load_models(root):
     # the expansion modules' assemblies are the table's too, as modules
     t['assemblies'].update(m['assembly'] for m in data.get('modules', []))
     for o in data['others']:
-        for n in models_in(o['model']):
+        names = models_in(o['model'])
+        for n in names:
             t['names'].add(n)
         a = o['assembly']
         t['boards'].add(a[:8])
         if len(a) > 8:
             t['assemblies'].add(a)
+        # "XGS 88, 88w" is a model and its variant: either name, the assembly or the board offers it
+        t['others'].append({'model': names[0] if names else o['model'], 'names': names, 'assembly': a})
     return t
 
 
@@ -281,6 +311,11 @@ def records(path, name, keys):
 
 def covered(page_or_variant, named_models, named_assemblies):
     """Is a variant (or a page, by any of its variants) named by its model, its assembly or its board."""
+    if 'names' in page_or_variant:
+        # one of the table's others: by one of its names, its assembly or its board
+        a = page_or_variant['assembly']
+        return any(n in named_models for n in page_or_variant['names']) or a in named_assemblies or \
+            a[:8] in named_assemblies
     variants = page_or_variant.get('variants') or [page_or_variant]
     for v in variants:
         if v['model'] in named_models or v['assembly'] in named_assemblies or v['assembly'][:8] in named_assemblies:
@@ -302,15 +337,23 @@ def check_models(where, named_models, named_assemblies, covers, table, problems)
     for cover in covers:
         if cover == 'run':
             missing += [v['model'] for v in table['run'] if not covered(v, named_models, named_assemblies)]
-        elif cover in table['pages']:
-            missing += [p['model'] for p in table['pages'][cover] if not covered(p, named_models, named_assemblies)]
+        for fam in (sorted(table['pages']) if cover == 'all' else [cover]):
+            if fam in table['pages']:
+                missing += [p['model'] for p in table['pages'][fam] if not covered(p, named_models, named_assemblies)]
+        if cover in ('others', 'all'):
+            missing += [o['model'] for o in table['others'] if not covered(o, named_models, named_assemblies)]
+    missing = list(dict.fromkeys(missing))
+    known = [n for n in missing + extra if n in problems.known]
+    missing, extra = problems.gaps(missing), problems.gaps(extra)
     parts = []
     if missing:
-        parts.append('missing ' + ', '.join(dict.fromkeys(missing)))
+        parts.append('missing ' + ', '.join(missing))
     if extra:
         parts.append('not in website/data/devices.json ' + ', '.join(extra))
     if parts:
         problems.add(where, 'models (%s)' % '+'.join(covers), '; '.join(parts))
+    if known:
+        problems.notes.append('%s: models (%s): known gaps, not failed: %s' % (where, '+'.join(covers), ', '.join(known)))
 
 
 def check_model_file(root, rel, covers, table, problems):
@@ -463,6 +506,49 @@ def check_repository(root, problems):
 
 # ------------------------------------------------------------------------------------- a plugin
 
+FAMILY_WORKFLOW = 'plugin-family-check.yml'
+
+
+def from_checks(plugin):
+    """The models and known gaps a plugin's checks.yml gives the job that calls plugin-family-check.yml:
+    ([PATH:COVER, ...], 'NAMES'), or ([], '') when it has no such job or gives it nothing. Read by
+    indentation, as dropdown() reads a form, so nothing outside the standard library is needed."""
+    path = os.path.join(plugin, '.github', 'workflows', 'checks.yml')
+    if not os.path.isfile(path):
+        return [], ''
+    with open(path, encoding='utf-8') as f:
+        lines = f.read().splitlines()
+    for i, line in enumerate(lines):
+        m = re.match(r'^(\s*)uses:\s*\S*/\.github/workflows/%s@\S+\s*$' % re.escape(FAMILY_WORKFLOW), line)
+        if m:
+            break
+    else:
+        return [], ''
+    job = len(m.group(1))
+    values, key, block_at = {}, None, None
+    for line in lines[i + 1:]:
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        depth = len(line) - len(line.lstrip())
+        if depth < job:
+            break
+        if block_at is not None and depth >= block_at:
+            values[key].append(line.strip())
+            continue
+        block_at = None
+        m = re.match(r'^\s*([\w-]+):\s*(.*?)\s*$', line)
+        if not m:
+            continue
+        if m.group(1) in ('models', 'known_gaps'):
+            key = m.group(1)
+            if m.group(2) in ('|', '|-', '>', '>-'):
+                values[key], block_at = [], depth + 1
+            else:
+                values[key] = [m.group(2).strip('"\'')]
+    models = [v for v in values.get('models', []) if v]
+    return models, ', '.join(v for v in values.get('known_gaps', []) if v)
+
+
 def check_plugin(plugin, source, specs, problems, member=None):
     if member:
         names = [m['name'] for m in load_family(source)]
@@ -486,23 +572,42 @@ def check_plugin(plugin, source, specs, problems, member=None):
             check_model_file(plugin, os.path.relpath(f, plugin).replace(os.sep, '/'), covers, table, problems)
 
 
+def known_gaps(text):
+    return [n.strip() for n in re.split(r'[,\n]+', text or '') if n.strip()]
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--list', choices=LISTS, help="print one of family.json's lists")
     ap.add_argument('--plugin', help="a plugin's checkout: check the models its files name")
     ap.add_argument('--models', action='append', default=[], metavar='PATH[:COVER]',
                     help='a file (a glob, under --plugin) whose models to check, and what it must cover')
+    ap.add_argument('--known-gap', action='append', default=[], metavar='NAMES',
+                    help='with --plugin: models a list may miss, or name before the table has them, '
+                         'joined by commas: printed, not failed')
+    ap.add_argument('--checks', action='store_true',
+                    help="with --plugin: the models and known gaps from the plugin's checks.yml")
     ap.add_argument('--member', metavar='NAME', help='with --plugin: the repository family.json must name')
     ap.add_argument('--source', default=ROOT, help="os-xgs-npu's checkout, the source (default: this one)")
     args = ap.parse_args(argv)
     if args.list:
         print('\n'.join(members(load_family(args.source), args.list)))
         return 0
-    problems = Problems()
+    models, known = list(args.models), [n for text in args.known_gap for n in known_gaps(text)]
+    if args.plugin and args.checks:
+        found, gaps = from_checks(args.plugin)
+        models += found
+        known += known_gaps(gaps)
+    problems = Problems(known)
     if args.plugin:
-        check_plugin(args.plugin, args.source, args.models, problems, args.member)
+        check_plugin(args.plugin, args.source, models, problems, args.member)
+        for n in known:
+            if n not in problems.seen:
+                problems.notes.append('known gap %s: no longer a gap, and can be taken out' % n)
     else:
         check_repository(args.source, problems)
+    for line in problems.notes:
+        print('note: ' + line)
     for line in problems.lines:
         print(line)
     if problems.lines:

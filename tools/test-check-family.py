@@ -9,7 +9,8 @@ The copy passes as it stands; then one list at a time is changed the way they dr
 out, a name typed twice, a label or a path that is not family.json's, a model taken off a form or a
 card - and the check has to fail naming the file, the list and the name. A plugin's issue form and
 its model table are checked against website/data/devices.json both ways: a model it must offer and
-does not, and one the table does not have.
+does not, and one the table does not have; a known gap is printed and does not fail, and a new one
+does; and the models and gaps can be read from the plugin's own checks.yml.
 
     python3 tools/test-check-family.py
 """
@@ -112,9 +113,17 @@ class Repository(unittest.TestCase):
                          'about.volt: the repositories: missing os-new',
                          'README.md: the forms table: missing os-new',
                          'website/worker/index.js: CLONED: missing os-new',
-                         'website/worker/index.js: MIRRORED: missing os-new')
-        # not on the site until it is marked so
+                         'website/worker/index.js: MIRRORED: missing os-new',
+                         # on the site too, unless it says it is not there yet
+                         'website/pages/forms.md: the forms table: missing os-new',
+                         'website/data/plugins: the plugin pages: missing os-new',
+                         'website/i18n/en.json: family.items: missing os-new')
+        family['repositories'][-1]['site'] = False
+        with open(os.path.join(self.root, 'family.json'), 'w', encoding='utf-8') as f:
+            json.dump(family, f)
+        out = self.fails('README.md: the forms table: missing os-new')
         self.assertNotIn('forms.md', out)
+        self.assertNotIn('the plugin pages', out)
 
     def test_a_repository_with_no_plugin_yet_joins_only_the_signing(self):
         with open(os.path.join(self.root, 'family.json'), encoding='utf-8') as f:
@@ -241,6 +250,61 @@ class Plugin(unittest.TestCase):
         rc, out = run('--plugin', self.plugin, '--member', 'os-unheard')
         self.assertEqual(rc, 1, out)
         self.assertIn('family.json: os-unheard: not one of the family', out)
+
+    def test_every_model_of_the_table(self):
+        self.form('XGS 136', 'XGS 3300')
+        # every model by name, a variant or a board, but XGS 88 and its XGS 88w
+        self.table('XGS 87, XGS 107, XGS 116w, XGS 126, XGS 136, XGS 138, AMDA0202, XGS 4300, XGS 4500, '
+                   'AMDA0228, XGS 5500, XGS 6500, XGS 6580, AMDA0205-0001, XGS 7580, '
+                   'XGS 108w, AMDA0222, XGS 128')
+        rc, out = run('--plugin', self.plugin, '--models', 'src/models.json:all')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('src/models.json: models (all): missing XGS 88\n', out)
+        rc, out = run('--plugin', self.plugin, '--models', 'src/models.json:armada,octeontx')
+        self.assertEqual(rc, 0, out)
+        with open(os.path.join(self.plugin, 'src', 'models.json'), 'a', encoding='utf-8') as f:
+            f.write(', XGS 88w')
+        rc, out = run('--plugin', self.plugin, '--models', 'src/models.json:all')
+        self.assertEqual(rc, 0, out)
+        rc, out = run('--plugin', self.plugin, '--models', 'src/models.json:others')
+        self.assertEqual(rc, 0, out)
+
+    def test_a_known_gap_is_printed_and_a_new_one_fails(self):
+        self.form('XGS 136', 'XGS 3300')
+        self.table('AMDA0201, AMDA0208, XGS 2100, XGS 2300, XGS 3100, XGS 3300, AMDA0004-0001')
+        args = ['--plugin', self.plugin, '--models', 'src/models.json:armada,octeontx']
+        rc, out = run(*args)
+        self.assertEqual(rc, 1, out)
+        self.assertIn('missing XGS 87, XGS 107, XGS 138; not in website/data/devices.json AMDA0004-0001', out)
+        rc, out = run(*args + ['--known-gap', 'XGS 87, XGS 107, XGS 138', '--known-gap', 'AMDA0004-0001'])
+        self.assertEqual(rc, 0, out)
+        self.assertIn('note: src/models.json: models (armada+octeontx): known gaps, not failed: '
+                      'XGS 87, XGS 107, XGS 138, AMDA0004-0001', out)
+        # a gap not named fails; a named one that is a gap no longer is printed
+        rc, out = run(*args + ['--known-gap', 'XGS 87, XGS 107, XGS 116'])
+        self.assertEqual(rc, 1, out)
+        self.assertIn('missing XGS 138; not in website/data/devices.json AMDA0004-0001', out)
+        self.assertIn('known gap XGS 116: no longer a gap', out)
+
+    def test_the_models_and_gaps_from_the_plugin_s_checks(self):
+        self.form('XGS 136', 'XGS 3300')
+        self.table('AMDA0201, AMDA0208, XGS 2100, XGS 2300, XGS 3100, XGS 3300')
+        os.makedirs(os.path.join(self.plugin, '.github', 'workflows'))
+        with open(os.path.join(self.plugin, '.github', 'workflows', 'checks.yml'), 'w', encoding='utf-8') as f:
+            f.write('name: checks\non:\n  push:\njobs:\n'
+                    '  contract:\n    uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-contract.yml@main\n'
+                    '    with:\n      models: not-this\n'
+                    '  # the family\n  family:\n'
+                    '    uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-family-check.yml@main\n'
+                    '    with:\n      models: |\n        .github/ISSUE_TEMPLATE/*.yml:run\n\n'
+                    '        src/models.json:armada,octeontx\n'
+                    '      known_gaps: "XGS 87, XGS 107"\n'
+                    '  other:\n    runs-on: ubuntu-latest\n')
+        rc, out = run('--plugin', self.plugin, '--checks')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('src/models.json: models (armada+octeontx): missing XGS 138\n', out)
+        self.assertIn('known gaps, not failed: XGS 87, XGS 107', out)
+        self.assertNotIn('not-this', out)
 
     def test_a_cover_that_is_not_one(self):
         self.form('XGS 136', 'XGS 3300')

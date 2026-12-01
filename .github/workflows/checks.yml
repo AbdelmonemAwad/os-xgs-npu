@@ -118,6 +118,21 @@ jobs:
       - name: Every list of the family and of the models is its source's
         run: python3 tools/check-family.py
 
+      # Each plugin's family job (plugin-family-check.yml) reads this repository's main: a change to
+      # website/data/devices.json, scripts/xgs/models.py or tools/check-family.py that would turn a
+      # plugin red fails here first, on the pull request that makes it. Each built plugin's main, read
+      # with the models and known gaps of its own checks.yml (tools/check-family.py --checks).
+      - name: Each plugin's models, against this tree, as its own checks read them
+        run: |
+          fail=0
+          for name in $(python3 tools/check-family.py --list parts); do
+            [ "${name}" = os-xgs-npu ] && continue
+            git clone --quiet --depth 1 "https://github.com/AbdelmonemAwad/${name}.git" "${RUNNER_TEMP}/family/${name}"
+            echo "== ${name}"
+            python3 tools/check-family.py --plugin "${RUNNER_TEMP}/family/${name}" --member "${name}" --checks || fail=1
+          done
+          exit "${fail}"
+
   reporter:
     name: problem reporter
     runs-on: ubuntu-latest
