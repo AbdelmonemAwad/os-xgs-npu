@@ -10,14 +10,19 @@ name: plugin release pr
 # A plugin is released when what an appliance installs from it changes - src/, pkg/, install/, the
 # Makefile - and not for its README, its pages or its workflows. When such a change has reached main
 # since the plugin's newest tag, this opens the pull request `Release X.Y.Z` - PLUGIN_VERSION up by one,
-# a first block in pkg-descr's changelog from the changes' titles - or brings it up to date, and starts
-# the plugin's checks.yml on it, since a pull request opened with the workflow's own token starts none.
-# Its text is a first draft. Putting it right, merging, and the annotated tag the plugin's release.yml
-# builds the package from stay with a person. A correction pushed to the branch is kept: from then on
-# the pull request is left as it is.
+# a first block in pkg-descr's changelog from the changes' titles - or brings it up to date, starts the
+# plugin's checks.yml on it, and puts each of that run's jobs on the pull request's commit as a commit
+# status of the job's name: a pull request opened or pushed with the workflow's own token gets a
+# pull_request run held for a person's approval, and a dispatched run's checks never count toward the
+# pull request's required checks, so until 2026-12-01 those stood unreported until a person pushed to
+# the branch (THE CHECKS ON THE PULL REQUEST in the tool). Its text is a first draft. Putting it right,
+# merging, and the annotated tag the plugin's release.yml builds the package from stay with a person. A
+# correction pushed to the branch is kept: from then on the pull request is left as it is.
 #
-# The calling job gives the token what this needs: contents and pull requests to write, actions to start
-# the checks. The repository must also let Actions open pull requests (Settings, Actions, General).
+# The calling job gives the token what this needs: contents, pull requests and statuses to write,
+# actions to start the checks and read their run. A caller that does not give statuses is refused at
+# the start, by name: each plugin's release-pr.yml grants it since 2026-12-01. The repository must also
+# let Actions open pull requests (Settings, Actions, General).
 
 on:
   workflow_call:
@@ -41,10 +46,13 @@ jobs:
     concurrency:
       group: plugin-release-pr-${{ github.repository }}
       cancel-in-progress: false
+    # the job waits for the checks it started, an hour at most (FINISH in the tool)
+    timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write
       actions: write
+      statuses: write
     steps:
       - uses: actions/checkout@v7
         with:

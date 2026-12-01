@@ -5,7 +5,10 @@
 only when what an appliance installs changed since the newest tag, never while a release is under way,
 and its version and changelog block are written as the plugins write them by hand. Its main(), against
 a stand-in origin and gh: the pull request is opened when none is, brought up to date while its branch
-holds only this one's commit, and left as it is once a person has pushed to that branch.
+holds only this one's commit, and left as it is once a person has pushed to that branch; and the
+checks.yml run it starts is waited for and each of its jobs set on the pushed commit as a commit status
+of the job's name - pending while it runs, then its verdict - which is what the pull request's required
+checks read: a dispatched run's own checks never count there (2026-12-01).
 
     python3 tools/test-plugin-release-pr.py"""
 import contextlib
@@ -133,11 +136,19 @@ LEFT = ("left pull request #3 as it is: release-next carries commits this did no
         "date is a person's now (closed, it is drafted again at the next push to main):")
 
 
-class Hub:
-    """gh as main() calls it: the pull request open on release-next, if any, and all it was asked."""
+JOBS = [('signed releases', 'success'), ('syntax', 'success'), ('nothing private', 'success'),
+        ('translations', 'success')]
 
-    def __init__(self, open_pr=''):
-        self.open_pr, self.asked = open_pr, []
+
+class Hub:
+    """gh as main() calls it: the pull request open on release-next, if any, and all it was asked; the
+    checks.yml run the dispatch starts, listed after `appear` looks and completed after `finish` more,
+    with its jobs; and the commit statuses set, (commit, name, state, description, link)."""
+
+    def __init__(self, open_pr='', jobs=None, appear=1, finish=2):
+        self.open_pr, self.asked, self.statuses = open_pr, [], []
+        self.jobs = JOBS if jobs is None else jobs
+        self.appear, self.finish = appear, finish
 
     def __call__(self, *args):
         self.asked.append(args)
@@ -149,13 +160,44 @@ class Hub:
             return URL + '\n'
         if args[:2] in (('pr', 'edit'), ('workflow', 'run')):
             return ''
+        if args[0] == 'api' and args[1] == '-X':
+            assert args[2] == 'POST' and args[3].startswith('repos/AbdelmonemAwad/os-demo/statuses/'), args
+            fields = dict(a.split('=', 1) for a in args[5::2])
+            self.statuses.append((args[3].rsplit('/', 1)[1], fields['context'], fields['state'],
+                                  fields['description'], fields['target_url']))
+            return '{}'
+        if args[0] == 'api':
+            path = args[1]
+            if path.startswith('repos/AbdelmonemAwad/os-demo/actions/workflows/checks.yml/runs?event=workflow_dispatch'
+                               '&head_sha='):
+                if self.appear is None or self.appear > 0:
+                    self.appear = None if self.appear is None else self.appear - 1
+                    return '\n'
+                return '4242\n'
+            if path == 'repos/AbdelmonemAwad/os-demo/actions/runs/4242':
+                if self.finish is None or self.finish > 0:
+                    self.finish = None if self.finish is None else self.finish - 1
+                    return 'in_progress\n'
+                return 'completed\n'
+            if path == 'repos/AbdelmonemAwad/os-demo/actions/runs/4242/jobs?filter=latest&per_page=100':
+                done = self.finish == 0
+                return ''.join('%s\t%s\t%s\thttps://example.org/job/%d\n'
+                               % (n, 'completed' if done else 'in_progress', c if done else '', i)
+                               for i, (n, c) in enumerate(self.jobs))
         raise AssertionError('gh %s was not expected' % ' '.join(args))
 
     def verbs(self):
-        return [' '.join(a[:2]) for a in self.asked]
+        return [' '.join(a[:2]) for a in self.asked if a[0] != 'api']
+
+    def states(self):
+        """{name: [the states set, in order]}"""
+        out = {}
+        for _, name, state, _, _ in self.statuses:
+            out.setdefault(name, []).append(state)
+        return out
 
 
-real_git, real_gh = prp.git, prp.gh
+real_git, real_gh, real_now, real_sleep = prp.git, prp.gh, prp.now, prp.sleep
 
 
 def run(checkout, hub, *argv, before_push=None):
@@ -169,7 +211,9 @@ def run(checkout, hub, *argv, before_push=None):
         return real_git(*args, cwd=cwd)
 
     argv_was, back = sys.argv, os.getcwd()
+    clock = [0.0]
     prp.git, prp.gh, sys.argv = seen, hub, ['plugin-release-pr.py'] + list(argv)
+    prp.now, prp.sleep = (lambda: clock[0]), (lambda seconds: clock.__setitem__(0, clock[0] + seconds))
     out = io.StringIO()
     os.chdir(checkout)
     try:
@@ -178,6 +222,7 @@ def run(checkout, hub, *argv, before_push=None):
     finally:
         os.chdir(back)
         prp.git, prp.gh, sys.argv = real_git, real_gh, argv_was
+        prp.now, prp.sleep = real_now, real_sleep
     return status, out.getvalue(), ran
 
 
@@ -218,9 +263,19 @@ with tempfile.TemporaryDirectory() as d:
     status, out, ran = run(work, hub)
     first = read(origin, 'rev-parse', 'release-next')
     check('none open: the branch is pushed, a pull request opened and its checks started',
-          (status, out.splitlines(), hub.verbs()),
+          (status, out.splitlines()[:2], hub.verbs()),
           (0, ['opened ' + URL, 'started checks.yml on release-next'],
            ['repo view', 'pr list', 'pr create', 'workflow run']))
+    check("... each job of the run put on the pushed commit, pending then its verdict, by the job's name",
+          (hub.states(), {c for c, _, _, _, _ in hub.statuses}, out.splitlines()[-1]),
+          ({n: ['pending', 'success'] for n, _ in JOBS}, {first},
+           'reported 4 job(s) of checks.yml on the pull request'))
+    check('... the run looked for on that commit, started by the dispatch, and each status linked to its job',
+          ([a[1] for a in hub.asked if a[0] == 'api' and 'workflows/checks.yml' in a[1]][-1],
+           hub.statuses[-1][3:]),
+          ('repos/AbdelmonemAwad/os-demo/actions/workflows/checks.yml/runs?event=workflow_dispatch&head_sha=%s'
+           '&per_page=5' % first,
+           ('checks.yml on this commit, started by release-pr.yml: success', 'https://example.org/job/3')))
     check('... as Release 1.0.7, from release-next to main', hub.asked[2][:8],
           ('pr', 'create', '--base', 'main', '--head', 'release-next', '--title', 'Release 1.0.7'))
     check("... the branch is main and this one's commit, pushed only where no branch was",
@@ -236,9 +291,9 @@ with tempfile.TemporaryDirectory() as d:
     status, out, ran = run(work, hub)
     second = read(origin, 'rev-parse', 'release-next')
     check("open, its branch only this one's commit: brought up to date as before",
-          (status, out.splitlines(), hub.verbs()),
+          (status, out.splitlines()[:2], hub.verbs(), {c for c, _, _, _, _ in hub.statuses} == {second}),
           (0, ['brought pull request #3 up to date: Release 1.0.7', 'started checks.yml on release-next'],
-           ['repo view', 'pr list', 'pr edit', 'workflow run']))
+           ['repo view', 'pr list', 'pr edit', 'workflow run'], True))
     check('... the branch reset onto main, over its earlier commit and only that',
           (read(origin, 'rev-parse', second + '^') == read(work, 'rev-parse', 'main'), pushes(ran)),
           (True, [('push', '--porcelain', '--force-with-lease=release-next:' + first, 'origin', 'release-next')]))
@@ -269,8 +324,8 @@ with tempfile.TemporaryDirectory() as d:
     status, out, ran = run(work, hub)
     check("open, a person's commit on its branch: no push, nothing written over, no checks started",
           (status, [a[0] for a in ran if a[0] in ('checkout', 'commit', 'push')],
-           read(origin, 'rev-parse', 'release-next') == theirs, hub.verbs()),
-          (0, [], True, ['repo view', 'pr list']))
+           read(origin, 'rev-parse', 'release-next') == theirs, hub.verbs(), hub.statuses),
+          (0, [], True, ['repo view', 'pr list'], []))
     check('... and it says what it left and whose the commit is', out.splitlines(),
           [LEFT, '  %s pkg-descr: what the keys stop, said whole (A Person)' % read(origin, 'log', '-1',
                                                                                   '--format=%h', theirs)])
@@ -304,6 +359,39 @@ with tempfile.TemporaryDirectory() as d:
           (0, True, ['repo view', 'pr list'],
            ['left release-next as it is: it moved on origin after this read it, and the next push to main '
             'decides again']))
+
+    # The run's verdicts as statuses: a failed job fails, a skipped one passes, a cancelled one is an error;
+    # a run that never appears, or never finishes, is said, the job's exit 1, and no status left pending.
+    changes = iter(range(60, 70))
+
+    def again(hub):
+        n = next(changes)
+        git(work, 'checkout', '-q', 'main')
+        commit(work, 'Another change (#%d)' % n, 'src/opnsense/scripts/demo/x%d.py' % n, 'x = 1\n')
+        git(work, 'push', '-q', 'origin', 'main')
+        git(work, 'fetch', '-q', 'origin')
+        return run(work, hub)
+
+    hub = Hub(jobs=[('syntax', 'failure'), ('nothing private', 'skipped'), ('translations', 'cancelled'),
+                    ('the follower', 'timed_out'), ('other', 'neutral')])
+    status, out, ran = again(hub)
+    check('a failed job fails, a skipped or neutral one passes, a cancelled one is an error; the job exits 0',
+          (status, {n: s[-1] for n, s in hub.states().items()}),
+          (0, {'syntax': 'failure', 'nothing private': 'success', 'translations': 'error',
+               'the follower': 'failure', 'other': 'success'}))
+    hub = Hub(appear=None)
+    status, out, ran = again(hub)
+    check('the run never listed: said, exit 1, no status set',
+          (status, out.splitlines()[-1].startswith('no run of checks.yml on '), hub.statuses),
+          (1, True, []))
+    hub = Hub(finish=None)
+    status, out, ran = again(hub)
+    check('the run never finished: every job pending, then an error, and exit 1',
+          (status, hub.states(), out.splitlines()[-1]),
+          (1, {n: ['pending', 'error'] for n, _ in JOBS}, 'run 4242 had not finished after 50 minutes'))
+    git(work, 'checkout', '-q', 'main')
+    status, out, ran = run(work, Hub('3', appear=0, finish=0), '--dry-run')
+    check('a dry run sets no status', ('would ' in out, 'reported' in out), (True, False))
 
 # gh() itself, with subprocess.run stood in for gh: what gh says when it fails reaches the run's log before
 # the same exception as before, with a line naming the repository setting when the refusal is that GitHub
@@ -347,6 +435,9 @@ with open(os.path.join(os.path.dirname(here), '.github', 'workflows', 'plugin-re
 check('the workflow runs one at a time for each plugin, none cut off',
       ('group: plugin-release-pr-${{ github.repository }}' in flow, 'cancel-in-progress: false' in flow),
       (True, True))
+check('the workflow may set statuses, and waits an hour at most for the checks',
+      ('      statuses: write\n' in flow, '    timeout-minutes: 60\n' in flow, prp.FINISH < 60 * 60),
+      (True, True, True))
 
 print('%d failure(s)' % failures)
 sys.exit(1 if failures else 0)

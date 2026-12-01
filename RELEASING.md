@@ -131,7 +131,11 @@ builds the package from. When what an appliance installs from a plugin - its `sr
 `install/` or Makefile - changes on main, the pull request for its next release opens by itself:
 PLUGIN_VERSION up by one, a first changelog block in pkg-descr from the changes' titles, the plugin's
 checks started on it ([.github/workflows/plugin-release-pr.yml](.github/workflows/plugin-release-pr.yml),
-called by each plugin's release-pr.yml). Its text is a first draft: putting it right, merging, and the
+called by each plugin's release-pr.yml). Since 2026-12-01 each job of that run is also set on the pull
+request's commit as a commit status of the job's name, which is what its required checks read: a run
+the workflow dispatches never counts toward them, and the pull_request run of a pull request the
+workflow's own token opened waits for a person's approval, so until then each release pull request
+waited for a person to push to its branch. Its text is a first draft: putting it right, merging, and the
 tag stay with a person. A change to a plugin's README or pages alone makes no release.
 
 A plugin's release is signed as this repository's is, since 2026-11-07 (os-netreport's pull request
