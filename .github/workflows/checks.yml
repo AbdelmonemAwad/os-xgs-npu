@@ -570,6 +570,15 @@ jobs:
       - name: The upstream issue, and the ones it closes
         run: python3 tools/test-upstream-issue.py
 
+      # What a plugin relies on in OPNsense (its contract.json), against made-up OPNsense trees: the scan
+      # finds it and leaves the plugin's own out; the check passes against the trees it was written
+      # against and, with a class, a method, an action, a hook, a column, a model's element or a
+      # template's target taken away, fails naming the plugin and the entry; and PHP, which the runner
+      # has, stops at a syntax error and at an override no longer compatible with the method it
+      # overrides (2026-12-01). tools/test-contract-check.py.
+      - name: The plugins' contracts with OPNsense
+        run: python3 tools/test-contract-check.py
+
       # compat.json, the badges and the machine pages written from what an appliance reports after an
       # update - an XGS 3300 first, then an XGS 136, the top-level fields only once both run the new
       # kernel - and every record refused that does not hold, with no file changed; and
@@ -712,6 +721,40 @@ jobs:
   # which no appliance can build (contrib/mvsw/README.md). It is built again here from mvsw.c with its
   # own Makefile - freestanding, no build id, stripped, so the build is reproducible - in the Ubuntu
   # the committed one was made on, and must come out the same byte for byte: the binary is its source.
+  # What this repository's pages, hooks and models rely on in OPNsense - its contract.json, as each
+  # plugin has one - read against opnsense/core and opnsense/plugins at the release compat.json records,
+  # with this tree's tools, and its classes loaded by PHP as OPNsense 26.7 has it (8.5; setup-php pinned
+  # to the commit of its release 2.40.0). upstream.yml reads it against every new release. 2026-12-01.
+  contract:
+    name: OPNsense contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: PHP, as OPNsense has it
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: none
+
+      - name: OPNsense's trees at the release compat.json records
+        run: |
+          set -eu
+          release=$(python3 -c "import json;d=json.load(open('compat.json'));print(d.get('upstream_release') or d['opnsense'])")
+          printf '%s\n' "${release}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$' || { echo "not a release: ${release}"; exit 1; }
+          for repo in core plugins; do
+            git clone -q --depth 1 --branch "${release}" "https://github.com/opnsense/${repo}.git" "${RUNNER_TEMP}/${repo}"
+          done
+          echo "RELEASE=${release}" >> "$GITHUB_ENV"
+
+      - name: What this repository relies on in OPNsense is still there
+        run: |
+          python3 tools/contract-check.py --lint --core "${RUNNER_TEMP}/core" --plugins "${RUNNER_TEMP}/plugins" \
+            --release "${RELEASE}" contract.json
+
   mvsw:
     name: switch tool
     runs-on: ubuntu-latest

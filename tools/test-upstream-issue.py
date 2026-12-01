@@ -57,6 +57,69 @@ class Body(unittest.TestCase):
         self.assertIn('Not read this time', body)
         self.assertNotIn('expected to end in', body)
 
+    def test_the_plugins_as_read_or_that_they_were_not(self):
+        lines = '23 of 24 plugins hold against OPNsense 26.7.10.\n\n- **os-quota**: 1 of 54 entries no longer hold:\n'
+        body = ui.body('26.7.10', '26.7.9', DIFF, SOURCE, lines)
+        self.assertIn('**The plugins, read against 26.7.10**', body)
+        self.assertIn(lines.strip(), body)
+        # after the kernel's sources, before what to check on an appliance
+        self.assertLess(body.index(DIFF.strip()), body.index(lines.strip()))
+        self.assertLess(body.index(lines.strip()), body.index('**After the update, on an appliance**'))
+        self.assertIn('Not checked this time', ui.body('26.7.10', '26.7.9', DIFF, SOURCE))
+
+    def test_the_plugins_read_from_either_list_of_the_family(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            family = os.path.join(tmp, 'family.json')
+            with open(family, 'w', encoding='utf-8') as f:
+                json.dump({'repositories': [{'name': 'os-xgs-npu', 'kind': 'drivers'},
+                                            {'name': 'os-quota', 'kind': 'plugin'},
+                                            {'name': 'os-sandbox', 'kind': 'plugin', 'built': False},
+                                            {'name': 'os-theme-xgs', 'kind': 'theme'}]}, f)
+            self.assertEqual(ui.plugins(family), ['os-quota', 'os-sandbox'])
+            listed = os.path.join(tmp, 'plugins.py')
+            with open(listed, 'w', encoding='utf-8') as f:
+                f.write("X = 1\nPLUGINS = [\n    ('opnsense-arabic', '/a', 'b'),\n    ('os-fanctl', '/c', 'd'),\n"
+                        "    ('os-quota', '/e', 'f'),\n]\nOWNER = 'x'\n")
+            self.assertEqual(ui.plugins(listed), ['os-fanctl', 'os-quota'])
+        # what upstream.yml reads today: the repository's own list
+        self.assertIn('os-quota', ui.plugins(os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'plugins.py')))
+
+    def test_a_release_that_breaks_every_plugin_stays_under_github_s_limit(self):
+        # 24 plugins, five long entries each, as contract-check.py's --markdown writes them
+        lines = '0 of 24 plugins hold against OPNsense 26.7.10.\n\n' + '\n'.join(
+            '- **os-p%d**: 60 of 61 entries no longer hold:\n' % i +
+            '\n'.join('  - classes `OPNsense\\Base\\X%d`: %s' % (j, 'no such class ' * 40) for j in range(5)) +
+            '\n  - and 55 more, in the run\'s log' for i in range(24))
+        body = ui.body('26.7.10', '26.7.9', DIFF, SOURCE, lines)
+        self.assertLessEqual(len(body), ui.LIMIT)
+        # a line a plugin still, without its entries, and where they are
+        self.assertEqual(body.count('- **os-p'), 24)
+        self.assertNotIn('OPNsense\\Base\\X0', body)
+        self.assertIn("Each entry that no longer holds is in the run's log.", body)
+        self.assertIn(DIFF.strip(), body)
+        # and a kernel diff past the limit as well: both cut, and said so
+        body = ui.body('26.7.10', '26.7.9', 'a changed line\n' * 8000, SOURCE, lines)
+        self.assertLessEqual(len(body), ui.LIMIT)
+        self.assertIn("(cut here: the rest is in the run's log)", body)
+        self.assertIn('**After the update, on an appliance**', body)
+        # a body that fits is left as it is
+        self.assertEqual(ui.body('26.7.10', '26.7.9', DIFF, SOURCE, 'short'),
+                         ui.compose('26.7.10', '26.7.9', DIFF, SOURCE, 'short'))
+
+    def test_the_command_line_reads_the_plugins_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'contracts.md')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write('24 of 24 plugins hold against OPNsense 26.7.10.\n')
+            p = subprocess.run([sys.executable, TOOL, 'body', '--latest', '26.7.10', '--tested', '26.7.9',
+                                '--contracts', path], capture_output=True, text=True, encoding='utf-8')
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn('24 of 24 plugins hold against OPNsense 26.7.10.', p.stdout)
+            p = subprocess.run([sys.executable, TOOL, 'body', '--latest', '26.7.10', '--tested', '26.7.9',
+                                '--contracts', os.path.join(tmp, 'none.md')], capture_output=True, text=True,
+                               encoding='utf-8')
+            self.assertIn('Not checked this time', p.stdout)
+
 
 class Tidy(unittest.TestCase):
 
