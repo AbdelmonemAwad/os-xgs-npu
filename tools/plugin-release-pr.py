@@ -12,8 +12,9 @@ workflows. When such a change has reached main since the newest tag, this raises
 in its last part, writes a first block for the version into pkg-descr's changelog from the changes'
 titles, and opens the pull request `Release X.Y.Z` from the branch release-next - or brings that
 branch and its pull request up to date if it is open already and the branch holds only this one's own
-commit. A pull request opened with the workflow's own token starts no checks, so it starts the
-plugin's checks.yml on the branch itself.
+commit. Then it starts the plugin's checks.yml on the branch, waits for that run, and puts each of its
+jobs on the branch's commit as a commit status of the job's name, which is what the pull request's
+required checks read (THE CHECKS ON THE PULL REQUEST, below).
 
 The text is a first draft. Reading it and putting it right, merging, and the annotated tag release.yml
 builds the package from, all stay with a person. Once a person has pushed to the open pull request's
@@ -27,6 +28,7 @@ import re
 import subprocess
 import sys
 import textwrap
+import time
 
 BRANCH = 'release-next'
 INSTALLED = re.compile(r'^(src/|pkg/|install/|Makefile$)')
@@ -124,7 +126,8 @@ def body(repo, tag, next_version, subjects):
               'that says less than the change did, and add what was tested and where.', '',
               '**After merging:** push the annotated tag `v%s` on the merge commit, with the notes as its '
               'message; release.yml builds the package from it and publishes the release.' % next_version,
-              '', 'Opened by release-pr.yml, which also started checks.yml on the branch.']
+              '', 'Opened by release-pr.yml, which also started checks.yml on the branch and puts each of its '
+              'jobs on the branch\'s commit as a status of the same name, as the required checks read them.']
     return '\n'.join(lines) + '\n'
 
 
@@ -189,6 +192,92 @@ def others(tip, cwd='.'):
             for h, subject, _, an, _, cn, _ in theirs]
 
 
+# THE CHECKS ON THE PULL REQUEST (since 2026-12-01). Every release pull request from 2026-11-06 to
+# 2026-11-30 - os-quota 1.0.1, os-netreport 1.0.9, os-modsecurity 1.0.2, os-fanctl 1.1.10, os-kernelfollow
+# 1.0.7 and the rest - stood with its required checks ("syntax", "nothing private", "translations")
+# never reported, until a person closed and reopened it or pushed an empty commit to release-next. On
+# each one's commit GitHub had made two runs of checks.yml, and neither counted:
+#
+#   - the pull_request run, made because the pull request was opened or pushed with the workflow's own
+#     token: such a run is held for approval by a person with write access ("Approve workflows to run")
+#     and has no jobs until then - action_required, and failure once the pull request closed;
+#   - the workflow_dispatch run this started, every job of it passed: GitHub counts a job's check toward
+#     a pull request's required checks only from a run of push, pull_request, pull_request_review,
+#     pull_request_target, deployment or deployment_status, so its checks are on the commit and never on
+#     the pull request (the commit's status rollup, which branch protection reads, leaves them out).
+#
+# A commit status is not a job's check: the pull request reads it whatever made it, and one set with the
+# workflow's token is set by GitHub Actions, the source the plugins' branch protection expects. So this
+# waits for the run it started on its own commit and sets, for each job, a status of the job's name and
+# the job's verdict, linked to the job. A person's push to the branch is checked as any pull request's
+# push is, by the pull_request run it makes.
+STATES = {'success': 'success', 'skipped': 'success', 'neutral': 'success', 'failure': 'failure',
+          'timed_out': 'failure'}
+FIND = 3 * 60           # seconds the run the dispatch started has to appear
+FINISH = 50 * 60        # seconds it has to finish; plugin-release-pr.yml gives the job an hour
+POLL = 15
+sleep, now = time.sleep, time.time
+
+
+def dispatched(repo, sha):
+    """the id of the newest run of checks.yml started by workflow_dispatch on sha, or None"""
+    deadline = now() + FIND
+    while True:
+        run = gh('api', 'repos/%s/actions/workflows/checks.yml/runs?event=workflow_dispatch&head_sha=%s&per_page=5'
+                 % (repo, sha), '--jq', '.workflow_runs[0].id // empty').strip()
+        if run or now() >= deadline:
+            return run or None
+        sleep(POLL)
+
+
+def jobs(repo, run):
+    """[(name, status, conclusion, link)] of a run's jobs, their latest attempt"""
+    out = gh('api', 'repos/%s/actions/runs/%s/jobs?filter=latest&per_page=100' % (repo, run), '--jq',
+             '.jobs[] | [.name, .status, (.conclusion // ""), .html_url] | @tsv')
+    return [tuple(line.split('\t')) for line in out.splitlines() if line.count('\t') == 3]
+
+
+def status(repo, sha, name, state, description, link):
+    gh('api', '-X', 'POST', 'repos/%s/statuses/%s' % (repo, sha), '-f', 'state=' + state, '-f', 'context=' + name,
+       '-f', 'description=' + description[:140], '-f', 'target_url=' + link)
+
+
+def report(repo, sha):
+    """Wait for the checks.yml run started on sha and set a status for each of its jobs: 0 once they
+    are set, whatever the jobs concluded, 1 when the run was not found or did not finish in time."""
+    run = dispatched(repo, sha)
+    if not run:
+        print('no run of checks.yml on %s within %d minutes: the pull request\'s checks are not reported'
+              % (sha[:12], FIND // 60))
+        return 1
+    print('checks.yml on %s: run %s' % (sha[:12], run))
+    deadline, announced = now() + FINISH, set()
+    while True:
+        state = gh('api', 'repos/%s/actions/runs/%s' % (repo, run), '--jq', '.status').strip()
+        found = jobs(repo, run)
+        if state == 'completed':
+            break
+        # pending for each job as it is listed: the jobs of a workflow checks.yml calls (contract / ...,
+        # family / ...) are listed only once the run has reached them
+        for name, _, _, link in found:
+            if name not in announced:
+                status(repo, sha, name, 'pending', 'checks.yml is running on this commit', link)
+                announced.add(name)
+        if now() >= deadline:
+            for name, _, _, link in found:
+                status(repo, sha, name, 'error', 'checks.yml had not finished after %d minutes' % (FINISH // 60),
+                       link)
+            print('run %s had not finished after %d minutes' % (run, FINISH // 60))
+            return 1
+        sleep(POLL)
+    for name, _, conclusion, link in found:
+        status(repo, sha, name, STATES.get(conclusion, 'error'),
+               'checks.yml on this commit, started by release-pr.yml: %s' % (conclusion or 'no verdict'), link)
+        print('  %s: %s' % (name, conclusion or 'no verdict'))
+    print('reported %d job(s) of checks.yml on the pull request' % len(found))
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--dry-run', action='store_true')
@@ -240,9 +329,10 @@ def main():
         url = gh('pr', 'create', '--base', 'main', '--head', BRANCH, '--title', 'Release %s' % next_version,
                  '--body', text).strip()
         print('opened %s' % url)
+    sha = git('rev-parse', 'HEAD').strip()
     gh('workflow', 'run', 'checks.yml', '--ref', BRANCH)
     print('started checks.yml on %s' % BRANCH)
-    return 0
+    return report(repo, sha)
 
 
 if __name__ == '__main__':
