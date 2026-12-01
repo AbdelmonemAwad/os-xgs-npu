@@ -3,12 +3,16 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
 #
-"""tools/behaviour/run.py against a made-up plugin and a stand-in for ssh, no appliance: each test sent as
-`env ... sh -s`, a line csh reads, in the order state, test, restore; restore sent after a test that
-failed, could not measure or ran out of time, and not after one the box lacks what it needs for; a
-config.xml left changed found, and one put back not; a test whose header lacks a field refused before
-anything is sent; a box that cannot be reached; --only, --check, --local, --json and --log; the exit
-codes; and tools/behaviour/template.sh passing as it is.
+"""tools/behaviour/run.py against a made-up plugin, a stand-in for ssh and stand-ins for the FreeBSD commands
+the runner reads a box with, no appliance: each step sent as `env ... lockf ... timeout ... sh -s`, a line
+csh reads, in the order state, test, restore; restore sent after a test that failed, could not measure or
+was cut at --timeout, and not after one the box lacks what it needs for; restore held back until a test
+whose ssh was cut has ended on the box; config.xml kept before state and read after restore, one left
+changed failed and put back, one put back by the test passed; the backups put back without a failure; an
+interface or a jail a test left behind found; a box not read before (nothing sent) or after; a test whose
+header lacks a field refused before anything is sent; nothing in a test reading the rest of it as its
+input; --only, --check, --local, --json and --log; the exit codes; and tools/behaviour/template.sh passing
+as it is.
 
     python3 tools/test-behaviour.py
 """
@@ -28,21 +32,81 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RUN = os.path.join(HERE, 'behaviour', 'run.py')
 TEMPLATE = os.path.join(HERE, 'behaviour', 'template.sh')
 
-# Stands in for ssh: notes the box, the remote line and the step, then runs the line with sh here, the
-# test's text on standard input as ssh would pass it. The box "unreachable" is ssh failing to connect.
+# Stands in for ssh: notes the box, the test, the step or the runner's own job and the remote line, then
+# runs the line with sh here, the test's text on standard input as ssh would pass it. The line runs as it
+# would on the box: in a session of its own, which a kill of this ssh does not reach. The box
+# "unreachable", or any box once $BOX_ROOT/gone is there, is ssh failing to connect; on the box "drops"
+# the session of a test step is cut half a second in, the step going on there with its output lost.
 FAKE_SSH = '''
-import os, re, subprocess, sys
+import os, re, subprocess, sys, time
 box, remote = sys.argv[-2], sys.argv[-1]
 data = sys.stdin.buffer.read()
-step = re.search(r'STEP=(\\w+)', remote)
-name = re.search(r'BEHAVIOUR=(\\S+)', remote)
+step = re.search(r'\\bSTEP=(\\S+)', remote)
+job = re.search(r'\\bJOB=(\\S+)', remote)
+name = re.search(r'\\bBEHAVIOUR=(\\S+)', remote)
 with open(os.environ['FAKE_SSH_LOG'], 'a') as f:
-    f.write('%s\\t%s\\t%s\\t%s\\n' % (box, name.group(1) if name else '-', step.group(1) if step else 'look', remote))
-if box == 'unreachable':
-    sys.stderr.write('ssh: connect to host unreachable port 22: No route to host\\n')
+    f.write('%s\\t%s\\t%s\\t%s\\n' % (box, name.group(1) if name else '-',
+                                    step.group(1) if step else job.group(1) if job else '-', remote))
+if box == 'unreachable' or os.path.exists(os.path.join(os.environ['BOX_ROOT'], 'gone')):
+    sys.stderr.write('ssh: connect to host %s port 22: No route to host\\n' % box)
     sys.exit(255)
-sys.exit(subprocess.run(['sh', '-c', remote], input=data).returncode)
+drop = box == 'drops' and step is not None and step.group(1) == 'test'
+out = subprocess.DEVNULL if drop else subprocess.PIPE
+p = subprocess.Popen(['sh', '-c', remote], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT,
+                     start_new_session=True)
+p.stdin.write(data)
+p.stdin.close()
+if drop:
+    time.sleep(0.5)
+    sys.stderr.write('Connection to drops closed by remote host.\\n')
+    sys.exit(255)
+sys.stdout.buffer.write(p.stdout.read())
+sys.exit(p.wait())
 '''
+
+# Stands in for FreeBSD's lockf(1) where there is none: -k, -s, -n and -w taken and left, -t its wait,
+# then the file, held with flock(2) while the command runs; 75 when the wait runs out.
+FAKE_LOCKF = '''
+import fcntl, os, subprocess, sys, time
+args = sys.argv[1:]
+wait = None
+while args and args[0].startswith('-'):
+    a = args.pop(0)
+    if a == '-t':
+        wait = float(args.pop(0))
+fd = os.open(args.pop(0), os.O_RDWR | os.O_CREAT, 0o600)
+until = None if wait is None else time.monotonic() + wait
+while True:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        break
+    except BlockingIOError:
+        if until is not None and time.monotonic() >= until:
+            sys.stderr.write('lockf: already locked\\n')
+            sys.exit(75)
+        time.sleep(0.05)
+sys.exit(subprocess.call(args))
+'''
+
+# Stands in for a command the runner reads a box with: prints the file named after the command and its
+# words under $BOX_ROOT/runtime, and fails when there is none.
+FAKE_READ = '''#!/bin/sh
+f="$BOX_ROOT/runtime/$(basename "$0")${*:+ $*}"
+[ -f "$f" ] || exit 1
+cat "$f"
+'''
+READS = ('pfctl', 'kldstat', 'ifconfig', 'jls', 'ps', 'ipfw', 'dnctl')
+RUNTIME = {
+    'pfctl -sr': 'pass in all\nblock in all\n',
+    'pfctl -sn': '',
+    'pfctl -sA': '',
+    'pfctl -sT': 'bogons\nvirusprot\n',
+    'kldstat': 'Id Refs Address                Size Name\n 1   20 0xffffffff80200000  1f3c6c8 kernel\n'
+               ' 2    1 0xffffffff82200000    5d8b8 pf.ko\n',
+    'ifconfig -l': 'em0 lo0\n',
+    'jls name': '',
+    'ps -A -o ppid= -o comm=': '    0 kernel\n    1 cron\n    1 sshd\n  512 sh\n',
+}
 
 
 def test_file(name, state='echo "have: everything"', test='echo "measured: 10:5"',
@@ -67,6 +131,16 @@ TESTS = {
                             state='cp "$BOX_ROOT/config.xml" "$BOX_ROOT/kept.xml"',
                             test='echo "<changed/>" >> "$BOX_ROOT/config.xml"\necho "measured: 3:3"',
                             restore='mv -f "$BOX_ROOT/kept.xml" "$BOX_ROOT/config.xml"'),
+    'j-backups': test_file('j-backups', test='rm "$BOX_ROOT/backup/config-1.xml"\n'
+                                             'echo "<saved/>" > "$BOX_ROOT/backup/config-3.xml"\n'
+                                             'echo "measured: 2:2"'),
+    'k-leftover': test_file('k-leftover', test='echo "em0 epair0a lo0" > "$BOX_ROOT/runtime/ifconfig -l"\n'
+                                               'echo "bt_quota_c" > "$BOX_ROOT/runtime/jls name"\n'
+                                               'echo "measured: 4:4"'),
+    # A command that reads its standard input: given the rest of the script, it would take it whole. sh
+    # reads a script from a pipe a block at a time, so the file is made longer than a block.
+    'm-reads-input': test_file('m-reads-input', test='got=$(cat)\necho "read: [${got}]"') +
+                     '# more of the script, past what sh reads from a pipe at once\n' * 600,
 }
 
 
@@ -79,31 +153,56 @@ class Runner(unittest.TestCase):
         with open(os.path.join(self.tree, 'Makefile'), 'w') as f:
             f.write('PLUGIN_NAME=\t\tsample\nPLUGIN_VERSION=\t\t1.0\n')
         for name, text in TESTS.items():
-            with open(os.path.join(self.tree, 'tests', 'behaviour', name + '.sh'), 'w', newline='\n') as f:
-                f.write(text)
+            self.add_test(name, text)
         shutil.copy(TEMPLATE, os.path.join(self.tree, 'tests', 'behaviour', 'template.sh'))
         self.box = os.path.join(self.tmp, 'box')
-        os.makedirs(self.box)
+        os.makedirs(os.path.join(self.box, 'backup'))
+        os.makedirs(os.path.join(self.box, 'runtime'))
         self.conf = os.path.join(self.box, 'config.xml')
         with open(self.conf, 'w') as f:
             f.write('<opnsense/>\n')
+        for n in (1, 2):
+            with open(os.path.join(self.box, 'backup', 'config-%d.xml' % n), 'w') as f:
+                f.write('<opnsense>%d</opnsense>\n' % n)
+        for read, text in RUNTIME.items():
+            with open(os.path.join(self.box, 'runtime', read), 'w') as f:
+                f.write(text)
+        self.bin = os.path.join(self.tmp, 'bin')
+        os.makedirs(self.bin)
+        for cmd in READS:
+            self.script(os.path.join(self.bin, cmd), FAKE_READ)
+        self.script(os.path.join(self.bin, 'lockf'), '#!%s\n%s' % (sys.executable, FAKE_LOCKF))
         self.fake = os.path.join(self.tmp, 'fake_ssh.py')
         with open(self.fake, 'w') as f:
             f.write(FAKE_SSH)
+        self.keep = os.path.join(self.tmp, 'keep')
+        self.lock = os.path.join(self.tmp, 'behaviour.lock')
         self.log = os.path.join(self.tmp, 'ssh.log')
         open(self.log, 'w').close()
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    @staticmethod
+    def script(path, text):
+        with open(path, 'w', newline='\n') as f:
+            f.write(text)
+        os.chmod(path, 0o755)
+
+    def add_test(self, name, text):
+        with open(os.path.join(self.tree, 'tests', 'behaviour', name + '.sh'), 'w', newline='\n') as f:
+            f.write(text)
+
     def run_it(self, *args, box='appliance', tree=None):
-        env = dict(os.environ, FAKE_SSH_LOG=self.log, BOX_ROOT=self.box)
+        env = dict(os.environ, FAKE_SSH_LOG=self.log, BOX_ROOT=self.box,
+                   PATH=self.bin + os.pathsep + os.environ.get('PATH', ''))
         cmd = [sys.executable, RUN, tree or self.tree]
         if box:
             cmd.append(box)
-        cmd += ['--ssh', '%s %s' % (shlex.quote(sys.executable), shlex.quote(self.fake)), '--conf', self.conf]
+        cmd += ['--ssh', '%s %s' % (shlex.quote(sys.executable), shlex.quote(self.fake)), '--conf', self.conf,
+                '--keep', self.keep, '--lock', self.lock]
         cmd += list(args)
-        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=120)
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=180)
         return p.returncode, p.stdout.decode('utf-8', 'replace')
 
     def calls(self):
@@ -112,6 +211,10 @@ class Runner(unittest.TestCase):
 
     def steps_of(self, name):
         return [c[2] for c in self.calls() if c[1] == name]
+
+    def read(self, *path):
+        with open(os.path.join(self.box, *path)) as f:
+            return f.read()
 
     @staticmethod
     def split(out):
@@ -128,10 +231,11 @@ class Runner(unittest.TestCase):
         want = {'a-pass': ('PASS', None), 'b-differs': ('FAIL', 'differs'), 'c-skip': ('SKIP', 'needs'),
                 'd-restore-fails': ('FAIL', 'restore'), 'e-leaves-config': ('FAIL', 'config'),
                 'f-timeout': ('FAIL', 'timeout'), 'g-bad-header': ('FAIL', 'header'),
-                'h-error': ('FAIL', 'error'), 'i-put-back': ('PASS', None), 'template': ('PASS', None)}
-        self.assertEqual({k: (v['status'], v['why']) for k, v in by.items()}, want)
+                'h-error': ('FAIL', 'error'), 'i-put-back': ('PASS', None), 'j-backups': ('PASS', None),
+                'k-leftover': ('FAIL', 'leftover'), 'm-reads-input': ('PASS', None), 'template': ('PASS', None)}
+        self.assertEqual({k: (v['status'], v['why']) for k, v in by.items()}, want, out)
         self.assertEqual((summary['plugin'], summary['box']), ('os-sample', 'appliance'))
-        self.assertEqual((summary['passed'], summary['failed'], summary['skipped']), (3, 6, 1))
+        self.assertEqual((summary['passed'], summary['failed'], summary['skipped']), (5, 7, 1))
         # one line a test, in the tests' order, its last line or why
         self.assertEqual(len(lines), len(want), out)
         self.assertEqual(lines[0], 'PASS  os-sample/a-pass: counted: 10:5')
@@ -140,27 +244,66 @@ class Runner(unittest.TestCase):
         self.assertIn('PASS  os-sample/template: measured: nothing - a template', lines)
         self.assertIn('restore: exit 1 - the rule would not go', by['d-restore-fails']['detail'])
         self.assertIn('test: exit 3 - could not start the jail', by['h-error']['detail'])
+        self.assertIn('test: cut at --timeout on the box', by['f-timeout']['detail'])
         self.assertIn('no "# restore:" line', by['g-bad-header']['detail'])
+        # config.xml: left changed, failed and put back; put back by the test, passed
         self.assertIs(by['e-leaves-config']['config_same'], False)
+        self.assertEqual(by['e-leaves-config']['put_back'], ['config.xml'])
+        self.assertIn('put back from the runner\'s copy', by['e-leaves-config']['detail'])
+        self.assertEqual(self.read('config.xml'), '<opnsense/>\n')
         self.assertIs(by['i-put-back']['config_same'], True)
         self.assertEqual(by['i-put-back']['detail'], 'measured: 3:3')
-        # state -> test -> restore, restore after a failure and a timeout; nothing after a skip; a bad
-        # header never sent at all
-        for name in ('a-pass', 'b-differs', 'd-restore-fails', 'e-leaves-config', 'f-timeout', 'h-error',
-                     'i-put-back', 'template'):
-            self.assertEqual(self.steps_of(name), ['state', 'test', 'restore'], name)
-        self.assertEqual(self.steps_of('c-skip'), ['state'])
+        # the backups put back, one made since removed, one removed taken back; the test still passes
+        self.assertEqual(by['j-backups']['put_back'], ['the backups, 1 made since removed'])
+        self.assertEqual(by['j-backups']['detail'],
+                         'measured: 2:2 (put back by the runner: the backups, 1 made since removed)')
+        self.assertEqual(sorted(os.listdir(os.path.join(self.box, 'backup'))), ['config-1.xml', 'config-2.xml'])
+        self.assertEqual(self.read('backup', 'config-1.xml'), '<opnsense>1</opnsense>\n')
+        # what runs: an interface and a jail left behind, each named
+        self.assertIn('left changed on the box: interfaces +epair0a; jails +bt_quota_c', by['k-leftover']['detail'])
+        self.assertEqual(by['k-leftover']['left']['interfaces'], ['em0 lo0', 'em0 epair0a lo0'])
+        # a command reading its standard input reads nothing of the script
+        self.assertEqual(by['m-reads-input']['detail'], 'read: []')
+        # state -> test -> restore with the runner's own reads around them; restore after a failure and
+        # a timeout; nothing after a skip but the copy taken away; a bad header never sent at all
+        steps = ['look', 'keep', 'state', 'test', 'restore', 'look', 'clean']
+        for name in ('a-pass', 'b-differs', 'd-restore-fails', 'f-timeout', 'h-error', 'i-put-back', 'k-leftover',
+                     'm-reads-input', 'template'):
+            self.assertEqual(self.steps_of(name), steps, name)
+        put_back = ['look', 'keep', 'state', 'test', 'restore', 'look', 'put-back', 'look', 'clean']
+        self.assertEqual(self.steps_of('e-leaves-config'), put_back)
+        self.assertEqual(self.steps_of('j-backups'), put_back)
+        self.assertEqual(self.steps_of('c-skip'), ['look', 'keep', 'state', 'clean'])
         self.assertEqual(self.steps_of('g-bad-header'), [])
         self.assertTrue(os.path.exists(os.path.join(self.box, 'f-restored')))
-        self.assertLess(took, 25, 'the timed-out test was not cut at --timeout')
-        # every remote line is one a csh reads as it is: env, plain words, sh -s
+        self.assertLess(took, 60, 'the timed-out test was not cut at --timeout')
+        # every remote line is one a csh reads as it is: env, plain words, lockf, timeout, sh -s
         for box, _, _, remote in self.calls():
             self.assertEqual(box, 'appliance')
-            self.assertRegex(remote, r'^env( [A-Z]+=[A-Za-z0-9_./-]+)+ sh -s$')
-        # the box read before state and after restore: config.xml, the OPNsense version, the plugin
-        self.assertEqual(sorted(by['a-pass']['box']), ['conf', 'opnsense', 'plugin'])
+            self.assertRegex(remote, r'^env( [A-Z]+=[A-Za-z0-9_./-]+)+ lockf -k -t \d+ [A-Za-z0-9_./-]+ '
+                                     r'timeout -k 5 \d+ sh -s$')
+        # the box read before state: config.xml, its backups, the OPNsense version, the plugin, what runs
+        self.assertEqual(sorted(by['a-pass']['box']),
+                         ['backup', 'conf', 'daemons', 'dummynet', 'interfaces', 'ipfw', 'jails', 'modules',
+                          'opnsense', 'pf-anchors', 'pf-nat', 'pf-rules', 'pf-tables', 'plugin'])
         self.assertEqual(by['a-pass']['box']['plugin'], 'not installed')
-        self.assertEqual(sum(1 for c in self.calls() if c[2] == 'look'), 2 * 8 + 1)
+        self.assertEqual(by['a-pass']['box']['pf-rules'], '2')
+        self.assertEqual(by['a-pass']['box']['modules'].split(), ['kernel', 'pf.ko'])
+        self.assertEqual(by['a-pass']['box']['daemons'].split(), ['cron', 'sshd'])
+        self.assertEqual(by['a-pass']['box']['ipfw'], 'not loaded')
+        # the runner's copies are gone once each test is back
+        self.assertEqual(os.listdir(self.keep), [])
+
+    def test_restore_waits_for_a_cut_session(self):
+        self.add_test('n-slow', test_file('n-slow', test='sleep 2\necho ended >> "$BOX_ROOT/order"',
+                                          restore='echo restored >> "$BOX_ROOT/order"'))
+        rc, out = self.run_it('--only', 'n-slow', '--timeout', '10', box='drops')
+        self.assertEqual(rc, 1, out)
+        t = self.split(out)[1]['tests'][0]
+        self.assertEqual((t['status'], t['why']), ('FAIL', 'error'), out)
+        self.assertIn('test: exit 255, ssh: the box not reached or the session cut', t['detail'])
+        # the test went on on the box after its session was cut, and restore waited for it
+        self.assertEqual(self.read('order').split(), ['ended', 'restored'])
 
     def test_only_and_exit_codes(self):
         self.assertEqual(self.run_it('--only', 'a-pass')[0], 0)
@@ -171,14 +314,33 @@ class Runner(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn('no such test: no-such', out)
         self.assertEqual(self.run_it(box=None)[0], 2)
+        rc, out = self.run_it('--keep', 'relative/dir')
+        self.assertEqual(rc, 2)
+        self.assertIn('not a plain absolute path', out)
 
     def test_unreachable_box(self):
         rc, out = self.run_it('--only', 'a-pass', box='unreachable')
         self.assertEqual(rc, 1)
         t = self.split(out)[1]['tests'][0]
-        self.assertEqual((t['status'], t['why']), ('FAIL', 'error'))
-        self.assertIn('state: exit 255, the box not reached', t['detail'])
+        self.assertEqual((t['status'], t['why']), ('FAIL', 'look'))
+        self.assertIn('not read before the test, nothing sent', t['detail'])
+        self.assertIn('look: exit 255, ssh: the box not reached', t['detail'])
         self.assertEqual(t['box'], {})
+        # the box not read: nothing else sent to it
+        self.assertEqual(self.steps_of('a-pass'), ['look'])
+
+    def test_box_lost_after_the_test(self):
+        self.add_test('l-lost', test_file('l-lost', restore='touch "$BOX_ROOT/gone"'))
+        rc, out = self.run_it('--only', 'l-lost')
+        self.assertEqual(rc, 1, out)
+        t = self.split(out)[1]['tests'][0]
+        self.assertEqual((t['status'], t['why']), ('FAIL', 'look'))
+        self.assertIn('not read after the test, config.xml and what runs unchecked', t['detail'])
+        self.assertIn(os.path.join(self.keep, 'os-sample-l-lost'), t['detail'])
+        self.assertIsNone(t['config_same'])
+        # the copy is left on the box, not cleaned away
+        self.assertEqual(self.steps_of('l-lost'), ['look', 'keep', 'state', 'test', 'restore', 'look'])
+        self.assertTrue(os.path.exists(os.path.join(self.keep, 'os-sample-l-lost', 'config.xml')))
 
     def test_check(self):
         rc, out = self.run_it('--check', box=None)
@@ -206,16 +368,22 @@ class Runner(unittest.TestCase):
     def test_local_json_and_log(self):
         out_json = os.path.join(self.tmp, 'summary.json')
         logs = os.path.join(self.tmp, 'logs')
-        rc, out = self.run_it('--only', 'a-pass', '--local', '--json', out_json, '--log', logs, box='here')
-        self.assertEqual(rc, 0, out)
+        rc, out = self.run_it('--only', 'e-leaves-config', '--only', 'a-pass', '--local', '--json', out_json,
+                              '--log', logs, box='here')
+        self.assertEqual(rc, 1, out)
         self.assertEqual(self.calls(), [], 'a --local run went through ssh')
         with open(out_json) as f:
             summary = json.load(f)
         self.assertEqual(summary, self.split(out)[1])
         self.assertEqual(summary['box'], 'here')
         self.assertTrue(re.match(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$', summary['finished']))
+        by = {t['name']: t for t in summary['tests']}
+        self.assertEqual((by['a-pass']['status'], by['e-leaves-config']['why']), ('PASS', 'config'))
+        self.assertEqual(self.read('config.xml'), '<opnsense/>\n')
         self.assertEqual(sorted(os.listdir(logs)),
-                         ['os-sample-a-pass-restore.txt', 'os-sample-a-pass-state.txt', 'os-sample-a-pass-test.txt'])
+                         ['os-sample-a-pass-restore.txt', 'os-sample-a-pass-state.txt', 'os-sample-a-pass-test.txt',
+                          'os-sample-e-leaves-config-restore.txt', 'os-sample-e-leaves-config-state.txt',
+                          'os-sample-e-leaves-config-test.txt'])
         with open(os.path.join(logs, 'os-sample-a-pass-test.txt')) as f:
             self.assertEqual(f.read(), 'counted: 10:5\n')
 

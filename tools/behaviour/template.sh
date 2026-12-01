@@ -9,8 +9,9 @@
 # needs:     what the box must have for the test to run; state says when it lacks it
 # restore:   what the test changes on the box, and how restore puts it back
 #
-# The start of a plugin's tests/behaviour/<name>.sh. tools/behaviour/run.py sends it three times, as
-# `env STEP=state|test|restore BEHAVIOUR=<name> sh -s`: docs/behaviour-tests.md.
+# The start of a plugin's tests/behaviour/<name>.sh. tools/behaviour/run.py sends it to sh three times,
+# STEP set to state, test and restore and BEHAVIOUR to <name>, standard input /dev/null:
+# docs/behaviour-tests.md.
 
 W=/tmp/behaviour-${BEHAVIOUR:-template}
 

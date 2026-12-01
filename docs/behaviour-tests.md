@@ -38,21 +38,40 @@ The body is one `case` on `STEP`, which the runner sets, with `BEHAVIOUR` set to
 | `test` | makes the state, measures, judges; its last line of output is the result's line | 0 when the behaviour is the one relied on; 1 when it is not; anything else when it could not be measured |
 | `restore` | puts back what `state` kept and takes away what `test` made | 0 when the appliance is as `state` found it |
 
-The runner sends each step as `env STEP=<step> BEHAVIOUR=<name> sh -s` with the file on standard
-input, in the order `state`, `test`, `restore`: what the appliance has and what will be needed to put
-it back is kept before anything is changed. The root shell on an appliance is csh, and that line is all
-it is asked to read: the script itself is always run by `sh`. `restore` is sent after every test that started, whatever the test
-answered, a test that ran out of time included, so it must hold wherever the test stopped and when it
-is sent twice. A test the appliance lacks something for gets `state` only.
+The runner sends the steps in the order `state`, `test`, `restore`, each with the file on standard
+input: what the appliance has and what will be needed to put it back is kept before anything is
+changed. Over ssh a step is the line
+
+    env STEP=<step> BEHAVIOUR=<name> lockf -k -t <wait> /tmp/behaviour.lock timeout -k 5 <seconds> sh -s
+
+The root shell on an appliance is csh, and that line is all it is asked to read: the script itself is
+always run by `sh`. `timeout` cuts the step on the appliance at `--timeout`, whatever happens to the
+ssh session, and the lock makes each step wait there until the one before it has ended: a `restore`
+sent after a session that was cut does not run beside a test still going. The file is sent as one
+`{ ... } < /dev/null` group, so `sh` has read the whole of it before any of it runs, and a command in
+it that reads its standard input - `nc` with nothing piped in, `read`, `cat` with no file - gets
+nothing rather than the rest of the script. `restore` is sent after every test that started, whatever
+the test answered, a test cut at `--timeout` included, so it must hold wherever the test stopped and
+when it is sent twice. A test the appliance lacks something for gets `state` only.
 
 What makes a good one:
 
 - **Its own state, not the appliance's.** A test that needs a connection makes one it controls, in
   jails or on interfaces it creates, rather than reading the traffic that happens to be there. A test
   that has to change the configuration keeps `/conf/config.xml` in `state` and puts it back in
-  `restore`; the runner reads a checksum of `config.xml` before `state` and after `restore`, and a
-  test that leaves it changed fails even when the behaviour held.
-- **Short.** A step that takes longer than `--timeout` (300 seconds unless it is given) is cut.
+  `restore`, reloading what it changed.
+- **Everything back.** The runner checks it: before `state` and after `restore` it reads
+  `config.xml`'s checksum, the list of `/conf/backup`, pf's rule and NAT counts, anchors and tables,
+  ipfw's rules and dummynet's pipes and queues where they are loaded, the kernel modules, the
+  interfaces, the jails, and the daemons - the processes whose parent is init. A test after which any
+  of these is not as it was fails, even when the behaviour held: `config` for `config.xml`,
+  `leftover` for the rest, with what changed. The runner also keeps its own copy of `config.xml` and
+  a tar of `/conf/backup` before `state`, in `/root/behaviour-keep` (`--keep`), and puts back what the
+  test did not: `config.xml` by a copy and a rename, with nothing reloaded, and the backups as they
+  were - a backup made by a save the test put back is not a failure. The copy is taken away once the
+  appliance is back; the empty `/root/behaviour-keep` and the lock file `/tmp/behaviour.lock` stay.
+- **Short.** A step that takes longer than `--timeout` (300 seconds unless it is given) is cut on the
+  appliance, or by the runner itself with `--local`.
 - **Judged in the test.** The figures go in the output, and the verdict is the exit: the runner does
   not read numbers.
 - **Plain shell.** FreeBSD's base system and what OPNsense installs are all there is: `sh`, `awk`,
@@ -74,13 +93,17 @@ root by key:
 `<appliance>` is what ssh is given: a name from `~/.ssh/config`, or `root@<address>`. `--ssh` replaces
 the ssh command when it needs options of its own, and `--local` runs every step on this machine with
 `sh`, for a run on the appliance itself. Before `state` and after `restore` the runner reads the
-appliance's OPNsense version, the plugin's `installed.json` and the checksum of `config.xml`.
+appliance's OPNsense version, the plugin's `installed.json` and what is listed under "Everything
+back" above. An appliance it cannot read before a test gets nothing sent, and the test fails as
+`look`; one it cannot read after leaves the runner's copy of `config.xml` where `--keep` says, and the
+test fails as `look` too.
 
 It prints one line per test - `PASS`, `FAIL` or `SKIP`, the plugin and the test, and the test's last
 line or why it failed - and then the summary in JSON: each test's header, its status, why it failed
-(`differs`, `error`, `timeout`, `restore`, `config` or `header`), each step's exit, and what the
-appliance said before it. It exits 0 when every test passed, 1 when one failed, 3 when none failed and
-one was skipped, and 2 when it was called wrongly.
+(`differs`, `error`, `timeout`, `restore`, `config`, `leftover`, `look`, `keep` or `header`), each
+step's exit, what changed and what the runner put back, and what the appliance said before it. It
+exits 0 when every test passed, 1 when one failed, 3 when none failed and one was skipped, and 2 when
+it was called wrongly.
 
 ## The canary
 
