@@ -9665,6 +9665,21 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_MPSAFE, sc, 0,
 	    octep_sysctl_dp_module_media, "A",
 	    "what the module in each cage is: '<interface> <subtype at 1G> <subtype at 10G>', 0 unread");
+	/*
+	 * A loader tunable as well, so that a box whose NetAgent the reads beside the rotation trouble
+	 * can have the old poll back from its first tick, without a downgrade. The softc is zeroed at
+	 * attach, so the default is written here, where the knob is published, and a tunable set at
+	 * the loader then overrides it.
+	 */
+	sc->dp_link_extra = OCTEP_DP_LINK_EXTRA;
+	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "link_extra",
+	    CTLFLAG_RWTUN, &sc->dp_link_extra, 0,
+	    "front ports a tick of the link poll reads besides the rotation's port and the lagg "
+	    "members: a port that lost its link while a connection in hardware left by it first, then "
+	    "the ports a connection in hardware leaves by, in turn. " __XSTRING(OCTEP_DP_LINK_EXTRA)
+	    " by default; 0 is the link poll of 0.2.0-alpha.1.3, the rotation and the lagg members "
+	    "alone, for a comparison and as the way back. Read each tick; also a loader tunable "
+	    "(dev.octep.0.dp.link_extra)");
 	SYSCTL_ADD_PROC(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "lif_counted",
 	    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_MPSAFE, sc, 0,
 	    octep_sysctl_dp_lif_counted, "A",
@@ -13895,36 +13910,164 @@ octep_dp_link_change(struct octep_softc *sc, struct octep_dp_if *dif, int up)
 		octep_dp_port_down(sc, dif);
 }
 
+/*
+ * The front ports a connection in hardware leaves by, one bit each by its place in dp_if: every
+ * port a next hop in use names, told by its logical interface as octep_dp_port_down tells the
+ * directions it takes out. A next hop is in use from the make of the first direction that names
+ * it to the free of the last, so a port carrying nothing in hardware has no bit.
+ *
+ * The walk goes as far as the highest index ever handed out, under the lock, as octep_nhop_get's
+ * does for every connection made: one entry for each way of leaving, a few on a firewall and one
+ * for each neighbour on a large LAN. Once a tick.
+ */
+CTASSERT(OCTEP_DP_IF_MAX <= 32);	/* octep_dp_link_carriers answers a bit a port */
+
+static uint32_t
+octep_dp_link_carriers(struct octep_softc *sc)
+{
+	const struct octep_nhop_ent *e;
+	uint32_t carry, j, k, nif;
+
+	carry = 0;
+	mtx_lock(&sc->mtx);
+	nif = sc->dp_nif < OCTEP_DP_IF_MAX ? sc->dp_nif : OCTEP_DP_IF_MAX;
+	for (k = 2; k < sc->dp_nhop_hi && k < OCTEP_NHOP_MAX; k++) {
+		e = &sc->dp_nhop[k];
+		if (!e->used)
+			continue;
+		for (j = 0; j < nif; j++)
+			if (sc->dp_if[j].ifp != NULL &&
+			    sc->dp_if[j].lif_iface != OCTEP_DP_IF_PORT_AUTO &&
+			    sc->dp_if[j].lif_iface == e->iface)
+				carry |= 1u << j;
+	}
+	mtx_unlock(&sc->mtx);
+	return (carry);
+}
+
+/*
+ * Whether a port is inside its watch: it lost its link while a connection in hardware left by it,
+ * and neither has its return been seen nor has OCTEP_DP_LINK_WATCH passed since.
+ */
+static int
+octep_dp_link_watched(const struct octep_dp_if *dif)
+{
+
+	return (dif->link_watch_until != 0 && time_uptime < dif->link_watch_until);
+}
+
+/*
+ * A link read that differs from what the stack was told, whichever read it was. A port that loses
+ * its link while a connection in hardware leaves by it is watched from here: its connections are
+ * taken out below, which leaves no next hop naming it, and its return is still to be seen at once,
+ * so a watched port comes first of the ports read beside the rotation (octep_dp_link_extra_next).
+ * The return ends the watch.
+ */
+static void
+octep_dp_link_seen(struct octep_softc *sc, struct octep_dp_if *dif, int up, int carrying)
+{
+
+	if (up)
+		dif->link_watch_until = 0;
+	else if (carrying)
+		dif->link_watch_until = time_uptime + OCTEP_DP_LINK_WATCH;
+	octep_dp_link_change(sc, dif, up);
+}
+
+/*
+ * One read of a port's link, the rotation's or one beside it, and the stack told when it differs.
+ * The read is stamped with the tick whether it came back or not, so a port whose read fails goes to
+ * the back of the turn rather than being asked first again. An error is not a link-down
+ * (octep_dp_link_poll): nothing is told, and the error is returned for the caller to stop at.
+ */
+static int
+octep_dp_link_read(struct octep_softc *sc, struct octep_dp_if *dif, int carrying)
+{
+	int err, up;
+
+	dif->link_read_tick = sc->dp_link_tick;
+	err = octep_nwa_port_link(sc, dif->nwaport, &up);
+	if (err == 0 && up != dif->link)
+		octep_dp_link_seen(sc, dif, up, carrying);
+	return (err);
+}
+
+/*
+ * The next port this tick reads beside the rotation's port and the lagg members, or -1 when none is
+ * left: a port inside its watch before one a connection in hardware leaves by (a bit in carry), and
+ * of the same kind the one whose link was read the longest ago, by the rotation or here, so that
+ * with more of them than dp.link_extra each is read in turn. done has a bit for each port
+ * this tick has read. A lagg member is not one: it is read every tick before these.
+ */
+static int
+octep_dp_link_extra_next(const struct octep_softc *sc, uint32_t carry, uint32_t done)
+{
+	const struct octep_dp_if *m;
+	uint32_t age, best_age, j;
+	int best, best_watched, watched;
+
+	best = -1;
+	best_age = 0;
+	best_watched = 0;
+	for (j = 0; j < sc->dp_nif && j < OCTEP_DP_IF_MAX; j++) {
+		m = &sc->dp_if[j];
+		if (((done >> j) & 1) != 0 || m->ifp == NULL ||
+		    ((struct ifnet *)m->ifp)->if_lagg != NULL)
+			continue;
+		watched = octep_dp_link_watched(m);
+		if (!watched && ((carry >> j) & 1) == 0)
+			continue;
+		age = sc->dp_link_tick - m->link_read_tick;
+		if (best < 0 || watched > best_watched ||
+		    (watched == best_watched && age > best_age)) {
+			best = (int)j;
+			best_watched = watched;
+			best_age = age;
+		}
+	}
+	return (best);
+}
+
 static void
 octep_dp_link_poll(void *arg, int pending __unused)
 {
 	struct octep_softc *sc = arg;
 	struct octep_dp_if *dif;
-	uint32_t i, j;
-	int up, err;
+	uint32_t carry, done, extra, i, j, n;
+	int err, k, lerr;
 
 	if (sc->dp_link_running == 0)
 		return;
 
 	if (sc->dp_nif != 0) {
+		/*
+		 * dp.link_extra, read once a tick: how many ports this tick may read beside the
+		 * rotation's port and the lagg members (OCTEP_DP_LINK_EXTRA by default). 0 is the
+		 * poll of 0.2.0-alpha.1.3: no walk of the next hops, no port read beside those, and
+		 * every lagg member read whatever the reads before it did.
+		 */
+		extra = sc->dp_link_extra;
+		carry = extra != 0 ? octep_dp_link_carriers(sc) : 0;
+		sc->dp_link_tick++;
 		i = sc->dp_link_next % sc->dp_nif;
 		sc->dp_link_next = i + 1;
 		dif = &sc->dp_if[i];
+		done = 1u << i;
+		err = 0;
 		if (dif->ifp != NULL) {
-			err = octep_nwa_port_link(sc, dif->nwaport, &up);
 			/*
 			 * An error is not a link-down. NetAgent can be busy, and reporting a
 			 * carrier loss because one request did not come back would take a
 			 * firewall's interface out from under it for no reason.
 			 *
 			 * It is, however, a fact about the mailbox worth keeping for a moment:
-			 * the filter work at the end of this block is skipped unless this read
-			 * came back, because it would otherwise spend another four seconds
-			 * learning the same thing. Nothing is lost - that work is driven by
-			 * state rather than by events, so the next sweep asks again.
+			 * the filter work at the end of this block, and every read beside the
+			 * rotation after it, are skipped unless this read came back, because
+			 * they would otherwise spend another four seconds each learning the same
+			 * thing. Nothing is lost - that work is driven by state rather than by
+			 * events, so the next tick asks again.
 			 */
-			if (err == 0 && up != dif->link)
-				octep_dp_link_change(sc, dif, up);
+			err = octep_dp_link_read(sc, dif, (int)((carry >> i) & 1));
 			/*
 			 * And the speed, which only means anything while the link is up:
 			 * attribute 0x04 is nominal and a dark port answers 1000 exactly as
@@ -13997,17 +14140,49 @@ octep_dp_link_poll(void *arg, int pending __unused)
 		 * A lagg moves a member's traffic to the others when the member's link goes, and it
 		 * can only once it is told - and the rotation above reaches a port once a sweep,
 		 * sixteen seconds on this appliance: measured 2026-11-15, Port3 taken down at the
-		 * switch was seen 9 s later and its return 15 s later. One link read a tick for each
-		 * port in a lagg, and for no other port; the speed and the filters stay on the
-		 * rotation. ifp->if_lagg is read the way if_bridge is in octep_dp_if_filters.
+		 * switch was seen 9 s later and its return 15 s later. ifp->if_lagg is read the way
+		 * if_bridge is in octep_dp_if_filters.
+		 *
+		 * Then up to dp.link_extra more, in turn (octep_dp_link_extra_next). A port's
+		 * connections in hardware are taken back to the host when its loss is seen, and a
+		 * loss shorter than a sweep can fall between two of its turns: measured 2026-11-15,
+		 * the second XGS 3300's Port6 taken down at its switch for 10 s, not seen, and its
+		 * connections were not taken out. So a port a connection in hardware leaves by is
+		 * read beside the rotation, and one that lost its link while one did comes first,
+		 * until its return is seen or for OCTEP_DP_LINK_WATCH seconds, because the take-out
+		 * leaves nothing in hardware naming it.
+		 *
+		 * Bounded, because the ports that carry can be most of them - a LAN bridge on this
+		 * appliance spans eleven front ports, and each with a host behind it in hardware
+		 * carries - and twelve round trips a second is what the rotation was made to avoid.
+		 * With more ports carrying than the bound they are read in turn, some ticks apart,
+		 * and a loss that falls between two reads of its port is still not seen
+		 * (OCTEP_DP_LINK_EXTRA says how far apart, in ticks).
+		 *
+		 * None of them once the rotation's read has failed, and none after the first that
+		 * fails: a NetAgent that does not answer costs up to four seconds a request, on the
+		 * thread taskqueue every other NetAgent caller waits behind, so a failure costs this
+		 * tick one request beyond the rotation's at most. The speed and the filters stay on
+		 * the rotation, and a port nothing in hardware leaves by is read on the rotation
+		 * alone, as before. With dp.link_extra 0 the lagg members are read as they were
+		 * before any of this, after a failed read too.
 		 */
-		for (j = 0; j < sc->dp_nif; j++) {
+		for (j = 0; (err == 0 || extra == 0) && j < sc->dp_nif; j++) {
 			struct octep_dp_if *m = &sc->dp_if[j];
 
 			if (j == i || m->ifp == NULL || ((struct ifnet *)m->ifp)->if_lagg == NULL)
 				continue;
-			if (octep_nwa_port_link(sc, m->nwaport, &up) == 0 && up != m->link)
-				octep_dp_link_change(sc, m, up);
+			done |= 1u << j;
+			lerr = octep_dp_link_read(sc, m, (int)((carry >> j) & 1));
+			if (extra != 0)
+				err = lerr;
+		}
+		for (n = 0; err == 0 && n < extra; n++) {
+			k = octep_dp_link_extra_next(sc, carry, done);
+			if (k < 0)
+				break;
+			done |= 1u << k;
+			err = octep_dp_link_read(sc, &sc->dp_if[k], (int)((carry >> k) & 1));
 		}
 	}
 

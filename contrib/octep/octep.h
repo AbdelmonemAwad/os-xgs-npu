@@ -2606,6 +2606,15 @@ struct octep_dp_if {
 	uint16_t		 tag;
 	uint32_t		 nwaport;	/* the NetAgent port, which is not always the tag */
 	int			 link;		/* -1 unknown, 0 down, 1 up - polled, see below */
+	/*
+	 * Until when, in time_uptime seconds, this port's link is read every tick although nothing
+	 * else asks for it: set when its link was lost while a connection in hardware left by it,
+	 * 0 once the link is seen again (OCTEP_DP_LINK_WATCH, octep_dp_link_seen). Such ports, and
+	 * those a connection in hardware leaves by, are read in turn, dp.link_extra of them a
+	 * tick at most: link_read_tick is the link poll's dp_link_tick at this port's last link read.
+	 */
+	time_t			 link_watch_until;
+	uint32_t		 link_read_tick;
 	uint32_t		 speed;	/* Mbit/s while the link is up, 0 when it is not */
 	/*
 	 * A cage - every port but the switch's RJ45 sockets, PortN - and what the module in it is:
@@ -3230,6 +3239,34 @@ struct octep_dp_oq {
  * a capture ends, and a capture started again within that finds them still running.
  */
 #define	OCTEP_DP_CAPTURE_HOLD		5
+/*
+ * How long a front port whose link was lost while a connection in hardware left by it stays read
+ * every tick of the link poll, in seconds, unless its link is seen again first
+ * (octep_dp_link_seen). The take-out leaves no next hop naming the port, so without this it would
+ * go back to the rotation's one turn a sweep - sixteen seconds on the second XGS 3300 - and a loss
+ * of five seconds would reach the stack as one of up to twenty-one. A minute: a loss longer than
+ * that is not a blink, and its return is seen within a sweep, as every port's was before.
+ */
+#define	OCTEP_DP_LINK_WATCH		60
+/*
+ * How many front ports a tick of the link poll reads besides the rotation's port and the lagg
+ * members, by default (dp.link_extra; 0 is the poll of 0.2.0-alpha.1.3): ports inside their
+ * OCTEP_DP_LINK_WATCH first, then ports a connection in hardware leaves by, each kind in turn by
+ * the tick of its last read (octep_dp_link_extra_next), so the cost stays the same however many
+ * ports carry. Three: while the WAN and the LAN are the only ports that carry, they and one more
+ * that lost its link are all read every tick; and a tick makes three link reads at most besides
+ * the rotation's and the lagg members', against the twelve the rotation's note refuses
+ * (octep_dp.c, "ONE PORT PER TICK").
+ *
+ * IN TICKS, NOT SECONDS. With more ports carrying than three they are read in turn: with twelve,
+ * a LAN bridge of eleven front ports and the WAN, the reads of one port are up to four ticks
+ * apart, and with all sixteen of the second XGS 3300 up to five (tools/test-link-poll.py). A loss
+ * that falls between two reads of its port is not seen. And a tick is longer than a second: the
+ * poll arms its next run hz after its own work - these reads, the keep-alive, the sweep, the
+ * drain and the IPsec statistics - so five ticks are more than five seconds, and a loss of five
+ * seconds on a port read five ticks apart can fall between two of its reads.
+ */
+#define	OCTEP_DP_LINK_EXTRA		3
 
 static __inline int
 octep_rpc_cmd_is_read(uint32_t cmd)
@@ -3429,9 +3466,19 @@ struct octep_softc {
 	 * One port per tick rather than all of them, because twelve round trips at once would put
 	 * a burst of traffic on a control channel that a single misread wedges. At one a second a
 	 * change is visible within twelve, which is faster than a cable gets replugged.
+	 *
+	 * But not fast enough for a port something depends on, so a lagg member is also read every
+	 * tick, for its link alone, and so are up to dp_link_extra ports, in turn, of two kinds:
+	 * one that lost its link while a connection in hardware left by it, and one a connection
+	 * in hardware leaves by (octep_dp_link_poll). None of them once the rotation's read has
+	 * failed in that tick, and none after the first that fails. dp_link_tick counts the ticks,
+	 * for the turn. dp_link_extra is dp.link_extra, OCTEP_DP_LINK_EXTRA by default; 0 gives
+	 * the poll of 0.2.0-alpha.1.3 back.
 	 */
 	struct timeout_task	 dp_link_task;
 	uint32_t		 dp_link_next;
+	uint32_t		 dp_link_tick;
+	uint32_t		 dp_link_extra;
 	int			 dp_link_running;
 	int			 sdp_hs_state;
 	int			 sdp_hs_ticks;
