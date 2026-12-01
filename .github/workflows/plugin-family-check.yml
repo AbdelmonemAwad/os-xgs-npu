@@ -1,0 +1,71 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+name: plugin family check
+
+# For a plugin of the family: the appliance models its files name, held to the one table of them at
+# os-xgs-npu's main (website/data/devices.json, written from scripts/xgs/models.py and
+# tools/devices-table.py), and its repository held to family.json there. A model a list of the plugin
+# must offer and does not fails, and so does one the table does not have: the XGS 88 known to one
+# plugin and to no other, or a model run on and still missing from a problem form. tools/check-family.py
+# does the reading; its docstring says what each COVER asks.
+#
+# A plugin's checks.yml calls it as a job of its own:
+#
+#   family:
+#     uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-family-check.yml@main
+#     with:
+#       models: |
+#         .github/ISSUE_TEMPLATE/*.yml:run
+#         src/opnsense/scripts/fanctl/fans.json:octeontx
+#
+# With no input, the plugin's issue forms only: each Appliance list offers every model the project has
+# run, and names no model the table does not have.
+
+on:
+  workflow_call:
+    inputs:
+      models:
+        description: "The plugin's files that list models, a glob a line, each with what it must cover after a colon: run, armada, octeontx or none (several joined by commas)."
+        type: string
+        required: false
+        default: ".github/ISSUE_TEMPLATE/*.yml:run"
+
+permissions:
+  contents: read
+
+jobs:
+  models:
+    name: models and family, against os-xgs-npu
+    runs-on: ubuntu-latest
+    steps:
+      # the plugin, the repository whose checks.yml called this
+      - uses: actions/checkout@v7
+        with:
+          path: plugin
+          persist-credentials: false
+
+      # the source, as main has it: the table, the family and the tool that reads both
+      - uses: actions/checkout@v7
+        with:
+          repository: AbdelmonemAwad/os-xgs-npu
+          ref: main
+          path: source
+          persist-credentials: false
+          sparse-checkout: |
+            family.json
+            tools/check-family.py
+            website/data/devices.json
+          sparse-checkout-cone-mode: false
+
+      - name: The models the plugin names, and its place in the family
+        env:
+          MODELS: ${{ inputs.models }}
+        run: |
+          args=()
+          while IFS= read -r line; do
+            line=$(printf '%s' "${line}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+            if [ -n "${line}" ]; then args+=(--models "${line}"); fi
+          done <<< "${MODELS}"
+          python3 source/tools/check-family.py --source source --plugin plugin --member "${GITHUB_REPOSITORY#*/}" "${args[@]}"

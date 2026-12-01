@@ -34,7 +34,9 @@
 // (README.md): without it GitHub refuses each of their issues, after the allowances are spent.
 const REPOS = new Set(['os-xgs-npu', 'os-fanctl', 'os-frontpanel', 'os-linkhealth', 'os-netreport',
     'os-watchdog', 'os-kernelfollow', 'os-blocklists', 'os-portguard', 'os-fallbackcrypto',
-    'os-trafficpriority', 'os-appcontrol', 'os-useridentity', 'os-quota', 'os-modsecurity']);
+    'os-trafficpriority', 'os-appcontrol', 'os-useridentity', 'os-quota', 'os-modsecurity',
+    'os-configaudit', 'os-whoisonline', 'os-filetypes', 'os-hotspotpolicy', 'os-pimd',
+    'os-sflow', 'os-clientless', 'os-openwisp']);
 const MAX_BYTES = 64 * 1024;
 const PER_APPLIANCE = 20;	// reports a day from one appliance
 const PER_ADDRESS = 60;	// from one sending address

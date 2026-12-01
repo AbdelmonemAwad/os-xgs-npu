@@ -268,7 +268,9 @@
         $('#manualAct').click(function () {
             const parts = ['os-xgs-npu', 'os-fanctl', 'os-frontpanel', 'os-linkhealth', 'os-netreport',
                 'os-watchdog', 'os-kernelfollow', 'os-blocklists', 'os-portguard', 'os-fallbackcrypto',
-                'os-trafficpriority', 'os-appcontrol', 'os-useridentity', 'os-quota', 'os-modsecurity'];
+                'os-trafficpriority', 'os-appcontrol', 'os-useridentity', 'os-quota', 'os-modsecurity',
+                'os-configaudit', 'os-whoisonline', 'os-filetypes', 'os-hotspotpolicy', 'os-pimd',
+                'os-sflow', 'os-clientless', 'os-openwisp'];
             const $part = $('<select class="form-control"/>');
             parts.forEach(function (name) {
                 $part.append($('<option/>').val(name).text(name));

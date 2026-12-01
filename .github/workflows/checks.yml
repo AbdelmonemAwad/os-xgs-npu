@@ -110,6 +110,14 @@ jobs:
       - name: Every file under src/ is installed and uninstalled
         run: python3 tools/check-install-lists.py
 
+      # The project's repositories are family.json's, and the appliance models website/data/devices.json's:
+      # every list that names them here - the Plugins tab, the problem reporter's parts, the relay, About,
+      # the README's and the site's forms, the site's Worker and pages, the issue forms' Appliance lists,
+      # the site's family cards - is held to them. The eight plugins merged on 2026-11-30 were on none of
+      # the lists os-quota had joined ten days before. tools/check-family.py.
+      - name: Every list of the family and of the models is its source's
+        run: python3 tools/check-family.py
+
   reporter:
     name: problem reporter
     runs-on: ubuntu-latest
@@ -121,6 +129,12 @@ jobs:
       # of it, what is sent, and what is held back. tools/test-reporter.py.
       - name: The reporter on the appliance
         run: python3 tools/test-reporter.py
+
+      # tools/check-family.py on a copy of the lists with one changed at a time, and on a made-up
+      # plugin's issue form and model table, as .github/workflows/plugin-family-check.yml runs it for
+      # a plugin. tools/test-check-family.py.
+      - name: The family's and the models' lists, held to their sources
+        run: python3 tools/test-check-family.py
 
       # The support bundle's early-boot.txt: what the early boot hooks said on the console this boot,
       # from dmesg -a with its uptime stamps, the boot before left out (#1045). tools/test-bundle-early.py.

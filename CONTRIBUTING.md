@@ -127,6 +127,14 @@ every file while every citation here goes on reading perfectly plausibly:
 
     python3 tools/check-doc-references.py . --vendor path/to/the/unpacked/sources
 
+The project's repositories are written once, in [family.json](family.json), and the appliance models
+once, in `scripts/xgs/models.py` and `tools/devices-table.py`, which write `website/data/devices.json`.
+`tools/check-family.py` holds every list here that names them to those two: a new plugin goes into
+family.json first, and the check then names each list it has to join - the Plugins tab, the problem
+reporter's parts, the relay, About, the forms tables, the site. A plugin's own checks.yml can call
+`.github/workflows/plugin-family-check.yml`, which holds the models its issue forms and tables name
+to os-xgs-npu's main, and its repository to family.json there.
+
 It does **not** compile the drivers - they cannot be built on a Linux runner - so a green tick says
 nothing about whether the coprocessor is still written to correctly. Nor can it check a claim about
 behaviour. A page saying a module is never loaded, beside a boot hook that loads it, is a defect no

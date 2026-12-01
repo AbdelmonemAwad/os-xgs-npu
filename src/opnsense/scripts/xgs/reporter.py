@@ -208,6 +208,74 @@ PARTS = [
         'kernel': None,
         'paths': ('/OPNsense/ModSecurity/', '/scripts/modsecurity/', '/plugins.inc.d/modsecurity.inc'),
     },
+    {
+        'name': 'os-configaudit',
+        'present': '/usr/local/opnsense/scripts/configaudit',
+        # its audit (audit.py), under "cfgcheck": syslog-ng files "config" and "audit" by name in logs of
+        # their own
+        'tags': ('cfgcheck',),
+        'kernel': None,
+        'paths': ('/OPNsense/ConfigAudit/', '/scripts/configaudit/'),
+    },
+    {
+        'name': 'os-whoisonline',
+        'present': '/usr/local/opnsense/scripts/whoisonline',
+        # its list and its Disconnect, under its own name
+        'tags': ('whoisonline',),
+        'kernel': None,
+        'paths': ('/OPNsense/WhoIsOnline/', '/scripts/whoisonline/'),
+    },
+    {
+        'name': 'os-filetypes',
+        'present': '/usr/local/opnsense/scripts/filetypes',
+        # its rules and their reload (make_rules.py, common.py). Not suricata, OPNsense's own Intrusion
+        # Detection, which carries its rules among every other
+        'tags': ('filetypes',),
+        'kernel': None,
+        'paths': ('/OPNsense/FileTypes/', '/scripts/filetypes/'),
+    },
+    {
+        'name': 'os-hotspotpolicy',
+        'present': '/usr/local/opnsense/scripts/hotspotpolicy',
+        # its scripts and its rules hook, both under its own name
+        'tags': ('hotspotpolicy',),
+        'kernel': None,
+        'paths': ('/OPNsense/HotspotPolicy/', '/scripts/hotspotpolicy/', '/plugins.inc.d/hotspotpolicy.inc'),
+    },
+    {
+        'name': 'os-pimd',
+        'present': '/usr/local/opnsense/scripts/pimd',
+        # pimd, of OPNsense's package pimd, which it runs; its rules hook logs under OPNsense's own name,
+        # "opnsense", as traffic priority's does: those lines are not taken by program
+        'tags': ('pimd',),
+        'kernel': None,
+        'paths': ('/OPNsense/Pimd/', '/scripts/pimd/', '/plugins.inc.d/pimd.inc'),
+    },
+    {
+        'name': 'os-sflow',
+        'present': '/usr/local/opnsense/scripts/sflow',
+        # its agent (agent.py, started by its rc script)
+        'tags': ('sflow',),
+        'kernel': None,
+        'paths': ('/OPNsense/Sflow/', '/scripts/sflow/', '/plugins.inc.d/sflow.inc'),
+    },
+    {
+        'name': 'os-clientless',
+        'present': '/usr/local/opnsense/scripts/clientless',
+        # its bridge (bridge.py, started by its rc script). Not "audit", which its sign-ins are logged
+        # under: that is OPNsense's own audit log's name
+        'tags': ('clientless',),
+        'kernel': None,
+        'paths': ('/OPNsense/Clientless/', '/scripts/clientless/', '/plugins.inc.d/clientless.inc'),
+    },
+    {
+        'name': 'os-openwisp',
+        'present': '/usr/local/opnsense/scripts/openwisp',
+        # its status and its sync (status.py); the OpenWISP server runs elsewhere
+        'tags': ('os-openwisp',),
+        'kernel': None,
+        'paths': ('/OPNsense/OpenWISP/', '/scripts/openwisp/'),
+    },
 ]
 
 # A driver line is a problem when it says something failed. device_printf carries no severity, so

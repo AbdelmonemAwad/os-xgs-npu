@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, createVerify} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import worker, {validate, appJwt} from './worker.js';
 
 const {privateKey, publicKey} = generateKeyPairSync('rsa', {
@@ -408,11 +409,16 @@ await test('wrong method, wrong path, too large, not JSON', async () => {
 const setup = await import('./setup.mjs');
 
 await test('every part the reporter knows is filed, and setup installs the App on each (#794)', async () => {
-    // The reporter's parts (scripts/xgs/reporter.py, PARTS; tools/test-reporter.py holds the lists
-    // together). The last five of 2026-10-25 were refused here until 2026-11-06, every report of theirs
-    // for good; os-trafficpriority joined on 2026-11-17, os-appcontrol, os-useridentity, os-quota and
-    // os-modsecurity on 2026-11-20.
-    assert.equal(setup.REPOS.length, 15);
+    // The reporter's parts: os-xgs-npu and every plugin family.json has built, as tools/check-family.py
+    // reads it ("parts"), and nothing else of the family. The last five of 2026-10-25 were refused here
+    // until 2026-11-06, every report of theirs for good.
+    const family = JSON.parse(readFileSync(new URL('../family.json', import.meta.url), 'utf8')).repositories;
+    const parts = family.filter((m) => m.kind === 'drivers' || (m.kind === 'plugin' && m.built !== false))
+        .map((m) => m.name);
+    assert.deepEqual([...setup.REPOS].sort(), [...parts].sort());
+    for (const m of family) {
+        if (!parts.includes(m.name)) assert.match(validate(report({repo: m.name})), /repositories/, m.name);
+    }
     for (const repo of setup.REPOS) assert.equal(validate(report({repo})), null, repo);
     assert.match(validate(report({repo: 'os-theme-xgs'})), /repositories/);
     const env = environment();
