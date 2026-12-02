@@ -542,6 +542,20 @@ jobs:
       - name: The behaviour tests' runner
         run: python3 tools/test-behaviour.py
 
+      # The plugins' self-check at boot and after updates (docs/selfcheck.md): tools/selfcheck/generate.py
+      # writes its common part into a made-up plugin, a second run changes nothing, a file changed by hand
+      # fails --check, the blocks land where they belong, and the generated test passes in that plugin -
+      # the safe mode, the contract read on a made-up firewall, the dry run's judgement of rules as
+      # OPNsense 26.7 writes them, the status, the hook's reading of the record and the PHP probe.
+      - name: The plugins' self-check kit
+        run: python3 tools/test-selfcheck-kit.py
+
+      # The canary that takes each OPNsense release first (tools/behaviour/canary.py, prepared and not switched
+      # on): the gate on upstream.yml's issue, the update, the behaviour tests after it, what is posted and
+      # when, with stand-ins for the appliance, git and GitHub.
+      - name: The canary
+        run: python3 tools/test-canary.py
+
       # The relay against a stand-in GitHub and an in-memory store, with a key made for the run:
       # the App's signature, an issue for a new fingerprint, a comment for a repeat, the allowance.
       - uses: actions/setup-node@v7

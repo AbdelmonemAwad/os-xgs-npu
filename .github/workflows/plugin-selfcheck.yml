@@ -1,0 +1,46 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+name: plugin self-check kit
+
+# Called by every plugin's own checks.yml, in the jobs tools/selfcheck/generate.py writes there:
+#
+#   selfcheck-kit:
+#     uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-selfcheck.yml@main
+#
+# A plugin's self-check at boot and after updates (docs/selfcheck.md) is in two halves: what is its own -
+# selfcheck.json, its checks in selfcheck.py, what reads its safe mode - and what every plugin shares, which
+# the generator writes into it from here: the core, the PHP probe, the hooks, the hourly look, the configd
+# action, the line in OPNsense's status, the blocks in the installers, the README and checks.yml. This holds
+# the shared half to the generator: a file of it changed by hand, or the plugin's selfcheck.json changed
+# without the generator run, fails here. A change to the kit on this repository's main is followed by the
+# generator run over every plugin, as tools/selfcheck/generate.py says.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  kit:
+    name: the self-check kit's files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: plugin
+          persist-credentials: false
+
+      - uses: actions/checkout@v7
+        with:
+          repository: AbdelmonemAwad/os-xgs-npu
+          ref: main
+          path: .os-xgs-npu
+          sparse-checkout: |
+            tools/selfcheck
+          persist-credentials: false
+
+      - name: The kit's files are what its generator writes from selfcheck.json
+        run: python3 .os-xgs-npu/tools/selfcheck/generate.py --check plugin

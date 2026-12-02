@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+"""The self-check kit (tools/selfcheck, docs/selfcheck.md) on a made-up plugin.
+
+generate.py writes the kit's files into a plugin tree made here - selfcheck.json, contract.json, a firewall
+hook, the installers, a README and a checks.yml, as every plugin of the family has them - and then:
+  - a second run changes nothing, and --check passes;
+  - a generated file changed by hand, or a block of one, fails --check, and a run puts it back;
+  - the blocks land where they belong: the installer's before its self-update record, the removal before
+    its first rm, the hook's function after its header, the README's before the licence, the jobs at the
+    end of checks.yml;
+  - the data has the contract's entries with their parts, what is skipped left out, runtime paths only
+    where mapped; a selfcheck.json that names a part that is not one, or no part at all, is refused;
+  - the generated test (test_selfcheck_core.py) passes in that plugin: the common part held to it.
+
+    python3 tools/test-selfcheck-kit.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GEN = os.path.join(ROOT, 'tools', 'selfcheck', 'generate.py')
+FAILED = []
+
+
+def ok(cond, what):
+    print('%s %s' % ('ok  ' if cond else 'FAIL', what))
+    if not cond:
+        FAILED.append(what)
+
+
+def write(tree, path, text):
+    full = os.path.join(tree, path)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, 'w', encoding='utf-8', newline='\n') as handle:
+        handle.write(text)
+
+
+def read(tree, path):
+    with open(os.path.join(tree, path), encoding='utf-8') as handle:
+        return handle.read()
+
+
+def gen(*args):
+    return subprocess.run([sys.executable, GEN] + list(args), capture_output=True, text=True)
+
+
+SETTINGS = {
+    'selfcheck': 1, 'plugin': 'os-sample', 'scripts': 'sample', 'tag': 'sample', 'title': 'Sample',
+    'location': '/ui/sample', 'status': 'SampleSelfCheck', 'priority': 50,
+    'parts': {'rules': {'name': 'the sample rules', 'label': 'Sample rules', 'off': 'its rules are not registered',
+                        'looks': 'its rules as OPNsense writes them'}},
+    'contract': {'classes:OPNsense\\Firewall\\Plugin': 'rules', 'configd:filter reload': 'rules',
+                 'runtime:/var/run/sample.pid': None},
+    'skip': ['files:/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt'],
+    'firewall': {'part': 'rules', 'marker': 'Sample: ', 'function': 'sample_firewall'},
+}
+CONTRACT = {
+    'contract': 1, 'plugin': 'os-sample',
+    'files': ['/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt', '/usr/local/etc/rc.syshook'],
+    'runtime': ['/var/run/sample.pid', '/var/log/sample'],
+    'classes': {'OPNsense\\Firewall\\Plugin': ['registerFilterRule'], 'OPNsense\\Core\\Config': []},
+    'configd': ['filter reload'],
+    'unchecked': {'/usr/local/opnsense/scripts/xgs': "os-xgs-npu's"},
+}
+HOOK = '''<?php
+
+/*
+ * SPDX-License-Identifier: BSD-2-Clause
+ * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ *
+ * The sample's rules.
+ */
+
+function sample_firewall($fw)
+{
+    if (sample_selfcheck_off('rules')) {
+        return $fw;
+    }
+    try {
+        $fw->registerFilterRule(1, ['type' => 'block', 'from' => '<sample>', 'descr' => 'Sample: a rule']);
+    } catch (\\Throwable $e) {
+        $GLOBALS['sample_selfcheck_error'] = $e->getMessage();
+    }
+    return $fw;
+}
+'''
+SELFCHECK = '''#!/usr/local/bin/python3
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+"""The sample's own checks."""
+import sys
+
+import selfcheck_core as core
+
+
+@core.check('sample-own', 'rules')
+def own():
+    return ''
+
+
+def switch(part, now_off):
+    pass
+
+
+if __name__ == '__main__':
+    sys.exit(core.main(sys.argv[1:], sys.modules[__name__]))
+'''
+INSTALL = '''#!/bin/sh
+set -e
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+cp -R "${HERE}/src/" /usr/local/
+configctl filter reload > /dev/null 2>&1 || true
+
+# What this install is, for the self-update: the commit.
+echo installed
+'''
+UNINSTALL = '''#!/bin/sh
+set -e
+echo removing
+rm -f /usr/local/etc/inc/plugins.inc.d/sample.inc
+rm -rf /usr/local/opnsense/scripts/sample
+rm -f /usr/local/opnsense/service/conf/actions.d/actions_sample.conf
+echo "Sample removed"
+'''
+POST = '''#!/bin/sh
+echo post
+'''
+README = '''# Sample
+
+It samples.
+
+## Licence
+
+BSD-2-Clause.
+'''
+CHECKS = '''name: checks
+on:
+  pull_request:
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+'''
+ACTIONS = '''[apply]
+command:/usr/local/opnsense/scripts/sample/apply.py
+parameters:
+type:script
+message:applying the sample
+'''
+
+
+def plugin(tree):
+    write(tree, 'selfcheck.json', json.dumps(SETTINGS, indent=1))
+    write(tree, 'contract.json', json.dumps(CONTRACT, indent=1))
+    write(tree, 'src/etc/inc/plugins.inc.d/sample.inc', HOOK)
+    write(tree, 'src/opnsense/scripts/sample/selfcheck.py', SELFCHECK)
+    write(tree, 'src/opnsense/service/conf/actions.d/actions_sample.conf', ACTIONS)
+    write(tree, 'install/install.sh', INSTALL)
+    write(tree, 'install/uninstall.sh', UNINSTALL)
+    write(tree, 'pkg/post-install.sh', POST)
+    write(tree, 'README.md', README)
+    write(tree, '.github/workflows/checks.yml', CHECKS)
+
+
+WORK = tempfile.mkdtemp(prefix='selfcheck-kit-')
+try:
+    tree = os.path.join(WORK, 'os-sample')
+    plugin(tree)
+    r = gen(tree)
+    ok(r.returncode == 0 and 'wrote src/opnsense/scripts/sample/selfcheck_core.py' in r.stdout, 'generate.py writes the kit\'s files')
+    ok('"Sample rules"' in r.stdout and 'relies on in OPNsense changed' in r.stdout, 'and says the strings the catalogue needs')
+    before = {p: read(tree, p) for p in ('install/install.sh', 'README.md', '.github/workflows/checks.yml')}
+    r = gen(tree)
+    ok(r.returncode == 0 and ': wrote ' not in r.stdout and ': changed ' not in r.stdout, 'a second run changes nothing')
+    ok(gen('--check', tree).returncode == 0, '--check passes on what it wrote')
+
+    install = read(tree, 'install/install.sh')
+    ok(install.index('selfcheck: begin') < install.index('# What this install is') and
+       install.index('cp -R') < install.index('selfcheck: begin'), 'install.sh: the block after the copy, before the self-update record')
+    uninstall = read(tree, 'install/uninstall.sh')
+    ok(uninstall.index('selfcheck: begin') < uninstall.index('rm -f /usr/local/etc/inc'), 'uninstall.sh: the block before its first rm')
+    hook = read(tree, 'src/etc/inc/plugins.inc.d/sample.inc')
+    ok(hook.index(' * The sample\'s rules.') < hook.index('function sample_selfcheck_off') < hook.index('function sample_firewall'),
+       'the hook: its reader after the header, before its own functions')
+    readme = read(tree, 'README.md')
+    ok(readme.index('## Self-check') < readme.index('## Licence') and '| Sample rules |' in readme, 'the README: its section before the licence')
+    checks = read(tree, '.github/workflows/checks.yml')
+    ok(checks.rstrip().endswith('# selfcheck: end') and 'plugin-selfcheck.yml@main' in checks, 'checks.yml: the jobs at its end')
+    actions = read(tree, 'src/opnsense/service/conf/actions.d/actions_sample.conf')
+    ok(actions.startswith('[apply]') and '[selfcheck]' in actions, 'configd: the plugin\'s actions kept, [selfcheck] added')
+
+    data = json.loads(read(tree, 'src/opnsense/scripts/sample/selfcheck_data.json'))
+    got = {(e['section'], e['entry']): e['part'] for e in data['opnsense']}
+    ok(got.get(('classes', 'OPNsense\\Firewall\\Plugin')) == 'rules' and
+       got.get(('classes', 'OPNsense\\Firewall\\Plugin::registerFilterRule')) == 'rules', 'a class and its methods take the class\'s part')
+    ok(got.get(('configd', 'filter reload')) == 'rules' and got.get(('classes', 'OPNsense\\Core\\Config'), 'x') is None,
+       'an entry mapped takes its part, one not mapped none')
+    ok(('files', '/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt') not in got, 'what is skipped is left out')
+    ok(('runtime', '/var/run/sample.pid') in got and ('runtime', '/var/log/sample') not in got, 'runtime paths only where mapped')
+    ok(not any(e['entry'].startswith('/usr/local/opnsense/scripts/xgs') for e in data['opnsense']), 'what the contract leaves unchecked is left out')
+    ok(data['firewall']['constant'] == 'SAMPLE_SELFCHECK_RECORD' and data['firewall']['error'] == 'sample_selfcheck_error',
+       'the dry run\'s names are the hook\'s')
+
+    write(tree, 'src/opnsense/scripts/sample/selfcheck_core.py', read(tree, 'src/opnsense/scripts/sample/selfcheck_core.py') + '# by hand\n')
+    r = gen('--check', tree)
+    ok(r.returncode == 1 and 'selfcheck_core.py is not what' in r.stdout, 'a generated file changed by hand fails --check')
+    write(tree, 'install/install.sh', install.replace('--after install --wait', '--after install'))
+    r = gen('--check', tree)
+    ok(r.returncode == 1 and 'install/install.sh' in r.stdout, 'a generated block changed by hand fails --check')
+    gen(tree)
+    ok(gen('--check', tree).returncode == 0 and read(tree, 'install/install.sh') == before['install/install.sh'],
+       'a run puts them back, and the block once only')
+
+    r = subprocess.run([sys.executable, 'tools/test-selfcheck-core.py'], cwd=tree, capture_output=True, text=True)
+    ok(r.returncode == 0, 'the generated test passes in the plugin%s' % ('' if r.returncode == 0 else ':\n' + r.stdout[-3000:] + r.stderr[-2000:]))
+
+    for bad, why in (({'contract': {'configd:filter reload': 'nopart'}}, 'not a part'),
+                     ({'parts': {}}, 'no parts'),
+                     ({'firewall': {'part': 'nopart', 'marker': 'x', 'function': 'f'}}, 'is not a part')):
+        broken = os.path.join(WORK, 'broken')
+        shutil.rmtree(broken, ignore_errors=True)
+        plugin(broken)
+        settings = dict(SETTINGS, **bad)
+        write(broken, 'selfcheck.json', json.dumps(settings))
+        r = gen(broken)
+        ok(r.returncode == 1 and why in r.stdout, 'refused: %s' % why)
+finally:
+    shutil.rmtree(WORK, ignore_errors=True)
+
+print('%d failed' % len(FAILED) if FAILED else 'all passed')
+sys.exit(1 if FAILED else 0)

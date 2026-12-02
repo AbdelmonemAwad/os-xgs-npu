@@ -107,13 +107,24 @@ it was called wrongly.
 
 ## The canary
 
-The plan is for one lab appliance to take each OPNsense release before anyone else does, once
-[upstream.yml](../.github/workflows/upstream.yml) has seen it and the plugins' files have been checked
-against it. After the update it is to run every plugin's behaviour tests on itself:
+One lab appliance takes each OPNsense release before anyone else does, once
+[upstream.yml](../.github/workflows/upstream.yml) has seen it and every plugin's `contract.json` holds
+against it - the issue it raises says "N of N plugins hold". [tools/behaviour/canary.py](../tools/behaviour/canary.py)
+is that appliance's own run, prepared and not switched on: it updates the appliance it runs on, which is
+the owner's word to give. Until its settings file says `ENABLED=yes`, and a cron line and a start hook are
+put in place by hand, it only says what it would do (`canary.py status`).
 
-    python3 tools/behaviour/run.py <plugin checkout> <appliance> --local --json <plugin>.json --log <plugin>/
+Switched on, each run looks for upstream.yml's open issue of a release newer than the one the appliance
+runs. Where every plugin holds, it keeps the appliance's record before the update
+([tools/collect-update-record.sh](../tools/collect-update-record.sh)) and starts System: Firmware's own
+update (`configctl firmware update`), which reboots where the release needs it. After the boot it keeps
+the record after, runs every installed plugin's behaviour tests on itself, one plugin at a time -
 
-one plugin at a time, then write the "verified on" record with
-[tools/record-update.py](../tools/record-update.py) and either close the release's issue or write in
-it every test that did not pass, with its line from the summary. A `SKIP` is written there too: a test
-the canary cannot run is a behaviour nobody has checked.
+    python3 tools/behaviour/run.py <plugin checkout> canary --local --json <plugin>.json
+
+- and [tools/record-update.py](../tools/record-update.py) `--dry-run` on the two records. The result is
+kept on the appliance. With a token file it may use, it is a comment on the release's issue, and the issue
+is closed where every test passed and the record holds; without one it waits there for whoever reads it.
+A `SKIP` is in the result too: a test the canary cannot run is a behaviour nobody has checked.
+[tools/test-canary.py](../tools/test-canary.py) holds it to this with stand-ins for the appliance, git and
+GitHub.
