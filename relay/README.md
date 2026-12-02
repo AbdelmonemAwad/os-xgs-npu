@@ -45,8 +45,19 @@ the project's repositories that the reporter files in. The owner of an appliance
   whose coprocessor did not answer, is a problem like any other.
 - Keeps a contact address, when the owner gave one, in its own store under the issue's number, never
   in the issue. The sending address is kept for two days for the allowance and for nothing else.
-- Changes nothing in the report's text: the appliance built it and cleaned it, and its page shows the
-  owner exactly what was sent.
+- Takes the addresses out of the text that becomes the issue's - its title, its body and the model -
+  before any of it is written to GitHub, each replaced by `[address removed]` (`scrub()` in
+  `worker.js`): IPv4 addresses but loopback, `0.0.0.0`, link-local (the link to the coprocessor) and
+  documentation ones; every IPv6 address but `::1` and `::`, link-local ones too, compressed or not,
+  in brackets, with an IPv4 address in its last 32 bits, followed by a zone (`%pppoe0`), a prefix
+  length or a colon; MAC addresses as pairs with colons or hyphens, or as three groups of four with
+  dots; and e-mail addresses. A time (`12:34:56`), a version, and the vendor's coprocessor build in the
+  appliance table, which reads as an address, stay. The appliance cleans the text before it sends it,
+  and its page shows the owner what was sent; but each appliance runs the cleaner of its own release,
+  and until 2026-12-02, when the relay changed nothing in the text, one that kept an IPv6 address the
+  sentence's colon followed put an owner's address in an issue's title (#1246). The relay still
+  decides everything from the report as it came - the fingerprint's issue, what a confirmation
+  confirmed, the last sighting - so a report lands on the issue it landed on before.
 
 ## Setting it up, the quick way
 
