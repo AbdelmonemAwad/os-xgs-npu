@@ -2192,6 +2192,7 @@ def main(argv):
             out = {'status': 'ok', 'id': entry['id']}
     else:
         sys.stderr.write(__doc__)
+        sys.stderr.write('reporter.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)\n')
         return 2
     json.dump(out, sys.stdout, indent=1)
     sys.stdout.write('\n')

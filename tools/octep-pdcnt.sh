@@ -37,7 +37,7 @@ while [ $# -gt 0 ]; do
 	-a) mode=all ;;
 	-s) mode=save; file=${2:?-s needs a file}; shift ;;
 	-d) mode=diff; file=${2:?-d needs a file}; shift ;;
-	*) echo "usage: $(basename "$0") [-a | -s FILE | -d FILE]" >&2; exit 2 ;;
+	*) echo "usage: $(basename "$0") [-a | -s FILE | -d FILE]" >&2; echo "octep-pdcnt.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 2 ;;
 	esac
 	shift
 done

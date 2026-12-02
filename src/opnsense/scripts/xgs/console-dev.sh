@@ -56,7 +56,7 @@ case ${ADDR} in
 0x2f8) FALLBACK=/dev/cuau1 ;;
 0x3e8) FALLBACK=/dev/cuau2 ;;
 0x2e8) FALLBACK=/dev/cuau3 ;;
-*) echo "usage: console-dev.sh [-v] [0x3f8|0x2f8|0x3e8|0x2e8]" >&2; exit 64 ;;
+*) echo "usage: console-dev.sh [-v] [0x3f8|0x2f8|0x3e8|0x2e8]" >&2; echo "console-dev.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 64 ;;
 esac
 # The unit the fallback is: what holds it, when no UART is at ADDR, is said with the answer.
 FBU=uart${FALLBACK##*/cuau}

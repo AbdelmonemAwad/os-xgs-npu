@@ -32,11 +32,11 @@ TMP=/var/run/xgs-npu-run.$$
 REFUSED=/var/run/xgs-npu-console.refused
 
 case ${1:-} in
-''|*[!0-9]*) echo "usage: npu-run.sh <seconds> <command>" >&2; exit 64 ;;
+''|*[!0-9]*) echo "usage: npu-run.sh <seconds> <command>" >&2; echo "npu-run.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 64 ;;
 esac
 SECS=$1
 CMD=${2:-}
-[ -n "${CMD}" ] || { echo "usage: npu-run.sh <seconds> <command>" >&2; exit 64; }
+[ -n "${CMD}" ] || { echo "usage: npu-run.sh <seconds> <command>" >&2; echo "npu-run.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 64; }
 case ${NPU_RUN_WAIT:-5} in
 ''|*[!0-9]*) WAIT=5 ;;
 *) WAIT=${NPU_RUN_WAIT:-5} ;;

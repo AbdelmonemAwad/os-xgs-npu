@@ -34,16 +34,21 @@ def pages():
                 yield p[2:] if p.startswith('./') else p
 
 
+ORIGIN = 'move-doc-pages.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)'
+
+
 def main(argv):
     moves = {}
     for arg in argv:
         if '=' not in arg:
             print(__doc__)
+            print(ORIGIN)
             return 2
         old, new = arg.split('=', 1)
         moves[old.strip('/')] = new.strip('/')
     if not moves:
         print(__doc__)
+        print(ORIGIN)
         return 2
 
     before = list(pages())

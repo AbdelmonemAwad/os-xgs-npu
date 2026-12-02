@@ -118,6 +118,7 @@ limit: egress, about 480/N Mbit/s (480, 240, 160, 120, 96 ...), measured at 1 Gb
 The ingress rate limiter (PIRL) and the VLAN table are only read (show, vlan show): HELD for
   the owner's decisions; nothing sets them.
 State: /var/db/os-xgs-npu/switch.state (what reapply sets again after a coprocessor boot).
+switch.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)
 EOF
 	exit 64
 }

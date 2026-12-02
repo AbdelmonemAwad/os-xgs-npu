@@ -333,7 +333,9 @@ def markdown(rows, where):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
+                                 epilog='contract-check.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('contracts', nargs='+', help="contract.json files, or plugins' trees holding one")
     ap.add_argument('--core', required=True, help='github.com/opnsense/core at the release')
     ap.add_argument('--plugins', required=True, help='github.com/opnsense/plugins at the release')

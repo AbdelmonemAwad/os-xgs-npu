@@ -179,7 +179,9 @@ def plugins(path):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
+                                 epilog='upstream-issue.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('what', choices=('newer', 'title', 'body', 'tidy', 'plugins'))
     ap.add_argument('--latest')
     ap.add_argument('--tested')

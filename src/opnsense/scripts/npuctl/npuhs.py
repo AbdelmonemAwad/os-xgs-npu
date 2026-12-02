@@ -232,14 +232,19 @@ def verify(w, require_trgt_init):
     return c_off, handshake
 
 
+ORIGIN = 'npuhs.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)'
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else 'probe'
     if cmd not in ('probe', 'up'):
         print(__doc__.strip())
+        print(ORIGIN)
         return 2
 
     if cmd == 'up' and '--yes-i-accept-the-risk' not in argv:
         print(__doc__.strip())
+        print(ORIGIN)
         print()
         print('Refusing to run `up`. Read the warning above, then pass '
               '--yes-i-accept-the-risk if you mean it.')

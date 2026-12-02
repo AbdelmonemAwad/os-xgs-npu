@@ -265,6 +265,7 @@ def main(argv):
     if command == 'show':
         return show()
     print('usage: reset_reason.py boot|follow|show', file=sys.stderr)
+    print('reset_reason.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)', file=sys.stderr)
     return 0
 
 

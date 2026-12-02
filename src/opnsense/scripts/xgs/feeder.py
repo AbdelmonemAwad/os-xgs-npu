@@ -955,8 +955,12 @@ def terminated(*_):
     sys.exit(0)
 
 
+ORIGIN = 'feeder.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)'
+
+
 def run():
     signal.signal(signal.SIGTERM, terminated)
+    say(ORIGIN)
     release_console()		# a mark left by a watch that ended while it asked
     beat = None			# the gone latch at the last POLL; None until it is first read
     link = {'ok': None, 'acted': False}
@@ -1013,6 +1017,7 @@ def main(what):
         print(line)
     else:
         print('usage: feeder.py start|stop|status|run', file=sys.stderr)
+        print(ORIGIN, file=sys.stderr)
         return 64
     return 0
 

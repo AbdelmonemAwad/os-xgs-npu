@@ -33,10 +33,10 @@ KEYS=${1:-}
 SECS=${2:-5}
 
 case ${KEYS} in
-''|*[!lwpmqt]*) echo "usage: npu-sysrq.sh <keys from l w p m q t> [seconds]" >&2; exit 64 ;;
+''|*[!lwpmqt]*) echo "usage: npu-sysrq.sh <keys from l w p m q t> [seconds]" >&2; echo "npu-sysrq.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 64 ;;
 esac
 case ${SECS} in
-''|*[!0-9]*) echo "usage: npu-sysrq.sh <keys> [seconds]" >&2; exit 64 ;;
+''|*[!0-9]*) echo "usage: npu-sysrq.sh <keys> [seconds]" >&2; echo "npu-sysrq.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 64 ;;
 esac
 [ "$(/bin/sh ${LIB}/xgs/board.sh 2>/dev/null | /usr/bin/awk '{print $2}')" = octeontx ] ||
     { echo "only the XGS 3300 family's coprocessor console is asked this way" >&2; exit 1; }

@@ -183,6 +183,7 @@ status)
 	;;
 *)
 	echo "usage: watchdog.sh start|stop|status" >&2
+	echo "watchdog.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2
 	;;
 esac
 exit 0

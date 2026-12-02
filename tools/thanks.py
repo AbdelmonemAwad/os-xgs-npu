@@ -121,7 +121,9 @@ def run(event_name, event, call, dry_run=False, say=print):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description=__doc__.split('\n')[0],
+                                epilog='thanks.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--number', type=int)
     p.add_argument('--dry-run', action='store_true')
     a = p.parse_args()

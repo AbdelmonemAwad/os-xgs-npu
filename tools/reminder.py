@@ -119,7 +119,9 @@ def answered(event, call, say=print):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description=__doc__.split('\n')[0],
+                                epilog='reminder.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--sweep', action='store_true')
     p.add_argument('--dry-run', action='store_true')
     a = p.parse_args()

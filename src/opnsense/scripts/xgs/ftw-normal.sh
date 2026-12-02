@@ -83,7 +83,7 @@ WHEN=now
 case ${1:-} in
 '') ;;
 boot) BOOT=1; WHEN="at boot" ;;
-*) echo "usage: ftw-normal.sh [boot]" >&2; exit 64 ;;
+*) echo "usage: ftw-normal.sh [boot]" >&2; echo "ftw-normal.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 64 ;;
 esac
 
 say() { [ ${BOOT} = 1 ] || echo "$*"; }

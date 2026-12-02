@@ -1133,7 +1133,9 @@ def latest_release():
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
+                                 epilog='build.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--wiki', help='a checkout of the wiki (default: os-xgs-npu.wiki beside the repository)')
     ap.add_argument('--check', action='store_true', help='every warning fatal')
     ap.add_argument('--serve', action='store_true', help='serve the built site on 127.0.0.1:8000')
