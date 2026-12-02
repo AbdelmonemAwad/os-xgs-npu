@@ -117,6 +117,8 @@ def card(page, owner=False):
     d.text((64, 104), page['model'], font=font('IBMPlexSans-Bold.woff2', 92), fill=TEXT)
     sub = '%s  ·  %s  ·  %d front ports: %s' % (page['family'], page['chip'] or 'no coprocessor', page['count'], page['sockets'])
     d.text((68, 222), sub, font=font('IBMPlexSans-Regular.woff2', 30), fill=MUTED)
+    # a model of a family without a driver is "no driver", whatever an owner has reported of it
+    owner = owner and page.get('driver')
     state = 'run here' if page['run'] else ('run by an owner' if owner else
                                             ('added, untested' if page.get('driver') else 'no driver'))
     sf = font('IBMPlexSans-SemiBold.woff2', 26)

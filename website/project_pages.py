@@ -85,7 +85,9 @@ def status_md(t, lang, base, reports, issues, releases, devices):
     md.append(w['status_how'].format(link=translated(lang, 'measurements/methods', '/docs/measurements/methods/')) + '\n')
 
     md.append('## %s\n' % w['status_untested'])
-    untested = [p for p in devices['pages'] if not p['run']]
+    # the models that install: the two families with a driver, not run here (a page of a family without
+    # a driver installs nothing, and is no "added, untested")
+    untested = [p for p in devices['pages'] if not p['run'] and p.get('driver')]
     seen = [p['model'] for p in untested if (reports or {}).get(p['slug'], {}).get('problems')]
     md.append(w['status_untested_text'].format(count=len(untested), link='%s/devices/' % base) + '\n')
     if seen:

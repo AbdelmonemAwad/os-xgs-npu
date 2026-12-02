@@ -581,7 +581,9 @@ def vendor_table(page, data, w):
 def page_md(page, data, t, lang, base, reports=None):
     w = t['devices']
     names = ', '.join(v['model'] for v in page['variants'])
-    owner = None if page['run'] else owner_report(page, reports)
+    # an owner's report runs a model only where this project installs: a model without a driver keeps
+    # its reports below, and is not "run by an owner"
+    owner = None if page['run'] or not page['driver'] else owner_report(page, reports)
     desc = w['description'].format(model=names, family=page['family'], chip=page['chip'], count=page['count'],
                                    state=w['run'] if page['run'] else (w['owned'] if owner else w['rnd']))
     # The discussion under a page is the English site's: its privacy page, which it links, is there only.
