@@ -135,7 +135,9 @@ reporter's parts, the relay, About, the forms tables, the site. A plugin's own c
 `.github/workflows/plugin-family-check.yml`, which holds the models its issue forms and tables name
 to os-xgs-npu's main, and its repository to family.json there. This repository's checks run each
 plugin's job as its checks.yml writes it, so a change to the models that would break a plugin fails
-here first.
+here first. Every plugin's checks.yml also calls `.github/workflows/plugin-headers.yml`: each source
+file it tracks opens with its SPDX line and its author's copyright line, "Copyright (c) 2026 Abdelmonem
+Awad", in its own comment style (`tools/check-headers.py`; with `--write` it puts most right).
 
 It does **not** compile the drivers - they cannot be built on a Linux runner - so a green tick says
 nothing about whether the coprocessor is still written to correctly. Nor can it check a claim about
