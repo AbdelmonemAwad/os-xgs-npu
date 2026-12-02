@@ -423,6 +423,8 @@ SOURCES.update({
                                         "apart: by PCI id, and TOPAZ and GR by the processor and the assembly"},
 })
 
+# The brochure's figures as it prints them, but for three slips of its typesetting, put right here:
+# "100 Gbpss" (XGS 5500) and "58 Gbpss" (XGS 7500) are Gbps, and "4.,35 Gbps" (XGS 128) is 4.35 Gbps.
 VENDOR.update({
     'XGS 88': [('br2026', _figures('9.9 Gbps', '6.5 Gbps', '-', '2 Gbps', '2 Gbps', '2 Gbps', '1,600,000',
                                    '40,500', '6 Gbps', '500', '500', '600 Mbps', '8,192'))],
@@ -430,17 +432,17 @@ VENDOR.update({
                                     '53,000', '8.25 Gbps', '1,000', '1,000', '800 Mbps', '12,288'))],
     'XGS 118': [('br2026', _figures('15.5 Gbps', '11 Gbps', '-', '3.5 Gbps', '3.25 Gbps', '3.95 Gbps', '5,500,000',
                                     '62,650', '13 Gbps', '1,500', '1,250', '1.1 Gbps', '18,432'))],
-    'XGS 128': [('br2026', _figures('19.1 Gbps', '14.5 Gbps', '-', '4.65 Gbps', '4 Gbps', '4.,35 Gbps', '6,000,000',
+    'XGS 128': [('br2026', _figures('19.1 Gbps', '14.5 Gbps', '-', '4.65 Gbps', '4 Gbps', '4.35 Gbps', '6,000,000',
                                     '72,250', '15.05 Gbps', '2,500', '1,500', '1.45 Gbps', '18,432'))],
     'XGS 4300': [('br2026', _figures('75 Gbps', '33 Gbps', '-', '29.5 Gbps', '25.2 Gbps', '23 Gbps', '16,600,000',
                                      '368,000', '62.5 Gbps', '8,500', '7,500', '8 Gbps', '276,480'))],
     'XGS 4500': [('br2026', _figures('80 Gbps', '37 Gbps', '-', '36.5 Gbps', '31.85 Gbps', '30 Gbps', '17,200,000',
                                      '450,000', '75.55 Gbps', '8,500', '10,000', '10.6 Gbps', '276,480'))],
-    'XGS 5500': [('br2026', _figures('100 Gbpss', '52 Gbps', '-', '40 Gbps', '46 Gbps', '38 Gbps', '32,400,000',
+    'XGS 5500': [('br2026', _figures('100 Gbps', '52 Gbps', '-', '40 Gbps', '46 Gbps', '38 Gbps', '32,400,000',
                                      '468,000', '92.5 Gbps', '10,000', '15,000', '13.5 Gbps', '512,000'))],
     'XGS 6500': [('br2026', _figures('120 Gbps', '60 Gbps', '-', '50.75 Gbps', '53.5 Gbps', '46.5 Gbps', '39,900,000',
                                      '496,000', '109.8 Gbps', '10,000', '15,000', '16 Gbps', '768,000'))],
-    'XGS 7500': [('br2026', _figures('160 Gbps', '70.5 Gbps', '-', '71.5 Gbps', '70 Gbps', '58 Gbpss', '48,000,000',
+    'XGS 7500': [('br2026', _figures('160 Gbps', '70.5 Gbps', '-', '71.5 Gbps', '70 Gbps', '58 Gbps', '48,000,000',
                                      '1,100,000', '117 Gbps', '12,500', '19,000', '19.5 Gbps', '1,280,000'))],
     'XGS 8500': [('br2026', _figures('190 Gbps', '81 Gbps', '-', '93 Gbps', '92.5 Gbps', '76 Gbps', '58,000,000',
                                      '1,700,000', '141 Gbps', '15,000', '24,000', '24 Gbps', '2,500,000'))],

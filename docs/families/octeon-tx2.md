@@ -55,7 +55,8 @@ declares a fourth.
 SMBIOS system version - `<number>[W]r<revision>` under the system product `XGS`, the key the vendor's
 own installer picks a model by. On one of these `board.sh` prints `<system version> octeontx2 nodriver`
 and exits 2, and the installer says which model it is and why, and installs nothing. Every script that
-touches the hardware acts only on the two families with a driver, so nothing runs on it.
+touches the hardware acts only on the two families with a driver, so nothing runs on it. The problem
+reporter expects no driver there either, and a report from one names its board by that system version.
 `models.py --json` gives its model, family, its coprocessor where a board file names it and `driver: null`, and no ports.
 
 ## Where upstream already helps

@@ -3172,7 +3172,7 @@
     {
      "source": "br2026",
      "figures": {
-      "fw": "100 Gbpss",
+      "fw": "100 Gbps",
       "imix": "52 Gbps",
       "latency": "-",
       "ips": "40 Gbps",
@@ -4207,7 +4207,7 @@
       "latency": "-",
       "ips": "71.5 Gbps",
       "tp": "70 Gbps",
-      "ngfw": "58 Gbpss",
+      "ngfw": "58 Gbps",
       "conns": "48,000,000",
       "new": "1,100,000",
       "ipsec": "117 Gbps",
@@ -5839,7 +5839,7 @@
       "latency": "-",
       "ips": "4.65 Gbps",
       "tp": "4 Gbps",
-      "ngfw": "4.,35 Gbps",
+      "ngfw": "4.35 Gbps",
       "conns": "6,000,000",
       "new": "72,250",
       "ipsec": "15.05 Gbps",

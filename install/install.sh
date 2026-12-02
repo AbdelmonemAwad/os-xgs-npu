@@ -46,8 +46,12 @@ fi
 # A model of the range this project has no driver for (board.sh exits 2: the OCTEON TX2 and 98XX
 # families, and TOPAZ and GR, which have no coprocessor) is named, with what that means, and gets
 # nothing either: scripts/xgs/models.py's KNOWN says which.
-BOARD=$(/bin/sh "${SRC}/src/opnsense/scripts/xgs/board.sh")
-case $? in
+#
+# Its status is taken on the line that runs it: under set -e an assignment whose command fails ends
+# the script there, with nothing said and nothing settled.
+RC=0
+BOARD=$(/bin/sh "${SRC}/src/opnsense/scripts/xgs/board.sh") || RC=$?
+case ${RC} in
 0)
     ;;
 2)

@@ -846,7 +846,8 @@ class Wiring(unittest.TestCase):
 
     def test_install_settles_the_image_first_on_every_board(self):
         text = self.read(INSTALL)
-        board = text.index('BOARD=$(/bin/sh "${SRC}/src/opnsense/scripts/xgs/board.sh")\ncase $? in\n0)\n')
+        board = text.index('RC=0\nBOARD=$(/bin/sh "${SRC}/src/opnsense/scripts/xgs/board.sh") || RC=$?\n'
+                           'case ${RC} in\n0)\n')
         unknown = text.index('/bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board || true')
         known = text.index('/bin/sh "${SRC}/install/image-fchemmc.sh" settle || true')
         self.assertLess(board, unknown)
@@ -882,6 +883,77 @@ class Wiring(unittest.TestCase):
         keep = text.index('if { [ -f /boot/modules/fchemmc.ko ] &&')
         self.assertIn('/bin/sh "${SRC}/src/opnsense/scripts/xgs/system-disk.sh" -e', text[keep:keep + 120])
         self.assertLess(keep, text.index('rm -f /boot/modules/fchemmc.ko /boot/modules/fchemmc.ko.kernel', keep))
+
+
+class InstallHead(unittest.TestCase):
+    """install.sh's head run, set -e and all, up to where the image is settled for a board it installs
+    on: a stand-in board.sh answering as each kind of board does, a stand-in image-fchemmc.sh noting
+    what it was asked, and a stand-in id saying root. Until 2026-12-02 its board line was an assignment
+    whose status a case read on the next line; set -e ended the script at the assignment itself, so a
+    board that exits 1 or 2 got no line and no settle, and the image's pieces stayed where they do
+    nothing."""
+
+    SHELLS = sorted({s for s in (shutil.which('dash'), SH) if s})
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        with open(INSTALL, encoding='utf-8') as f:
+            text = f.read()
+        settled = '/bin/sh "${SRC}/install/image-fchemmc.sh" settle || true\n'
+        head = text[:text.index(settled) + len(settled)] + 'echo "== past the board: ${BOARD} =="\nexit 0\n'
+        self.log = os.path.join(self.tmp, 'settled')
+        for name, body in (('install/install.sh', head),
+                           ('install/image-fchemmc.sh', 'echo "$*" >> "%s"\n' % self.log.replace('\\', '/')),
+                           ('bin/id', '#!/bin/sh\necho 0\n')):
+            os.makedirs(os.path.dirname(os.path.join(self.tmp, name)), exist_ok=True)
+            with open(os.path.join(self.tmp, name), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(body)
+        os.chmod(os.path.join(self.tmp, 'bin', 'id'), 0o755)
+        os.makedirs(os.path.join(self.tmp, 'src', 'opnsense', 'scripts', 'xgs'))
+
+    def run_head(self, shell, words, status):
+        with open(os.path.join(self.tmp, 'src', 'opnsense', 'scripts', 'xgs', 'board.sh'), 'w',
+                  encoding='utf-8', newline='\n') as f:
+            f.write('echo "%s"\nexit %d\n' % (words, status))
+        if os.path.exists(self.log):
+            os.unlink(self.log)
+        env = dict(os.environ, PATH=os.path.join(self.tmp, 'bin') + os.pathsep + os.environ.get('PATH', ''))
+        done = subprocess.run([shell, os.path.join(self.tmp, 'install', 'install.sh')], env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        settled = []
+        if os.path.exists(self.log):
+            with open(self.log, encoding='utf-8') as f:
+                settled = f.read().split('\n')[:-1]
+        return done.returncode, done.stdout.strip().splitlines(), settled
+
+    def test_a_board_it_installs_on_goes_on(self):
+        for shell in self.SHELLS:
+            for words in ('202 octeontx', '201 armada', '200 armada rnd'):
+                self.assertEqual(self.run_head(shell, words, 0),
+                                 (0, ['== past the board: %s ==' % words], ['settle']), (shell, words))
+
+    def test_a_board_it_has_not_been_run_on_is_named_and_settled(self):
+        for shell in self.SHELLS:
+            for words, named in (('none untested', 'none'), ('209 untested', '209')):
+                self.assertEqual(self.run_head(shell, words, 1), (1, [
+                    '== board %s: not one this project has been run on - nothing installed ==' % named],
+                    ['settle unknown-board']), (shell, words))
+
+    def test_a_model_without_a_driver_is_named_and_settled(self):
+        for shell in self.SHELLS:
+            for words, line in (
+                    ('4500r3 octeontx2 nodriver', '== XGS 4500 (system version 4500r3, the octeontx2 family): a '
+                     'coprocessor of a family this project does not drive yet - nothing installed =='),
+                    ('8500r1 octeontx2-98xx nodriver', '== XGS 8500 (system version 8500r1, the octeontx2-98xx '
+                     'family): a coprocessor of a family this project does not drive yet - nothing installed =='),
+                    ('118Wr1 topaz nodriver', "== XGS 118w (system version 118Wr1, the topaz family): no "
+                     "coprocessor - its front ports are the host's own network controllers - nothing installed =="),
+                    ('2380r1 gr nodriver', "== XGS 2380 (system version 2380r1, the gr family): no coprocessor - "
+                     "its front ports are on the host processor's own switch, which nothing of this project "
+                     "drives - nothing installed ==")):
+                self.assertEqual(self.run_head(shell, words, 2), (1, [line], ['settle unknown-board']),
+                                 (shell, words))
 
 
 if __name__ == '__main__':
