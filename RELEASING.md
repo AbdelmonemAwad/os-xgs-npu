@@ -70,7 +70,7 @@ done, and the number stays alpha until the owner says otherwise.
    back and compared. The owner can sign on the owner's own machine instead, with the same tool; this
    repository's CI never signs. Once the release is published, `.github/workflows/released.yml` does
    what follows it: the site built again, the issues it fixes told, "A release is due" closed,
-   Software Heritage asked to save the repository, the ready-made images started. The three files:
+   the ready-made images started, Software Heritage asked to save the repository. The three files:
    - `os-xgs-npu-<tag>.tar.gz`: `git archive --format=tar.gz --prefix=os-xgs-npu-<tag>/ <tag>`, made from
      a clone whose tag is the commit GitHub's own tag names (`git ls-remote origin refs/tags/<tag>`);
    - `release.json`: the manifest - `format` 1, `repository`, `tag`, `commit` (40 hex digits), `date`
@@ -185,9 +185,12 @@ Once a release is published, Software Heritage is asked to save the repository, 
 as the release left it is kept there, dated, for good (since 2026-12-02): `released.yml` here, and each
 plugin's own `released.yml` through
 [.github/workflows/plugin-archive.yml](.github/workflows/plugin-archive.yml) - both run
-`tools/software-heritage.py`, which asks the archive's "save code now" API anonymously and says its
-answer. An archive's error is a warning in the run's log and never undoes or fails a release; the visit
-itself follows as the archive's queue allows, and the request's address in the log says when it did.
+`tools/software-heritage.py`, which asks the archive's "save code now" API anonymously, naming its
+client - the archive refuses Python's default agent with 403 - and says its answer, in the run's log
+and in a line of its summary. An archive's error is a warning there and never undoes or fails a
+release; the visit itself follows as the archive's queue allows, and
+`python3 tools/software-heritage.py --status <repository>` reads, changing nothing, the newest save
+request the archive holds - its visit's date and its snapshot's SWHID once the visit is done.
 
 ## What a release is not
 

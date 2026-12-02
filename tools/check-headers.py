@@ -17,7 +17,8 @@ Which files are source is add-copyright.py's to say (its kind()): Python, shell,
 YAML, the Makefile, configuration, and a file with a shebang or under cron.d, newsyslog.conf.d or
 rc.syshook.d - and, here too, JavaScript and CSS. Pages, images, data and translations are not, and
 nor is a file the tree does not track. --exclude leaves out the files a glob matches (fnmatch, against
-the path from the tree's root): another author's file, kept under its own notice.
+the path from the tree's root): another author's file, kept under its own notice. A file that is not
+UTF-8 is said and not read.
 
 The plugins began with OPNsense's header, "Copyright (C) 2026 Abdelmonem Awad" over the licence's
 whole text, and no SPDX line. --write gives such a file the SPDX line right above its author's line,
@@ -149,7 +150,10 @@ def main(argv):
         try:
             with io.open(path, encoding='utf-8', newline='') as f:
                 text = f.read()
-        except (OSError, UnicodeDecodeError):
+        except UnicodeDecodeError:
+            print('%s: not UTF-8, its header not read' % path)
+            continue
+        except OSError:
             continue
         checked += 1
         lacks = missing(text)
@@ -157,7 +161,9 @@ def main(argv):
             continue
         if not a.write:
             wrong.append(path)
-            print('%s: no %s in its first %d lines' % (path, ' and no '.join(lacks), HEAD_LINES))
+            old = ' (its author\'s line is OPNsense\'s "Copyright (C)": --write makes it "(c)")' \
+                if 'copyright line' in lacks and AUTHOR_OLD.search(head(text)) else ''
+            print('%s: no %s in its first %d lines%s' % (path, ' and no '.join(lacks), HEAD_LINES, old))
             continue
         new, why = put_right(text, k)
         if new is None:

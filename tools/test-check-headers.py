@@ -139,6 +139,13 @@ class Headers(unittest.TestCase):
     def test_untracked_and_excluded_are_not_read(self):
         self.put('tools/scratch.py', 'print(1)\n', track=False)
         self.assertEqual(run(self.tree)[0], 0)
+        with open(os.path.join(self.tree, 'tools/latin1.py'), 'wb') as f:
+            f.write(b'# caf\xe9\nprint(1)\n')
+        subprocess.run(['git', '-C', self.tree, 'add', 'tools/latin1.py'], check=True)
+        rc, out = run(self.tree)
+        self.assertEqual(rc, 0, out)
+        self.assertIn('tools/latin1.py: not UTF-8, its header not read', out)
+        subprocess.run(['git', '-C', self.tree, 'rm', '-q', '-f', 'tools/latin1.py'], check=True)
         self.put('src/opnsense/scripts/demo/vendored.py', '# Copyright (c) 2020 Someone Else\nprint(1)\n')
         rc, out = run(self.tree)
         self.assertEqual(rc, 1, out)
@@ -151,7 +158,8 @@ class Headers(unittest.TestCase):
         self.put('pkg/post-deinstall.sh', OLD_SH)
         rc, out = run(self.tree)
         self.assertEqual(rc, 1, out)
-        self.assertIn('src/Demo.php: no SPDX line and no copyright line', out)
+        self.assertIn('src/Demo.php: no SPDX line and no copyright line in its first 20 lines (its author\'s line'
+                      ' is OPNsense\'s "Copyright (C)": --write makes it "(c)")', out)
         rc, out = run(self.tree, '--write')
         self.assertEqual(rc, 0, out)
         self.assertIn('src/Demo.php: put right', out)

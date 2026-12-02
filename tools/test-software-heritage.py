@@ -5,11 +5,13 @@
 #
 """tools/software-heritage.py against a stand-in of Software Heritage's API on 127.0.0.1.
 
-The request is a POST to /api/1/origin/save/git/url/<repository>/, and its answer is said a line
-each. Then every way it can go wrong - the origin refused (403), the limit reached (429, asked again,
+The stand-in answers Python's own agent ("Python-urllib/3.x") with 403, as the archive does; the
+request is a POST to /api/1/origin/save/git/url/<repository>/ that names its client, and its answer is
+said a line each, and in a line of the run's summary. Then every way it can go wrong - the origin refused (403), the limit reached (429, asked again,
 and again until the tries run out), a server's error, an answer that is not JSON, a save rejected, a
 port nobody listens on - is a warning, and the exit is 0 every time: an archive's error never fails a
 release. Only a call without a repository's address exits 64, its help saying where the tool is from.
+--status reads the save requests with a GET, the newest said, and exits 1 when there are none.
 
     python3 tools/test-software-heritage.py
 """
@@ -21,8 +23,11 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
+import urllib.error
+import urllib.request
 from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,18 +44,29 @@ ACCEPTED = {'id': 7, 'origin_url': REPO, 'visit_type': 'git', 'save_request_date
             'request_url': 'https://archive.softwareheritage.org/api/1/origin/save/7/'}
 
 
+REFUSED = b'<html><head><title>403 Forbidden access, please respect the users-ethical-charter</title></head></html>'
+
+
 class Stand(http.server.BaseHTTPRequestHandler):
     answers = []        # (status, body) a request, the last one kept
-    seen = []           # (method, path) a request
+    seen = []           # (method, path, User-Agent) a request
 
-    def do_POST(self):
-        Stand.seen.append((self.command, self.path))
-        status, body = Stand.answers.pop(0) if len(Stand.answers) > 1 else Stand.answers[0]
+    def answer(self):
+        agent = self.headers.get('User-Agent', '')
+        Stand.seen.append((self.command, self.path, agent))
+        if agent.startswith('Python-urllib'):
+            # the archive's own answer to Python's default agent, 2026-12-02
+            status, body = 403, REFUSED
+        else:
+            status, body = Stand.answers.pop(0) if len(Stand.answers) > 1 else Stand.answers[0]
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('X-RateLimit-Remaining', '118')
         self.end_headers()
         self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
+
+    do_POST = answer
+    do_GET = answer
 
     def log_message(self, *args):
         pass
@@ -76,10 +92,20 @@ class Save(unittest.TestCase):
             taken = swh.save(REPO, api or self.api, tries=tries, wait=0, timeout=5)
         return taken, out.getvalue()
 
+    def test_python_default_agent_is_refused(self):
+        # the stand-in, as the archive: a request that does not name its client is refused
+        Stand.answers = [(200, ACCEPTED)]
+        request = urllib.request.Request(self.api + '/origin/save/git/url/%s/' % REPO, data=b'', method='POST')
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(request, timeout=5)
+        self.assertEqual(refused.exception.code, 403)
+        refused.exception.close()
+
     def test_accepted(self):
         taken, out = self.run_save([(200, ACCEPTED)])
         self.assertTrue(taken, out)
-        self.assertEqual(Stand.seen, [('POST', '/api/1/origin/save/git/url/%s/' % REPO)])
+        self.assertEqual(Stand.seen, [('POST', '/api/1/origin/save/git/url/%s/' % REPO, swh.USER_AGENT)])
+        self.assertTrue(swh.USER_AGENT.startswith('os-xgs-npu-release ('), swh.USER_AGENT)
         self.assertIn('the save of %s accepted, its task not yet scheduled' % REPO, out)
         self.assertIn('request_url: https://archive.softwareheritage.org/api/1/origin/save/7/', out)
         self.assertIn('requests left this hour from this address: 118', out)
@@ -126,6 +152,47 @@ class Save(unittest.TestCase):
                            capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('::warning::', r.stdout)
+
+    def test_the_run_summary_says_it(self):
+        fd, summary = tempfile.mkstemp(prefix='summary-')
+        os.close(fd)
+        try:
+            env = dict(os.environ, GITHUB_STEP_SUMMARY=summary)
+            for answer, said in ((ACCEPTED, 'Software Heritage: the save of %s accepted, its task not yet '
+                                  'scheduled; its outcome: %s' % (REPO, ACCEPTED['request_url'])),
+                                 (b'', 'Software Heritage: HTTP 500 for %s' % REPO)):
+                Stand.answers = [(200 if answer is ACCEPTED else 500, answer)]
+                r = subprocess.run([sys.executable, TOOL, REPO, '--api', self.api, '--tries', '1'],
+                                   capture_output=True, text=True, encoding='utf-8', env=env)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                with open(summary, encoding='utf-8') as f:
+                    self.assertEqual(f.read().splitlines()[-1], said)
+        finally:
+            os.unlink(summary)
+
+    def test_status_reads_and_changes_nothing(self):
+        older = dict(ACCEPTED, id=5, save_request_date='2026-11-25T20:51:17+00:00', save_task_status='succeeded',
+                     visit_date='2026-11-25T20:51:24+00:00', visit_status='full',
+                     snapshot_swhid='swh:1:snp:' + '0' * 40,
+                     request_url='https://archive.softwareheritage.org/api/1/origin/save/5/')
+        newer = dict(older, id=9, save_request_date='2026-12-09T08:00:00+00:00', snapshot_swhid='swh:1:snp:' + '9' * 40,
+                     visit_date='2026-12-09T08:01:00+00:00',
+                     request_url='https://archive.softwareheritage.org/api/1/origin/save/9/')
+        Stand.answers = [(200, [older, newer])]
+        Stand.seen = []
+        r = subprocess.run([sys.executable, TOOL, '--status', REPO, '--api', self.api],
+                           capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(Stand.seen, [('GET', '/api/1/origin/save/git/url/%s/' % REPO, swh.USER_AGENT)])
+        self.assertIn('2 save request(s) for %s; the newest:' % REPO, r.stdout)
+        self.assertIn('visit_date: 2026-12-09T08:01:00+00:00', r.stdout)
+        self.assertIn('snapshot_swhid: swh:1:snp:' + '9' * 40, r.stdout)
+        self.assertNotIn('save/5/', r.stdout)
+        Stand.answers = [(404, {'exception': 'NotFoundExc', 'reason': 'No save requests found'})]
+        r = subprocess.run([sys.executable, TOOL, '--status', REPO, '--api', self.api],
+                           capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('no save request for %s' % REPO, r.stdout)
 
     def test_no_address_is_a_usage_error(self):
         r = subprocess.run([sys.executable, TOOL], capture_output=True, text=True, encoding='utf-8')
