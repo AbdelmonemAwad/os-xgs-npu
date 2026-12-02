@@ -1012,6 +1012,36 @@ class ReporterTest(unittest.TestCase):
         finally:
             sys.modules.pop('portcheck', None)
 
+    def test_a_model_without_a_driver_has_no_driver_to_miss(self):
+        # board.sh's exit 2 (since 2026-12-02): a model of the range this project has no driver for - the
+        # OCTEON TX2 and 98XX families, and TOPAZ and GR, which have no coprocessor at all - is not one
+        # whose driver is absent, and a board it does not know ("untested") is not one either. Its report
+        # names it by its system version, not as an assembly number.
+        real = self.machine.run
+        self.machine.attached = False
+        for words, family in (('4500r3 octeontx2 nodriver', 'octeontx2'),
+                              ('8500r1 octeontx2-98xx nodriver', 'octeontx2-98xx'),
+                              ('118Wr1 topaz nodriver', 'topaz'), ('2380r1 gr nodriver', 'gr'),
+                              ('209 untested', 'untested'), ('none untested', 'untested')):
+            self.reporter.run = lambda argv, timeout=10, words=words: (
+                words + '\n' if argv[-1].endswith('board.sh') else real(argv, timeout))
+            self.assertEqual(self.reporter.from_driver(), [], words)
+            self.collect()
+            self.assertNotIn('driver-absent', self.kinds(), words)
+            board = self.reporter.system_block()['board']
+            self.assertEqual(board['family'], family)
+            if 'nodriver' in words:
+                self.assertEqual((board['assembly'], board['system_version']), ('', words.split()[0]))
+                self.assertRegex(self.reporter.system_table(self.reporter.system_block()),
+                                 r'\n\| Board \| vendor [A-Z]{3}, %s, system version %s, a model this project has no '
+                                 r'driver for \|\n' % (re.escape(family), words.split()[0]))
+            else:
+                self.assertEqual(board['system_version'], '')
+        # and the boards it drives are held to their driver as before
+        self.reporter.run = real
+        self.collect()
+        self.assertIn('driver-absent', self.kinds())
+
     @staticmethod
     def look(verdict='agrees', bound='oxp1', link='active', extra=()):
         """A port check's answer, as portcheck.check() gives it, for one front port; `extra`, the agent's

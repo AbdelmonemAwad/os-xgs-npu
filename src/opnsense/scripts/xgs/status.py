@@ -65,6 +65,20 @@ def board():
         )
     except (OSError, subprocess.SubprocessError):
         return {"assembly": None, "family": None}
+    if out.returncode == 2:
+        # a model of the range this project has no driver for (board.sh, scripts/xgs/models.py's
+        # KNOWN): no assembly and no family of the two, as on any board it does not know - nothing
+        # on the page acts on it - and which model it is and why nothing runs, for whoever reads this
+        parts = out.stdout.split()
+        nodriver = None
+        try:
+            import models
+            k = models.known(parts[0] if parts else '', 'XGS')
+            if k is not None:
+                nodriver = {"model": k[1], "family": k[2], "told": models.FAMILIES[k[2]][3]}
+        except Exception:
+            pass
+        return {"assembly": None, "family": None, "nodriver": nodriver}
     if out.returncode != 0:
         return {"assembly": None, "family": None}
     parts = out.stdout.split()

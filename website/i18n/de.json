@@ -460,8 +460,8 @@
   },
   "devices": {
     "title": "Jedes Modell",
-    "index_description": "Jedes Sophos-XGS-Modell der beiden Familien mit Treiber - seine Ports, seine Platine, die Herstellerangaben - und die Familien ohne Treiber.",
-    "lede": "Die beiden Familien mit Treiber, Modell für Modell, aus der Tabelle, die die Treiber und der erste Start lesen. Jedes hat eine Seite: seine Ports, gezeichnet, wo sie auf der Blende sitzen, der Weg jedes Ports zum Koprozessor, die Platine vom Host bis zu den Buchsen gezeichnet, die technischen Details und die eigenen Angaben des Herstellers, jede Tatsache mit ihrer Quelle. Zwei Modelle wurden hier betrieben; jedes andere ist ungetestet hinzugefügt - aus den Platinendateien und Device Trees des Herstellers, Forschung und Entwicklung, weil hier kein solches Gerät zum Testen steht.",
+    "index_description": "Jedes Sophos-XGS-Modell, der beiden Familien mit Treiber und der vier ohne - seine Ports, seine Platine, die Herstellerangaben.",
+    "lede": "Die beiden Familien mit Treiber, Modell für Modell, aus der Tabelle, die die Treiber und der erste Start lesen. Jedes hat eine Seite: seine Ports, gezeichnet, wo sie auf der Blende sitzen, der Weg jedes Ports zum Koprozessor, die Platine vom Host bis zu den Buchsen gezeichnet, die technischen Details und die eigenen Angaben des Herstellers, jede Tatsache mit ihrer Quelle. Zwei Modelle wurden hier betrieben; jedes andere ist ungetestet hinzugefügt - aus den Platinendateien und Device Trees des Herstellers, Forschung und Entwicklung, weil hier kein solches Gerät zum Testen steht. Jedes andere Modell der Reihe steht weiter unten, nach seiner Familie: eine Seite, wo immer die Dateien des Herstellers seine Platine beschreiben, allein aus diesen Dateien.",
     "family_text": "Die Familie {family} - [wie sie funktioniert]({link}).",
     "head": [
       "Modell",
@@ -479,16 +479,17 @@
     "note_title": "Geräte dieser Modelle werden zum Testen gekauft",
     "note": "Bis dahin wird jedes als ungetestet markierte Modell durch den Bericht seines ersten Besitzers bestätigt oder korrigiert.",
     "others_title": "Familien ohne Treiber",
-    "others": "Aus den Platinendateien des Herstellers: was jedes Modell ist, für den Tag, an dem ein Treiber für seine Familie geschrieben wird.",
+    "others": "Jedes andere Modell der Reihe, nach seiner Familie. Jedes, dessen Platine die Dateien des Herstellers ganz beschreiben, hat eine Seite, allein aus diesen Dateien gezeichnet; dieses Projekt installiert auf keinem davon etwas.",
     "others_head": [
       "Familie",
       "Modell",
       "Platine",
       "Koprozessor",
       "Front-Ports",
-      "Modulschächte"
+      "Modulschächte",
+      "nicht bekannt"
     ],
-    "none": "kein Koprozessor in der Platinendatei",
+    "none": "keiner",
     "index_more": "Wie ein Port an jedem Modell benannt und getaggt wird und was die Tabelle eines Modells prüft: [front-ports-by-model.md]({link}).",
     "description": "{model}: Familie {family}, Koprozessor {chip}, {count} Front-Ports - seine Blende, seine Platine, der Weg jedes Ports und die Herstellerangaben. {state}.",
     "ports_count": "{count} Front-Ports: {sockets}",
@@ -573,7 +574,8 @@
     "row_power": "Leistungsaufnahme",
     "mount": {
       "desktop": "Desktop",
-      "1U": "1U-Rack"
+      "1U": "1U-Rack",
+      "2U": "2U-Rack"
     },
     "psu": {
       "external": "extern",
@@ -585,14 +587,16 @@
       "dt": "der Device Tree des Herstellers",
       "read": "hier gelesen",
       "outside": "ein anderes Projekt",
-      "vendor": "das Datenblatt des Herstellers"
+      "vendor": "das Datenblatt des Herstellers",
+      "installer": "der Installer des Herstellers"
     },
     "source_kinds_short": {
       "board": "Platinendatei",
       "dt": "Device Tree",
       "read": "hier gelesen",
       "outside": "anderes Projekt",
-      "vendor": "Datenblatt"
+      "vendor": "Datenblatt",
+      "installer": "Installer"
     },
     "vendor_title": "Herstellerangaben",
     "vendor_text": "So, wie das Datenblatt des Herstellers sie druckt; hier nicht gemessen. Seine angegebene Methode ist Keysight-Ixia BreakingPoint unter idealen Bedingungen; die MTU, die Ports und ob eine Zahl beide Richtungen zählt, sind nicht angegeben.",
@@ -652,7 +656,75 @@
       "installiert aus",
       "der Bericht"
     ],
-    "reports_none": "Noch hat kein Gerät dieses Modells gemeldet. Wenn Sie eins haben: [melden Sie es]({report})."
+    "reports_none": "Noch hat kein Gerät dieses Modells gemeldet. Wenn Sie eins haben: [melden Sie es]({report}).",
+    "nodriver": "kein Treiber",
+    "nodriver_title": {
+      "cop": "Noch kein Treiber für diese Familie",
+      "topaz": "Kein Koprozessor",
+      "gr": "Kein Koprozessor"
+    },
+    "nodriver_text": {
+      "cop": "Das {model} gehört zur Familie {family}, deren Koprozessor dieses Projekt noch nicht ansteuert. Diese Seite ist allein aus der Platinendatei und dem Installer des Herstellers gezeichnet; nichts davon wurde hier gesehen. Auf einem installiert, nennt dieses Projekt das Modell und installiert nichts.",
+      "topaz": "Das {model} hat keinen Koprozessor: seine Kupfer-Ports sind die eigenen Intel-I226-Netzwerkcontroller des Hosts, für die der igc-Treiber von FreeBSD geschrieben ist, und sein Schacht liegt hinter einem PHY an einem Controller des Hosts, dessen Art nicht gelesen ist. Dieses Projekt hat darauf nichts zu laden und lief auf keinem; auf einem installiert, nennt es das Modell und installiert nichts.",
+      "gr": "Das {model} hat keinen Koprozessor: seine Front-Ports liegen am eigenen Intel-Ethernet-Switch des Host-Prozessors, den das System des Herstellers mit eigenen Treibern einrichtet. Nichts von diesem Projekt steuert ihn an, und ob FreeBSD es kann, ist nicht bekannt. Auf einem installiert, nennt dieses Projekt das Modell und installiert nichts."
+    },
+    "glance_nodriver": "Die Familie [{family}]({family_link}), für die dieses Projekt keinen Treiber hat: {count} Front-Ports ({sockets}).",
+    "glance_wan": "Das Bild des Herstellers zeigt WAN neben {wan}.",
+    "key_host": "die eigenen Netzwerkcontroller des Hosts",
+    "key_soc": "am eigenen Switch des Host-Prozessors",
+    "panel_grid": "**Ungefähr.** Wo die Ports sitzen, ist das Port-Raster des Herstellers für dieses Modell, wie seine Einrichtungsseiten die Blende zeichnen; ihre Buchsen, Beschriftungen und Geschwindigkeiten stammen aus seiner Platinendatei. Hier nicht gesehen.",
+    "ports_text_nodriver": "Wie die Platinendatei des Herstellers sie angibt. Dieses Projekt hat für dieses Modell keinen Treiber, also hat hier kein Port ein Interface oder einen Tag: woran jeder hängt und der PHY dazwischen stammen aus der Platinendatei.",
+    "ports_head_nodriver": [
+      "Beschriftung",
+      "Buchse",
+      "Geschwindigkeit",
+      "PHY",
+      "angeschlossen an",
+      ""
+    ],
+    "host_nic": "der eigene {phy}-Netzwerkcontroller des Hosts",
+    "host_phy": "über den {phy} zu einem Controller des Hosts, dessen Art nicht gelesen ist",
+    "soc_port": "Switch des Host-Prozessors, Index {n}",
+    "soc_phy": "{where}, über den {phy}",
+    "switch_phy": "{where}, über den {phy}",
+    "own_port_phy": "Port {n} des Koprozessors, über den {phy}",
+    "arch_switches": "Switch {chip}, {count} auf der Platine",
+    "arch_uplink_unread": "seine Verbindungen zum Koprozessor: nicht in der Platinendatei",
+    "arch_nics": "{chip}, einer je Port",
+    "arch_host_own": "eigene Netzwerkcontroller des Hosts",
+    "arch_host_unread": "zu einem Controller des Hosts, nicht gelesen",
+    "arch_soc": "am eigenen Switch des Host-Prozessors",
+    "arch_cages": "Schächte, direkt am Switch",
+    "arch_nodriver": {
+      "cop": "Zwei Computer in einem Gehäuse, wie bei den Familien, die dieses Projekt ansteuert: der Host, und der Koprozessor mit den Front-Ports hinter den Switches der Platine oder an ihm selbst. Allein aus der Platinendatei des Herstellers: wie die Switches den Koprozessor erreichen, steht nicht darin, und nichts hier wurde an diesem Modell gesehen.",
+      "topaz": "Ein Computer: der Host erreicht jeden Front-Port selbst, jeder Kupfer-Port ein eigener Intel I226. Allein aus der Platinendatei des Herstellers; nichts hier wurde an diesem Modell gesehen.",
+      "gr": "Ein Computer: der eigene Ethernet-Switch des Host-Prozessors trägt jeden Front-Port, die Kupfer-Ports über je einen GPY241-PHY, die Schächte direkt. Allein aus der Platinendatei des Herstellers; nichts hier wurde an diesem Modell gesehen."
+    },
+    "row_cop_none": {
+      "topaz": "keiner - die eigenen Controller des Hosts tragen die Ports",
+      "gr": "keiner - der eigene Switch des Host-Prozessors trägt die Ports"
+    },
+    "row_phys_all": "PHYs",
+    "row_class": "Klassenbuchstabe",
+    "row_system": "Systemversion",
+    "row_wan": "aufgedrucktes WAN",
+    "bypass_pairs": "die Bypass-Paare, {pairs}",
+    "owner_nodriver": "Dieses Projekt installiert darauf nichts. Am meisten hilft, was es ist: [melden Sie Ihr Gerät]({report}) - das Modell und alles daran, was diese Seite nicht sagt.",
+    "family_text_nodriver": {
+      "octeontx2": "Die Familie {family}: ein Koprozessor, den dieses Projekt noch nicht ansteuert - [was darüber bekannt ist]({link}).",
+      "octeontx2-98xx": "Die Familie {family}: ein Koprozessor, den dieses Projekt noch nicht ansteuert - [was darüber bekannt ist]({link}).",
+      "topaz": "Die Familie {family}: kein Koprozessor, die Ports gehören dem Host selbst - [was darüber bekannt ist]({link}).",
+      "gr": "Die Familie {family}: kein Koprozessor, die Ports am eigenen Switch des Host-Prozessors - [was darüber bekannt ist]({link})."
+    },
+    "summary_title": "Warten auf eine Seite",
+    "summary_text": "Vom Installer des Herstellers genannt und hier geführt, weil manches über sie nicht bekannt ist.",
+    "unknown": {
+      "assembly": "seine Platine",
+      "chip": "sein Koprozessor",
+      "path": "woran jeder Port hängt",
+      "ports": "welche Ports",
+      "family": "seine Familie"
+    }
   },
   "modules": {
     "title": "Erweiterungsmodule",
@@ -698,7 +770,7 @@
     "template": "eine Vorlage, ihre Ports nach dem Schacht benannt, in dem sie steckt",
     "doc_link": "die Seite der Erweiterungsmodule (Englisch)",
     "desk_title": "Der Schacht der Desktop-Geräte gehört dem Host",
-    "desk_text": "Die XGS 116, 126, 136 und 138 haben ebenfalls einen Schacht, aber er gehört dem Host: der Hersteller verkauft dafür ein 3G/4G- oder 5G-Modem oder ein zweites WLAN-Funkmodul, und keines der Module hier. Die Seite jedes Modells sagt, was in seinen gehört: [jedes Modell]({link}).",
+    "desk_text": "Die XGS 116, 126, 136 und 138 haben ebenfalls einen Schacht, ebenso die XGS 118 und 128, aber er gehört dem Host: der Hersteller verkauft dafür ein 3G/4G- oder 5G-Modem oder ein zweites WLAN-Funkmodul, und keines der Module hier. Die Seite jedes Modells sagt, was in seinen gehört: [jedes Modell]({link}).",
     "index_more": "Wie die Ports eines Moduls gefunden und benannt werden, gemessen an der XGS 3300: [expansion-modules.md]({link}).",
     "dev_bay_text": "Schacht {bays} gehört dem Koprozessor: die Ports eines Moduls sind seine eigenen, und der Treiber bindet jeden als Schnittstelle, benannt wie auf dem Metall. Die Module, die das Datenblatt des Herstellers dafür aufführt - [jedes Modul]({link}):",
     "dev_head": [
@@ -707,7 +779,8 @@
       "in diesem Modell"
     ],
     "dev_host_text": "Sein Schacht gehört dem Host, nicht dem Koprozessor: der Hersteller verkauft dafür {items}. Hier wurde keines eingesetzt, und keines läuft über den Koprozessor.",
-    "dev_none": "Es hat keinen Modulschacht."
+    "dev_none": "Es hat keinen Modulschacht.",
+    "dev_bay_unknown": "Modulschächte {bays}. Welche Module des Herstellers hineinpassen, steht nicht in seinem Datenblatt für dieses Modell; jedes Modul, das der Hersteller beschreibt: [Module]({link})."
   },
   "project": {
     "status_title": "Wo das Projekt steht",

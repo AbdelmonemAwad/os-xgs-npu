@@ -800,8 +800,12 @@ def kernel_row(version, build):
 def system_block():
     """What every report says about the machine it came from. Names and versions; no serials."""
     board = run(['/bin/sh', '/usr/local/opnsense/scripts/xgs/board.sh']).split()
+    # A model of the range this project has no driver for (board.sh's "nodriver") is named by its system
+    # version, not by an assembly number: its first word is that version. Nothing here reads its
+    # coprocessor, if it has one, so a coprocessor's record on its disk is another appliance's.
+    nodriver = len(board) > 2 and board[2] == 'nodriver'
     platform = {}
-    for line in read('/var/db/os-xgs-npu/npu-platform.txt').splitlines():
+    for line in ('' if nodriver else read('/var/db/os-xgs-npu/npu-platform.txt')).splitlines():
         key, _, value = line.partition('=')
         # Names, revisions and vendors only: the serial and the MACs in the same file are never read.
         if key in ('npu0.device0', 'npu0.device1', 'npu0.assembly.partno', 'npu0.assembly.revision',
@@ -840,7 +844,8 @@ def system_block():
         'model': ' '.join(filter(None, [kenv('smbios.system.maker'), kenv('smbios.system.product'),
                                         kenv('smbios.system.version')])),
         'board': {
-            'assembly': platform.get('npu0.assembly.partno') or (board[0] if board else ''),
+            'assembly': platform.get('npu0.assembly.partno') or ('' if nodriver or not board else board[0]),
+            'system_version': board[0] if nodriver else '',
             'revision': platform.get('npu0.assembly.revision') or kenv('smbios.planar.version'),
             'smbios_revision': kenv('smbios.planar.version'),
             'vendor': platform.get('npu0.assembly.vendor') or (serial_vendor.group(1) if serial_vendor else ''),
@@ -897,7 +902,9 @@ def system_table(system):
         ('Model', system.get('model', '')),
         ('Board', ', '.join(filter(None, [board.get('assembly', ''),
                                           ('vendor ' + board['vendor']) if board.get('vendor') else '',
-                                          board.get('family', '')]))),
+                                          board.get('family', ''),
+                                          ('system version %s, a model this project has no driver for'
+                                           % board['system_version']) if board.get('system_version') else '']))),
         # On a line of its own: two XGS 3300 boards here are revision 17 and 09, and a plugin that
         # matched the first by its revision did not know the second.
         ('Board revision', revision or 'not read'),
@@ -1286,8 +1293,11 @@ def installed_this_boot(module, boot):
 def from_driver():
     """The driver attached on a board that has a coprocessor, and ready once the boot is long done."""
     board = run(['/bin/sh', '/usr/local/opnsense/scripts/xgs/board.sh']).split()
-    if len(board) < 2:
-        return []		# not a board this project knows: nothing is expected of it
+    if len(board) < 2 or board[1] not in ('armada', 'octeontx') or 'nodriver' in board[2:]:
+        # Not a board this project drives - one it does not know ("untested"), or a model of the range it
+        # has no driver for ("nodriver": the OCTEON TX2 and 98XX families, and TOPAZ and GR, which have
+        # no coprocessor at all): nothing is expected of a driver there.
+        return []
     family = board[1]
     node = 'dev.octep.0' if family == 'octeontx' else 'dev.npuep.0'
     boot = boot_time()

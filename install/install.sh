@@ -42,11 +42,39 @@ fi
 # a board this project installs on that has the controller, and taken away anywhere else - on a board
 # that gets nothing too - so that after an image's first boot nothing of it is left where it does
 # nothing. It says what it did, and nothing where an image put nothing in.
-if ! BOARD=$(/bin/sh "${SRC}/src/opnsense/scripts/xgs/board.sh"); then
+#
+# A model of the range this project has no driver for (board.sh exits 2: the OCTEON TX2 and 98XX
+# families, and TOPAZ and GR, which have no coprocessor) is named, with what that means, and gets
+# nothing either: scripts/xgs/models.py's KNOWN says which.
+#
+# Its status is taken on the line that runs it: under set -e an assignment whose command fails ends
+# the script there, with nothing said and nothing settled.
+RC=0
+BOARD=$(/bin/sh "${SRC}/src/opnsense/scripts/xgs/board.sh") || RC=$?
+case ${RC} in
+0)
+    ;;
+2)
+    /bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board || true
+    VERSION=${BOARD%% *}
+    MODEL="XGS $(echo "${VERSION}" | /usr/bin/sed 's/[Rr][0-9]*$//; s/W$/w/')"
+    case "$(echo "${BOARD}" | /usr/bin/awk '{print $2}')" in
+    octeontx2|octeontx2-98xx)
+        WHY="a coprocessor of a family this project does not drive yet" ;;
+    topaz)
+        WHY="no coprocessor - its front ports are the host's own network controllers" ;;
+    *)
+        WHY="no coprocessor - its front ports are on the host processor's own switch, which nothing of this project drives" ;;
+    esac
+    echo "== ${MODEL} (system version ${VERSION}, the $(echo "${BOARD}" | /usr/bin/awk '{print $2}') family): ${WHY} - nothing installed =="
+    exit 1
+    ;;
+*)
     /bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board || true
     echo "== board ${BOARD%% *}: not one this project has been run on - nothing installed =="
     exit 1
-fi
+    ;;
+esac
 /bin/sh "${SRC}/install/image-fchemmc.sh" settle || true
 FAMILY=$(echo "${BOARD}" | /usr/bin/awk '{print $2}')
 # A model this project has not been run on installs as everything else does, and says so first.

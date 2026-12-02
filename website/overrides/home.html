@@ -162,7 +162,8 @@
       <table>
         <thead><tr>{% for h in d.head %}<th>{{ h }}</th>{% endfor %}</tr></thead>
         <tbody>
-          {% for p in dev.pages %}
+          {#- the two families with a driver; the others are on the models' page, under its #others #}
+          {% for p in dev.pages if p.driver %}
           <tr>
             <td dir="ltr"><a href="{{ href('devices/' ~ p.slug ~ '/') }}">{{ p.model }}</a>
               {%- for v in p.variants[1:] %} <span class="nf-devices__twin" title="{{ v.model }}: {{ d.run if v.run else d.rnd }}">{{ v.model.split(' ')[1] }}</span>{% endfor %}</td>
@@ -181,7 +182,7 @@
       {%- if d.add %}
       <a class="md-button" href="{{ d.add_link }}">{{ d.add }}</a>
       {%- endif %}
-      <a class="nf-more" href="{{ href('devices/#others') }}">{{ d.others.format(count=dev.others|length) }}</a>
+      <a class="nf-more" href="{{ href('devices/#others') }}">{{ d.others.format(count=(dev.pages|rejectattr('driver')|list|length) + dev.others|length) }}</a>
     </p>
     <p class="nf-devices__note">{{ d.note }}</p>
     {% endif %}

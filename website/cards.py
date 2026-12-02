@@ -35,13 +35,26 @@ def font(name, size):
 
 def layout(page):
     """The model's panel from its layout, as devices.py lays it out, in its own units: what to draw,
-    and how wide it is."""
+    how wide it is and how high - a band, or two on a 2U front ('//' between them)."""
+    items, width = [], 0
+    bands = page['panel']['layout'].split(' // ')
+    for i, band in enumerate(bands):
+        drawn, x = band_layout(page, band, 114 * i)
+        items += drawn
+        width = max(width, x)
+    return items, width, 114 * len(bands)
+
+
+def band_layout(page, band, dy):
     ports = {p['label']: p for p in page['ports']}
-    glyph = {'RJ45': (30, 26), 'SFP': (38, 18), 'SFP+': (38, 18)}
+    glyph = {'RJ45': (30, 26), 'SFP': (38, 18), 'SFP+': (38, 18), 'SFP28': (38, 18), 'QSFP': (52, 20),
+             'QSFP28': (52, 20)}
     items, x = [], 18
-    for tok in page['panel']['layout'].split():
+    for tok in band.split():
         if tok == '|':
             x += 16
+        elif tok.startswith('empty:'):
+            x += 44 * int(tok[6:])
         elif tok == 'lcd':
             items.append(('lcd', x, 26, 96, 34))
             x += 104
@@ -51,34 +64,39 @@ def layout(page):
         elif tok == 'usb':
             items += [('box', x, 45, 22, 9), ('box', x, 60, 22, 9)]
             x += 32
-        elif tok == 'bay':
+        elif tok == 'bay' or tok.startswith('bay:'):
             items.append(('bay', x, 20, 112, 74))
             x += 120
         elif tok.startswith('led:'):
             x += 13 + 9 + 6
         else:
-            col = [ports[l] for l in tok.split('/')]
-            cw = max(glyph[p['socket']][0] for p in col)
+            col = [ports.get(label) for label in tok.split('/')]
+            cw = max(glyph[p['socket']][0] for p in col if p)
             rows = (28, 60) if len(col) == 2 else (44,)
             for p, top in zip(col, rows):
+                if p is None:
+                    continue
                 gw, gh = glyph[p['socket']]
                 items.append(('port', x, top + (26 - gh) / 2, gw, gh, p))
             x += cw + 6
-    return items, x + 12
+    return [(it[0], it[1], it[2] + dy) + tuple(it[3:]) for it in items], x + 12
 
 
 def panel(draw, page, x0, y0, width=None, k=None, lcd=None):
     """The model's panel scaled to width - or by k, so two panels drawn together share one scale -
     with lcd, when given, written on its display. Returns where it ends below."""
-    items, total = layout(page)
-    k = k or width / total
-    draw.rounded_rectangle([x0, y0, x0 + total * k, y0 + 114 * k], radius=8 * k, fill=PANEL, outline=LINE, width=2)
+    items, total, high = layout(page)
+    k = k or min(width / total, 240 / high)
+    draw.rounded_rectangle([x0, y0, x0 + total * k, y0 + high * k], radius=8 * k, fill=PANEL, outline=LINE, width=2)
     for it in items:
         kind, ix, iy, iw, ih = it[:5]
         box = [x0 + ix * k, y0 + iy * k, x0 + (ix + iw) * k, y0 + (iy + ih) * k]
         if kind == 'port':
-            own = it[5]['switch_port'] is None
-            draw.rounded_rectangle(box, radius=2 * k, fill=BG, outline=TEAL if own else MUTED, width=3 if own else 2)
+            attach = it[5].get('attach')
+            own = attach == 'coprocessor' or (attach is None and it[5]['switch_port'] is None)
+            host = attach in ('host-nic', 'soc-switch')
+            draw.rounded_rectangle(box, radius=2 * k, fill=BG, outline=TEAL if own else (COPPER if host else MUTED),
+                                   width=3 if own or host else 2)
         elif kind == 'bay':
             draw.rounded_rectangle(box, radius=4 * k, outline=MUTED, width=2)
         elif kind == 'lcd' and lcd:
@@ -87,7 +105,7 @@ def panel(draw, page, x0, y0, width=None, k=None, lcd=None):
                       font=font('IBMPlexMono-Medium.woff2', round(11 * k)), fill=TEAL)
         else:
             draw.rounded_rectangle(box, radius=2 * k, outline=LINE, width=2)
-    return y0 + 114 * k
+    return y0 + high * k
 
 
 def card(page, owner=False):
@@ -97,12 +115,15 @@ def card(page, owner=False):
     d.text((64, 52), 'npu', font=brand, fill=TEAL)
     d.text((64 + d.textlength('npu', font=brand), 52), 'forge', font=brand, fill=COPPER)
     d.text((64, 104), page['model'], font=font('IBMPlexSans-Bold.woff2', 92), fill=TEXT)
-    sub = '%s  ·  %s  ·  %d front ports: %s' % (page['family'], page['chip'], page['count'], page['sockets'])
+    sub = '%s  ·  %s  ·  %d front ports: %s' % (page['family'], page['chip'] or 'no coprocessor', page['count'], page['sockets'])
     d.text((68, 222), sub, font=font('IBMPlexSans-Regular.woff2', 30), fill=MUTED)
-    state = 'run here' if page['run'] else ('run by an owner' if owner else 'added, untested')
+    # a model of a family without a driver is "no driver", whatever an owner has reported of it
+    owner = owner and page.get('driver')
+    state = 'run here' if page['run'] else ('run by an owner' if owner else
+                                            ('added, untested' if page.get('driver') else 'no driver'))
     sf = font('IBMPlexSans-SemiBold.woff2', 26)
     sw = d.textlength(state, font=sf)
-    color = GREEN if page['run'] else (TEAL if owner else AMBER)
+    color = GREEN if page['run'] else (TEAL if owner else (AMBER if page.get('driver') else MUTED))
     d.rounded_rectangle([W - 64 - sw - 44, 62, W - 64, 112], radius=25, outline=color, width=3)
     d.text((W - 64 - sw - 22, 70), state, font=sf, fill=color)
     bottom = panel(d, page, 64, 300, W - 128)

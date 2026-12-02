@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-09-28 -->
+<!-- reviewed: 2026-12-02 -->
 # OCTEON TX2 - Marvell CN9xxx
 
     PCI id     177d:b200   (VF 177d:b203)
@@ -26,6 +26,38 @@ and whitelists real PCI addresses with a DSA switch header and an IPsec SPI limi
 presents a single `eth_octeontx` virtual device and counts host-facing ports as a parameter of it.
 The host-facing plumbing is therefore shaped differently again, and an implementation should not
 assume either of the other two families.
+
+## The models
+
+From the vendor's board files and class tools, and its installer's model table (vendor versions 22
+and 23). Each model whose board a board file describes whole has [its page on the
+site](https://npuforge.org/devices/#others), from those files alone.
+
+| model | assembly, class | coprocessor | front ports |
+|---|---|---|---|
+| XGS 4300 | AMDA0203-0001 | CN9265 | 4 x 1G and 4 x 2.5G RJ45, 4 SFP+ |
+| XGS 4500 | AMDA0203-0002 | CN9265 | the same |
+| XGS 5580 | AMDA0228-0003, a | CN9670 | 8 x 2.5G RJ45, 4 SFP28 |
+| XGS 5500 | AMDA0204-0001 | CN9670 | 8 x 1G RJ45, 8 SFP+ |
+| XGS 6500 | AMDA0204-0002 | CN9670 | 8 x 1G RJ45, 12 SFP+ |
+| XGS 4380, 4580 | not known | not known | 8 x 2.5G RJ45, 4 SFP28 in the vendor's pictures |
+| XGS 5510, 6510 | not known | not known | the vendor's settings and port grids disagree |
+| XGS 6580 | AMDA0225-0001, a | CN9670 | its board file and the vendor's picture disagree |
+
+~~XGS 4310~~ is no model: it is the name the AMDA0228 board files carry in their first line, and no
+list of the vendor's models has it; class a of AMDA0228-0003 is the XGS 5580. The XGS 5500 has three
+module bays, A to C, as its datasheet and the vendor's port grid have it, though its board file
+declares a fourth.
+
+## How an appliance of it is named (since 2026-12-02)
+
+`board.sh` and `scripts/xgs/models.py` name every model of the range, this family's too, by the host's
+SMBIOS system version - `<number>[W]r<revision>` under the system product `XGS`, the key the vendor's
+own installer picks a model by. On one of these `board.sh` prints `<system version> octeontx2 nodriver`
+and exits 2, and the installer says which model it is and why, and installs nothing. Every script that
+touches the hardware acts only on the two families with a driver, so nothing runs on it. The problem
+reporter expects no driver there either, and a report from one names its board by that system version.
+`models.py --json` gives its model, family, its coprocessor where a board file names it and `driver: null`, and no ports.
 
 ## Where upstream already helps
 

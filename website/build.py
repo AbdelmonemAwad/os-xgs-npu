@@ -139,7 +139,10 @@ DOC_REFERENCE = ['the-road.md', 'provenance.md', 'problem-reports.md', 'INDEX.md
 COMPAT_LABEL = 'compatibility'
 NEW_APPLIANCE = GH + '/issues/new?template=appliance.yml'
 APPLIANCES = ['XGS 87', 'XGS 107', 'XGS 116', 'XGS 126', 'XGS 136', 'XGS 138', 'XGS 2100', 'XGS 2300',
-              'XGS 3100', 'XGS 3300', 'XGS 4300', 'XGS 4500', 'XGS 5500', 'XGS 6500', 'Another model']
+              'XGS 3100', 'XGS 3300', 'XGS 4300', 'XGS 4380', 'XGS 4500', 'XGS 4580', 'XGS 5500', 'XGS 5510',
+              'XGS 5580', 'XGS 6500', 'XGS 6510', 'XGS 6580', 'XGS 7500', 'XGS 7580', 'XGS 8500', 'XGS 88',
+              'XGS 108', 'XGS 118', 'XGS 128', 'XGS 2180', 'XGS 2380', 'XGS 3180', 'XGS 3380',
+              'Another model']
 INSTALLED = ['An image from xgs-image-builder', 'The installer, on an OPNsense already there', 'Something else']
 WORKS = ['every front port', 'flows in hardware', "IPsec in the coprocessor's engine", 'the front panel',
          'temperatures and fans', 'updates from XGS - Updates']

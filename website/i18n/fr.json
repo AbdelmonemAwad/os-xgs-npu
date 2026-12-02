@@ -460,8 +460,8 @@
   },
   "devices": {
     "title": "Tous les modèles",
-    "index_description": "Chaque modèle Sophos XGS des deux familles dotées d'un pilote - ses ports, sa carte, les chiffres du constructeur - et les familles qui n'en ont pas.",
-    "lede": "Les deux familles dotées d'un pilote, modèle par modèle, d'après la table que lisent les pilotes et le premier démarrage. Chacun a sa page : ses ports dessinés là où ils sont sur le panneau, le chemin de chaque port jusqu'au coprocesseur, la carte dessinée de l'hôte jusqu'aux connecteurs, les détails techniques et les chiffres du constructeur lui-même, chaque fait avec sa source. Deux modèles ont été utilisés ici ; tous les autres sont ajoutés, non testés - d'après les fichiers de carte et les device trees du constructeur, recherche et développement, faute d'un tel boîtier ici pour tester.",
+    "index_description": "Chaque modèle Sophos XGS, des deux familles dotées d'un pilote et des quatre qui n'en ont pas - ses ports, sa carte, les chiffres du constructeur.",
+    "lede": "Les deux familles dotées d'un pilote, modèle par modèle, d'après la table que lisent les pilotes et le premier démarrage. Chacun a sa page : ses ports dessinés là où ils sont sur le panneau, le chemin de chaque port jusqu'au coprocesseur, la carte dessinée de l'hôte jusqu'aux connecteurs, les détails techniques et les chiffres du constructeur lui-même, chaque fait avec sa source. Deux modèles ont été utilisés ici ; tous les autres sont ajoutés, non testés - d'après les fichiers de carte et les device trees du constructeur, recherche et développement, faute d'un tel boîtier ici pour tester. Tous les autres modèles de la gamme sont plus bas, par famille : une page partout où les fichiers du constructeur décrivent sa carte, d'après ces seuls fichiers.",
     "family_text": "La famille {family} - [comment elle marche]({link}).",
     "head": [
       "modèle",
@@ -479,16 +479,17 @@
     "note_title": "Des boîtiers de ces modèles seront achetés pour les tester",
     "note": "D'ici là, chaque modèle marqué non testé est confirmé ou corrigé par le rapport de son premier propriétaire.",
     "others_title": "Familles sans pilote",
-    "others": "D'après les fichiers de carte du constructeur : ce qu'est chaque modèle, pour le jour où un pilote sera écrit pour sa famille.",
+    "others": "Tous les autres modèles de la gamme, par famille. Chacun dont les fichiers du constructeur décrivent la carte entière a une page, dessinée d'après ces seuls fichiers ; ce projet n'installe rien sur aucun d'eux.",
     "others_head": [
       "famille",
       "modèle",
       "carte",
       "coprocesseur",
       "ports de façade",
-      "baies de module"
+      "baies de module",
+      "inconnu"
     ],
-    "none": "aucun coprocesseur dans le fichier de carte",
+    "none": "aucun",
     "index_more": "Comment un port est nommé et étiqueté sur chaque modèle, et ce qui vérifie la table d'un modèle : [front-ports-by-model.md]({link}).",
     "description": "{model} : la famille {family}, un coprocesseur {chip}, {count} ports de façade - son panneau, sa carte, le chemin de chaque port et les chiffres du constructeur. {state}.",
     "ports_count": "{count} ports de façade : {sockets}",
@@ -573,7 +574,8 @@
     "row_power": "consommation",
     "mount": {
       "desktop": "bureau",
-      "1U": "rack 1U"
+      "1U": "rack 1U",
+      "2U": "rack 2U"
     },
     "psu": {
       "external": "externe",
@@ -585,14 +587,16 @@
       "dt": "le device tree du constructeur",
       "read": "lu ici",
       "outside": "un autre projet",
-      "vendor": "la fiche technique du constructeur"
+      "vendor": "la fiche technique du constructeur",
+      "installer": "l'installateur du constructeur"
     },
     "source_kinds_short": {
       "board": "fichier de carte",
       "dt": "device tree",
       "read": "lu ici",
       "outside": "autre projet",
-      "vendor": "fiche technique"
+      "vendor": "fiche technique",
+      "installer": "installateur"
     },
     "vendor_title": "Chiffres du constructeur",
     "vendor_text": "Tels que la fiche technique du constructeur les imprime ; non mesurés ici. Sa méthode déclarée est Keysight-Ixia BreakingPoint en conditions idéales ; la MTU, les ports et si un chiffre compte les deux sens ne sont pas indiqués.",
@@ -652,7 +656,75 @@
       "installé depuis",
       "le rapport"
     ],
-    "reports_none": "Aucun boîtier de ce modèle ne s'est encore signalé. Si vous en avez un : [signalez-le]({report})."
+    "reports_none": "Aucun boîtier de ce modèle ne s'est encore signalé. Si vous en avez un : [signalez-le]({report}).",
+    "nodriver": "sans pilote",
+    "nodriver_title": {
+      "cop": "Pas encore de pilote pour cette famille",
+      "topaz": "Pas de coprocesseur",
+      "gr": "Pas de coprocesseur"
+    },
+    "nodriver_text": {
+      "cop": "Le {model} est de la famille {family}, dont ce projet ne pilote pas encore le coprocesseur. Cette page est dessinée uniquement d'après le fichier de carte et l'installateur du constructeur ; rien n'en a été vu ici. Installé sur l'un d'eux, ce projet nomme le modèle et n'installe rien.",
+      "topaz": "Le {model} n'a pas de coprocesseur : ses ports cuivre sont les propres contrôleurs réseau Intel I226 de l'hôte, pour lesquels le pilote igc de FreeBSD est écrit, et sa cage est derrière un PHY sur un contrôleur de l'hôte dont le type n'est pas lu. Ce projet n'a rien à y charger et n'a tourné sur aucun ; installé sur l'un d'eux, il nomme le modèle et n'installe rien.",
+      "gr": "Le {model} n'a pas de coprocesseur : ses ports de façade sont sur le propre switch Ethernet Intel du processeur de l'hôte, que le système du constructeur configure avec ses propres pilotes. Rien de ce projet ne le pilote, et on ne sait pas si FreeBSD le peut. Installé sur l'un d'eux, ce projet nomme le modèle et n'installe rien."
+    },
+    "glance_nodriver": "La famille [{family}]({family_link}), pour laquelle ce projet n'a pas de pilote : {count} ports de façade ({sockets}).",
+    "glance_wan": "L'image du constructeur imprime WAN à côté de {wan}.",
+    "key_host": "les propres contrôleurs réseau de l'hôte",
+    "key_soc": "sur le propre switch du processeur de l'hôte",
+    "panel_grid": "**Approximatif.** L'emplacement des ports est la grille de ports du constructeur pour ce modèle, telle que ses pages de configuration dessinent le panneau ; leurs connecteurs, libellés et vitesses viennent de son fichier de carte. Non vu ici.",
+    "ports_text_nodriver": "Tels que le fichier de carte du constructeur les donne. Ce projet n'a pas de pilote pour ce modèle, donc aucun port n'a ici d'interface ni de tag : à quoi chacun est relié, et le PHY entre les deux, viennent du fichier de carte.",
+    "ports_head_nodriver": [
+      "libellé",
+      "connecteur",
+      "vitesse",
+      "PHY",
+      "relié à",
+      ""
+    ],
+    "host_nic": "le propre contrôleur réseau {phy} de l'hôte",
+    "host_phy": "via le {phy} vers un contrôleur de l'hôte, de type non lu",
+    "soc_port": "switch du processeur de l'hôte, index {n}",
+    "soc_phy": "{where}, via le {phy}",
+    "switch_phy": "{where}, via le {phy}",
+    "own_port_phy": "port {n} du coprocesseur, via le {phy}",
+    "arch_switches": "switch {chip}, {count} sur la carte",
+    "arch_uplink_unread": "ses liens vers le coprocesseur : absents du fichier de carte",
+    "arch_nics": "{chip}, un par port",
+    "arch_host_own": "contrôleurs réseau propres à l'hôte",
+    "arch_host_unread": "vers un contrôleur de l'hôte, non lu",
+    "arch_soc": "sur le propre switch du processeur de l'hôte",
+    "arch_cages": "cages, directement au switch",
+    "arch_nodriver": {
+      "cop": "Deux ordinateurs dans un boîtier, comme dans les familles que ce projet pilote : l'hôte, et le coprocesseur avec les ports de façade derrière les switches de la carte ou sur lui-même. D'après le seul fichier de carte du constructeur : comment les switches rejoignent le coprocesseur n'y figure pas, et rien ici n'a été vu sur ce modèle.",
+      "topaz": "Un seul ordinateur : l'hôte atteint lui-même chaque port de façade, chaque port cuivre un Intel I226 à lui. D'après le seul fichier de carte du constructeur ; rien ici n'a été vu sur ce modèle.",
+      "gr": "Un seul ordinateur : le propre switch Ethernet du processeur de l'hôte porte chaque port de façade, le cuivre via un PHY GPY241 chacun, les cages en direct. D'après le seul fichier de carte du constructeur ; rien ici n'a été vu sur ce modèle."
+    },
+    "row_cop_none": {
+      "topaz": "aucun - les propres contrôleurs de l'hôte portent les ports",
+      "gr": "aucun - le propre switch du processeur de l'hôte porte les ports"
+    },
+    "row_phys_all": "PHY",
+    "row_class": "lettre de classe",
+    "row_system": "version système",
+    "row_wan": "WAN imprimé",
+    "bypass_pairs": "les paires bypass, {pairs}",
+    "owner_nodriver": "Ce projet n'y installe rien. Ce qui aide le plus, c'est de savoir ce qu'il est : [signalez votre appareil]({report}) - le modèle, et tout ce que cette page n'en dit pas.",
+    "family_text_nodriver": {
+      "octeontx2": "La famille {family} : un coprocesseur que ce projet ne pilote pas encore - [ce qu'on en sait]({link}).",
+      "octeontx2-98xx": "La famille {family} : un coprocesseur que ce projet ne pilote pas encore - [ce qu'on en sait]({link}).",
+      "topaz": "La famille {family} : pas de coprocesseur, les ports sont ceux de l'hôte - [ce qu'on en sait]({link}).",
+      "gr": "La famille {family} : pas de coprocesseur, les ports sur le propre switch du processeur de l'hôte - [ce qu'on en sait]({link})."
+    },
+    "summary_title": "En attente d'une page",
+    "summary_text": "Nommés par l'installateur du constructeur, et ici pour ce qu'on ne sait pas d'eux.",
+    "unknown": {
+      "assembly": "sa carte",
+      "chip": "son coprocesseur",
+      "path": "à quoi chaque port est relié",
+      "ports": "quels ports",
+      "family": "sa famille"
+    }
   },
   "modules": {
     "title": "Modules d'extension",
@@ -698,7 +770,7 @@
     "template": "un modèle, ses ports nommés d'après la baie où il se trouve",
     "doc_link": "la page des modules d'extension (en anglais)",
     "desk_title": "La baie des modèles de bureau appartient à l'hôte",
-    "desk_text": "Les XGS 116, 126, 136 et 138 ont aussi une baie, mais elle appartient à l'hôte : le constructeur y vend un modem 3G/4G ou 5G ou une seconde radio Wi-Fi, et aucun des modules d'ici. La page de chaque modèle dit ce qui va dans la sienne : [tous les modèles]({link}).",
+    "desk_text": "Les XGS 116, 126, 136 et 138 ont aussi une baie, de même que les XGS 118 et 128, mais elle appartient à l'hôte : le constructeur y vend un modem 3G/4G ou 5G ou une seconde radio Wi-Fi, et aucun des modules d'ici. La page de chaque modèle dit ce qui va dans la sienne : [tous les modèles]({link}).",
     "index_more": "Comment les ports d'un module sont trouvés et nommés, mesuré sur le XGS 3300 : [expansion-modules.md]({link}).",
     "dev_bay_text": "La baie {bays} appartient au coprocesseur : les ports d'un module sont les siens, et le pilote rattache chacun comme une interface nommée comme sur le métal. Les modules que la fiche technique du constructeur indique pour elle - [tous les modules]({link}) :",
     "dev_head": [
@@ -707,7 +779,8 @@
       "dans ce modèle"
     ],
     "dev_host_text": "Sa baie appartient à l'hôte, pas au coprocesseur : le constructeur y vend {items}. Aucun n'a été installé ici, et aucun ne passe par le coprocesseur.",
-    "dev_none": "Il n'a pas de baie de module."
+    "dev_none": "Il n'a pas de baie de module.",
+    "dev_bay_unknown": "Baies de module {bays}. Quels modules du constructeur y vont n'est pas dans sa fiche technique pour ce modèle ; chaque module que le constructeur décrit : [modules]({link})."
   },
   "project": {
     "status_title": "Où en est le projet",

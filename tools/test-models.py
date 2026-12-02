@@ -156,6 +156,129 @@ class Models(unittest.TestCase):
                              env=dict(os.environ, XGS_PLANAR_SERIAL='XYZAMDA0203-000112345678'))
         self.assertEqual(out.returncode, 1)
 
+    def test_known_is_the_whole_range(self):
+        # forty models, as the vendor's installer lists them; every model of the two families with a
+        # driver among them under its own assembly and family, and every other family without one
+        self.assertEqual(len(models.KNOWN), 40)
+        self.assertEqual(sorted({k[1] for k in models.KNOWN.values()}), sorted(models.FAMILIES))
+        by_assembly = {a: m for a, m in models.MODELS.items()}
+        for stem, (model, family, board, cls) in models.KNOWN.items():
+            self.assertEqual(model.split(' ')[1].upper(), stem, stem)
+            if family in ('armada', 'octeontx'):
+                self.assertIn(board, by_assembly, stem)
+                self.assertEqual(by_assembly[board][:2], (model, family), stem)
+            else:
+                self.assertIsNone(models.FAMILIES[family][1], stem)
+                self.assertNotIn(board, by_assembly, stem)
+        self.assertEqual(sorted(m[0] for m in models.MODELS.values()),
+                         sorted(m for m, f, _, _ in models.KNOWN.values() if f in ('armada', 'octeontx')))
+        # no model is named twice, and two models share an assembly only by their class letters
+        self.assertEqual(len({m for m, _, _, _ in models.KNOWN.values()}), 40)
+        shared = {}
+        for model, _, board, cls in models.KNOWN.values():
+            if board:
+                shared.setdefault(board, []).append(cls)
+        for board, classes in shared.items():
+            if len(classes) > 1:
+                self.assertEqual(len(set(classes)), len(classes), board)
+                self.assertNotIn(None, classes, board)
+
+    def test_board_sh_knows_the_same_models_without_a_driver(self):
+        src = read('src', 'opnsense', 'scripts', 'xgs', 'board.sh')
+        listed = {}
+        for stems, family in re.findall(r'^\t\t([0-9W|]+)\)\s+FAMILY=([\w-]+) ;;$', src, re.M):
+            for stem in stems.split('|'):
+                listed[stem] = family
+        want = {s: k[1] for s, k in models.KNOWN.items() if models.FAMILIES[k[1]][1] is None}
+        self.assertEqual(listed, want)
+
+    def test_board_sh_names_a_model_without_a_driver_and_exits_2(self):
+        sh = os.path.join(XGS, 'board.sh')
+
+        def board(serial, version, product='XGS'):
+            out = subprocess.run(['sh', sh], capture_output=True, text=True,
+                                 env=dict(os.environ, XGS_PLANAR_SERIAL=serial, XGS_SYSTEM_VERSION=version,
+                                          XGS_SYSTEM_PRODUCT=product))
+            return out.returncode, out.stdout.split()
+
+        for stem, (model, family, _, _) in models.KNOWN.items():
+            version = stem.replace('W', '') + ('Wr1' if stem.endswith('W') else 'r1')
+            # a planar serial with an assembly number of no board of the two families
+            rc, words = board('XYZAMDA0299-000112345678', version)
+            if models.FAMILIES[family][1] is None:
+                self.assertEqual((rc, words), (2, [version, family, 'nodriver']), model)
+            else:
+                # a model of the two families is driven by its assembly alone: its system version
+                # without it is no model
+                self.assertEqual((rc, words), (1, ['299', 'untested']), model)
+        self.assertEqual(board('XYZAMDA0299-000112345678', '4500r3'), (2, ['4500r3', 'octeontx2', 'nodriver']))
+        self.assertEqual(board('', ' 118Wr1 '), (2, ['118Wr1', 'topaz', 'nodriver']))
+        # not the range's product, or no version of the range's shape: no model
+        self.assertEqual(board('', '4500r3', 'VCR'), (1, ['none', 'untested']))
+        for version in ('4500', '4500r', 'r1', '4310r1', '4500r3 x', ''):
+            self.assertEqual(board('', version)[0], 1, version)
+        # an assembly of the two families wins over a system version that names another model
+        self.assertEqual(board('XYZAMDA0201-000312345678', '4500r3'), (0, ['201', 'armada']))
+
+    def test_models_py_exit_codes_and_json(self):
+        def run(serial, version, *args):
+            out = subprocess.run([sys.executable, os.path.join(XGS, 'models.py')] + list(args), capture_output=True,
+                                 text=True, env=dict(os.environ, XGS_PLANAR_SERIAL=serial, XGS_SYSTEM_VERSION=version,
+                                                     XGS_SYSTEM_PRODUCT='XGS'))
+            return out.returncode, out.stdout, out.stderr
+
+        rc, out, _ = run(serial('AMDA0202-0004'), '3300r1')
+        self.assertEqual((rc, out.split()), (0, ['AMDA0202-0004', 'octeontx', 'XGS_3300', '12']))
+        rc, out, err = run('XYZAMDA0299-000112345678', '4500r3', '--json')
+        self.assertEqual(rc, 2)
+        d = json.loads(out)
+        self.assertEqual((d['model'], d['family'], d['driver'], d['coprocessor'], d['ports']),
+                         ('XGS 4500', 'octeontx2', None, 'CN9265', []))
+        self.assertNotIn('wan', d)
+        self.assertIn('nothing is loaded', err)
+        rc, out, _ = run('', '118Wr1', '--json')
+        d = json.loads(out)
+        self.assertEqual((rc, d['model'], d['family'], d['has_coprocessor'], d['coprocessor']),
+                         (2, 'XGS 118w', 'topaz', False, None))
+        # --ports of a model without a driver: none, and not 0
+        rc, out, _ = run('', '2380r1', '--ports')
+        self.assertEqual((rc, out), (2, ''))
+        rc, out, _ = run('', '2380r1')
+        self.assertEqual((rc, out.split()), (2, ['2380r1', 'gr', 'XGS_2380', 'nodriver']))
+        # a model of the two families by its system version alone is not driven
+        rc, out, err = run('', '3300r1')
+        self.assertEqual((rc, out), (1, ''))
+        self.assertIn('XGS 3300 by its system version', err)
+        self.assertEqual(run('', 'xx')[0], 1)
+        # the check a reader can make: the system version's model beside the assembly's, said when
+        # they differ and not acted on
+        rc, out, err = run(serial('AMDA0201-0003'), '3300r1', '--json')
+        d = json.loads(out)
+        self.assertEqual((rc, d['model'], d['system_version_model']), (0, 'XGS 136', 'XGS 3300'))
+        self.assertIn('the assembly is taken', err)
+
+    def test_status_names_a_model_without_a_driver_and_gives_no_family(self):
+        sys.path.insert(0, XGS)
+        try:
+            status = load('status_under_test', os.path.join(XGS, 'status.py'))
+        finally:
+            sys.path.remove(XGS)
+        real = status.subprocess.run
+
+        def fake(argv, **kw):
+            if argv[-1].endswith('board.sh'):
+                return types.SimpleNamespace(returncode=2, stdout='4500r3 octeontx2 nodriver\n', stderr='')
+            return real(argv, **kw)
+
+        status.subprocess.run = fake
+        sys.modules['models'] = models
+        try:
+            b = status.board()
+        finally:
+            status.subprocess.run = real
+        self.assertEqual((b['assembly'], b['family']), (None, None))
+        self.assertEqual((b['nodriver']['model'], b['nodriver']['family']), ('XGS 4500', 'octeontx2'))
+
     def test_assign_defaults_are_the_two(self):
         src = read('src', 'opnsense', 'scripts', 'xgs', 'assign.php')
         octep = re.search(r"\$fallback = \[('F1'.*?)\];", src, re.S).group(1)
@@ -364,7 +487,18 @@ class NamedByTheTable(unittest.TestCase):
 
 facts = load('device_facts', os.path.join(HERE, 'device_facts.py'))
 table = load('devices_table', os.path.join(HERE, 'devices-table.py'))
-PANEL_PARTS = ('|', 'lcd', 'com', 'usb', 'mgmt', 'bay')
+PANEL_PARTS = ('|', '//', 'lcd', 'com', 'usb', 'mgmt', 'bay')
+
+
+def panel_shown(layout):
+    """The ports a panel's layout shows, and the cages whose lights it shows."""
+    shown, lights = [], []
+    for tok in layout.split():
+        if tok.startswith('led:'):
+            lights += tok[4:].split('/')
+        elif tok not in PANEL_PARTS and not tok.startswith(('bay:', 'empty:')):
+            shown += [label for label in tok.split('/') if label != '-']
+    return shown, lights
 
 
 class TheSitesPages(unittest.TestCase):
@@ -408,15 +542,16 @@ class TheSitesPages(unittest.TestCase):
     def test_the_sites_file_as_the_table(self):
         with open(os.path.join(ROOT, 'website', 'data', 'devices.json'), encoding='utf-8') as f:
             pages = json.load(f)['pages']
-        self.assertEqual(sorted(v['assembly'] for p in pages for v in p['variants']), sorted(models.MODELS))
-        for page in pages:
+        driven = [p for p in pages if p['driver']]
+        self.assertEqual(sorted(v['assembly'] for p in driven for v in p['variants']), sorted(models.MODELS))
+        for page in driven:
             self.same('devices.json, %s' % page['model'], page['ports'], page['variants'][0]['assembly'])
 
     def test_the_sites_wan_is_the_models(self):
         # A page is a model and its Wi-Fi twin: the internet on the port the table gives each of them.
         with open(os.path.join(ROOT, 'website', 'data', 'devices.json'), encoding='utf-8') as f:
             pages = json.load(f)['pages']
-        for page in pages + self.made(table.pages):
+        for page in [p for p in pages + self.made(table.pages) if p['driver']]:
             for v in page['variants']:
                 self.assertEqual(page['wan'], models.wan(v['assembly']), '%s, %s' % (page['model'], v['model']))
         self.assertEqual({p['model']: p['wan'] for p in pages}['XGS 87'], 'Port2')
@@ -468,14 +603,63 @@ class TheSitesPages(unittest.TestCase):
             named = (set(facts.SPEED.get(board, {})) | set(facts.SPEED.get(a, {})) | set(facts.POE.get(board, ())) |
                      set(facts.BYPASS.get(board, ())))
             self.assertLessEqual(named, set(labels), '%s %s' % (a, model))
-            shown, lights = [], []
-            for tok in facts.PANELS[model[:-1] if model.endswith('w') else model][1].split():
-                if tok.startswith('led:'):
-                    lights += tok[4:].split('/')
-                elif tok not in PANEL_PARTS:
-                    shown += tok.split('/')
+            shown, lights = panel_shown(facts.PANELS[model[:-1] if model.endswith('w') else model][1])
             self.assertEqual(sorted(shown), sorted(labels), '%s %s: its panel' % (a, model))
             self.assertLessEqual(set(lights), set(labels), '%s %s: its panel\'s lights' % (a, model))
+
+    def test_the_panels_drawn_again_from_the_grid(self):
+        # the XGS 2100's and 2300's cages where the XGS 3300 has F3 and F4, the first pair's place
+        # empty; the XGS 138's side by side in the lower row (the vendor's port grid, 2026-12-02); and
+        # the XGS 5500's three bays
+        for model in ('XGS 2100', 'XGS 2300'):
+            self.assertIn('mgmt | empty:2 led:F2/F1 F1 F2 |', facts.PANELS[model][1])
+        self.assertIn('| -/F1 | -/F2 |', facts.PANELS['XGS 138'][1])
+        self.assertEqual(facts.BAYS_FIT['XGS 5500'][0], 'A-C')
+
+
+class TheModelsWithoutADriver(unittest.TestCase):
+    """The pages of the families without a driver (since 2026-12-02): named as models.py's KNOWN names
+    them, with no interface, tag or WAN of a driver's, and every model of the range on a page or among
+    the rows a page waits for, once."""
+
+    def setUp(self):
+        with open(os.path.join(ROOT, 'website', 'data', 'devices.json'), encoding='utf-8') as f:
+            self.data = json.load(f)
+        self.pages = [p for p in self.data['pages'] if not p['driver']]
+
+    def test_every_model_of_the_range_once(self):
+        named = [v['model'] for p in self.data['pages'] for v in p['variants']] + [o['model'] for o in self.data['others']]
+        self.assertEqual(sorted(named), sorted(k[0] for k in models.KNOWN.values()))
+
+    def test_named_as_known(self):
+        by_model = {k[0]: k for k in models.KNOWN.values()}
+        for page in self.pages:
+            for v in page['variants']:
+                model, family, assembly, cls = by_model[v['model']]
+                self.assertEqual((page['family_key'], v['assembly'], v.get('class')), (family, assembly, cls), v['model'])
+                self.assertIsNone(models.FAMILIES[family][1], v['model'])
+        for o in self.data['others']:
+            self.assertIsNone(models.FAMILIES[by_model[o['model']][1]][1], o['model'])
+            self.assertNotIn(o['model'], facts.NODRIVER, o['model'])
+
+    def test_no_port_of_a_driver(self):
+        for page in self.pages:
+            self.assertNotIn(page['variants'][0]['assembly'], models.MODELS, page['model'])
+            for p in page['ports']:
+                self.assertEqual((p['device'], p['tag']), (None, None), '%s %s' % (page['model'], p['label']))
+                self.assertIn(p['attach'], ('host-nic', 'soc-switch', 'switch', 'coprocessor'))
+                self.assertEqual(p['switch_port'] is not None, p['attach'] == 'switch', '%s %s' % (page['model'], p['label']))
+            # a coprocessor where the family has one, a switch on the boards that carry one
+            self.assertEqual(bool(page['chip']), models.FAMILIES[page['family_key']][2], page['model'])
+            self.assertEqual(bool(page['switch']), any(p['attach'] == 'switch' for p in page['ports']), page['model'])
+
+    def test_each_panel_shows_each_port_once(self):
+        for page in self.pages:
+            shown, lights = panel_shown(page['panel']['layout'])
+            labels = [p['label'] for p in page['ports']]
+            self.assertEqual(sorted(shown), sorted(labels), page['model'])
+            self.assertLessEqual(set(lights), set(labels), page['model'])
+            self.assertLessEqual(page['panel']['layout'].count(' // '), 1, page['model'])
 
 
 if __name__ == '__main__':

@@ -460,8 +460,8 @@
   },
   "devices": {
     "title": "Todos los modelos",
-    "index_description": "Cada modelo Sophos XGS de las dos familias con controlador - sus puertos, su placa, las cifras del fabricante - y las familias sin él.",
-    "lede": "Las dos familias con controlador, modelo a modelo, a partir de la tabla que leen los controladores y el primer arranque. Cada uno tiene su página: sus puertos dibujados donde están en el panel, el camino de cada puerto hasta el coprocesador, la placa dibujada desde el host hasta los conectores, los detalles técnicos y las cifras del propio fabricante, cada dato con su fuente. Dos modelos han funcionado aquí; los demás están añadidos, sin probar - a partir de los archivos de placa y los device trees del fabricante, investigación y desarrollo, porque aquí no hay un equipo así con el que probar.",
+    "index_description": "Cada modelo Sophos XGS, de las dos familias con controlador y de las cuatro sin él - sus puertos, su placa, las cifras del fabricante.",
+    "lede": "Las dos familias con controlador, modelo a modelo, a partir de la tabla que leen los controladores y el primer arranque. Cada uno tiene su página: sus puertos dibujados donde están en el panel, el camino de cada puerto hasta el coprocesador, la placa dibujada desde el host hasta los conectores, los detalles técnicos y las cifras del propio fabricante, cada dato con su fuente. Dos modelos han funcionado aquí; los demás están añadidos, sin probar - a partir de los archivos de placa y los device trees del fabricante, investigación y desarrollo, porque aquí no hay un equipo así con el que probar. Cada otro modelo de la gama está más abajo, por su familia: una página allí donde los archivos del fabricante describen su placa, solo a partir de esos archivos.",
     "family_text": "La familia {family} - [cómo funciona]({link}).",
     "head": [
       "modelo",
@@ -479,16 +479,17 @@
     "note_title": "Se comprarán equipos de estos modelos para probarlos",
     "note": "Hasta entonces, cada modelo marcado sin probar lo confirma o corrige el informe de su primer propietario.",
     "others_title": "Familias sin controlador",
-    "others": "De los archivos de placa del fabricante: qué es cada modelo, para el día en que se escriba un controlador para su familia.",
+    "others": "Cada otro modelo de la gama, por su familia. Cada uno cuya placa describen por completo los archivos del fabricante tiene una página, dibujada solo a partir de esos archivos; este proyecto no instala nada en ninguno de ellos.",
     "others_head": [
       "familia",
       "modelo",
       "placa",
       "coprocesador",
       "puertos frontales",
-      "bahías de módulos"
+      "bahías de módulos",
+      "no se sabe"
     ],
-    "none": "sin coprocesador en el archivo de placa",
+    "none": "ninguno",
     "index_more": "Cómo se nombra y etiqueta un puerto en cada modelo, y qué comprueba la tabla de un modelo: [front-ports-by-model.md]({link}).",
     "description": "{model}: la familia {family}, un coprocesador {chip}, {count} puertos frontales - su panel, su placa, el camino de cada puerto y las cifras del fabricante. {state}.",
     "ports_count": "{count} puertos frontales: {sockets}",
@@ -573,7 +574,8 @@
     "row_power": "consumo",
     "mount": {
       "desktop": "sobremesa",
-      "1U": "rack 1U"
+      "1U": "rack 1U",
+      "2U": "rack 2U"
     },
     "psu": {
       "external": "externa",
@@ -585,14 +587,16 @@
       "dt": "el device tree del fabricante",
       "read": "leído aquí",
       "outside": "otro proyecto",
-      "vendor": "la hoja de datos del fabricante"
+      "vendor": "la hoja de datos del fabricante",
+      "installer": "el instalador del fabricante"
     },
     "source_kinds_short": {
       "board": "archivo de placa",
       "dt": "device tree",
       "read": "leído aquí",
       "outside": "otro proyecto",
-      "vendor": "hoja de datos"
+      "vendor": "hoja de datos",
+      "installer": "instalador"
     },
     "vendor_title": "Cifras del fabricante",
     "vendor_text": "Tal como las imprime la hoja de datos del fabricante; no medidas aquí. Su método declarado es Keysight-Ixia BreakingPoint en condiciones ideales; la MTU, los puertos y si una cifra cuenta ambos sentidos no se indican.",
@@ -652,7 +656,75 @@
       "instalado desde",
       "el informe"
     ],
-    "reports_none": "Ningún equipo de este modelo ha informado todavía. Si tiene uno: [informe]({report})."
+    "reports_none": "Ningún equipo de este modelo ha informado todavía. Si tiene uno: [informe]({report}).",
+    "nodriver": "sin controlador",
+    "nodriver_title": {
+      "cop": "Aún sin controlador para esta familia",
+      "topaz": "Sin coprocesador",
+      "gr": "Sin coprocesador"
+    },
+    "nodriver_text": {
+      "cop": "El {model} es de la familia {family}, cuyo coprocesador este proyecto aún no controla. Esta página está dibujada solo a partir del archivo de placa y del instalador del fabricante; nada de ella se ha visto aquí. Instalado en uno, este proyecto nombra el modelo y no instala nada.",
+      "topaz": "El {model} no tiene coprocesador: sus puertos de cobre son los propios controladores de red Intel I226 del host, para los que está escrito el controlador igc de FreeBSD, y su jaula está tras un PHY en un controlador del host cuyo tipo no se ha leído. Este proyecto no tiene nada que cargar en él ni se ha ejecutado en ninguno; instalado en uno, nombra el modelo y no instala nada.",
+      "gr": "El {model} no tiene coprocesador: sus puertos frontales están en el propio switch Ethernet Intel del procesador del host, que el sistema del fabricante configura con controladores propios. Nada de este proyecto lo controla, y no se sabe si FreeBSD puede. Instalado en uno, este proyecto nombra el modelo y no instala nada."
+    },
+    "glance_nodriver": "La familia [{family}]({family_link}), para la que este proyecto no tiene controlador: {count} puertos frontales ({sockets}).",
+    "glance_wan": "La imagen del fabricante muestra WAN junto a {wan}.",
+    "key_host": "los propios controladores de red del host",
+    "key_soc": "en el propio switch del procesador del host",
+    "panel_grid": "**Aproximado.** Dónde están los puertos es la cuadrícula de puertos del fabricante para este modelo, tal como sus páginas de configuración dibujan el panel; sus conectores, etiquetas y velocidades son los de su archivo de placa. No visto aquí.",
+    "ports_text_nodriver": "Tal como los da el archivo de placa del fabricante. Este proyecto no tiene controlador para este modelo, así que aquí ningún puerto tiene interfaz ni etiqueta: a qué está conectado cada uno, y el PHY entre ambos, son del archivo de placa.",
+    "ports_head_nodriver": [
+      "etiqueta",
+      "conector",
+      "velocidad",
+      "PHY",
+      "conectado a",
+      ""
+    ],
+    "host_nic": "el propio controlador de red {phy} del host",
+    "host_phy": "a través del {phy} a un controlador del host, de tipo no leído",
+    "soc_port": "switch del procesador del host, índice {n}",
+    "soc_phy": "{where}, a través del {phy}",
+    "switch_phy": "{where}, a través del {phy}",
+    "own_port_phy": "puerto {n} del coprocesador, a través del {phy}",
+    "arch_switches": "switch {chip}, {count} en la placa",
+    "arch_uplink_unread": "sus enlaces con el coprocesador: no están en el archivo de placa",
+    "arch_nics": "{chip}, uno por puerto",
+    "arch_host_own": "controladores de red propios del host",
+    "arch_host_unread": "a un controlador del host, no leído",
+    "arch_soc": "en el propio switch del procesador del host",
+    "arch_cages": "jaulas, directas al switch",
+    "arch_nodriver": {
+      "cop": "Dos ordenadores en una caja, como en las familias que este proyecto controla: el host, y el coprocesador con los puertos frontales tras los switches de la placa o en él mismo. Solo a partir del archivo de placa del fabricante: cómo llegan los switches al coprocesador no está en él, y nada de esto se ha visto en este modelo.",
+      "topaz": "Un ordenador: el host llega por sí mismo a cada puerto frontal, cada puerto de cobre un Intel I226 propio. Solo a partir del archivo de placa del fabricante; nada de esto se ha visto en este modelo.",
+      "gr": "Un ordenador: el propio switch Ethernet del procesador del host lleva cada puerto frontal, el cobre a través de un PHY GPY241 cada uno, las jaulas directas. Solo a partir del archivo de placa del fabricante; nada de esto se ha visto en este modelo."
+    },
+    "row_cop_none": {
+      "topaz": "ninguno - los propios controladores del host llevan los puertos",
+      "gr": "ninguno - el propio switch del procesador del host lleva los puertos"
+    },
+    "row_phys_all": "PHY",
+    "row_class": "letra de clase",
+    "row_system": "versión del sistema",
+    "row_wan": "WAN impreso",
+    "bypass_pairs": "los pares de bypass, {pairs}",
+    "owner_nodriver": "Este proyecto no instala nada en él. Lo que más ayuda es saber qué es: [informe de su equipo]({report}) - el modelo, y cualquier cosa de él que esta página no diga.",
+    "family_text_nodriver": {
+      "octeontx2": "La familia {family}: un coprocesador que este proyecto aún no controla - [lo que se sabe de ella]({link}).",
+      "octeontx2-98xx": "La familia {family}: un coprocesador que este proyecto aún no controla - [lo que se sabe de ella]({link}).",
+      "topaz": "La familia {family}: sin coprocesador, los puertos son del propio host - [lo que se sabe de ella]({link}).",
+      "gr": "La familia {family}: sin coprocesador, los puertos en el propio switch del procesador del host - [lo que se sabe de ella]({link})."
+    },
+    "summary_title": "A la espera de una página",
+    "summary_text": "Nombrados por el instalador del fabricante, y aquí por lo que no se sabe de ellos.",
+    "unknown": {
+      "assembly": "su placa",
+      "chip": "su coprocesador",
+      "path": "a qué está conectado cada puerto",
+      "ports": "qué puertos",
+      "family": "su familia"
+    }
   },
   "modules": {
     "title": "Módulos de expansión",
@@ -698,7 +770,7 @@
     "template": "una plantilla, sus puertos nombrados según la bahía en la que está",
     "doc_link": "la página de los módulos de expansión (en inglés)",
     "desk_title": "La bahía de los equipos de sobremesa es del host",
-    "desk_text": "Los XGS 116, 126, 136 y 138 también tienen una bahía, pero es del host: el fabricante vende para ella un módem 3G/4G o 5G o una segunda radio Wi-Fi, y ninguno de los módulos de aquí. La página de cada modelo dice qué va en la suya: [todos los modelos]({link}).",
+    "desk_text": "Los XGS 116, 126, 136 y 138 también tienen una bahía, igual que los XGS 118 y 128, pero es del host: el fabricante vende para ella un módem 3G/4G o 5G o una segunda radio Wi-Fi, y ninguno de los módulos de aquí. La página de cada modelo dice qué va en la suya: [todos los modelos]({link}).",
     "index_more": "Cómo se encuentran y nombran los puertos de un módulo, medido en el XGS 3300: [expansion-modules.md]({link}).",
     "dev_bay_text": "La bahía {bays} es del coprocesador: los puertos de un módulo son suyos, y el controlador asocia cada uno como una interfaz con el nombre del metal. Los módulos que la hoja de datos del fabricante indica para ella - [todos los módulos]({link}):",
     "dev_head": [
@@ -707,7 +779,8 @@
       "en este modelo"
     ],
     "dev_host_text": "Su bahía es del host, no del coprocesador: el fabricante vende para ella {items}. Aquí no se ha instalado ninguno, y ninguno pasa por el coprocesador.",
-    "dev_none": "No tiene bahía de módulos."
+    "dev_none": "No tiene bahía de módulos.",
+    "dev_bay_unknown": "Bahías de módulos {bays}. Qué módulos del fabricante caben en ellas no está en su hoja de datos para este modelo; cada módulo que describe el fabricante: [módulos]({link})."
   },
   "project": {
     "status_title": "En qué punto está el proyecto",

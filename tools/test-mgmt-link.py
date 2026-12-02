@@ -294,9 +294,11 @@ class Early(unittest.TestCase):
             self.assertEqual(self.of(calls, 'php') + self.of(calls, 'ifconfig'), [], board)
 
     def test_a_board_this_project_does_not_know_gets_nothing(self):
-        done, calls = self.run_early(board='none untested')
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.of(calls, 'php'), [])
+        # and a model of the range without a driver (board.sh's exit 2) the same, its link or not
+        for board in ('none untested', '4500r3 octeontx2 nodriver', '118Wr1 topaz nodriver', '2380r1 gr nodriver'):
+            done, calls = self.run_early(board=board)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(self.of(calls, 'php'), [], board)
 
     def test_every_armada_board_is_assigned(self):
         done, calls = self.run_early(board='208 armada rnd')

@@ -69,10 +69,27 @@ def text(x, y, s, cls='nf-hw-text', anchor='middle'):
         x, y, cls, 'middle' if rtl else anchor, 'rtl' if rtl else 'ltr', esc(s))
 
 
+def attached(p, w, wrap=lambda x: x):
+    """Where a port without a driver is, as its board file has it."""
+    kind = p.get('attach')
+    if kind == 'host-nic':
+        return w['host_phy'].format(phy=wrap(p['phy'])) if p['phy'] != 'I226' else w['host_nic'].format(phy=wrap(p['phy']))
+    if kind == 'soc-switch':
+        where = w['soc_port'].format(n=p['index'])
+        return w['soc_phy'].format(where=where, phy=wrap(p['phy'])) if p['phy'] else where
+    if kind == 'coprocessor':
+        return w['own_port_phy'].format(n=p['index'], phy=wrap(p['phy']))
+    where = w['switch_port'].format(n=p['switch_port'])
+    return w['switch_phy'].format(where=where, phy=wrap(p['phy'])) if p['phy'] else where
+
+
 def port_title(p, w):
     if 'device' not in p:
         bits = [p['label'], p['socket'], p['speed'], p['phy'] or w['direct']]
         return ' · '.join(bits + (['PoE'] if p['poe'] else []) + ([w['bypass']] if p['bypass'] else []))
+    if p['device'] is None:
+        bits = [p['label'], p['socket'], p['speed'], attached(p, w)]
+        return ' · '.join(bits + ([w['bypass']] if p['bypass'] else []))
     bits = [p['label'], p['device'], w['tag'] + ' ' + p['tag'], p['speed']]
     if p['switch_port'] is not None:
         bits.append(w['switch_port'].format(n=p['switch_port']))
@@ -85,8 +102,14 @@ def port_title(p, w):
     return ' · '.join(bits)
 
 
+# The kind of thing a port is on, for its colour: the board's switch, the coprocessor's own MAC, the
+# host's own controller, the host processor's switch.
+KIND = {'host-nic': 'host', 'soc-switch': 'soc', 'coprocessor': 'own', 'switch': 'switch'}
+
+
 def port_class(p):
-    return 'nf-hw-port nf-hw-port--%s%s%s' % ('switch' if p.get('switch_port') is not None else 'own',
+    kind = KIND.get(p.get('attach')) or ('switch' if p.get('switch_port') is not None else 'own')
+    return 'nf-hw-port nf-hw-port--%s%s%s' % (kind,
                                               ' nf-hw-port--poe' if p['poe'] else '',
                                               ' nf-hw-port--bypass' if p['bypass'] else '')
 
@@ -94,7 +117,9 @@ def port_class(p):
 # -- the panel ------------------------------------------------------------------------------------
 
 ROW1, ROW2, ROWH, MID = 28, 60, 26, 57
-GLYPH = {'RJ45': (30, 26), 'SFP': (38, 18), 'SFP+': (38, 18), 'QSFP': (52, 20)}
+GLYPH = {'RJ45': (30, 26), 'SFP': (38, 18), 'SFP+': (38, 18), 'SFP28': (38, 18), 'QSFP': (52, 20), 'QSFP28': (52, 20)}
+# A band of a panel: a 1U front, a desktop's back, or one of the two of a 2U front.
+BAND = 114
 # A link in a drawing is written xlink:href, not href: the theme's instant loading rewrites the href
 # of every element that has one in a page it opens, an SVG link's cannot be written, and the page
 # stayed where it was. site.js follows a click on one.
@@ -126,15 +151,30 @@ def jack(p, x, y, w, flip, page_link='', lit=None):
 
 
 def panel_parts(page, w, page_link='', lcd='LCD', lit=None):
-    """The panel's fixtures and ports from its layout, left to right; and how wide it came out. lcd is
-    what the display shows, or several things it shows in turn; lit, the ports drawn with their lights
-    on - None draws no lights at all."""
+    """The panel's fixtures and ports from its layout, left to right, band under band (a 2U front has
+    two, '//' between them); and how wide and how high it came out. lcd is what the display shows, or
+    several things it shows in turn; lit, the ports drawn with their lights on - None draws no lights
+    at all."""
+    parts, width, bands = [], 0, page['panel']['layout'].split(' // ')
+    for i, band in enumerate(bands):
+        p, x = band_parts(page, band, w, page_link, lcd, lit)
+        parts.append('<g transform="translate(0 %d)">%s</g>' % (i * BAND, ''.join(p)) if i else ''.join(p))
+        width = max(width, x)
+    return parts, width, BAND * len(bands)
+
+
+def band_parts(page, band, w, page_link='', lcd='LCD', lit=None):
+    """One band of a panel, left to right: its parts, and where it ends."""
     ports = {p['label']: p for p in page['ports']}
-    layout = page['panel']['layout'].split()
+    layout = band.split()
     x, parts = 18, []
     for tok in layout:
         if tok == '|':
             x += 16
+            continue
+        if tok.startswith('empty:'):
+            # the room of so many sockets, with none in it
+            x += 44 * int(tok[6:])
             continue
         if tok == 'lcd':
             parts.append('<rect class="nf-hw-fixture" x="%s" y="26" width="96" height="34" rx="3"/>' % x)
@@ -165,7 +205,7 @@ def panel_parts(page, w, page_link='', lcd='LCD', lit=None):
             # cage one, link and activity in one, on a row of its own.
             names = tok[4:].split('/')
             delay = lambda name: ' style="animation-delay: -%.1fs"' % (sum(map(ord, name)) % 14 / 10)
-            if all(ports[name]['speed'] == '10G' for name in names):
+            if all(ports[name]['speed'] in ('10G', '25G') for name in names):
                 top = MID - 6 * len(names) + 1
                 for i, name in enumerate(names):
                     on = lit is not None and name in lit
@@ -185,18 +225,21 @@ def panel_parts(page, w, page_link='', lcd='LCD', lit=None):
                     ' nf-led--al' if on else '', x + 13, cy - 2, delay(name) if on else ''))
             x += 13 + 4 + 6
             continue
-        if tok == 'bay':
-            name = w['bay_slot'].format(slot=page['slot']) if page['slot'] else w['bay']
+        if tok == 'bay' or tok.startswith('bay:'):
+            slot = tok[4:] if tok.startswith('bay:') else page['slot']
+            name = w['bay_slot'].format(slot=slot) if slot else w['bay']
             parts.append('<rect class="nf-hw-bay" x="%s" y="20" width="112" height="74" rx="4"/>' % x)
             parts.append(text(x + 56, 61, name, 'nf-hw-muted nf-hw-small'))
             x += 120
             continue
-        col = [ports[l] for l in tok.split('/')]
-        width = max(GLYPH.get(p['socket'], (38, 18))[0] for p in col)
+        col = [ports.get(l) for l in tok.split('/')]
+        width = max(GLYPH.get(p['socket'], (38, 18))[0] for p in col if p)
         on = (lambda p: p['label'] in lit) if lit is not None else (lambda p: None)
         if len(col) == 2:
-            g, _ = jack(col[0], x, ROW1, w, False, page_link, on(col[0]))
-            parts.append(g + text(x + width / 2, ROW1 - 6, short(col[0]['label']), 'nf-hw-label'))
+            # '-/B': B in the lower row, nothing above it
+            if col[0]:
+                g, _ = jack(col[0], x, ROW1, w, False, page_link, on(col[0]))
+                parts.append(g + text(x + width / 2, ROW1 - 6, short(col[0]['label']), 'nf-hw-label'))
             g, _ = jack(col[1], x, ROW2, w, True, page_link, on(col[1]))
             parts.append(g + text(x + width / 2, ROW2 + ROWH + 14, short(col[1]['label']), 'nf-hw-label'))
         else:
@@ -207,11 +250,12 @@ def panel_parts(page, w, page_link='', lcd='LCD', lit=None):
 
 
 def panel_svg(page, w):
-    parts, width = panel_parts(page, w)
+    parts, width, height = panel_parts(page, w)
     # Drawn a third larger than its units, and never wider than the page: a small panel stays small.
-    return ('<svg class="nf-hw-svg" width="%d" viewBox="0 0 %d 114" role="img" aria-label="%s" direction="ltr">'
-            '<rect class="nf-hw-panel" x="1" y="1" width="%d" height="112" rx="8"/>%s</svg>') % (
-        round(width * 1.35), width, esc(w['panel_aria'].format(model=page['model'])), width - 2, ''.join(parts))
+    return ('<svg class="nf-hw-svg" width="%d" viewBox="0 0 %d %d" role="img" aria-label="%s" direction="ltr">'
+            '<rect class="nf-hw-panel" x="1" y="1" width="%d" height="%d" rx="8"/>%s</svg>') % (
+        round(width * 1.35), width, height, esc(w['panel_aria'].format(model=page['model'])), width - 2, height - 2,
+        ''.join(parts))
 
 
 # The home page's drawing moves a little, as the bench does: some ports' lights on, their activity
@@ -229,8 +273,8 @@ def hero_svg(data, w, base):
     on its model's page."""
     pages = {p['model']: p for p in data['pages']}
     big, small = pages['XGS 3300'], pages['XGS 136']
-    bp, bw = panel_parts(big, w, '%s/devices/%s/' % (base, big['slug']), lcd=HERO_LCD, lit=HERO_LIT['XGS 3300'])
-    sp, sw = panel_parts(small, w, '%s/devices/%s/' % (base, small['slug']), lit=HERO_LIT['XGS 136'])
+    bp, bw, _ = panel_parts(big, w, '%s/devices/%s/' % (base, big['slug']), lcd=HERO_LCD, lit=HERO_LIT['XGS 3300'])
+    sp, sw, _ = panel_parts(small, w, '%s/devices/%s/' % (base, small['slug']), lit=HERO_LIT['XGS 136'])
     ear = 26
     width = bw + 2 * ear + 4
     out = []
@@ -261,26 +305,48 @@ def hero_svg(data, w, base):
 # -- the board ------------------------------------------------------------------------------------
 
 def chips(ports, x, y, w, wide):
-    """Each port of a branch as a chip: its label, and on a wide one the MAC behind it."""
+    """Each port of a branch as a chip: its label, and on a wide one the MAC behind it, or on a port
+    without a driver what it is on - a switch port's number, an index of the host's switch."""
     out, cw = [], (96 if wide else 36)
     per = max(1, int(436 // (cw + 6)))
     for i, p in enumerate(ports):
         cx, cy = x + (i % per) * (cw + 6), y + (i // per) * 26
         out.append('<a xlink:href="#port-%s" class="%s"><title>%s</title><rect class="nf-hw-chip" x="%s" y="%s" width="%s" height="20" rx="3"/>%s</a>' % (
             esc(p['label']), port_class(p), esc(port_title(p, w)), cx, cy, cw,
-            text(cx + cw / 2, cy + 14, short(p['label']) + ((' · ' + p['mac']) if wide else ''), 'nf-hw-chiptext')))
+            text(cx + cw / 2, cy + 14, short(p['label']) + ((' · ' + p['mac']) if wide and p.get('mac') else ''), 'nf-hw-chiptext')))
     rows = (len(ports) + per - 1) // per
     return ''.join(out), rows * 26
 
 
-def arch_svg(page, w):
+def branches_of(page, w):
+    """The board's branches, from what the host or the coprocessor reaches to the sockets: (title, what
+    it is, its ports, whether a port's chip names its MAC)."""
     ports = page['ports']
     branches = []
+    if page['driver'] is None and not page.get('coprocessor'):
+        # no coprocessor: the host's own controllers (TOPAZ), or its processor's switch (GR), by PHY
+        groups = {}
+        for p in ports:
+            groups.setdefault((p['attach'], p['phy']), []).append(p)
+        for (kind, phy), ps in groups.items():
+            if kind == 'host-nic':
+                title = w['arch_nics'].format(chip=phy) if phy == 'I226' else w['arch_phy'].format(chip=phy)
+                sub = w['arch_host_own'] if phy == 'I226' else w['arch_host_unread']
+            else:
+                title = w['arch_phy'].format(chip=phy) if phy else w['arch_cages']
+                sub = w['arch_soc']
+            branches.append((title, sub, sorted(ps, key=lambda p: (len(p['label']), p['label'])), False))
+        if page['slot']:
+            branches.append((w['bay_slot'].format(slot=page['slot']), w['arch_soc'], [], False))
+        return branches
     switched = [p for p in ports if p['switch_port'] is not None]
     if switched:
-        branches.append((w['arch_switch'].format(chip=page['switch']),
-                         w['arch_uplink'].format(mac=page['uplink'][0], link=page['uplink'][1]),
-                         sorted(switched, key=lambda p: p['switch_port']), False))
+        if page['uplink']:
+            title, sub = w['arch_switch'].format(chip=page['switch']), w['arch_uplink'].format(mac=page['uplink'][0], link=page['uplink'][1])
+        else:
+            title = w['arch_switches'].format(chip=page['switch'], count=page['switches'])
+            sub = w['arch_uplink_unread']
+        branches.append((title, sub, sorted(switched, key=lambda p: p['switch_port']), False))
     groups = {}
     for p in ports:
         if p['switch_port'] is None:
@@ -288,9 +354,14 @@ def arch_svg(page, w):
     for phy, ps in groups.items():
         ps = sorted(ps, key=lambda p: (len(p['label']), p['label']))
         title = w['arch_phy'].format(chip=phy) if phy else w['arch_direct']
-        branches.append((title, w['arch_own'], ps, True))
+        branches.append((title, w['arch_own'], ps, page['driver'] is not None))
     if page['slot']:
         branches.append((w['bay_slot'].format(slot=page['slot']), w['arch_slot'], [], False))
+    return branches
+
+
+def arch_svg(page, w):
+    branches = branches_of(page, w)
 
     out, y = [], 8
     BX, BW = 300, 452
@@ -309,18 +380,32 @@ def arch_svg(page, w):
 
     host = page['host'] or {}
     hy, hh = 8, 74
+    mgmt = ' · MGMT' if page['physical'] and page['physical'].get('mount') in ('1U', '2U') else ''
+    if page['driver'] is None and not page.get('coprocessor'):
+        # one computer: the host reaches the ports itself, straight from its box
+        hh = max(right - 20, 86)
+        out.append('<rect class="nf-hw-box nf-hw-box--cop" x="8" y="%d" width="232" height="%d" rx="6"/>' % (hy, hh))
+        out.append(text(124, hy + 20, w['arch_host'], 'nf-hw-title'))
+        out.append(text(124, hy + 40, host.get('cpu') or w['not_read'], 'nf-hw-text nf-hw-small'))
+        out.append(text(124, hy + 58, (host.get('memory') or '') + mgmt, 'nf-hw-muted nf-hw-small'))
+        for i, ty in enumerate(tops):
+            sy = hy + 24 + i * (hh - 40) / max(1, len(tops) - 1) if len(tops) > 1 else hy + hh / 2
+            out.append('<path class="nf-hw-edge" d="M240 %.0f H %d V %d H %d"/>' % (sy, 262 + i * 8, ty, BX))
+        height = max(right, hy + hh + 8)
+        return ('<svg class="nf-hw-svg" width="760" viewBox="0 0 760 %d" role="img" aria-label="%s" direction="ltr">%s</svg>' % (
+            height, esc(w['arch_aria'].format(model=page['model'])), ''.join(out)))
     out.append('<rect class="nf-hw-box" x="8" y="%d" width="232" height="%d" rx="6"/>' % (hy, hh))
     out.append(text(124, hy + 20, w['arch_host'], 'nf-hw-title'))
     out.append(text(124, hy + 40, host.get('cpu') or w['not_read'], 'nf-hw-text nf-hw-small' if host else 'nf-hw-muted nf-hw-small'))
-    out.append(text(124, hy + 58, (host.get('memory') or '') + ((' · MGMT' if page['physical'] and page['physical'].get('mount') == '1U' else '')),
-                    'nf-hw-muted nf-hw-small'))
+    out.append(text(124, hy + 58, (host.get('memory') or '') + mgmt, 'nf-hw-muted nf-hw-small'))
     cy, ch = 132, 86
     out.append('<path class="nf-hw-edge nf-hw-edge--link" d="M124 %d V %d"/>' % (hy + hh, cy))
     out.append(text(132, hy + hh + 30, (host.get('link') or page['link']), 'nf-hw-muted nf-hw-small', anchor='start'))
     out.append('<rect class="nf-hw-box nf-hw-box--cop" x="8" y="%d" width="232" height="%d" rx="6"/>' % (cy, ch))
     out.append(text(124, cy + 20, w['arch_cop'], 'nf-hw-title'))
     out.append(text(124, cy + 40, page['chip'] + ((' · ' + page['chip_parts']) if page['chip_parts'] else ''), 'nf-hw-text nf-hw-small'))
-    out.append(text(124, cy + 58, w['arch_platform'].format(platform=page['platform']), 'nf-hw-muted nf-hw-small'))
+    out.append(text(124, cy + 58, w['arch_platform'].format(platform=page['platform']) if page['platform'] else '',
+                    'nf-hw-muted nf-hw-small'))
     for i, ty in enumerate(tops):
         sy = cy + 24 + i * (ch - 40) / max(1, len(tops) - 1) if len(tops) > 1 else cy + ch / 2
         out.append('<path class="nf-hw-edge" d="M240 %.0f H %d V %d H %d"/>' % (sy, 262 + i * 8, ty, BX))
@@ -332,9 +417,21 @@ def arch_svg(page, w):
 # -- the pages ------------------------------------------------------------------------------------
 
 def state(page, w, run, owner=None):
-    """Run here, run by an owner (a report of this model that has something working), or added."""
+    """Run here, run by an owner (a report of this model that has something working), added - or no
+    driver, a model of a family this project does not drive."""
+    if not page.get('driver'):
+        return '<span class="nf-dev-state nf-dev-state--none">%s</span>' % esc(w['nodriver'])
     kind = 'run' if run else ('owner' if owner else 'rnd')
     return '<span class="nf-dev-state nf-dev-state--%s">%s</span>' % (kind, esc(w['owned' if owner and not run else kind]))
+
+
+# Each family's page under docs/families/, and what a page of a family without a driver says it is.
+FAMILY_DOC = {'armada': 'armada', 'octeontx': 'octeon-tx', 'octeontx2': 'octeon-tx2', 'octeontx2-98xx': 'octeon-tx2-98xx',
+              'topaz': 'topaz', 'gr': 'gr'}
+
+
+def nodriver_kind(page):
+    return page['family_key'] if page['family_key'] in ('topaz', 'gr') else 'cop'
 
 
 def owner_report(page, reports):
@@ -375,14 +472,37 @@ def details(page, data, w):
     host = page['host']
     hsrc = host['source'] if host else None
     row(w['row_host'], b('%s, %s' % (host['cpu'], host['memory'])) if host else w['not_read'], hsrc)
-    row(w['row_link'], b(host['link'] if host else page['link']), hsrc if host else 'startup')
-    row(w['row_cop'], b(page['chip'] + ((' (%s)' % page['chip_parts']) if page['chip_parts'] else '')), 'board')
-    row(w['row_switch'], '%s · %s' % (b(page['switch']), w['arch_uplink'].format(mac=b(page['uplink'][0]), link=b(page['uplink'][1]))),
-        'dt' if page['family_key'] == 'armada' else 'read3300')
-    phys = sorted({p['phy'] for p in page['ports'] if p['phy']})
-    if phys:
-        row(w['row_phys'], b(', '.join(phys)), 'board')
-    row(w['row_platform'], '`%s`' % page['platform'], 'platform')
+    if page['driver'] is None:
+        if page.get('coprocessor'):
+            row(w['row_link'], b(page['link']), 'probe')
+            row(w['row_cop'], b(page['chip']), 'board')
+            row(w['row_switch'], '%s · %s' % (w['arch_switches'].format(chip=b(page['switch']), count=page['switches']),
+                                             w['arch_uplink_unread']), 'board')
+        else:
+            row(w['row_cop'], w['row_cop_none'][page['family_key']], 'probe')
+        phys = sorted({p['phy'] for p in page['ports'] if p['phy']})
+        if phys:
+            row(w['row_phys_all'], b(', '.join(phys)), 'board')
+        if page['platform']:
+            row(w['row_platform'], '`%s`' % page['platform'], 'platform')
+        if any(v.get('class') for v in page['variants']):
+            row(w['row_class'], ', '.join('%s: %s' % (b(v['model']), b('%s %s' % (v['assembly'], v['class'])))
+                                          for v in page['variants'] if v.get('class')), 'odm')
+        row(w['row_system'], ', '.join(b('%s%s' % (v['model'], ' · ' + v['system_version'] + 'N')) for v in page['variants']),
+            'installer')
+        if page['display'] and not page['physical']:
+            row(w['row_display'], b('LCD'), 'installer')
+        if page['wan']:
+            row(w['row_wan'], b(page['wan']), 'picture')
+    else:
+        row(w['row_link'], b(host['link'] if host else page['link']), hsrc if host else 'startup')
+        row(w['row_cop'], b(page['chip'] + ((' (%s)' % page['chip_parts']) if page['chip_parts'] else '')), 'board')
+        row(w['row_switch'], '%s · %s' % (b(page['switch']), w['arch_uplink'].format(mac=b(page['uplink'][0]), link=b(page['uplink'][1]))),
+            'dt' if page['family_key'] == 'armada' else 'read3300')
+        phys = sorted({p['phy'] for p in page['ports'] if p['phy']})
+        if phys:
+            row(w['row_phys'], b(', '.join(phys)), 'board')
+        row(w['row_platform'], '`%s`' % page['platform'], 'platform')
     v = page['physical']
     if v:
         s = v['source']
@@ -400,7 +520,7 @@ def details(page, data, w):
         if v.get('display'):
             row(w['row_display'], b(v['display']), s)
         if v.get('bypass'):
-            row(w['row_bypass'], w['bypass_pair'].format(a=b('Port1'), b=b('Port2')), s)
+            row(w['row_bypass'], bypass_text(page, w), s)
         row(w['row_form'], '%s · %s · %s' % (w['mount'][v['mount']], b(v['size']), b(v['weight'])), s)
         where, watts = v['psu']
         row(w['row_psu'], w['psu'][where] + ((' · ' + b(watts)) if watts else ''), s)
@@ -412,7 +532,24 @@ def details(page, data, w):
     return head + rows, used
 
 
+def bypass_text(page, w):
+    """The bypass pairs, as the board file gives them: Port1 and Port2, and Port3 and Port4 where there are two."""
+    on = [p['label'] for p in page['ports'] if p['bypass']] or ['Port1', 'Port2']
+    pairs = [on[i:i + 2] for i in range(0, len(on), 2)]
+    if len(pairs) == 1:
+        return w['bypass_pair'].format(a=b(pairs[0][0]), b=b(pairs[0][1]))
+    return w['bypass_pairs'].format(pairs=', '.join(b('%s/%s' % tuple(pair)) for pair in pairs))
+
+
 def ports_table(page, w):
+    if page['driver'] is None:
+        out = ['| %s |' % ' | '.join(w['ports_head_nodriver']), '|' + '---|' * len(w['ports_head_nodriver'])]
+        for p in page['ports']:
+            notes = [w['bypass']] if p['bypass'] else []
+            out.append('| <span id="port-%s"></span>**%s** | %s | %s | %s | %s | %s |' % (
+                p['label'], p['label'], b(p['socket']), b(p['speed']), b(p['phy']) if p['phy'] else '-',
+                attached(p, w, b), ', '.join(notes)))
+        return out
     out = ['| %s |' % ' | '.join(w['ports_head']), '|' + '---|' * len(w['ports_head'])]
     for p in page['ports']:
         if p['switch_port'] is not None:
@@ -444,7 +581,9 @@ def vendor_table(page, data, w):
 def page_md(page, data, t, lang, base, reports=None):
     w = t['devices']
     names = ', '.join(v['model'] for v in page['variants'])
-    owner = None if page['run'] else owner_report(page, reports)
+    # an owner's report runs a model only where this project installs: a model without a driver keeps
+    # its reports below, and is not "run by an owner"
+    owner = None if page['run'] or not page['driver'] else owner_report(page, reports)
     desc = w['description'].format(model=names, family=page['family'], chip=page['chip'], count=page['count'],
                                    state=w['run'] if page['run'] else (w['owned'] if owner else w['rnd']))
     # The discussion under a page is the English site's: its privacy page, which it links, is there only.
@@ -463,6 +602,10 @@ def page_md(page, data, t, lang, base, reports=None):
     elif owner:
         md.append('!!! info "%s"\n\n    %s\n' % (w['owned_title'], w['owned_text'].format(
             model=page['model'], number=owner['number'], url=owner['url'], date=b(owner['date']))))
+    elif page['driver'] is None:
+        kind = nodriver_kind(page)
+        md.append('!!! note "%s"\n\n    %s\n' % (w['nodriver_title'][kind], w['nodriver_text'][kind].format(
+            model=page['model'], family=page['family'])))
     else:
         md.append('!!! warning "%s"\n\n    %s\n' % (w['rnd_title'], w['rnd_text'].format(model=page['model'])))
 
@@ -474,11 +617,17 @@ def page_md(page, data, t, lang, base, reports=None):
         md.append('| %s | `%s` | %s |' % (b(v['model']), v['assembly'],
                                           state(page, w, v['run'], owner if v['model'] == page['model'] else None)))
     md.append('')
-    first = page['ports'][0]['device']
-    last = page['ports'][-1]['device']
-    md.append(w['glance_text'].format(family=page['family'], driver=page['driver'], first=first, last=last,
-                                      wan=b(page['wan']), count=page['count'], sockets=b(page['sockets']),
-                                      family_link=site('docs/families/%s.md' % ('armada' if page['family_key'] == 'armada' else 'octeon-tx'))) + '\n')
+    family_link = site('docs/families/%s.md' % FAMILY_DOC[page['family_key']])
+    if page['driver'] is None:
+        md.append(w['glance_nodriver'].format(family=page['family'], count=page['count'], sockets=b(page['sockets']),
+                                              family_link=family_link) +
+                  ((' ' + w['glance_wan'].format(wan=b(page['wan']))) if page['wan'] else '') + '\n')
+    else:
+        first = page['ports'][0]['device']
+        last = page['ports'][-1]['device']
+        md.append(w['glance_text'].format(family=page['family'], driver=page['driver'], first=first, last=last,
+                                          wan=b(page['wan']), count=page['count'], sockets=b(page['sockets']),
+                                          family_link=family_link) + '\n')
 
     # what appliances of this model have reported
     md += reports_section(page, reports, w)
@@ -487,28 +636,41 @@ def page_md(page, data, t, lang, base, reports=None):
     md.append('## %s\n' % w['panel_title'][page['panel']['side']])
     md.append('<figure class="nf-hw" markdown="0"><div class="nf-hw-scroll">%s</div><figcaption>%s</figcaption></figure>\n' % (
         panel_svg(page, w), esc(w['panel_hint'])))
-    keys = [('switch', w['key_switch'].format(chip=b(page['switch']))), ('own', w['key_own'])]
+    kinds = {KIND.get(p.get('attach')) or ('switch' if p['switch_port'] is not None else 'own') for p in page['ports']}
+    if page['driver'] is not None:
+        kinds |= {'switch', 'own'}
+    keys = [(k, text_of) for k, text_of in (
+        ('switch', w['key_switch'].format(chip=b(page['switch'])) if page['switch'] else ''), ('own', w['key_own']),
+        ('host', w['key_host']), ('soc', w['key_soc'])) if k in kinds]
     if any(p['poe'] for p in page['ports']):
         keys.append(('poe', 'PoE'))
     if any(p['bypass'] for p in page['ports']):
-        keys.append(('bypass', w['bypass_pair'].format(a=b('Port1'), b=b('Port2'))))
+        keys.append(('bypass', bypass_text(page, w)))
     md.append('<p class="nf-hw-legend">%s</p>\n' % ''.join(
         '<span><span class="nf-hw-key nf-hw-key--%s"></span>%s</span>' % k for k in keys))
     if page['panel']['modelled_on']:
         md.append(w['panel_approx'].format(other=page['panel']['modelled_on'],
                                            other_link='%s/devices/%s/' % (base, page['panel']['modelled_on_slug'])) + '\n')
+    elif page['panel'].get('drawn_from') == 'grid':
+        md.append(w['panel_grid'] + '\n')
     else:
         md.append(w['panel_drawn'] + '\n')
 
     # every port
     md.append('## %s\n' % w['ports_title'])
-    md.append(w['ports_text'].format(prefix=page['ports'][0]['device'].rstrip('0123456789')) + '\n')
+    if page['driver'] is None:
+        md.append(w['ports_text_nodriver'] + '\n')
+    else:
+        md.append(w['ports_text'].format(prefix=page['ports'][0]['device'].rstrip('0123456789')) + '\n')
     md += ports_table(page, w) + ['']
 
     # the board
     md.append('## %s\n' % w['arch_title'])
     md.append('<figure class="nf-hw nf-hw--arch" markdown="0"><div class="nf-hw-scroll">%s</div></figure>\n' % arch_svg(page, w))
-    md.append((w['arch_run'] if page['run'] else w['arch_rnd']) + '\n')
+    if page['driver'] is None:
+        md.append(w['arch_nodriver'][nodriver_kind(page)] + '\n')
+    else:
+        md.append((w['arch_run'] if page['run'] else w['arch_rnd']) + '\n')
 
     # technical details
     md.append('## %s\n' % w['details_title'])
@@ -533,16 +695,23 @@ def page_md(page, data, t, lang, base, reports=None):
         md.append(w['photo_text'].format(hardware=site(page['photo']['page']), drawing=site(page['photo']['drawing'])) + '\n')
 
     # an owner
-    if not page['run'] or any(not v['run'] for v in page['variants']):
+    if page['driver'] is None:
+        md.append('## %s\n' % w['owner_title'])
+        md.append(w['owner_nodriver'].format(report=NEW_APPLIANCE) + '\n')
+    elif not page['run'] or any(not v['run'] for v in page['variants']):
         md.append('## %s\n' % w['owner_title'])
         md.append(w['owner_text'].format(
             install=translated(lang, 'guide/installing', '/docs/guide/installing/'),
             portcheck=GH + '/blob/main/src/opnsense/scripts/xgs/portcheck.py', report=NEW_APPLIANCE) + '\n')
 
     # sources
-    used.update({'board', 'platform'})
+    used.add('board')
+    if page['platform']:
+        used.add('platform')
     if page['family_key'] == 'armada':
         used.add('dt')
+    if page['driver'] is None:
+        used.update({'installer', 'probe'})
     md.append('## %s\n' % w['sources_title'])
     for key in data['sources']:
         if key in used:
@@ -619,7 +788,7 @@ def module_arch_svg(module, w):
 def module_state(module, w, on=None):
     """How far this project has gone with a module, or with it in one appliance."""
     if on is not None:
-        kind = 'run' if module['run_on'] == on['model'] else ('rnd' if on['slug'] else 'none')
+        kind = 'run' if module['run_on'] == on['model'] else ('rnd' if on.get('driven', on['slug']) else 'none')
     else:
         kind = module['state']
     return '<span class="nf-dev-state nf-dev-state--%s">%s</span>' % (kind, esc(w['mod_states'][kind]))
@@ -634,7 +803,7 @@ def module_md(module, data, t, lang, base):
     md.append('<p class="nf-dev-lede">%s · %s · %s</p>\n' % (
         b('<code>%s</code>' % module['assembly']), m['ports_count'].format(count=module['count'], sockets=b(module['sockets'])),
         module_state(module, w)))
-    driven = [f['model'] for f in module['fits'] if f['slug']]
+    driven = [f['model'] for f in module['fits'] if f.get('driven', f['slug'])]
     if module['state'] == 'run':
         md.append('!!! success "%s"\n\n    %s\n' % (w['mod_states']['run'], m['run_text'].format(
             model=module['run_on'], page=site('docs/octep/expansion-modules.md'))))
@@ -716,12 +885,14 @@ def bay_section(page, data, t, base):
     host's bay and what the vendor sells for it, or none."""
     w, m = t['devices'], t['modules']
     md = ['## %s\n' % m['title']]
-    if page['module_bay']:
+    if page['module_bay'] and page['module_bay']['modules'] is None:
+        md.append(m['dev_bay_unknown'].format(bays=b(page['module_bay']['bays']), link='%s/modules/' % base) + '\n')
+    elif page['module_bay']:
         md.append(m['dev_bay_text'].format(bays=b(page['module_bay']['bays']), link='%s/modules/' % base) + '\n')
         md.append('| %s |' % ' | '.join(m['dev_head']))
         md.append('|' + '---|' * len(m['dev_head']))
         mods = {x['slug']: x for x in data['modules']}
-        here = {'model': page['model'], 'slug': page['slug']}
+        here = {'model': page['model'], 'slug': page['slug'], 'driven': page['driver'] is not None}
         for s in page['module_bay']['modules']:
             mod = mods[s]
             md.append('| [%s](%s/modules/%s/) | %s | %s |' % (
@@ -759,30 +930,53 @@ def index_md(data, t, lang, base, reports=None):
     hero = t['hero']
     md.append('<figure class="nf-bench"><img src="%s" alt="%s" width="1599" height="608" decoding="async">'
               '<figcaption>%s</figcaption></figure>\n' % (site(BENCH), esc(hero['photo_alt']), esc(hero['photo_caption'])))
-    for family, doc in (('ARMADA', 'docs/families/armada.md'), ('OCTEON TX', 'docs/families/octeon-tx.md')):
-        md.append('## %s\n' % family)
-        md.append(w['family_text'].format(family=family, link=site(doc)) + '\n')
+    families = []
+    for p in data['pages']:
+        if p['family_key'] not in families:
+            families.append(p['family_key'])
+    driven = [f for f in families if any(p['driver'] for p in data['pages'] if p['family_key'] == f)]
+
+    def table(family):
         md.append('<div class="nf-devices" markdown>\n')
         md.append('| %s |' % ' | '.join(w['head']))
         md.append('|' + '---|' * len(w['head']))
         for p in data['pages']:
-            if p['family'] != family:
+            if p['family_key'] != family:
                 continue
             names = ', '.join([p['variants'][0]['model']] + [v['model'].split(' ')[1] for v in p['variants'][1:]])
-            boards = ', '.join([p['variants'][0]['assembly']] + [v['assembly'].split('-')[1] for v in p['variants'][1:]])
+            boards = ', '.join([p['variants'][0]['assembly'] + (p['variants'][0].get('class') or '')] +
+                               [v['assembly'].split('-')[1] for v in p['variants'][1:]])
             md.append('| [%s](%s/) | `%s` | %s | %s | %s | %s |' % (
-                names, p['slug'], boards, b(p['chip']), b(w['ports_cell'].format(count=p['count'], sockets=p['sockets'])),
-                p['slot'] or '-', state(p, w, p['run'], None if p['run'] else owner_report(p, reports))))
+                names, p['slug'], boards, b(p['chip']) if p['chip'] else w['none'],
+                b(w['ports_cell'].format(count=p['count'], sockets=p['sockets'])),
+                p['slot'] or '-', state(p, w, p['run'], None if p['run'] or not p['driver'] else owner_report(p, reports))))
         md.append('\n</div>\n')
+
+    for family in driven:
+        name = next(p['family'] for p in data['pages'] if p['family_key'] == family)
+        md.append('## %s\n' % name)
+        md.append(w['family_text'].format(family=name, link=site('docs/families/%s.md' % FAMILY_DOC[family])) + '\n')
+        table(family)
     md.append('!!! note "%s"\n\n    %s\n' % (w['note_title'], w['note']))
     md.append('## %s { #others }\n' % w['others_title'])
     md.append(w['others'] + '\n')
+    for family in families:
+        if family in driven:
+            continue
+        name = next(p['family'] for p in data['pages'] if p['family_key'] == family)
+        md.append('### %s\n' % name)
+        md.append(w['family_text_nodriver'][family].format(
+            family=name, link=site('docs/families/%s.md' % FAMILY_DOC[family])) + '\n')
+        table(family)
+    md.append('### %s { #summary }\n' % w['summary_title'])
+    md.append(w['summary_text'] + '\n')
     md.append('<div class="nf-devices" markdown>\n')
     md.append('| %s |' % ' | '.join(w['others_head']))
     md.append('|' + '---|' * len(w['others_head']))
     for r in data['others']:
-        md.append('| %s | %s | `%s` | %s | %s | %s |' % (
-            b(r['family']) if r['chip'] != '-' else w['none'], b(r['model']), r['assembly'], b(r['chip']), b(r['ports']), b(r['bays'])))
+        md.append('| %s | %s | %s | %s | %s | %s | %s |' % (
+            b(r['family']), b(r['model']), ('`%s`' % r['assembly']) if r['assembly'] != '-' else '-', b(r['chip']),
+            b(r['ports']), b(r['bays']), ', '.join(w['unknown'][u] for u in r['unknown'])))
     md.append('\n</div>\n')
     md.append(w['index_more'].format(link=site('docs/families/front-ports-by-model.md')) + '\n')
     return '\n'.join(md)

@@ -22,8 +22,14 @@ on.
 | [OCTEON TX](../families/octeon-tx.md) | `177d:a300` | `xgs1us` | `octep` | yes | **XGS 3300** | **all 12 front ports** |
 | [OCTEON TX2](../families/octeon-tx2.md) | `177d:b200` | `xgs1ul`, `xgs1ul_4x80`, `xgs2u`, `xgs2ub` | none | no | no | nothing - documented only |
 | [OCTEON TX2 98XX](../families/octeon-tx2-98xx.md) | `177d:b100` | shares the TX2 platforms | none | no | no | nothing - documented only |
-| [TOPAZ](../families/topaz.md) | `Atom C11` in `/proc/cpuinfo` | - | not needed | - | no | no coprocessor exists |
-| [GR](../families/gr.md) | `Atom` **and** `P69` | `AMDA0004-*` | not needed | - | no | no coprocessor exists |
+| [TOPAZ](../families/topaz.md) | `Atom C11` in `/proc/cpuinfo` | - | ~~not needed~~ none | - | no | no coprocessor exists |
+| [GR](../families/gr.md) | `Atom` **and** `P69` | `AMDA0004-*` | ~~not needed~~ none | - | no | no coprocessor exists; FreeBSD support of its switch not known |
+
+**Every model of the six is named (2026-12-02).** The installer and the scripts recognise every model
+of the range: the two families with a driver by the assembly number, the four others by the host's
+system version, which is named, given its family and left alone - nothing is installed on it. Every
+model has its page on the site where the vendor's files describe its board:
+[every model](https://npuforge.org/devices/).
 
 **The two drivers are not at the same stage, and the table says so.** `npuep` carries a datapath;
 `octep` brings up a management link, completes the SDP handshake, drives NetAgent, raises a front

@@ -455,8 +455,8 @@
   },
   "devices": {
     "title": "Every model",
-    "index_description": "Every Sophos XGS model of the two families with a driver - its ports, its board, the vendor's figures - and the families without one.",
-    "lede": "The two families with a driver, model by model, from the table the drivers and the first boot read. Each has a page: its ports drawn where they sit on the panel, every port's path to the coprocessor, the board drawn from the host to the sockets, the technical details and the vendor's own figures, each fact with where it was read. Two models have been run here; every other is added, untested - from the vendor's board files and device trees, research and development, because there is no such appliance here to test on.",
+    "index_description": "Every Sophos XGS model, of the two families with a driver and of the four without one - its ports, its board, the vendor's figures.",
+    "lede": "The two families with a driver, model by model, from the table the drivers and the first boot read. Each has a page: its ports drawn where they sit on the panel, every port's path to the coprocessor, the board drawn from the host to the sockets, the technical details and the vendor's own figures, each fact with where it was read. Two models have been run here; every other is added, untested - from the vendor's board files and device trees, research and development, because there is no such appliance here to test on. Every other model of the range is further down, by its family: a page wherever the vendor's files describe its board, from those files alone.",
     "family_text": "The {family} family - [how it works]({link}).",
     "head": [
       "model",
@@ -474,16 +474,17 @@
     "note_title": "Appliances of these models will be bought to test on",
     "note": "Until then, each model marked untested is confirmed or corrected by its first owner's report.",
     "others_title": "Families without a driver",
-    "others": "From the vendor's board files: what each model is, for the day a driver is written for its family.",
+    "others": "Every other model of the range, by its family. Each whose board the vendor's files describe whole has a page, drawn from those files alone; this project installs nothing on any of them.",
     "others_head": [
       "family",
       "model",
       "board",
       "coprocessor",
       "front ports",
-      "module bays"
+      "module bays",
+      "not known"
     ],
-    "none": "no coprocessor in the board file",
+    "none": "none",
     "index_more": "How a port is named and tagged on each model, and what checks a model's table: [front-ports-by-model.md]({link}).",
     "description": "{model}: the {family} family, a {chip} coprocessor, {count} front ports - its panel, its board, every port's path and the vendor's figures. {state}.",
     "ports_count": "{count} front ports: {sockets}",
@@ -568,7 +569,8 @@
     "row_power": "power drawn",
     "mount": {
       "desktop": "desktop",
-      "1U": "1U rack"
+      "1U": "1U rack",
+      "2U": "2U rack"
     },
     "psu": {
       "external": "external",
@@ -580,14 +582,16 @@
       "dt": "the vendor's device tree",
       "read": "read here",
       "outside": "another project",
-      "vendor": "the vendor's datasheet"
+      "vendor": "the vendor's datasheet",
+      "installer": "the vendor's installer"
     },
     "source_kinds_short": {
       "board": "board file",
       "dt": "device tree",
       "read": "read here",
       "outside": "another project",
-      "vendor": "datasheet"
+      "vendor": "datasheet",
+      "installer": "installer"
     },
     "vendor_title": "Vendor's figures",
     "vendor_text": "As the vendor's datasheet prints them; not measured here. Its stated method is Keysight-Ixia BreakingPoint under ideal conditions; the MTU, the ports and whether a figure counts both directions are not stated.",
@@ -647,7 +651,75 @@
       "installed from",
       "the report"
     ],
-    "reports_none": "No appliance of this model has reported yet. If you have one: [report it]({report})."
+    "reports_none": "No appliance of this model has reported yet. If you have one: [report it]({report}).",
+    "nodriver": "no driver",
+    "nodriver_title": {
+      "cop": "No driver for this family yet",
+      "topaz": "No coprocessor",
+      "gr": "No coprocessor"
+    },
+    "nodriver_text": {
+      "cop": "The {model} is of the {family} family, whose coprocessor this project does not drive yet. This page is drawn from the vendor's board file and installer alone; nothing of it has been seen here. Installed on one, this project names the model and installs nothing.",
+      "topaz": "The {model} has no coprocessor: its copper ports are the host's own Intel I226 network controllers, which FreeBSD's igc driver is written for, and its cage is behind a PHY on a controller of the host's whose kind is not read. This project has nothing to load on it, and has not been run on one; installed on one, it names the model and installs nothing.",
+      "gr": "The {model} has no coprocessor: its front ports are on the host processor's own Intel Ethernet switch, which the vendor's system sets up with drivers of its own. Nothing of this project drives it, and whether FreeBSD can is not known. Installed on one, this project names the model and installs nothing."
+    },
+    "glance_nodriver": "The [{family}]({family_link}) family, which this project has no driver for: {count} front ports ({sockets}).",
+    "glance_wan": "The vendor's picture of it prints WAN beside {wan}.",
+    "key_host": "the host's own network controllers",
+    "key_soc": "on the host processor's own switch",
+    "panel_grid": "**Approximate.** Where the ports sit is the vendor's port grid for this model, as its setup pages draw the panel; their sockets, labels and speeds are its board file's. Not seen here.",
+    "ports_text_nodriver": "As the vendor's board file has them. This project has no driver for this model, so no port has an interface or a tag here: what each is on, and the PHY between, are the board file's.",
+    "ports_head_nodriver": [
+      "label",
+      "socket",
+      "speed",
+      "PHY",
+      "attached to",
+      ""
+    ],
+    "host_nic": "the host's own {phy} network controller",
+    "host_phy": "through the {phy} to a controller of the host's, its kind not read",
+    "soc_port": "the host processor's switch, index {n}",
+    "soc_phy": "{where}, through the {phy}",
+    "switch_phy": "{where}, through the {phy}",
+    "own_port_phy": "the coprocessor's port {n}, through the {phy}",
+    "arch_switches": "{chip} switch, {count} on the board",
+    "arch_uplink_unread": "its links to the coprocessor: not in the board file",
+    "arch_nics": "{chip}, one a port",
+    "arch_host_own": "network controllers of the host's own",
+    "arch_host_unread": "to a controller of the host's, not read",
+    "arch_soc": "on the host processor's own switch",
+    "arch_cages": "cages, straight to the switch",
+    "arch_nodriver": {
+      "cop": "Two computers in one box, as on the families this project drives: the host, and the coprocessor with the front ports behind the board's switches or on itself. From the vendor's board file alone: how the switches reach the coprocessor is not in it, and nothing here has been seen on this model.",
+      "topaz": "One computer: the host reaches every front port itself, each copper port an Intel I226 of its own. From the vendor's board file alone; nothing here has been seen on this model.",
+      "gr": "One computer: the host processor's own Ethernet switch carries every front port, the copper through a GPY241 PHY each, the cages straight to it. From the vendor's board file alone; nothing here has been seen on this model."
+    },
+    "row_cop_none": {
+      "topaz": "none - the host's own controllers carry the ports",
+      "gr": "none - the host processor's own switch carries the ports"
+    },
+    "row_phys_all": "PHYs",
+    "row_class": "class letter",
+    "row_system": "system version",
+    "row_wan": "printed WAN",
+    "bypass_pairs": "the bypass pairs, {pairs}",
+    "owner_nodriver": "This project installs nothing on it. What helps most is what it is: [report your appliance]({report}) - the model, and anything about it this page does not say.",
+    "family_text_nodriver": {
+      "octeontx2": "The {family} family: a coprocessor this project does not drive yet - [what is known of it]({link}).",
+      "octeontx2-98xx": "The {family} family: a coprocessor this project does not drive yet - [what is known of it]({link}).",
+      "topaz": "The {family} family: no coprocessor, the ports the host's own - [what is known of it]({link}).",
+      "gr": "The {family} family: no coprocessor, the ports on the host processor's own switch - [what is known of it]({link})."
+    },
+    "summary_title": "Waiting for a page",
+    "summary_text": "Named by the vendor's installer, and kept here for what is not known of them.",
+    "unknown": {
+      "assembly": "its board",
+      "chip": "its coprocessor",
+      "path": "what each port is on",
+      "ports": "which ports",
+      "family": "its family"
+    }
   },
   "modules": {
     "title": "Expansion modules",
@@ -693,7 +765,7 @@
     "template": "a template, its ports named for the bay it is in",
     "doc_link": "the expansion modules page",
     "desk_title": "The desktops' bay is the host's",
-    "desk_text": "The XGS 116, 126, 136 and 138 have a bay too, but it is the host's: the vendor sells a 3G/4G or 5G modem or a second Wi-Fi radio for it, and none of the modules here. Each model's page says what goes in its own: [every model]({link}).",
+    "desk_text": "The XGS 116, 126, 136 and 138 have a bay too, and so do the XGS 118 and 128, but it is the host's: the vendor sells a 3G/4G or 5G modem or a second Wi-Fi radio for it, and none of the modules here. Each model's page says what goes in its own: [every model]({link}).",
     "index_more": "How a module's ports are found and named, measured on the XGS 3300: [expansion-modules.md]({link}).",
     "dev_bay_text": "Bay {bays} is the coprocessor's: a module's ports are its own, and the driver binds each as an interface named as on the metal. The modules the vendor's datasheet lists for it - [every module]({link}):",
     "dev_head": [
@@ -702,7 +774,8 @@
       "in this model"
     ],
     "dev_host_text": "Its bay is the host's, not the coprocessor's: the vendor sells {items} for it. None has been fitted here, and none goes through the coprocessor.",
-    "dev_none": "It has no module bay."
+    "dev_none": "It has no module bay.",
+    "dev_bay_unknown": "Module bays {bays}. Which of the vendor's modules fit them is not in its datasheet for this model; every module the vendor describes: [modules]({link})."
   },
   "project": {
     "status_title": "Where the project stands",
@@ -771,7 +844,7 @@
       "rack_models": "LCD and keys - XGS 2100, 2300, 3100, 3300",
       "rack_short": "rack models",
       "desk": "Desktop model",
-      "desk_models": "no front panel - XGS 87 to 138",
+      "desk_models": "no front panel - XGS 87, 107, 116, 126, 136, 138",
       "desk_short": "desktop models",
       "download": "Download image",
       "sums": "SHA256SUMS",

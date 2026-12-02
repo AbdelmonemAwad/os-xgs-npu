@@ -7,9 +7,12 @@
 #
 # Prints "<assembly> <family>" - "201 armada", "202 octeontx" - and exits 0 for a board this project
 # knows, with a third word, "rnd", for a model this project has not been run on: research and
-# development, untested, because there is no such appliance here to test on. Anything else prints
-# "<assembly> untested" (or "none untested") and exits 1. Everything here that touches hardware asks
-# this first, and does nothing on a 1. The family is always the second word; read it as a word.
+# development, untested, because there is no such appliance here to test on. A model of the range
+# this project has no driver for prints "<system version> <family> nodriver" - "4500r3 octeontx2
+# nodriver", "118Wr1 topaz nodriver" - and exits 2 (below). Anything else prints "<assembly>
+# untested" (or "none untested") and exits 1. Everything here that touches hardware asks this
+# first, and does nothing on anything but a 0 and the words armada or octeontx. The family is
+# always the second word; read it as a word.
 #
 # The assembly number is inside the serial of SMBIOS type 2, and nowhere else: the XGS 136's reads
 # a prefix, then AMDA0201-0003, then the unit's serial; the XGS 3300's the same shape with
@@ -33,7 +36,19 @@
 # and each model's ports are its board file's (scripts/xgs/models.py). Run here: the XGS 136
 # (AMDA0201-0003) and the XGS 3300 (AMDA0202-0004). Everything else is from the vendor's files only.
 #
-# XGS_PLANAR_SERIAL overrides the SMBIOS read, for testing this away from the appliance.
+# THE REST OF THE RANGE (since 2026-12-02). The vendor's installer lists forty models and picks one by
+# the host's system version - "<number>[W]r<revision>" under the system product "XGS" - and every one
+# of them is named: the two families above by their assembly, as before, and the other four - OCTEON
+# TX2 and its 98XX, which this project has no driver for, and TOPAZ and GR, which have no coprocessor
+# - by the system version alone, which is all that is known to name them (their planar serial is not
+# known to carry the coprocessor's assembly, and may carry a host board's). The stems are scripts/xgs/models.py's KNOWN, which
+# tools/test-models.py holds this list to. Such a board exits 2: not 0, so that everything which
+# asks for a 0 does nothing on it, and not 1, so that the installer can say which model it is and
+# why nothing is installed. Every caller reads the family as a word and acts only on armada or
+# octeontx, as on "untested" before.
+#
+# XGS_PLANAR_SERIAL, XGS_SYSTEM_VERSION and XGS_SYSTEM_PRODUCT override the SMBIOS reads, for testing
+# this away from the appliance.
 
 SERIAL=${XGS_PLANAR_SERIAL:-$(/bin/kenv -q smbios.planar.serial 2>/dev/null)}
 BOARD=$(echo "${SERIAL}" | /usr/bin/sed -n 's/.*AMDA0*\([0-9][0-9]*\)-.*/\1/p')
@@ -50,7 +65,26 @@ case "${BOARD}" in
 208)	echo "208 armada${RND}" ;;		# XGS 116, 116w
 224)	echo "224 armada${RND}" ;;		# XGS 138
 202)	echo "202 octeontx${RND}" ;;		# XGS 2100, 2300, 3100, 3300
-*)	echo "${BOARD:-none} untested"
+*)
+	VERSION=${XGS_SYSTEM_VERSION:-$(/bin/kenv -q smbios.system.version 2>/dev/null)}
+	PRODUCT=${XGS_SYSTEM_PRODUCT:-$(/bin/kenv -q smbios.system.product 2>/dev/null)}
+	VERSION=$(echo ${VERSION})
+	PRODUCT=$(echo ${PRODUCT})
+	STEM=$(echo "${VERSION}" | /usr/bin/sed -n 's/^\([0-9][0-9]*[Ww]\{0,1\}\)[Rr][0-9][0-9]*$/\1/p' | /usr/bin/tr w W)
+	FAMILY=
+	if [ "${PRODUCT}" = XGS ]; then
+		case "${STEM}" in
+		4300|4380|4500|4580|5500|5510|5580|6500|6510|6580)	FAMILY=octeontx2 ;;
+		7500|7580|8500)						FAMILY=octeontx2-98xx ;;
+		88|88W|108|108W|118|118W|128|128W)			FAMILY=topaz ;;
+		2180|2380|3180|3380)					FAMILY=gr ;;
+		esac
+	fi
+	if [ -n "${FAMILY}" ]; then
+		echo "${VERSION} ${FAMILY} nodriver"
+		exit 2
+	fi
+	echo "${BOARD:-none} untested"
 	exit 1
 	;;
 esac
