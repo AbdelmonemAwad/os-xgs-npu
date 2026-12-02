@@ -40,7 +40,8 @@
         "Through the XGS 136's ports: the limits and the inspection there are not run.",
         "IPv6 inspection: the plugin does not divert an IPv6 pass yet.",
         "Many clients behind one pipe, and a plain OPNsense.",
-        "A connection made before a filter reload ran below its limit after it on the second XGS 3300; not explained yet."
+        "A connection made before a filter reload ran below its limit after it on the second XGS 3300; not explained yet.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-hotspotpolicy#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -72,7 +73,8 @@
         "عبر منافذ XGS 136: لم تُشغَّل الحدود والفحص هناك.",
         "فحص IPv6: لا تحوّل الإضافة قاعدة مرور IPv6 بعد.",
         "عملاء كثيرون خلف أنبوب واحد، وOPNsense عادي.",
-        "اتصال أُنشئ قبل إعادة تحميل المرشِّح جرى دون حدّه بعدها على XGS 3300 الثاني؛ ولم يُفسَّر بعد."
+        "اتصال أُنشئ قبل إعادة تحميل المرشِّح جرى دون حدّه بعدها على XGS 3300 الثاني؛ ولم يُفسَّر بعد.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-hotspotpolicy#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -104,7 +106,8 @@
         "Über die Ports der XGS 136: Die Grenzen und die Prüfung sind dort nicht gelaufen.",
         "IPv6-Prüfung: Das Plugin leitet eine IPv6-Pass-Regel noch nicht um.",
         "Viele Clients hinter einer Pipe, und ein einfaches OPNsense.",
-        "Eine vor einem Neuladen des Filters aufgebaute Verbindung lief danach auf der zweiten XGS 3300 unter ihrer Grenze; noch nicht erklärt."
+        "Eine vor einem Neuladen des Filters aufgebaute Verbindung lief danach auf der zweiten XGS 3300 unter ihrer Grenze; noch nicht erklärt.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-hotspotpolicy#not-yet-and-why)."
       ]
     },
     "es": {
@@ -136,7 +139,8 @@
         "A través de los puertos del XGS 136: allí no se han probado los límites ni la inspección.",
         "Inspección de IPv6: el plugin aún no desvía una regla de paso de IPv6.",
         "Muchos clientes detrás de una sola tubería, y un OPNsense normal.",
-        "Una conexión hecha antes de una recarga del filtro fue por debajo de su límite después, en el segundo XGS 3300; aún sin explicar."
+        "Una conexión hecha antes de una recarga del filtro fue por debajo de su límite después, en el segundo XGS 3300; aún sin explicar.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-hotspotpolicy#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -168,7 +172,8 @@
         "À travers les ports du XGS 136 : les limites et l'inspection n'y ont pas tourné.",
         "L'inspection d'IPv6 : le plugin ne détourne pas encore une règle de passage IPv6.",
         "Beaucoup de clients derrière un même tuyau, et un OPNsense ordinaire.",
-        "Une connexion ouverte avant un rechargement du filtre est restée sous sa limite ensuite, sur le second XGS 3300 ; pas encore expliqué."
+        "Une connexion ouverte avant un rechargement du filtre est restée sous sa limite ensuite, sur le second XGS 3300 ; pas encore expliqué.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-hotspotpolicy#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -200,7 +205,8 @@
         "XGS 136 のポート経由: そこでの上限と検査は動かしていません。",
         "IPv6 の検査: プラグインはまだ IPv6 の通過ルールを転送しません。",
         "1 本のパイプの後ろの多数のクライアントと、通常の OPNsense。",
-        "フィルターの再読み込み前に作られた接続が、2 台目の XGS 3300 で再読み込み後に上限より低い速度で流れました。原因はまだ分かっていません。"
+        "フィルターの再読み込み前に作られた接続が、2 台目の XGS 3300 で再読み込み後に上限より低い速度で流れました。原因はまだ分かっていません。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-hotspotpolicy#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -232,7 +238,8 @@
         "Через порты XGS 136: пределы и проверка там не запускались.",
         "Проверка IPv6: плагин пока не перенаправляет разрешающее правило IPv6.",
         "Много клиентов за одной трубой и обычный OPNsense.",
-        "Соединение, открытое до перезагрузки фильтра, после неё шло ниже своего предела на втором XGS 3300; пока не объяснено."
+        "Соединение, открытое до перезагрузки фильтра, после неё шло ниже своего предела на втором XGS 3300; пока не объяснено.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-hotspotpolicy#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -264,7 +271,8 @@
         "XGS 136'nın portları üzerinden: sınırlar ve denetim orada çalıştırılmadı.",
         "IPv6 denetimi: eklenti bir IPv6 geçiş kuralını henüz yönlendirmiyor.",
         "Tek bir borunun arkasında çok sayıda istemci ve sade bir OPNsense.",
-        "Bir filtre yeniden yüklemesinden önce kurulan bir bağlantı, sonrasında ikinci XGS 3300'de sınırının altında aktı; henüz açıklanmadı."
+        "Bir filtre yeniden yüklemesinden önce kurulan bir bağlantı, sonrasında ikinci XGS 3300'de sınırının altında aktı; henüz açıklanmadı.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-hotspotpolicy#not-yet-and-why) bölümünde."
       ]
     }
   }

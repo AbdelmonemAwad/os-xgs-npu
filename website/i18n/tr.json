@@ -224,7 +224,7 @@
       },
       {
         "name": "xgs-image-builder",
-        "text": "İçinde her şey olan bir Sophos XGS için OPNsense imajı; her ana sürüm için indirmeye hazır, ya da bu sitenin derleme sayfasından GitHub Actions ile sizin için oluşturulur.",
+        "text": "Sürücüleri ve sayfasında listelenen eklentileri içeren bir Sophos XGS için OPNsense imajı; her ana sürüm için indirmeye hazır, ya da bu sitenin derleme sayfasından GitHub Actions ile sizin için oluşturulur.",
         "site": "https://npuforge.org/build/",
         "site_text": "İmaj indir veya oluştur",
         "installs": "os-xgs-npu"

@@ -40,7 +40,8 @@
         "An access point with a radio: the devices read in the lab had nothing behind them.",
         "RADIUS clients with os-freeradius on a firewall.",
         "Thousands of access points: 300 were read.",
-        "A plain OPNsense, and the page in a browser."
+        "A plain OPNsense, and the page in a browser.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -72,7 +73,8 @@
         "نقطة وصول فيها راديو: الأجهزة التي قُرئت في المختبر لم يكن وراءها شيء.",
         "عملاء RADIUS مع os-freeradius على جدار ناري.",
         "آلاف نقاط الوصول: قُرئت 300.",
-        "OPNsense عادي، والصفحة في المتصفح."
+        "OPNsense عادي، والصفحة في المتصفح.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -104,7 +106,8 @@
         "Ein Access Point mit Funkteil: Hinter den im Labor gelesenen Geräten stand nichts.",
         "RADIUS-Clients mit os-freeradius auf einer Firewall.",
         "Tausende Access Points: 300 wurden gelesen.",
-        "Ein einfaches OPNsense und die Seite im Browser."
+        "Ein einfaches OPNsense und die Seite im Browser.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why)."
       ]
     },
     "es": {
@@ -136,7 +139,8 @@
         "Un punto de acceso con radio: detrás de los dispositivos leídos en el laboratorio no había nada.",
         "Clientes RADIUS con os-freeradius en un cortafuegos.",
         "Miles de puntos de acceso: se leyeron 300.",
-        "Un OPNsense normal, y la página en un navegador."
+        "Un OPNsense normal, y la página en un navegador.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -168,7 +172,8 @@
         "Un point d'accès avec une radio : derrière les appareils lus au laboratoire, il n'y avait rien.",
         "Des clients RADIUS avec os-freeradius sur un pare-feu.",
         "Des milliers de points d'accès : 300 ont été lus.",
-        "Un OPNsense ordinaire, et la page dans un navigateur."
+        "Un OPNsense ordinaire, et la page dans un navigateur.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -200,7 +205,8 @@
         "無線を持つアクセスポイント: 実験環境で読んだ機器の後ろには何もありませんでした。",
         "ファイアウォール上の os-freeradius との RADIUS クライアント。",
         "数千台のアクセスポイント: 読んだのは 300 台です。",
-        "通常の OPNsense と、ブラウザーでのページ。"
+        "通常の OPNsense と、ブラウザーでのページ。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -232,7 +238,8 @@
         "Точка доступа с радиомодулем: за устройствами, прочитанными в лаборатории, ничего не стояло.",
         "Клиенты RADIUS с os-freeradius на межсетевом экране.",
         "Тысячи точек доступа: прочитано 300.",
-        "Обычный OPNsense и страница в браузере."
+        "Обычный OPNsense и страница в браузере.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -264,7 +271,8 @@
         "Telsizi olan bir erişim noktası: laboratuvarda okunan cihazların arkasında hiçbir şey yoktu.",
         "Bir güvenlik duvarında os-freeradius ile RADIUS istemcileri.",
         "Binlerce erişim noktası: 300 tanesi okundu.",
-        "Sade bir OPNsense ve tarayıcıda sayfa."
+        "Sade bir OPNsense ve tarayıcıda sayfa.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why) bölümünde."
       ]
     }
   }

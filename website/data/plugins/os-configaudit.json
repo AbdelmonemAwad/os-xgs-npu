@@ -40,7 +40,8 @@
         "The page in a browser: the plugin ran on the second XGS 3300 and the XGS 136, and its page's API was read there.",
         "A plain OPNsense: not installed on one yet.",
         "The services of other plugins, such as UPnP and SNMP.",
-        "Rules a plugin registers itself, and OPNsense's automatic rules, are not in config.xml and are not judged."
+        "Rules a plugin registers itself, and OPNsense's automatic rules, are not in config.xml and are not judged.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-configaudit#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -72,7 +73,8 @@
         "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136، وقُرئت واجهة صفحتها البرمجية هناك.",
         "OPNsense عادي: لم تُثبَّت عليه بعد.",
         "خدمات الإضافات الأخرى، مثل UPnP وSNMP.",
-        "القواعد التي تسجّلها إضافة بنفسها، والقواعد التلقائية في OPNsense، ليست في config.xml ولا يُحكم عليها."
+        "القواعد التي تسجّلها إضافة بنفسها، والقواعد التلقائية في OPNsense، ليست في config.xml ولا يُحكم عليها.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-configaudit#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -104,7 +106,8 @@
         "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300 und der XGS 136, und die API seiner Seite wurde dort gelesen.",
         "Ein einfaches OPNsense: noch auf keinem installiert.",
         "Die Dienste anderer Plugins, etwa UPnP und SNMP.",
-        "Regeln, die ein Plugin selbst registriert, und die automatischen Regeln von OPNsense stehen nicht in config.xml und werden nicht beurteilt."
+        "Regeln, die ein Plugin selbst registriert, und die automatischen Regeln von OPNsense stehen nicht in config.xml und werden nicht beurteilt.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-configaudit#not-yet-and-why)."
       ]
     },
     "es": {
@@ -136,7 +139,8 @@
         "La página en un navegador: el plugin funcionó en el segundo XGS 3300 y el XGS 136, y allí se leyó la API de su página.",
         "Un OPNsense normal: aún no instalado en ninguno.",
         "Los servicios de otros plugins, como UPnP y SNMP.",
-        "Las reglas que registra un plugin por sí mismo, y las reglas automáticas de OPNsense, no están en config.xml y no se juzgan."
+        "Las reglas que registra un plugin por sí mismo, y las reglas automáticas de OPNsense, no están en config.xml y no se juzgan.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-configaudit#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -168,7 +172,8 @@
         "La page dans un navigateur : le plugin a tourné sur le second XGS 3300 et le XGS 136, et l'API de sa page y a été lue.",
         "Un OPNsense ordinaire : pas encore installé sur un.",
         "Les services d'autres plugins, comme UPnP et SNMP.",
-        "Les règles qu'un plugin enregistre lui-même, et les règles automatiques d'OPNsense, ne sont pas dans config.xml et ne sont pas jugées."
+        "Les règles qu'un plugin enregistre lui-même, et les règles automatiques d'OPNsense, ne sont pas dans config.xml et ne sont pas jugées.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-configaudit#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -200,7 +205,8 @@
         "ブラウザーでのページ: プラグインは 2 台目の XGS 3300 と XGS 136 で動かし、ページの API をそこで読みました。",
         "通常の OPNsense: まだインストールしていません。",
         "UPnP や SNMP など、ほかのプラグインのサービス。",
-        "プラグインが自分で登録するルールと OPNsense の自動ルールは config.xml にないため、判定しません。"
+        "プラグインが自分で登録するルールと OPNsense の自動ルールは config.xml にないため、判定しません。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-configaudit#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -232,7 +238,8 @@
         "Страница в браузере: плагин работал на втором XGS 3300 и на XGS 136, и там читался API его страницы.",
         "Обычный OPNsense: пока ни на один не устанавливался.",
         "Службы других плагинов, например UPnP и SNMP.",
-        "Правила, которые плагин регистрирует сам, и автоматические правила OPNsense не входят в config.xml и не оцениваются."
+        "Правила, которые плагин регистрирует сам, и автоматические правила OPNsense не входят в config.xml и не оцениваются.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-configaudit#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -264,7 +271,8 @@
         "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de ve XGS 136'da çalıştı, sayfasının API'si orada okundu.",
         "Sade bir OPNsense: henüz hiçbirine kurulmadı.",
         "UPnP ve SNMP gibi diğer eklentilerin hizmetleri.",
-        "Bir eklentinin kendisinin kaydettiği kurallar ve OPNsense'in otomatik kuralları config.xml'de değildir ve değerlendirilmez."
+        "Bir eklentinin kendisinin kaydettiği kurallar ve OPNsense'in otomatik kuralları config.xml'de değildir ve değerlendirilmez.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-configaudit#not-yet-and-why) bölümünde."
       ]
     }
   }

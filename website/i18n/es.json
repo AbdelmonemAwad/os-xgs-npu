@@ -224,7 +224,7 @@
       },
       {
         "name": "xgs-image-builder",
-        "text": "Una imagen de OPNsense para un Sophos XGS con todo dentro: lista para descargar con cada versión principal, o construida para usted con GitHub Actions desde la página de compilación de este sitio.",
+        "text": "Una imagen de OPNsense para un Sophos XGS con los controladores y los plugins que enumera su página: lista para descargar con cada versión principal, o construida para usted con GitHub Actions desde la página de compilación de este sitio.",
         "site": "https://npuforge.org/build/",
         "site_text": "Descargar o crear una imagen",
         "installs": "os-xgs-npu"

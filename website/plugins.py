@@ -215,6 +215,14 @@ def repos():
         return []
 
 
+def in_image():
+    """What every image carries besides the drivers: family.json's image list, which
+    tools/check-family.py holds to xgs-image-builder's components.list. A plugin with a page and no
+    place on it is installed on its own, and the image builder's page does not name it."""
+    family = json.loads((ROOT / 'family.json').read_text(encoding='utf-8'))['repositories']
+    return {m['name'] for m in family if m.get('image') is True}
+
+
 def fallback(text, have):
     """Every link in a page to the page of a plugin that has none - no file in website/data/plugins -
     made a link to its repository: the card keeps working until the plugin's page is there."""

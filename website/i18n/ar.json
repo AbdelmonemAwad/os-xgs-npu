@@ -224,7 +224,7 @@
       },
       {
         "name": "xgs-image-builder",
-        "text": "صورة OPNsense لجهاز Sophos XGS فيها كل شيء: جاهزة للتنزيل مع كل إصدار رئيسي، أو تُبنى لك على GitHub Actions من صفحة البناء في هذا الموقع.",
+        "text": "صورة OPNsense لجهاز Sophos XGS فيها المُشغِّلات والإضافات التي تسردها صفحتها: جاهزة للتنزيل مع كل إصدار رئيسي، أو تُبنى لك على GitHub Actions من صفحة البناء في هذا الموقع.",
         "site": "https://npuforge.org/ar/build/",
         "site_text": "نزّل صورة أو ابنِها",
         "installs": "os-xgs-npu"

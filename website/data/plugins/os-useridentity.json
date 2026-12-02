@@ -44,7 +44,8 @@
         "The page in a browser: the plugin ran on the second XGS 3300, the XGS 136 and a plain OPNsense, driven through the calls the page makes.",
         "TLS from the domain controllers, and a domain controller sending over IPv6.",
         "Several domains: users are known by their logon name alone.",
-        "The connections a device opens before its logon reaches the firewall are not in its user's table."
+        "The connections a device opens before its logon reaches the firewall are not in its user's table.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-useridentity#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -80,7 +81,8 @@
         "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136 وعلى OPNsense عادي، مُدارةً بالطلبات التي ترسلها الصفحة.",
         "TLS من وحدات التحكم بالمجال، ووحدة تحكم بالمجال ترسل عبر IPv6.",
         "عدة مجالات: لا يُعرف المستخدمون إلا باسم دخولهم.",
-        "الاتصالات التي يفتحها الجهاز قبل أن يصل تسجيل دخوله إلى الجدار الناري ليست في جدول مستخدمه."
+        "الاتصالات التي يفتحها الجهاز قبل أن يصل تسجيل دخوله إلى الجدار الناري ليست في جدول مستخدمه.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-useridentity#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -116,7 +118,8 @@
         "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300, der XGS 136 und einem einfachen OPNsense, gesteuert über die Aufrufe, die die Seite macht.",
         "TLS von den Domänencontrollern und ein Domänencontroller, der über IPv6 sendet.",
         "Mehrere Domänen: Benutzer sind nur unter ihrem Anmeldenamen bekannt.",
-        "Die Verbindungen, die ein Gerät öffnet, bevor seine Anmeldung die Firewall erreicht, sind nicht in der Tabelle seines Benutzers."
+        "Die Verbindungen, die ein Gerät öffnet, bevor seine Anmeldung die Firewall erreicht, sind nicht in der Tabelle seines Benutzers.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-useridentity#not-yet-and-why)."
       ]
     },
     "es": {
@@ -152,7 +155,8 @@
         "La página en un navegador: el plugin funcionó en el segundo XGS 3300, el XGS 136 y un OPNsense normal, dirigido por las llamadas que hace la página.",
         "TLS desde los controladores de dominio, y un controlador de dominio que envía por IPv6.",
         "Varios dominios: los usuarios se conocen solo por su nombre de inicio de sesión.",
-        "Las conexiones que abre un dispositivo antes de que su inicio de sesión llegue al cortafuegos no están en la tabla de su usuario."
+        "Las conexiones que abre un dispositivo antes de que su inicio de sesión llegue al cortafuegos no están en la tabla de su usuario.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-useridentity#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -188,7 +192,8 @@
         "La page dans un navigateur : le plugin a tourné sur le second XGS 3300, le XGS 136 et un OPNsense ordinaire, piloté par les appels que fait la page.",
         "TLS depuis les contrôleurs de domaine, et un contrôleur de domaine qui envoie en IPv6.",
         "Plusieurs domaines : les utilisateurs ne sont connus que par leur nom de connexion.",
-        "Les connexions qu'un appareil ouvre avant que son ouverture de session n'atteigne le pare-feu ne sont pas dans la table de son utilisateur."
+        "Les connexions qu'un appareil ouvre avant que son ouverture de session n'atteigne le pare-feu ne sont pas dans la table de son utilisateur.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-useridentity#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -224,7 +229,8 @@
         "ブラウザーでのページ: プラグインは 2 台目の XGS 3300、XGS 136、通常の OPNsense で、ページが行う呼び出しによって動かしました。",
         "ドメインコントローラーからの TLS と、IPv6 で送信するドメインコントローラー。",
         "複数のドメイン: ユーザーはログオン名だけで識別されます。",
-        "ログオンがファイアウォールに届く前に機器が開いた接続は、そのユーザーのテーブルに入りません。"
+        "ログオンがファイアウォールに届く前に機器が開いた接続は、そのユーザーのテーブルに入りません。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-useridentity#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -260,7 +266,8 @@
         "Страница в браузере: плагин работал на втором XGS 3300, на XGS 136 и на обычном OPNsense, управляемый теми вызовами, которые делает страница.",
         "TLS от контроллеров домена и контроллер домена, отправляющий по IPv6.",
         "Несколько доменов: пользователи известны только по имени входа.",
-        "Соединения, которые устройство открывает до того, как его вход дойдёт до межсетевого экрана, не попадают в таблицу его пользователя."
+        "Соединения, которые устройство открывает до того, как его вход дойдёт до межсетевого экрана, не попадают в таблицу его пользователя.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-useridentity#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -296,7 +303,8 @@
         "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de, XGS 136'da ve sade bir OPNsense'te, sayfanın yaptığı çağrılarla sürülerek çalıştı.",
         "Etki alanı denetleyicilerinden TLS ve IPv6 üzerinden gönderen bir etki alanı denetleyicisi.",
         "Birden çok etki alanı: kullanıcılar yalnızca oturum açma adlarıyla bilinir.",
-        "Bir cihazın, oturum açması güvenlik duvarına ulaşmadan önce açtığı bağlantılar kullanıcısının tablosunda değildir."
+        "Bir cihazın, oturum açması güvenlik duvarına ulaşmadan önce açtığı bağlantılar kullanıcısının tablosunda değildir.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-useridentity#not-yet-and-why) bölümünde."
       ]
     }
   }

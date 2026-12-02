@@ -40,7 +40,8 @@
         "An RDP session: only an SSH session ran through the site.",
         "A certificate by ACME, of either kind: no lab name is public.",
         "Guacamole in a FreeBSD jail on the appliance, and a plain OPNsense.",
-        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'."
+        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-clientless#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -72,7 +73,8 @@
         "جلسة RDP: لم تمرّ عبر الموقع إلا جلسة SSH.",
         "شهادة عبر ACME، بأيّ نوع من التحقّق: لا اسم عامًّا للمختبر.",
         "Guacamole في سجن FreeBSD (jail) على الجهاز، وOPNsense عادي.",
-        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى."
+        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-clientless#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -104,7 +106,8 @@
         "Eine RDP-Sitzung: Nur eine SSH-Sitzung lief über die Website.",
         "Ein Zertifikat per ACME, gleich welcher Art: Kein Name des Labors ist öffentlich.",
         "Guacamole in einem FreeBSD-Jail auf der Appliance, und ein einfaches OPNsense.",
-        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht."
+        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-clientless#not-yet-and-why)."
       ]
     },
     "es": {
@@ -136,7 +139,8 @@
         "Una sesión RDP: solo una sesión SSH pasó por el sitio.",
         "Un certificado por ACME, de cualquier tipo: ningún nombre del laboratorio es público.",
         "Guacamole en una jaula (jail) de FreeBSD en el equipo, y un OPNsense normal.",
-        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas."
+        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-clientless#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -168,7 +172,8 @@
         "Une session RDP : seule une session SSH est passée par le site.",
         "Un certificat par ACME, de l'un ou l'autre type : aucun nom du laboratoire n'est public.",
         "Guacamole dans une prison (jail) FreeBSD sur l'appliance, et un OPNsense ordinaire.",
-        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages."
+        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-clientless#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -200,7 +205,8 @@
         "RDP セッション: サイトを通ったのは SSH セッションだけです。",
         "ACME による証明書 (どちらの方式も): 実験環境の名前は公開されていません。",
         "アプライアンス上の FreeBSD の jail での Guacamole と、通常の OPNsense。",
-        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。"
+        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-clientless#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -232,7 +238,8 @@
         "Сеанс RDP: через сайт прошёл только сеанс SSH.",
         "Сертификат через ACME любого вида: ни одно имя лаборатории не публично.",
         "Guacamole в клетке (jail) FreeBSD на устройстве и обычный OPNsense.",
-        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц."
+        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-clientless#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -264,7 +271,8 @@
         "Bir RDP oturumu: site üzerinden yalnızca bir SSH oturumu geçti.",
         "Herhangi bir türde ACME ile sertifika: laboratuvarın hiçbir adı herkese açık değil.",
         "Cihazda bir FreeBSD hapsinde (jail) Guacamole ve sade bir OPNsense.",
-        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek."
+        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-clientless#not-yet-and-why) bölümünde."
       ]
     }
   }

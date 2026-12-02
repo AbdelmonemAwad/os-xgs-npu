@@ -44,7 +44,8 @@
         "The page in a browser: the plugin ran on the second XGS 3300, the XGS 136 and a plain OPNsense, driven through the calls the page makes.",
         "Above 1 Gbit/s: the service reads at most 2,000,000 packets an interface in a window, and the rest are not named.",
         "The first connection to a new server is not blocked: its server joins the table once a connection to it has been named.",
-        "A whole category blocked: only applications can be chosen."
+        "A whole category blocked: only applications can be chosen.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -80,7 +81,8 @@
         "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136 وعلى OPNsense عادي، مُدارةً بالطلبات التي ترسلها الصفحة.",
         "ما فوق 1 Gbit/s: تقرأ الخدمة 2,000,000 حزمة على الأكثر من كل واجهة في النافذة، ولا يُسمّى الباقي.",
         "أول اتصال إلى خادم جديد لا يُحظر: يدخل خادمه الجدول حين يُسمّى اتصال إليه.",
-        "حظر فئة كاملة: لا يُختار إلا التطبيقات."
+        "حظر فئة كاملة: لا يُختار إلا التطبيقات.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -116,7 +118,8 @@
         "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300, der XGS 136 und einem einfachen OPNsense, gesteuert über die Aufrufe, die die Seite macht.",
         "Über 1 Gbit/s: Der Dienst liest höchstens 2.000.000 Pakete je Schnittstelle in einem Fenster; der Rest wird nicht benannt.",
         "Die erste Verbindung zu einem neuen Server wird nicht gesperrt: Sein Server kommt in die Tabelle, sobald eine Verbindung zu ihm benannt wurde.",
-        "Eine ganze Kategorie sperren: Nur Anwendungen können gewählt werden."
+        "Eine ganze Kategorie sperren: Nur Anwendungen können gewählt werden.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why)."
       ]
     },
     "es": {
@@ -152,7 +155,8 @@
         "La página en un navegador: el plugin funcionó en el segundo XGS 3300, el XGS 136 y un OPNsense normal, dirigido por las llamadas que hace la página.",
         "Por encima de 1 Gbit/s: el servicio lee como máximo 2.000.000 de paquetes por interfaz en una ventana, y el resto no se nombra.",
         "La primera conexión a un servidor nuevo no se bloquea: su servidor entra en la tabla cuando se ha nombrado una conexión a él.",
-        "Bloquear una categoría entera: solo se pueden elegir aplicaciones."
+        "Bloquear una categoría entera: solo se pueden elegir aplicaciones.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -188,7 +192,8 @@
         "La page dans un navigateur : le plugin a tourné sur le second XGS 3300, le XGS 136 et un OPNsense ordinaire, piloté par les appels que fait la page.",
         "Au-delà de 1 Gbit/s : le service lit au plus 2 000 000 de paquets par interface dans une fenêtre, et le reste n'est pas nommé.",
         "La première connexion vers un nouveau serveur n'est pas bloquée : son serveur entre dans la table une fois qu'une connexion vers lui a été nommée.",
-        "Bloquer une catégorie entière : seules des applications peuvent être choisies."
+        "Bloquer une catégorie entière : seules des applications peuvent être choisies.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -224,7 +229,8 @@
         "ブラウザーでのページ: プラグインは 2 台目の XGS 3300、XGS 136、通常の OPNsense で、ページが行う呼び出しによって動かしました。",
         "1 Gbit/s 超: サービスは 1 つのウィンドウでインターフェイスごとに最大 2,000,000 パケットを読み、残りは特定しません。",
         "新しいサーバーへの最初の接続はブロックされません。そのサーバーは、接続が特定された後でテーブルに入ります。",
-        "カテゴリー全体のブロック: 選べるのはアプリケーションだけです。"
+        "カテゴリー全体のブロック: 選べるのはアプリケーションだけです。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -260,7 +266,8 @@
         "Страница в браузере: плагин работал на втором XGS 3300, на XGS 136 и на обычном OPNsense, управляемый теми вызовами, которые делает страница.",
         "Выше 1 Гбит/с: служба читает не больше 2 000 000 пакетов на интерфейс за окно, остальные не определяются.",
         "Первое соединение с новым сервером не блокируется: его сервер попадает в таблицу, когда соединение с ним уже названо.",
-        "Блокировка целой категории: выбрать можно только приложения."
+        "Блокировка целой категории: выбрать можно только приложения.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -296,7 +303,8 @@
         "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de, XGS 136'da ve sade bir OPNsense'te, sayfanın yaptığı çağrılarla sürülerek çalıştı.",
         "1 Gbit/s üzeri: hizmet bir pencerede arayüz başına en çok 2.000.000 paket okur, gerisi adlandırılmaz.",
         "Yeni bir sunucuya ilk bağlantı engellenmez: sunucusu, ona bir bağlantı adlandırıldıktan sonra tabloya girer.",
-        "Bütün bir kategoriyi engellemek: yalnızca uygulamalar seçilebilir."
+        "Bütün bir kategoriyi engellemek: yalnızca uygulamalar seçilebilir.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why) bölümünde."
       ]
     }
   }

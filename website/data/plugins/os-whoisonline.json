@@ -40,7 +40,8 @@
         "The page in a browser: its data was read on the appliances through its own API.",
         "A portal session on the XGS 136, and its Disconnect in hardware there.",
         "OpenVPN's TCP and IPv6 clients: only a UDP IPv4 client was tried; and a plain OPNsense.",
-        "A WireGuard peer that has gone stays a row for up to five minutes."
+        "A WireGuard peer that has gone stays a row for up to five minutes.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-whoisonline#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -72,7 +73,8 @@
         "الصفحة في المتصفح: قُرئت بياناتها على الجهازين عبر واجهتها البرمجية.",
         "جلسة بوابة على XGS 136، وقطعها في العتاد هناك.",
         "عملاء OpenVPN عبر TCP وIPv6: لم يُجرَّب إلا عميل UDP على IPv4؛ وOPNsense عادي.",
-        "نظير WireGuard الذي غادر يبقى صفًّا حتى خمس دقائق."
+        "نظير WireGuard الذي غادر يبقى صفًّا حتى خمس دقائق.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-whoisonline#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -104,7 +106,8 @@
         "Die Seite im Browser: Ihre Daten wurden auf den Appliances über ihre eigene API gelesen.",
         "Eine Portal-Sitzung auf der XGS 136 und ihr Trennen in Hardware dort.",
         "OpenVPN-Clients über TCP und IPv6: Nur ein UDP-IPv4-Client wurde versucht; und ein einfaches OPNsense.",
-        "Ein gegangener WireGuard-Peer bleibt bis zu fünf Minuten eine Zeile."
+        "Ein gegangener WireGuard-Peer bleibt bis zu fünf Minuten eine Zeile.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-whoisonline#not-yet-and-why)."
       ]
     },
     "es": {
@@ -136,7 +139,8 @@
         "La página en un navegador: sus datos se leyeron en los equipos a través de su propia API.",
         "Una sesión del portal en el XGS 136, y su desconexión en hardware allí.",
         "Los clientes de OpenVPN por TCP e IPv6: solo se probó un cliente UDP con IPv4; y un OPNsense normal.",
-        "Un par de WireGuard que se ha ido sigue siendo una fila hasta cinco minutos."
+        "Un par de WireGuard que se ha ido sigue siendo una fila hasta cinco minutos.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-whoisonline#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -168,7 +172,8 @@
         "La page dans un navigateur : ses données ont été lues sur les appliances par sa propre API.",
         "Une session du portail sur le XGS 136, et sa déconnexion en matériel là-bas.",
         "Les clients OpenVPN en TCP et en IPv6 : seul un client UDP en IPv4 a été essayé ; et un OPNsense ordinaire.",
-        "Un pair WireGuard parti reste une ligne jusqu'à cinq minutes."
+        "Un pair WireGuard parti reste une ligne jusqu'à cinq minutes.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-whoisonline#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -200,7 +205,8 @@
         "ブラウザーでのページ: データはアプライアンス上でページ自身の API から読みました。",
         "XGS 136 でのポータルのセッションと、そこでのハードウェア上の切断。",
         "OpenVPN の TCP と IPv6 のクライアント: 試したのは UDP の IPv4 クライアントだけです。通常の OPNsense も未実施です。",
-        "去った WireGuard ピアは最大 5 分間、行として残ります。"
+        "去った WireGuard ピアは最大 5 分間、行として残ります。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-whoisonline#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -232,7 +238,8 @@
         "Страница в браузере: её данные читались на устройствах через её собственный API.",
         "Сеанс портала на XGS 136 и его отключение в аппаратуре там.",
         "Клиенты OpenVPN по TCP и IPv6: пробовался только клиент UDP по IPv4; и обычный OPNsense.",
-        "Ушедший пир WireGuard остаётся строкой до пяти минут."
+        "Ушедший пир WireGuard остаётся строкой до пяти минут.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-whoisonline#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -264,7 +271,8 @@
         "Tarayıcıda sayfa: verileri cihazlarda kendi API'si üzerinden okundu.",
         "XGS 136'da bir portal oturumu ve oradaki donanımda kesilmesi.",
         "OpenVPN'in TCP ve IPv6 istemcileri: yalnızca bir UDP IPv4 istemcisi denendi; ve sade bir OPNsense.",
-        "Ayrılmış bir WireGuard eşi beş dakikaya kadar bir satır olarak kalır."
+        "Ayrılmış bir WireGuard eşi beş dakikaya kadar bir satır olarak kalır.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-whoisonline#not-yet-and-why) bölümünde."
       ]
     }
   }

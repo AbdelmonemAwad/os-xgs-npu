@@ -25,7 +25,7 @@ ARMADA و`octep` لـ OCTEON TX، وإضافة OPNsense من حولهما. وا�
 
     ---
 
-    صورة OPNsense لجهاز Sophos XGS فيها كل ذلك: جاهزة للتنزيل مع ~~كل إصدار~~ كل إصدار رئيسي، أو تُبنى على GitHub من [نموذج](/ar/build/).
+    صورة OPNsense لجهاز Sophos XGS فيها المُشغِّلات والإضافات التي [تسردها صفحتها](/ar/build/#inside): جاهزة للتنزيل مع ~~كل إصدار~~ كل إصدار رئيسي، أو تُبنى على GitHub من [نموذج](/ar/build/). وتُثبَّت الإضافات الأخرى أدناه كلٌّ وحدها.
 
 -   :material-fan: **[os-fanctl](/ar/plugins/os-fanctl/)**
 

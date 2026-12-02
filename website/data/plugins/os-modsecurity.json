@@ -40,7 +40,8 @@
         "The Core Rule Set's releases: none is published yet, so Install says the line has no release; the lab installed one by hand.",
         "The second part on a plain OPNsense; it ran on the second XGS 3300 and the XGS 136.",
         "An exclusion by tag, or by a parameter's pattern.",
-        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'."
+        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-modsecurity#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -72,7 +73,8 @@
         "إصدارات Core Rule Set: لم يُنشر أيٌّ منها بعد، فيقول Install إن الخط لا إصدار له؛ وثبّت المختبر واحدًا يدويًّا.",
         "الجزء الثاني على OPNsense عادي؛ وقد عمل على XGS 3300 الثاني وعلى XGS 136.",
         "استثناء بالوسم، أو بنمط اسم المعامل.",
-        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى."
+        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-modsecurity#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -104,7 +106,8 @@
         "Die Releases des Core Rule Set: Noch keines ist veröffentlicht, daher meldet Install, dass die Linie kein Release hat; das Labor installierte eines von Hand.",
         "Der zweite Teil auf einem einfachen OPNsense; er lief auf der zweiten XGS 3300 und der XGS 136.",
         "Eine Ausnahme nach Tag oder nach dem Muster eines Parameters.",
-        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht."
+        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-modsecurity#not-yet-and-why)."
       ]
     },
     "es": {
@@ -136,7 +139,8 @@
         "Las versiones del Core Rule Set: aún no se ha publicado ninguna, así que Install dice que la línea no tiene versión; el laboratorio instaló una a mano.",
         "La segunda parte en un OPNsense normal; funcionó en el segundo XGS 3300 y el XGS 136.",
         "Una exclusión por etiqueta, o por el patrón de un parámetro.",
-        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas."
+        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-modsecurity#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -168,7 +172,8 @@
         "Les versions du Core Rule Set : aucune n'est encore publiée, donc Install dit que la ligne n'a pas de version ; le laboratoire en a installé une à la main.",
         "La deuxième partie sur un OPNsense ordinaire ; elle a tourné sur le second XGS 3300 et le XGS 136.",
         "Une exclusion par étiquette, ou par le motif d'un paramètre.",
-        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages."
+        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-modsecurity#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -200,7 +205,8 @@
         "Core Rule Set のリリース: まだ 1 つも公開されていないため、Install は系列にリリースがないと表示します。実験環境では手動でインストールしました。",
         "通常の OPNsense での第 2 部。2 台目の XGS 3300 と XGS 136 では動かしました。",
         "タグやパラメーターのパターンによる除外。",
-        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。"
+        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-modsecurity#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -232,7 +238,8 @@
         "Релизы Core Rule Set: ни один ещё не опубликован, поэтому Install сообщает, что у линии нет релиза; лаборатория установила его вручную.",
         "Вторая часть на обычном OPNsense; она работала на втором XGS 3300 и на XGS 136.",
         "Исключение по тегу или по шаблону параметра.",
-        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц."
+        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-modsecurity#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -264,7 +271,8 @@
         "Core Rule Set sürümleri: henüz hiçbiri yayımlanmadı, bu yüzden Install çizginin sürümü olmadığını söyler; laboratuvar birini elle kurdu.",
         "Sade bir OPNsense'te ikinci bölüm; ikinci XGS 3300'de ve XGS 136'da çalıştı.",
         "Etikete ya da bir parametrenin desenine göre istisna.",
-        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek."
+        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-modsecurity#not-yet-and-why) bölümünde."
       ]
     }
   }

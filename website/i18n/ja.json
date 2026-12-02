@@ -224,7 +224,7 @@
       },
       {
         "name": "xgs-image-builder",
-        "text": "すべてを含んだ Sophos XGS 用の OPNsense イメージ。メインリリースごとにそのままダウンロードでき、このサイトのビルドページから GitHub Actions でビルドすることもできます。",
+        "text": "ドライバーと、そのページに載っているプラグインを含んだ Sophos XGS 用の OPNsense イメージ。メインリリースごとにそのままダウンロードでき、このサイトのビルドページから GitHub Actions でビルドすることもできます。",
         "site": "https://npuforge.org/build/",
         "site_text": "イメージをダウンロード・作成",
         "installs": "os-xgs-npu"

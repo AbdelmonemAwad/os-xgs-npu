@@ -39,8 +39,11 @@
       "not_tested": [
         "The page in a browser: its data was read through configctl quota status, the page's own backend.",
         "A plain OPNsense: the second part ran on the two appliances only.",
+        "A group's members from a real directory: in the lab, os-useridentity's groups came from a stand-in of the directory's answer.",
+        "On the XGS 136, a user's or a group's quota in hardware, and the logon through a captive portal: both ran on the second XGS 3300 only.",
         "Alerts by mail and by ntfy: os-netreport sent them by webhook in the lab.",
-        "IPv6 in hardware: counted as IPv4 is by the code, not measured."
+        "IPv6 in hardware: counted as IPv4 is by the code, not measured.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -71,8 +74,11 @@
       "not_tested": [
         "الصفحة في المتصفح: قُرئت بياناتها عبر configctl quota status، الخلفية التي تستعملها الصفحة نفسها.",
         "OPNsense عادي: لم يعمل الجزء الثاني إلا على الجهازين.",
+        "أعضاء مجموعة من دليل حقيقي: جاءت مجموعات os-useridentity في المختبر من بديلٍ يحاكي جواب الدليل.",
+        "على XGS 136، حصة مستخدم أو مجموعة في العتاد، وتسجيل الدخول عبر البوابة المقيّدة: لم يعمل الاثنان إلا على جهاز XGS 3300 الثاني.",
         "التنبيهات بالبريد وعبر ntfy: أرسلها os-netreport بخطاف ويب (webhook) في المختبر.",
-        "IPv6 في العتاد: يعدّه الكود كما يعدّ IPv4، ولم يُقَس."
+        "IPv6 في العتاد: يعدّه الكود كما يعدّ IPv4، ولم يُقَس.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -103,8 +109,11 @@
       "not_tested": [
         "Die Seite im Browser: Ihre Daten wurden über configctl quota status gelesen, das eigene Backend der Seite.",
         "Ein einfaches OPNsense: Der zweite Teil lief nur auf den beiden Appliances.",
+        "Die Mitglieder einer Gruppe aus einem echten Verzeichnis: Im Labor kamen die Gruppen von os-useridentity aus einem Ersatz für die Antwort des Verzeichnisses.",
+        "Auf der XGS 136 das Kontingent eines Benutzers oder einer Gruppe in Hardware und die Anmeldung über das Captive Portal: Beides lief nur auf der zweiten XGS 3300.",
         "Alarme per Mail und über ntfy: os-netreport sandte sie im Labor per Webhook.",
-        "IPv6 in Hardware: vom Code wie IPv4 gezählt, nicht gemessen."
+        "IPv6 in Hardware: vom Code wie IPv4 gezählt, nicht gemessen.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why)."
       ]
     },
     "es": {
@@ -135,8 +144,11 @@
       "not_tested": [
         "La página en un navegador: sus datos se leyeron con configctl quota status, el backend de la propia página.",
         "Un OPNsense normal: la segunda parte funcionó solo en los dos equipos.",
+        "Los miembros de un grupo desde un directorio real: en el laboratorio, los grupos de os-useridentity vinieron de un sustituto de la respuesta del directorio.",
+        "En el XGS 136, la cuota de un usuario o de un grupo en hardware, y el inicio de sesión por el portal cautivo: ambos funcionaron solo en el segundo XGS 3300.",
         "Alertas por correo y por ntfy: os-netreport las envió por webhook en el laboratorio.",
-        "IPv6 en hardware: el código lo cuenta como IPv4, sin medir."
+        "IPv6 en hardware: el código lo cuenta como IPv4, sin medir.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -167,8 +179,11 @@
       "not_tested": [
         "La page dans un navigateur : ses données ont été lues par configctl quota status, le backend de la page elle-même.",
         "Un OPNsense ordinaire : la deuxième partie n'a tourné que sur les deux appliances.",
+        "Les membres d'un groupe depuis un vrai annuaire : au laboratoire, les groupes d'os-useridentity venaient d'une imitation de la réponse de l'annuaire.",
+        "Sur le XGS 136, le quota d'un utilisateur ou d'un groupe en matériel, et la connexion par le portail captif : les deux n'ont tourné que sur le deuxième XGS 3300.",
         "Les alertes par courriel et par ntfy : os-netreport les a envoyées par webhook au laboratoire.",
-        "IPv6 en matériel : compté comme IPv4 par le code, non mesuré."
+        "IPv6 en matériel : compté comme IPv4 par le code, non mesuré.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -199,8 +214,11 @@
       "not_tested": [
         "ブラウザーでのページ: データはページ自身のバックエンドである configctl quota status で読みました。",
         "通常の OPNsense: 第 2 部は 2 台のアプライアンスでのみ動かしました。",
+        "実際のディレクトリからのグループのメンバー: 実験環境では、os-useridentity のグループはディレクトリの応答の代用品から得ました。",
+        "XGS 136 での、ユーザーまたはグループのクォータのハードウェア処理と、キャプティブポータルからのログオン: どちらも 2 台目の XGS 3300 でのみ動かしました。",
         "メールと ntfy による警告: 実験環境では os-netreport が webhook で送りました。",
-        "ハードウェアでの IPv6: コード上は IPv4 と同様に数えますが、測定していません。"
+        "ハードウェアでの IPv6: コード上は IPv4 と同様に数えますが、測定していません。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -231,8 +249,11 @@
       "not_tested": [
         "Страница в браузере: её данные читались через configctl quota status, собственный бэкенд страницы.",
         "Обычный OPNsense: вторая часть работала только на двух устройствах.",
+        "Участники группы из настоящего каталога: в лаборатории группы os-useridentity брались из заменителя ответа каталога.",
+        "На XGS 136 - квота пользователя или группы в аппаратуре и вход через captive portal: и то и другое работало только на второй XGS 3300.",
         "Оповещения по почте и через ntfy: в лаборатории os-netreport отправлял их через webhook.",
-        "IPv6 в аппаратуре: код считает его так же, как IPv4, но это не измерено."
+        "IPv6 в аппаратуре: код считает его так же, как IPv4, но это не измерено.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -263,8 +284,11 @@
       "not_tested": [
         "Tarayıcıda sayfa: verileri, sayfanın kendi arka ucu olan configctl quota status ile okundu.",
         "Sade bir OPNsense: ikinci bölüm yalnızca iki cihazda çalıştı.",
+        "Gerçek bir dizinden bir grubun üyeleri: laboratuvarda os-useridentity'nin grupları, dizinin yanıtının bir taklidinden geldi.",
+        "XGS 136'da bir kullanıcının ya da grubun donanımdaki kotası ve captive portal üzerinden oturum açma: ikisi de yalnızca ikinci XGS 3300'de çalıştı.",
         "E-posta ve ntfy ile uyarılar: os-netreport laboratuvarda onları webhook ile gönderdi.",
-        "Donanımda IPv6: kod onu IPv4 gibi sayar, ölçülmedi."
+        "Donanımda IPv6: kod onu IPv4 gibi sayar, ölçülmedi.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why) bölümünde."
       ]
     }
   }

@@ -17,8 +17,9 @@ plugins beside it are each in a repository of their own, and each installs on it
 
     ---
 
-    An OPNsense image for a Sophos XGS with all of it inside: ready to download with ~~each release~~ each main release,
-    or built on GitHub from [a form](/build/).
+    An OPNsense image for a Sophos XGS with the drivers and the plugins [its page lists](/build/#inside)
+    inside: ready to download with ~~each release~~ each main release, or built on GitHub from
+    [a form](/build/). The other plugins below install on their own.
 
 -   :material-fan: **[os-fanctl](/plugins/os-fanctl/)**
 

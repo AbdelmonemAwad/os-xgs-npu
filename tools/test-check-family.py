@@ -10,7 +10,9 @@ out, a name typed twice, a label or a path that is not family.json's, a model ta
 card - and the check has to fail naming the file, the list and the name. A plugin's issue form and
 its model table are checked against website/data/devices.json both ways: a model it must offer and
 does not, and one the table does not have; a known gap is printed and does not fail, and a new one
-does; and the models and gaps can be read from the plugin's own checks.yml.
+does; and the models and gaps can be read from the plugin's own checks.yml. What every image carries
+is held to a made-up components.list both ways, and only a repository with a page on the site can be
+in the image.
 
     python3 tools/test-check-family.py
 """
@@ -164,6 +166,43 @@ class Repository(unittest.TestCase):
         self.edit('website/i18n/ar/project/index.md', '**[os-blocklists](/ar/plugins/os-blocklists/)**', '')
         self.fails('website/data/plugins: the plugin pages: missing os-portguard',
                    'website/i18n/ar/project/index.md: the plugin cards: missing os-blocklists')
+
+    def components(self, *names):
+        path = os.path.join(self.root, 'components.list')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('# name  repository  ref\n#\n')
+            for n in names:
+                f.write('%-18s https://github.com/AbdelmonemAwad/%s  main\n' % (n, n))
+        return path
+
+    def test_what_every_image_carries(self):
+        rc, image = run('--source', self.root, '--list', 'image')
+        image = image.split()
+        self.assertIn('os-fanctl', image)
+        self.assertNotIn('os-quota', image)
+        self.assertNotIn('os-xgs-npu', image)
+        rc, out = run('--source', self.root, '--components', self.components(*image))
+        self.assertEqual(rc, 0, out)
+        # a plugin the builder stopped fetching, and one with a page that it does not fetch
+        rc, out = run('--source', self.root, '--components',
+                      self.components(*[n for n in image if n != 'os-portguard'] + ['os-quota']))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("xgs-image-builder's components.list: what every image carries: "
+                      'missing os-portguard; extra os-quota', out)
+
+    def test_in_the_image_only_with_a_page(self):
+        with open(os.path.join(self.root, 'family.json'), encoding='utf-8') as f:
+            family = json.load(f)
+        for m in family['repositories']:
+            if m['name'] in ('os-tlsinspect', 'xgs-image-builder'):
+                m['image'] = True
+            if m['name'] == 'os-quota':
+                m['image'] = 'yes'
+        with open(os.path.join(self.root, 'family.json'), 'w', encoding='utf-8') as f:
+            json.dump(family, f)
+        self.fails('family.json: os-tlsinspect: in the image, with no page on the site',
+                   'family.json: xgs-image-builder: in the image, with no page on the site',
+                   "family.json: os-quota: image 'yes' is not true or false")
 
     def test_a_model_off_the_appliance_form(self):
         self.edit('.github/ISSUE_TEMPLATE/appliance.yml', '        - XGS 138\n', '')

@@ -7,6 +7,8 @@
 
     python3 tools/check-family.py                    this repository's lists; exit 1 with what differs
     python3 tools/check-family.py --list NAME        print one list of family.json, a name a line
+    python3 tools/check-family.py --components PATH  xgs-image-builder's components.list, against the
+                                                     image list
     python3 tools/check-family.py --plugin DIR [--member NAME] [--models PATH[:COVER]] ...
                                   [--known-gap NAMES] [--checks] [--source ROOT]
                                                      the models a plugin's files name, against ROOT's;
@@ -19,6 +21,12 @@ README's forms table, the site's counts and mirrors (website/worker/index.js) an
 (its forms page, its plugin pages and cards). Until 2026-12-01 each was written by hand, and they
 drifted: os-quota and the three that came with it on 2026-11-20 joined eleven of them, and the eight
 plugins merged on 2026-11-30 none; the site's forms page had stayed at the thirteen of 2026-10-25.
+
+THE IMAGE is family.json's image list: what xgs-image-builder's components.list fetches into every
+image besides the drivers, and what the image builder's page on the site says every image carries
+(website/hooks.py). --components holds the one to the other; a repository is on it only when it has
+a page on the site, which the builder's page links to. Until 2026-12-02 that page listed every plugin
+with a page, and the thirteen given one that day are in no image.
 
 THE MODELS are website/data/devices.json's: every model of the two families with a driver, from
 scripts/xgs/models.py, and every other model of the range (models.py's KNOWN) from
@@ -72,7 +80,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LISTS = ('parts', 'updates', 'about', 'forms', 'cloned', 'site', 'signing')
+LISTS = ('parts', 'updates', 'about', 'forms', 'cloned', 'site', 'signing', 'image')
 KINDS = ('drivers', 'plugin', 'translation', 'layout', 'theme', 'builder')
 COVERS = ('run', 'armada', 'octeontx', 'octeontx2', 'octeontx2-98xx', 'topaz', 'gr', 'others', 'lcd', 'all', 'none')
 # The families with a driver, the README's families table names each family by its name.
@@ -155,6 +163,10 @@ def validate_family(family, problems):
             for key in ('update', 'what'):
                 if not m.get(key):
                     problems.add('family.json', name, 'no %s' % key)
+        if 'image' in m and not isinstance(m['image'], bool):
+            problems.add('family.json', name, 'image %r is not true or false' % (m['image'],))
+        elif m.get('image') and (m.get('kind') in ('drivers', 'builder') or not on(m, 'site')):
+            problems.add('family.json', name, 'in the image, with no page on the site for the image builder to link to')
     if sum(1 for m in family if m.get('kind') == 'drivers') != 1:
         problems.add('family.json', 'drivers', 'exactly one repository is the drivers')
 
@@ -176,6 +188,8 @@ def on(m, name):
         return m.get('site', built and kind != 'drivers')
     if name == 'signing':
         return kind in ('drivers', 'plugin', 'translation', 'layout')
+    if name == 'image':
+        return m.get('image') is True
     raise KeyError(name)
 
 
@@ -601,6 +615,19 @@ def check_plugin(plugin, source, specs, problems, member=None):
             check_model_file(plugin, os.path.relpath(f, plugin).replace(os.sep, '/'), covers, table, problems)
 
 
+def components(path):
+    """The names xgs-image-builder's components.list fetches: each line's first word, comments out."""
+    with open(path, encoding='utf-8') as f:
+        return [line.split()[0] for line in (raw.split('#', 1)[0] for raw in f) if line.strip()]
+
+
+def check_components(path, source, problems):
+    family = load_family(source)
+    validate_family(family, problems)
+    problems.differ("xgs-image-builder's components.list", 'what every image carries',
+                    components(path), members(family, 'image'))
+
+
 def known_gaps(text):
     return [n.strip() for n in re.split(r'[,\n]+', text or '') if n.strip()]
 
@@ -619,6 +646,8 @@ def main(argv):
     ap.add_argument('--checks', action='store_true',
                     help="with --plugin: the models and known gaps from the plugin's checks.yml")
     ap.add_argument('--member', metavar='NAME', help='with --plugin: the repository family.json must name')
+    ap.add_argument('--components', metavar='PATH',
+                    help="xgs-image-builder's components.list: the names it fetches, against the image list")
     ap.add_argument('--source', default=ROOT, help="os-xgs-npu's checkout, the source (default: this one)")
     args = ap.parse_args(argv)
     if args.list:
@@ -630,7 +659,9 @@ def main(argv):
         models += found
         known += known_gaps(gaps)
     problems = Problems(known)
-    if args.plugin:
+    if args.components:
+        check_components(args.components, args.source, problems)
+    elif args.plugin:
         check_plugin(args.plugin, args.source, models, problems, args.member)
         for n in known:
             if n not in problems.seen:
@@ -645,7 +676,8 @@ def main(argv):
         print('%d list(s) differ from their source: family.json for the repositories, '
               'website/data/devices.json for the models' % len(problems.lines))
         return 1
-    print('the models agree with website/data/devices.json' if args.plugin else
+    print("components.list fetches what family.json's image list names" if args.components else
+          'the models agree with website/data/devices.json' if args.plugin else
           'every list agrees with family.json and website/data/devices.json')
     return 0
 

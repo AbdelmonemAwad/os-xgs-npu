@@ -44,7 +44,8 @@
         "The page in a browser: the plugin ran on the second XGS 3300, the XGS 136 and a plain OPNsense, driven through the calls the page makes.",
         "A class's mark in hardware on the XGS 136, whose switch is only read; and installing from the release's package.",
         "The first call to a server new to an application's table stays unmarked for its whole life.",
-        "Connections that a port forward set to Pass lets through keep the DSCP they arrive with."
+        "Connections that a port forward set to Pass lets through keep the DSCP they arrive with.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -80,7 +81,8 @@
         "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136 وعلى OPNsense عادي، مُدارةً بالطلبات التي ترسلها الصفحة.",
         "علامة الفئة في العتاد على XGS 136، الذي يُقرأ مبدّله فقط؛ والتثبيت من حزمة الإصدار.",
         "أول مكالمة إلى خادم جديد على جدول التطبيق تبقى بلا علامة طوال عمرها.",
-        "الاتصالات التي يمرّرها توجيه منافذ مضبوط على Pass تحتفظ بقيمة DSCP التي وصلت بها."
+        "الاتصالات التي يمرّرها توجيه منافذ مضبوط على Pass تحتفظ بقيمة DSCP التي وصلت بها.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -116,7 +118,8 @@
         "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300, der XGS 136 und einem einfachen OPNsense, gesteuert über die Aufrufe, die die Seite macht.",
         "Die Markierung einer Klasse in Hardware auf der XGS 136, deren Switch nur gelesen wird; und die Installation aus dem Paket des Release.",
         "Der erste Anruf zu einem Server, der neu in der Tabelle einer Anwendung ist, bleibt sein ganzes Leben lang unmarkiert.",
-        "Verbindungen, die eine Portweiterleitung mit Pass durchlässt, behalten den DSCP, mit dem sie ankommen."
+        "Verbindungen, die eine Portweiterleitung mit Pass durchlässt, behalten den DSCP, mit dem sie ankommen.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
       ]
     },
     "es": {
@@ -152,7 +155,8 @@
         "La página en un navegador: el plugin funcionó en el segundo XGS 3300, el XGS 136 y un OPNsense normal, dirigido por las llamadas que hace la página.",
         "La marca de una clase en hardware en el XGS 136, cuyo switch solo se lee; y la instalación desde el paquete de la versión.",
         "La primera llamada a un servidor nuevo en la tabla de una aplicación queda sin marcar durante toda su vida.",
-        "Las conexiones que deja pasar una redirección de puertos con Pass conservan el DSCP con el que llegan."
+        "Las conexiones que deja pasar una redirección de puertos con Pass conservan el DSCP con el que llegan.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -188,7 +192,8 @@
         "La page dans un navigateur : le plugin a tourné sur le second XGS 3300, le XGS 136 et un OPNsense ordinaire, piloté par les appels que fait la page.",
         "La marque d'une classe en matériel sur le XGS 136, dont le switch est seulement lu ; et l'installation depuis le paquet de la version.",
         "Le premier appel vers un serveur nouveau dans la table d'une application reste non marqué toute sa vie.",
-        "Les connexions qu'une redirection de port réglée sur Pass laisse passer gardent le DSCP avec lequel elles arrivent."
+        "Les connexions qu'une redirection de port réglée sur Pass laisse passer gardent le DSCP avec lequel elles arrivent.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -224,7 +229,8 @@
         "ブラウザーでのページ: プラグインは 2 台目の XGS 3300、XGS 136、通常の OPNsense で、ページが行う呼び出しによって動かしました。",
         "スイッチを読むだけの XGS 136 での、クラスのマークのハードウェア処理。リリースのパッケージからのインストール。",
         "アプリケーションのテーブルにまだない新しいサーバーへの最初の通話は、最後までマークされません。",
-        "Pass に設定したポートフォワードが通す接続は、到着時の DSCP のままです。"
+        "Pass に設定したポートフォワードが通す接続は、到着時の DSCP のままです。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -260,7 +266,8 @@
         "Страница в браузере: плагин работал на втором XGS 3300, на XGS 136 и на обычном OPNsense, управляемый теми вызовами, которые делает страница.",
         "Метка класса в аппаратуре на XGS 136, коммутатор которого только читается; и установка из пакета релиза.",
         "Первый звонок к серверу, новому в таблице приложения, остаётся непомеченным всю свою жизнь.",
-        "Соединения, которые пропускает проброс порта с Pass, сохраняют DSCP, с которым пришли."
+        "Соединения, которые пропускает проброс порта с Pass, сохраняют DSCP, с которым пришли.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -296,7 +303,8 @@
         "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de, XGS 136'da ve sade bir OPNsense'te, sayfanın yaptığı çağrılarla sürülerek çalıştı.",
         "Anahtarı yalnızca okunan XGS 136'da bir sınıfın donanımdaki işareti; ve sürümün paketinden kurulum.",
         "Bir uygulamanın tablosunda yeni olan bir sunucuya yapılan ilk arama, ömrü boyunca işaretsiz kalır.",
-        "Pass olarak ayarlı bir port yönlendirmesinin geçirdiği bağlantılar geldikleri DSCP'yi korur."
+        "Pass olarak ayarlı bir port yönlendirmesinin geçirdiği bağlantılar geldikleri DSCP'yi korur.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why) bölümünde."
       ]
     }
   }

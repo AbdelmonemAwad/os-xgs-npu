@@ -39,7 +39,8 @@
       "not_tested": [
         "Packet samples: it sends counters only.",
         "ifOutDiscards: sent as not available.",
-        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'."
+        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-sflow#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -70,7 +71,8 @@
       "not_tested": [
         "عيّنات الحِزَم: لا ترسل إلا العدّادات.",
         "ifOutDiscards: يُرسَل على أنه غير متاح.",
-        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى."
+        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-sflow#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -101,7 +103,8 @@
       "not_tested": [
         "Packet Samples: Es sendet nur Zähler.",
         "ifOutDiscards: als nicht verfügbar gesendet.",
-        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht."
+        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-sflow#not-yet-and-why)."
       ]
     },
     "es": {
@@ -132,7 +135,8 @@
       "not_tested": [
         "Muestras de paquetes: solo envía contadores.",
         "ifOutDiscards: enviado como no disponible.",
-        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas."
+        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-sflow#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -163,7 +167,8 @@
       "not_tested": [
         "Des échantillons de paquets : il n'envoie que des compteurs.",
         "ifOutDiscards : envoyé comme non disponible.",
-        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages."
+        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-sflow#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -194,7 +199,8 @@
       "not_tested": [
         "パケットサンプル: 送るのはカウンターだけです。",
         "ifOutDiscards: 利用不可として送ります。",
-        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。"
+        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-sflow#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -225,7 +231,8 @@
       "not_tested": [
         "Выборки пакетов: отправляются только счётчики.",
         "ifOutDiscards: отправляется как недоступный.",
-        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц."
+        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-sflow#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -256,7 +263,8 @@
       "not_tested": [
         "Paket örnekleri: yalnızca sayaçlar gönderilir.",
         "ifOutDiscards: kullanılamaz olarak gönderilir.",
-        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek."
+        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-sflow#not-yet-and-why) bölümünde."
       ]
     }
   }

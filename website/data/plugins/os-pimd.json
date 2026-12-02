@@ -39,7 +39,8 @@
       "not_tested": [
         "A plain OPNsense: it ran on the second XGS 3300 and the XGS 136.",
         "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'.",
-        "An update from a release: there is no release yet."
+        "An update from a release: there is no release yet.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -70,7 +71,8 @@
       "not_tested": [
         "OPNsense عادي: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136.",
         "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى.",
-        "التحديث من إصدار: لا إصدار بعد."
+        "التحديث من إصدار: لا إصدار بعد.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -101,7 +103,8 @@
       "not_tested": [
         "Ein einfaches OPNsense: Es lief auf der zweiten XGS 3300 und der XGS 136.",
         "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht.",
-        "Ein Update aus einem Release: Es gibt noch keines."
+        "Ein Update aus einem Release: Es gibt noch keines.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why)."
       ]
     },
     "es": {
@@ -132,7 +135,8 @@
       "not_tested": [
         "Un OPNsense normal: funcionó en el segundo XGS 3300 y el XGS 136.",
         "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas.",
-        "Una actualización desde una versión: aún no hay ninguna."
+        "Una actualización desde una versión: aún no hay ninguna.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -163,7 +167,8 @@
       "not_tested": [
         "Un OPNsense ordinaire : il a tourné sur le second XGS 3300 et le XGS 136.",
         "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages.",
-        "Une mise à jour depuis une version : il n'y en a pas encore."
+        "Une mise à jour depuis une version : il n'y en a pas encore.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -194,7 +199,8 @@
       "not_tested": [
         "通常の OPNsense: 2 台目の XGS 3300 と XGS 136 では動かしました。",
         "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。",
-        "リリースからの更新: まだリリースがありません。"
+        "リリースからの更新: まだリリースがありません。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -225,7 +231,8 @@
       "not_tested": [
         "Обычный OPNsense: он работал на втором XGS 3300 и на XGS 136.",
         "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц.",
-        "Обновление из релиза: релиза ещё нет."
+        "Обновление из релиза: релиза ещё нет.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -256,7 +263,8 @@
       "not_tested": [
         "Sade bir OPNsense: ikinci XGS 3300'de ve XGS 136'da çalıştı.",
         "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek.",
-        "Bir sürümden güncelleme: henüz sürüm yok."
+        "Bir sürümden güncelleme: henüz sürüm yok.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why) bölümünde."
       ]
     }
   }

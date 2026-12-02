@@ -40,7 +40,8 @@
         "The page in a browser: the plugin ran on the second XGS 3300 and the XGS 136, and its page's API was read there; and a plain OPNsense.",
         "Blocking on the XGS 136: measured on the second XGS 3300 only.",
         "Rules for SMTP, FTP, SMB and NFS: not measured, so not written.",
-        "Microsoft OOXML by its content: not yet named by Suricata for a sample."
+        "Microsoft OOXML by its content: not yet named by Suricata for a sample.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why)."
       ]
     },
     "ar": {
@@ -72,7 +73,8 @@
         "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136، وقُرئت واجهة صفحتها البرمجية هناك؛ وOPNsense عادي.",
         "الحظر على XGS 136: لم يُقَس إلا على XGS 3300 الثاني.",
         "قواعد SMTP وFTP وSMB وNFS: لم تُقَس، فلم تُكتب.",
-        "Microsoft OOXML بمحتواه: لم يسمّه Suricata بعد في عيّنة."
+        "Microsoft OOXML بمحتواه: لم يسمّه Suricata بعد في عيّنة.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why) في ملف README."
       ]
     },
     "de": {
@@ -104,7 +106,8 @@
         "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300 und der XGS 136, und die API seiner Seite wurde dort gelesen; und ein einfaches OPNsense.",
         "Sperren auf der XGS 136: nur auf der zweiten XGS 3300 gemessen.",
         "Regeln für SMTP, FTP, SMB und NFS: nicht gemessen, daher nicht geschrieben.",
-        "Microsoft OOXML am Inhalt: von Suricata für eine Probe noch nicht benannt."
+        "Microsoft OOXML am Inhalt: von Suricata für eine Probe noch nicht benannt.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why)."
       ]
     },
     "es": {
@@ -136,7 +139,8 @@
         "La página en un navegador: el plugin funcionó en el segundo XGS 3300 y el XGS 136, y allí se leyó la API de su página; y un OPNsense normal.",
         "El bloqueo en el XGS 136: medido solo en el segundo XGS 3300.",
         "Reglas para SMTP, FTP, SMB y NFS: sin medir, así que sin escribir.",
-        "Microsoft OOXML por su contenido: Suricata aún no lo ha nombrado en una muestra."
+        "Microsoft OOXML por su contenido: Suricata aún no lo ha nombrado en una muestra.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why)."
       ]
     },
     "fr": {
@@ -168,7 +172,8 @@
         "La page dans un navigateur : le plugin a tourné sur le second XGS 3300 et le XGS 136, et l'API de sa page y a été lue ; et un OPNsense ordinaire.",
         "Le blocage sur le XGS 136 : mesuré seulement sur le second XGS 3300.",
         "Des règles pour SMTP, FTP, SMB et NFS : non mesurées, donc non écrites.",
-        "Microsoft OOXML par son contenu : pas encore nommé par Suricata pour un échantillon."
+        "Microsoft OOXML par son contenu : pas encore nommé par Suricata pour un échantillon.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why)."
       ]
     },
     "ja": {
@@ -200,7 +205,8 @@
         "ブラウザーでのページ: プラグインは 2 台目の XGS 3300 と XGS 136 で動かし、ページの API をそこで読みました。通常の OPNsense も未実施です。",
         "XGS 136 でのブロック: 測定したのは 2 台目の XGS 3300 だけです。",
         "SMTP、FTP、SMB、NFS のルール: 測定していないため、書いていません。",
-        "内容による Microsoft OOXML: サンプルで Suricata がまだその名前を示していません。"
+        "内容による Microsoft OOXML: サンプルで Suricata がまだその名前を示していません。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why) にあります。"
       ]
     },
     "ru": {
@@ -232,7 +238,8 @@
         "Страница в браузере: плагин работал на втором XGS 3300 и на XGS 136, и там читался API его страницы; и обычный OPNsense.",
         "Блокировка на XGS 136: измерена только на втором XGS 3300.",
         "Правила для SMTP, FTP, SMB и NFS: не измерены, поэтому не написаны.",
-        "Microsoft OOXML по содержимому: Suricata ещё не назвала его на образце."
+        "Microsoft OOXML по содержимому: Suricata ещё не назвала его на образце.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why)."
       ]
     },
     "tr": {
@@ -264,7 +271,8 @@
         "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de ve XGS 136'da çalıştı, sayfasının API'si orada okundu; ve sade bir OPNsense.",
         "XGS 136'da engelleme: yalnızca ikinci XGS 3300'de ölçüldü.",
         "SMTP, FTP, SMB ve NFS kuralları: ölçülmedi, bu yüzden yazılmadı.",
-        "İçeriğiyle Microsoft OOXML: Suricata bir örnekte henüz adlandırmadı."
+        "İçeriğiyle Microsoft OOXML: Suricata bir örnekte henüz adlandırmadı.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why) bölümünde."
       ]
     }
   }
