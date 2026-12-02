@@ -870,3 +870,31 @@ jobs:
       # and in its metadata: an image added without running tools/mark-images.py shows up here.
       - name: Every image carries its owner and licence
         run: python3 tools/mark-images.py --check
+
+  soak:
+    name: soak record
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # A change to the connection path - either driver's connection table and its closing check, the
+      # ARMADA front ports' rings - is soaked before it is merged, on an appliance of each family it
+      # touches, and its pull request's body carries the soak's "Soak record:" line (RELEASING.md). A fix
+      # for issue 679 passed every check and every short lab point, and refused ordinary FINs only once
+      # the table held tens of thousands of connections: 312,782 refused against 17,411 passed in a two-hour
+      # run (2026-12-01). The body is read as it stands, so a line added after the push is read when the
+      # check runs again. tools/check-soak-record.py.
+      - name: A change to the connection path carries its soak record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/check-soak-record.py
+
+      # The same check on made-up pull requests: the files that need a soak, and the lines that hold.
+      # tools/test-soak-record.py.
+      - name: The soak record's files and lines
+        run: python3 tools/test-soak-record.py

@@ -162,7 +162,9 @@ From the day it is opened, in this order:
    restarted, then `install/verify.sh` and the pages the change shows. The lab has an XGS 136 and two
    XGS 3300s. For a model it does not have, that run shows nothing changed on these, and your run
    shows the change works on yours. Both must be of the commit that is merged: a push after them
-   means another. What ran is posted on the pull request, figures included.
+   means another. What ran is posted on the pull request, figures included. A change to the connection
+   path is soaked there as well, for 30 minutes, and the soak's line goes into the pull request's body
+   (RELEASING.md, "What keeps a fault from coming back"); its check stays red until then.
 4. **Merge**, by hand, once every check is green: squashed into one commit, whose subject becomes its
    line in CHANGELOG.md and may be reworded to read as one. You stay the commit's author.
 5. **Release.** The change reaches appliances with the next release. An issue it fixes stays open
