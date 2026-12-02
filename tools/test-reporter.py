@@ -346,6 +346,16 @@ class ReporterTest(unittest.TestCase):
         kept = scrub('fe80::1%npup1: up at 08:26:18: done')
         self.assertEqual(kept, 'fe80::1%npup1: up at 08:26:18: done')
 
+    def test_scrubber_takes_out_a_mac_a_colon_follows(self):
+        # as the IPv6 address above: until 2026-12-02 a MAC the sentence's colon followed went out whole
+        scrub = self.reporter.Scrubber()
+        text = scrub('arp: 02:00:00:00:53:01: moved from 02-00-00-00-53-02: to npup1\nlast 02:00:00:00:53:03:')
+        self.assertNotIn('02:00:00:00:53', text)
+        self.assertNotIn('02-00-00-00-53', text)
+        self.assertEqual(text, 'arp: <mac>: moved from <mac>: to npup1\nlast <mac>:')
+        # a longer run of pairs is not a MAC, as before: a colon followed by more of the token keeps it
+        self.assertNotIn('<mac>', scrub('id 02:00:00:00:53:01:7f and 02:00:00:00:53:01::'))
+
     def test_scrubber_keeps_the_vendor_build_under_the_bundle_s_keys(self):
         # An XGS 87's support bundle had <ipv4> for its vendor build in system.json and coprocessor.json
         # (2026-11-21): the keys say what it is, as the table's words do.

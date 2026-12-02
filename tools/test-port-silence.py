@@ -6,12 +6,17 @@ from_ports() against a made-up XGS 136 whose ifconfig, netstat, sysctl and kenv 
 them, and a clock the test moves five minutes a look.
 
 Checked: each look keeps every front port's link, whether it has an address of its own, its counters,
-and the driver's receive counters per front port, for the last hour of the boot with its first look;
-a port with its link and an address that has counted nothing in for ten minutes while it sent is
-reported once a boot, with its counters at each look and the driver's; one that receives, has no link,
-has only a link-local address, sends nothing, or has not been looked at for ten minutes is not; the
-next boot keeps the first and last look of the one before and its report carries them; and no address
-is kept or shown.
+and the driver's receive counters, for the last hour of the boot with its first look; the next boot
+keeps the first and last look of the one before. Reported is only the shape of #1238 and #676: a port
+that has counted nothing in since the boot's first look, made soon after the boot, for ten minutes with
+its link and an address while it sent, and that received in the boot before - once a boot, through a
+link that goes and comes back, with its counters at each look, the driver's and the boot before's. Not
+reported: a port that received this boot and then went quiet (a LAN where only the router
+advertisements go out), one that received nothing in the boot before either (a pfsync link whose peer
+is the backup), one with no boot before to tell, one whose boot's first look came late, one that
+receives, has no link, has only a link-local address or sends nothing. The driver's counters not by
+port come first, so a line cut at its width loses a port's count and not those; on the OCTEON TX, which
+counts no frame by port, the report says they cannot tell. No address is kept or shown.
 
     python3 tools/test-port-silence.py
 """
@@ -28,6 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'reporter.py')
 BOOT = 1796000000
 LOCAL = '192.0.2.1'
+TITLE = 'npup13 has received nothing since the boot, with its link and an address, for %d minutes'
 
 
 def load_reporter(root, state):
@@ -51,6 +57,7 @@ class Box:
         self.now = BOOT + 60
         self.envs = {}
         self.calls = []
+        self.family = 'armada'
         # name: link, addresses, in, out
         self.ports = {
             'npup13': {'link': 'active', 'inet': [LOCAL], 'inet6': ['fe80::1'], 'in': 0, 'out': 10},
@@ -60,15 +67,19 @@ class Box:
             'npup4': {'link': 'active', 'inet': [], 'inet6': ['2001:db8::4'], 'in': 0, 'out': 7},
         }
         self.rx = {'Port1': 100, 'PortF1': 0}
+        self.untagged = 3
 
-    def tick(self, out=1, received=10):
-        """Five minutes on: npup13 sends and receives nothing; npup1 both; npup4 neither."""
+    def tick(self, out=1, received=10, heard=0):
+        """Five minutes on: npup13 sends and receives `heard` frames; npup1 both; npup4 neither, unless
+        it is `heard` too, as every port is then."""
         self.now += 300
         self.ports['npup13']['out'] += out
         self.ports['npup1']['in'] += received
         self.ports['npup1']['out'] += received
         self.ports['npup2']['out'] += 1
         self.ports['npup3']['out'] += 1
+        for name in ('npup13', 'npup2', 'npup3', 'npup4'):
+            self.ports[name]['in'] += heard
         self.rx['Port1'] += received
 
     def reboot(self):
@@ -103,6 +114,21 @@ class Box:
                              'received-packets': 99, 'sent-packets': 99})
         return json.dumps({'statistics': {'interface': rows}})
 
+    def sysctl(self, node):
+        if self.family == 'armada':
+            if node == 'dev.npuep.0.giu.rx_port':
+                return ''.join('dev.npuep.0.giu.rx_port.%s: %d\n' % item for item in sorted(self.rx.items()))
+            if node == 'dev.npuep.0.giu.rx_untagged':
+                return 'dev.npuep.0.giu.rx_untagged: %d\n' % self.untagged
+            if node in ('dev.npuep.0.giu.rx_dropped', 'dev.npuep.0.giu.rx_nobuf'):
+                return '%s: %d\n' % (node, self.untagged * 1000)
+        if self.family == 'octeon':
+            values = {'dev.octep.0.dp.rx_done': 5000, 'dev.octep.0.dp.rx_untagged': 77,
+                      'dev.octep.0.dp.rx_untagged_other': 2}
+            if node in values:
+                return '%s: %d\n' % (node, values[node])
+        return ''		# the other family's nodes, not on this box
+
     def run(self, argv, timeout=10):
         self.calls.append(list(argv))
         name = argv[0]
@@ -112,12 +138,8 @@ class Box:
             return self.netstat()
         if name == '/sbin/sysctl' and argv[-1] == 'kern.boottime':
             return '{ sec = %d, usec = 0 } Sun Dec  1 00:00:00 2026' % self.boot
-        if name == '/sbin/sysctl' and argv[-1] == 'dev.npuep.0.giu.rx_port':
-            return ''.join('dev.npuep.0.giu.rx_port.%s: %d\n' % item for item in sorted(self.rx.items()))
-        if name == '/sbin/sysctl' and argv[-1] == 'dev.npuep.0.giu.rx_untagged':
-            return 'dev.npuep.0.giu.rx_untagged: 3\n'
         if name == '/sbin/sysctl':
-            return ''			# the OCTEON TX's nodes, not on this box
+            return self.sysctl(argv[-1])
         if name == '/bin/kenv' and '=' in argv[-1]:
             key, value = argv[-1].split('=', 1)
             self.envs.setdefault(self.boot, {})[key] = value
@@ -150,6 +172,12 @@ class PortSilence(unittest.TestCase):
             found = self.reporter.from_ports()
         return found
 
+    def boot_before(self, heard=5):
+        """A boot of five looks in which every port but npup1 receives `heard` frames a look, then a
+        reboot: the boot after is the one a test looks at."""
+        self.assertEqual(self.looks(5, heard=heard), [])
+        self.box.reboot()
+
     def record(self):
         with open(os.path.join(self.state, 'ports.json'), encoding='utf-8') as f:
             return json.load(f)
@@ -165,7 +193,9 @@ class PortSilence(unittest.TestCase):
         self.assertTrue(look['ports']['npup4']['address'])
         self.assertEqual(look['driver'], {'dev.npuep.0.giu.rx_port.Port1': 100,
                                           'dev.npuep.0.giu.rx_port.PortF1': 0,
-                                          'dev.npuep.0.giu.rx_untagged': 3})
+                                          'dev.npuep.0.giu.rx_untagged': 3,
+                                          'dev.npuep.0.giu.rx_dropped': 3000,
+                                          'dev.npuep.0.giu.rx_nobuf': 3000})
         netstat = [c for c in self.box.calls if c[0] == '/usr/bin/netstat']
         self.assertTrue(netstat and all('-d' not in c for c in netstat), netstat)
         # the last hour, with the first look of the boot
@@ -174,12 +204,14 @@ class PortSilence(unittest.TestCase):
         self.assertEqual(len(record['recent']), 12)
         self.assertEqual(record['first']['at'], BOOT + 60)
         self.assertEqual(record['recent'][-1]['at'], self.box.now)
+        self.assertEqual(record['reported'], [])
         # no address kept, nor a MAC
         text = json.dumps(record)
         for address in (LOCAL, '198.51.100.1', '2001:db8::4', 'fe80', '02:00:00:00'):
             self.assertNotIn(address, text)
 
-    def test_a_silent_port_is_reported_once_ten_minutes_on(self):
+    def test_a_port_silent_from_the_boot_is_reported_ten_minutes_on(self):
+        self.boot_before()
         self.assertEqual(self.looks(2), [])				# five minutes: not yet
         self.box.tick()
         found = self.reporter.from_ports()
@@ -187,48 +219,101 @@ class PortSilence(unittest.TestCase):
         problem = found[0]
         self.assertEqual(problem['kind'], 'port-silent')
         self.assertEqual(problem['part'], 'os-xgs-npu')
-        self.assertEqual(problem['title'],
-                         'npup13 has had its link and an address and has received nothing for 10 minutes')
-        self.assertIn('sent 2 frame(s) in the last 10 minutes, and counted none in (#1238)', problem['summary'])
-        self.assertEqual(len([l for l in problem['evidence'] if ': npup13 link active' in l]), 3)
+        self.assertEqual(problem['title'], TITLE % 10)
+        self.assertIn('npup13 has counted no frame in since this boot\'s first look, 10 minutes ago, and sent 2, '
+                      'with its link up and an address of its own; in the boot before it did receive (#1238)',
+                      problem['summary'])
+        self.assertIn('A frame the driver counted for this port that the port did not count was lost in the '
+                      'host; one the driver never counted did not reach it.', problem['summary'])
+        self.assertEqual(len([l for l in problem['evidence'] if ': npup13 link active' in l]), 3 + 2)
         self.assertIn('(60 s after the boot): npup13 link active, an address, in 0 (errors 0, dropped 0), '
-                      'out 10 (errors 0)', problem['evidence'][0])
-        self.assertTrue(any(l.startswith('the driver, now (') and 'PortF1 0' in l and 'rx_untagged 3' in l
-                            for l in problem['evidence']), problem['evidence'])
+                      'out 0 (errors 0)', problem['evidence'][0])
+        # the driver's counters not by port first, then per port
+        now = [l for l in problem['evidence'] if l.startswith('the driver, now')]
+        self.assertEqual(now, ['the driver, now, not by port: rx_dropped 3000, rx_nobuf 3000, rx_untagged 3',
+                               'the driver, now, per front port: Port1 20, PortF1 0'])
         self.assertEqual(problem['evidence_lines'], len(problem['evidence']))
+        self.assertEqual(self.record()['reported'], ['npup13'])
         condition = problem['condition']
         # still silent at the next look: the same occurrence of this boot
         self.box.tick()
         again = self.reporter.from_ports()
         self.assertEqual([p['condition'] for p in again], [condition])
-        self.assertIn('for 15 minutes', again[0]['title'])
+        self.assertIn('15 minutes ago, and sent 3', again[0]['summary'])
         for line in [problem['title'], problem['summary']] + problem['evidence']:
             for address in (LOCAL, '198.51.100.1', '2001:db8::4', 'fe80'):
                 self.assertNotIn(address, line)
 
     def test_what_is_not_reported(self):
-        # npup1 receives, npup2 has no link, npup3 only a link-local address, npup4 sends nothing
+        # npup1 receives, npup2 has no link, npup3 only a link-local address, npup4 sends nothing - and
+        # each of them received in the boot before
+        self.boot_before()
         found = self.looks(6)
         self.assertEqual([p['signature'] for p in found], ['port silent npup13'])
 
     def test_a_port_that_sends_nothing_is_not_reported(self):
+        self.boot_before()
         self.assertEqual(self.looks(4, out=0), [])
 
-    def test_a_port_that_stops_receiving(self):
-        self.box.ports['npup13']['in'] = 40
+    def test_a_quiet_segment_after_frames_this_boot_is_not_reported(self):
+        # a LAN where only the router advertisements go out once its hosts have gone quiet, or a pfsync
+        # link that received the bulk update at the boot and nothing since: silent for half an hour, with
+        # its link and an address, sending - not the shape of #1238
+        self.boot_before()
         self.looks(1)
+        self.box.tick(heard=4)
+        self.assertEqual(self.reporter.from_ports(), [])
+        self.assertEqual(self.looks(7), [])
+        self.assertEqual(self.record()['reported'], [])
+
+    def test_a_port_that_received_nothing_in_the_boot_before_is_not_reported(self):
+        # a dedicated pfsync link whose peer is the backup and sends nothing, this boot and the one before
+        self.boot_before(heard=0)
+        self.assertEqual(self.looks(8), [])
+
+    def test_no_boot_before_no_report(self):
+        # the first boot with this record: nothing says the segment has anything on it that talks
+        self.assertEqual(self.looks(8), [])
+        self.assertIsNone(self.record()['before'])
+
+    def test_a_first_look_late_in_the_boot_is_not_from_the_boot(self):
+        # the reporter turned on, or this code installed, a while into the boot: its first look is not
+        # the boot's
+        self.boot_before()
+        self.box.now = self.box.boot + self.reporter.FIRST_LOOK_WITHIN + 1
+        self.assertEqual(self.looks(8), [])
+        # one just inside it is (npup13 received at the end of that boot)
+        self.box.tick(heard=1)
+        self.assertEqual(self.reporter.from_ports(), [])
+        self.box.reboot()
+        self.box.now = self.box.boot + self.reporter.FIRST_LOOK_WITHIN
+        self.assertEqual([p['signature'] for p in self.looks(3)], ['port silent npup13'])
+
+    def test_once_a_boot_through_a_link_flap(self):
+        self.boot_before()
+        found = self.looks(3)
+        condition = found[0]['condition']
+        # the link goes and comes back, nothing counted in: the one occurrence all along
+        self.box.ports['npup13']['link'] = 'no carrier'
+        self.box.tick(out=0)
+        self.assertEqual([p['condition'] for p in self.reporter.from_ports()], [condition])
+        self.box.ports['npup13']['link'] = 'active'
         for _ in range(3):
-            self.box.ports['npup13']['in'] += 5
             self.box.tick()
-            self.assertEqual(self.reporter.from_ports(), [])
-        # from here nothing more comes in: five minutes of it, then ten
-        self.assertEqual(self.looks(2), [])
-        found = self.looks(2)
-        self.assertEqual([p['signature'] for p in found], ['port silent npup13'])
-        self.assertIn('in 55', found[0]['evidence'][-3])
+            self.assertEqual([p['condition'] for p in self.reporter.from_ports()], [condition])
+        # a frame in: it is over, and cannot be found again this boot however long the port stays quiet
+        self.box.tick(heard=1)
+        self.assertEqual(self.reporter.from_ports(), [])
+        self.assertEqual(self.looks(8), [])
+        self.assertEqual(self.record()['reported'], ['npup13'])
+        # the next boot is a boot of its own
+        self.box.reboot()
+        self.assertEqual(self.record()['reported'], ['npup13'])
+        self.reporter.from_ports()
+        self.assertEqual(self.record()['reported'], [])
 
     def test_the_boot_before_is_kept_and_reported(self):
-        self.looks(4)
+        self.looks(4, heard=2)
         before = self.record()
         self.box.reboot()
         self.assertEqual(self.looks(1), [])
@@ -242,9 +327,48 @@ class PortSilence(unittest.TestCase):
         evidence = found[0]['evidence']
         start = evidence.index('the boot before, from %s:' % self.reporter.iso(BOOT))
         self.assertIn('(60 s after the boot): npup13 link active', evidence[start + 1])
-        self.assertIn('out 13', evidence[start + 2])
-        self.assertTrue(evidence[start + 3].startswith('the driver, at its last look ('))
+        self.assertIn('in 6 (errors 0, dropped 0), out 13', evidence[start + 2])
+        self.assertTrue(evidence[start + 3].startswith('the driver, at its last look, not by port: rx_'))
+        self.assertTrue(evidence[start + 4].startswith('the driver, at its last look, per front port: Port1'))
+        self.assertEqual(len(evidence), start + 5)
         self.assertNotEqual(found[0]['condition'], 'boot %s' % before['mark'])
+
+    def test_the_octeon_tx_counts_no_frame_by_port(self):
+        self.box.family = 'octeon'
+        self.box.ports = {'oxp1': dict(self.box.ports['npup13']), 'oxp2': dict(self.box.ports['npup1'])}
+        self.box.tick = lambda **kw: (setattr(self.box, 'now', self.box.now + 300),
+                                      self.box.ports['oxp1'].update(out=self.box.ports['oxp1']['out'] + 1,
+                                                                    **{'in': self.box.ports['oxp1']['in']
+                                                                       + kw.get('heard', 0)}))
+        self.looks(2, heard=3)
+        self.box.reboot()
+        found = self.looks(3)
+        self.assertEqual([p['signature'] for p in found], ['port silent oxp1'])
+        self.assertIn('count no frame by front port: they cannot tell whether this port\'s frames reached the host',
+                      found[0]['summary'])
+        driver = [l for l in found[0]['evidence'] if l.startswith('the driver, now')]
+        self.assertEqual(driver, ['the driver, now, not by port: rx_done 5000, rx_untagged 77, rx_untagged_other 2'])
+
+    def test_no_counter_of_the_driver(self):
+        self.box.family = 'none'
+        self.boot_before()
+        found = self.looks(3)
+        self.assertIn('No receive counter of the driver was read.', found[0]['summary'])
+        self.assertIn('the driver, now: no receive counters read', found[0]['evidence'])
+
+    def test_an_xgs_136_s_counters_fit_the_evidence_width(self):
+        # twelve ports and F1, F2, at ten digits each: the line per port fits, and the frames the driver
+        # could give no port come first, in a line of their own
+        self.box.rx = {'Port%d' % n: 1234567890 for n in range(1, 13)}
+        self.box.rx.update(PortF1=1234567890, PortF2=1234567890)
+        self.box.untagged = 1234567
+        self.boot_before()
+        found = self.looks(3)
+        lines = [l for l in found[0]['evidence'] if l.startswith('the driver, at the first look of this boot')]
+        self.assertEqual(len(lines), 2)
+        self.assertIn('rx_untagged 1234567', lines[0])
+        self.assertTrue(all(len(l) <= self.reporter.EVIDENCE_WIDTH for l in found[0]['evidence']),
+                        max(len(l) for l in found[0]['evidence']))
 
     def test_a_clock_step_is_not_a_new_boot(self):
         self.looks(2)

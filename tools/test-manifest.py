@@ -6,9 +6,11 @@ manifest lists the files the install copied from its tree and nothing else that 
 folders; manifest.sources says where each came from; the next install, from a tree that does not ship
 one of them - a release put back over a newer tree - moves it aside before it copies anything, and says
 so, and leaves a file it never wrote; an installation from before manifest.sources is named and not
-touched; the five newest sets are kept; a tree older than the installation it replaces is said. And the
-problem reporter names a file in the plugin's folders that the installer did not write, once the
-manifest is the installer's own list; install.sh and uninstall.sh carry the calls.
+touched, with the cron jobs and configd actions by the plugin's names that its list did not have; the
+five newest sets are kept; a tree older than the installation it replaces is said. And the problem
+reporter names a file in the plugin's folders, or a cron job, hook or configd action by its names, that
+the installer did not write, once the manifest is the installer's own list; install.sh and uninstall.sh
+carry the calls.
 
 Nothing outside a temporary directory is read or written. install(1) is the runner's, and sha256(1),
 FreeBSD's, a stand-in that prints what `sha256 -r` prints.
@@ -238,7 +240,15 @@ class Manifest(unittest.TestCase):
             'opnsense/scripts/octep/kernel-follow.sh': 'follow 0\n',    # from install/
             'etc/rc.syshook.d/start/00-xgs-image-firstboot': 'image\n',  # an image's, in the old list
         }
-        for rel, text in legacy.items():
+        # not in the old list, which had no cron job and of the configd actions only actions_xgs.conf: a
+        # newer tree's cron job and action, and this tree's own cron job and action
+        unlisted = {
+            'etc/cron.d/xgs-voucher': '* * * * * voucher\n',                         # not this tree's
+            'opnsense/service/conf/actions.d/actions_xgs_voucher.conf': '[v]\n',     # not this tree's
+            'etc/cron.d/xgs-lists': '* * * * * lists 0\n',                           # this tree's
+            'etc/cron.d/fanctl': '* * * * * fan\n',                                  # another plugin's
+        }
+        for rel, text in list(legacy.items()) + list(unlisted.items()):
             p = self.at(rel)
             os.makedirs(os.path.dirname(p), exist_ok=True)
             with open(p, 'w', encoding='utf-8') as f:
@@ -249,14 +259,15 @@ class Manifest(unittest.TestCase):
                 f.write('%s %s\n' % ('0' * 64, self.at(rel)))
             f.write('%s %s\n' % ('0' * 64, self.at('opnsense/scripts/xgs/gone-already.py')))
         out = self.install(src)
-        self.assertIn('kept no record of where its files came from: these 3 of its list are not this tree\'s', out)
+        self.assertIn('kept no record of where its files came from: these 5 files of the plugin are not this '
+                      'tree\'s, and are left as they are', out)
+        left = ('opnsense/scripts/xgs/voucher.py', 'opnsense/scripts/xgs/status.py.bak',
+                'etc/rc.syshook.d/start/00-xgs-image-firstboot', 'etc/cron.d/xgs-voucher',
+                'opnsense/service/conf/actions.d/actions_xgs_voucher.conf')
         named = [line.strip() for line in out.splitlines() if line.startswith('   %s' % self.prefix)]
-        self.assertEqual(sorted(named), sorted(self.at(rel) for rel in (
-            'opnsense/scripts/xgs/voucher.py', 'opnsense/scripts/xgs/status.py.bak',
-            'etc/rc.syshook.d/start/00-xgs-image-firstboot')))
+        self.assertEqual(sorted(named), sorted(self.at(rel) for rel in left))
         self.assertFalse(os.path.exists(self.aside))
-        for rel in ('opnsense/scripts/xgs/voucher.py', 'opnsense/scripts/xgs/status.py.bak',
-                    'etc/rc.syshook.d/start/00-xgs-image-firstboot'):
+        for rel in left + ('etc/cron.d/fanctl',):
             self.assertTrue(os.path.exists(self.at(rel)), rel)
         self.assertEqual(set(self.manifest()), set(self.written()))
 
@@ -310,6 +321,27 @@ echo "install ended"
         self.assertIn('/usr/local/opnsense/scripts/xgs/status.py.bak (not from the installer)', got)
         self.assertIn('/usr/local/opnsense/scripts/xgs/built-here (not from the installer)', got)
         self.assertFalse([name for name in got if 'pycache' in name or 'status.py ' in name], got)
+        # the leftovers that run, among the system's own files, by the plugin's names: a cron job, a hook,
+        # a configd action; not another plugin's, nor the XGS image's first-boot hook
+        for rel in ('etc/cron.d/xgs-voucher', 'etc/cron.d/fanctl', 'etc/rc.syshook.d/start/75-xgs-voucher',
+                    'etc/rc.syshook.d/early/09-npuep-lab', 'etc/rc.syshook.d/start/00-xgs-image-firstboot',
+                    'etc/rc.syshook.d/start/50-fanctl', 'opnsense/service/conf/actions.d/actions_xgs_voucher.conf',
+                    'opnsense/service/conf/actions.d/actions_fanctl.conf'):
+            os.makedirs(os.path.dirname(self.at(rel)), exist_ok=True)
+            with open(self.at(rel), 'w', encoding='utf-8') as f:
+                f.write('x\n')
+        got = reporter.modified_files()
+        others = [name for name in got if name.endswith(' (not from the installer)')]
+        for rel in ('etc/cron.d/xgs-voucher', 'etc/rc.syshook.d/start/75-xgs-voucher',
+                    'etc/rc.syshook.d/early/09-npuep-lab', 'opnsense/service/conf/actions.d/actions_xgs_voucher.conf'):
+            self.assertIn('/usr/local/%s (not from the installer)' % rel, others)
+        for rel in ('etc/cron.d/xgs-lists', 'etc/cron.d/fanctl', 'etc/rc.syshook.d/start/00-xgs-image-firstboot',
+                    'etc/rc.syshook.d/start/50-fanctl', 'opnsense/service/conf/actions.d/actions_fanctl.conf'):
+            self.assertFalse([name for name in others if name.startswith('/usr/local/%s ' % rel)], others)
+        self.assertEqual(len(others), len(set(others)))
+        for rel in ('etc/cron.d/xgs-voucher', 'etc/rc.syshook.d/start/75-xgs-voucher',
+                    'etc/rc.syshook.d/early/09-npuep-lab', 'opnsense/service/conf/actions.d/actions_xgs_voucher.conf'):
+            os.remove(self.at(rel))
         # twenty named, and the rest counted
         for n in range(25):
             with open(self.at('opnsense/scripts/xgs/extra-%02d' % n), 'w') as f:

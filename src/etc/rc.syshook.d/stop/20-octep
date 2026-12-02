@@ -8,9 +8,12 @@
 #
 # THIS IS THE LEVEL THAT MAKES IT AUTOMATIC, and it is here because everywhere else was
 # conditional. `rc.syshook.d/upgrade` is reached only from scripts/firmware/upgrade.sh. The
-# ordinary "Update" button goes through scripts/firmware/update.sh, which calls no syshook at
-# all: it runs `opnsense-update -bk`, which puts the new kernel in /boot/kernel, and then
-# `output_reboot`, which sleeps five seconds and calls /usr/local/etc/rc.reboot. The cron entry
+# ordinary "Update" button goes through scripts/firmware/update.sh, which calls no `upgrade`
+# hook: its package step runs `rc.syshook update`, from the opnsense package's +POST_INSTALL,
+# before the base and the kernel are fetched (see upgrade/20-octep; until 2026-12-02 this said
+# update.sh calls no syshook at all). Then it runs `opnsense-update -bk`, which puts the new
+# kernel in /boot/kernel, and `output_reboot`, which sleeps five seconds and calls
+# /usr/local/etc/rc.reboot. The cron entry
 # beside this file covers the same ground, but only if one of its five-minute ticks happens to
 # fall inside that window. On 2026-10-02 none did: the module was refused at the next boot and
 # the appliance came up with no front ports, no WAN, and - because OPNsense drops the interface

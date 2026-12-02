@@ -25,7 +25,8 @@
 # can be put back by hand, and the last five sets are kept.
 #
 # An installation from before manifest.sources kept no record of where its files came from, so nothing
-# of it is moved: the files of its list that this tree does not ship are named, and left.
+# of it is moved: the files of its list that this tree does not ship are named, and left - and the cron
+# jobs and configd actions by the plugin's names, which its list did not have.
 #
 # Not installed itself: install.sh reads it from the tree it installs from.
 
@@ -128,8 +129,10 @@ manifest_set_aside() {
     [ -s "${MANIFEST}" ] || return 0
     # An installer from before manifest.sources: its list was every file in the plugin's folders.
     # This tree ships a file there when it has it under src/, or for the four the installer copies from
-    # install/ and contrib/npuep/; the release keys are this tree's whole set, settled further on.
-    _m_left=$(while read -r _m_digest _m_dest; do
+    # install/ and contrib/npuep/; the release keys are this tree's whole set, settled further on. Its
+    # list had no cron job and only actions_xgs.conf of the configd actions, so those of the plugin's
+    # names that this tree does not ship are named as well: a newer tree's cron job runs.
+    _m_left=$({ while read -r _m_digest _m_dest; do
         case ${_m_dest} in "${PREFIX}"/*) ;; *) continue ;; esac
         case ${_m_dest} in */__pycache__/*|*.pyc|*/scripts/xgs/release-keys/*) continue ;; esac
         _m_rel=${_m_dest#"${PREFIX}"/}
@@ -141,10 +144,16 @@ manifest_set_aside() {
             [ -e "${SRC}/contrib/npuep/fetch-sources.sh" ] && continue ;;
         esac
         if [ -e "${_m_dest}" ]; then echo "${_m_dest}"; fi
-    done < "${MANIFEST}")
+    done < "${MANIFEST}"
+    for _m_dest in "${PREFIX}"/etc/cron.d/xgs-* "${PREFIX}"/etc/cron.d/octep "${PREFIX}"/etc/cron.d/npuctl \
+        "${PREFIX}"/opnsense/service/conf/actions.d/actions_xgs*.conf; do
+        [ -f "${_m_dest}" ] || continue
+        [ -e "${SRC}/src/${_m_dest#"${PREFIX}"/}" ] && continue
+        echo "${_m_dest}"
+    done; } | sort -u)
     [ -n "${_m_left}" ] || return 0
     _m_count=$(printf '%s\n' "${_m_left}" | wc -l | tr -d ' ')
-    echo "== the installation before this one kept no record of where its files came from: these ${_m_count} of its list are not this tree's, and are left as they are =="
+    echo "== the installation before this one kept no record of where its files came from: these ${_m_count} files of the plugin are not this tree's, and are left as they are =="
     printf '%s\n' "${_m_left}" | head -n 20 | sed 's/^/   /'
     [ "${_m_count}" -le 20 ] || echo "   and $((_m_count - 20)) more"
     return 0

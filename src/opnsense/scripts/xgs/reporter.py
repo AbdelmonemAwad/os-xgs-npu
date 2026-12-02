@@ -30,8 +30,8 @@ WHAT IS LOOKED AT, and nothing else (docs/problem-reports.md lists it for the ow
   - the coprocessor's driver: attached on a board that has one, and ready ten minutes after boot;
   - its heartbeat with the fast path: taken as stopped since boot (scripts/xgs/fastpath.py);
   - the front ports' counters at each look, kept for the last hour and for the boot before, and a front
-    port with its link and an address of its own that has received nothing for ten minutes while
-    sending (#1238);
+    port silent from the boot on: nothing received since the boot's first look, for ten minutes with its
+    link and an address of its own while sending, where the boot before it did receive (#1238);
   - the driver module's kernel stamp against the running kernel;
   - the last update of this plugin, and a fan incident of os-fanctl.
 Each part is looked at only when it is installed, and each one's reports go to its own repository.
@@ -399,7 +399,10 @@ def relay_url():
 
 KEY_BLOCK = re.compile(r'-----BEGIN [A-Z ]+-----.*?-----END [A-Z ]+-----', re.DOTALL)
 EMAIL = re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b')
-MAC = re.compile(r'(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])')
+# A MAC may be followed by a colon that is the sentence's ("... 02:00:00:00:53:01: moved"), and until
+# 2026-12-02 such a MAC went out whole, as the IPv6 address below did (#1246): a colon after it keeps it
+# whole now only when more of the token follows.
+MAC = re.compile(r'(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])(?!:[0-9A-Fa-f:])')
 # An address may end a sentence, and a full stop after it is not a fifth part: "at 192.0.2.51." went
 # out whole when a dot after the address kept it. What keeps a longer dotted number - 1.2.3.4.5 - is
 # a digit beyond the dot, on either side. An IPv6 address may follow a word and a colon ("peer:..."),
@@ -579,6 +582,14 @@ def installed(name):
 PLUGIN_FOLDERS = ('/usr/local/opnsense/scripts/xgs', '/usr/local/opnsense/scripts/octep',
                   '/usr/local/opnsense/scripts/npuctl', '/usr/local/opnsense/mvc/app/controllers/OPNsense/XGS',
                   '/usr/local/opnsense/mvc/app/models/OPNsense/XGS', '/usr/local/opnsense/mvc/app/views/OPNsense/XGS')
+# And its files among the system's own, by the names it gives them: the leftovers that run, as #1245's
+# did - a cron job, an rc.syshook hook, a configd action. No other plugin of this project names a file so;
+# the XGS image's first-boot hook does, and is not named.
+PLUGIN_NAMED = ('/usr/local/etc/cron.d/xgs-*', '/usr/local/etc/cron.d/octep', '/usr/local/etc/cron.d/npuctl',
+                '/usr/local/etc/rc.syshook.d/*/*-xgs-*', '/usr/local/etc/rc.syshook.d/*/*-octep*',
+                '/usr/local/etc/rc.syshook.d/*/*-npuep*', '/usr/local/etc/rc.syshook.d/*/*-npuctl*',
+                '/usr/local/opnsense/service/conf/actions.d/actions_xgs*.conf')
+NOT_THE_PLUGINS = ('/usr/local/etc/rc.syshook.d/start/00-xgs-image-firstboot',)
 NOT_WRITTEN_NAMED = 20
 
 
@@ -614,6 +625,12 @@ def modified_files():
                     name = os.path.join(top, entry)[len(ROOT):] if ROOT else os.path.join(top, entry)
                     if not entry.endswith('.pyc') and name not in listed:
                         others.append(name)
+        for pattern in PLUGIN_NAMED:
+            for found in sorted(glob.glob(path(pattern))):
+                name = found[len(ROOT):] if ROOT else found
+                if os.path.isfile(found) and name not in listed and name not in NOT_THE_PLUGINS \
+                        and name not in others:
+                    others.append(name)
         changed.extend(name + ' (not from the installer)' for name in others[:NOT_WRITTEN_NAMED])
         if len(others) > NOT_WRITTEN_NAMED:
             changed.append('and %d more not from the installer' % (len(others) - NOT_WRITTEN_NAMED))
@@ -1356,19 +1373,34 @@ def from_heartbeat(node, family, boot):
 # 43 min - its link up, its address set, its own frames going out - and a reboot cured it; #676 was the
 # same on Port1, one boot in eight. Whether its frames reached the host and were dropped there, or never
 # reached it, could not be told: the counters went with the boot. So each look keeps the front ports'
-# counters - each interface's own, and the driver's: the frames the coprocessor handed it for each front
-# port and those it could give no port (giu.rx_port, rx_untagged, rx_dropped and rx_nobuf on the ARMADA
-# family, dp.rx_untagged on the OCTEON TX) - for the last hour of this boot with its first look, and
-# the first and the last look of the boot before. A front port that has had its link and an address of
-# its own, and has counted nothing in while it sent, for SILENT_FOR seconds, is reported with them,
-# once a boot. Read only: ifconfig, netstat and sysctl; nothing is written to the ports or the driver.
+# counters - each interface's own, and the driver's: on the ARMADA family the frames the coprocessor
+# handed it for each front port (giu.rx_port) and those it could give no port or dropped (rx_untagged,
+# rx_dropped, rx_nobuf); on the OCTEON TX, which counts no frame by front port, its totals for them all
+# (dp.rx_done, dp.rx_untagged, dp.rx_untagged_other) - for the last hour of this boot with its first
+# look, and the first and the last look of the boot before.
+#
+# WHAT IS REPORTED IS THE SHAPE OF #1238 AND #676, AND NO MORE: a front port silent from the boot on. One
+# that has counted nothing in since this boot's first look, made within FIRST_LOOK_WITHIN of the boot,
+# while it has had its link and an address of its own and sent, for SILENT_FOR seconds - and that did
+# receive in the boot before, so that its segment is one with something on it that talks. A port that
+# received this boot and then went quiet is an ordinary quiet segment, not this fault - a dedicated
+# pfsync link whose peer is the backup, a LAN at night where only the router advertisements go out, a
+# port where only the multicast querier speaks - and a port that received nothing in the boot before
+# either has nothing on it to send; neither is reported, though its counters are kept all the same.
+# Once a boot: from the look that first finds it to the first frame the port counts in, whatever its link
+# does meanwhile, it is the one occurrence, and once the port has counted a frame in it cannot be found
+# again before the next boot. Read only: ifconfig, netstat and sysctl; nothing is written to the ports
+# or the driver.
 PORTS_RECORD = 'ports.json'
 PORT_LOOKS = 12			# the last hour of this boot, at the cron's five minutes
 SILENT_FOR = 600		# seconds of nothing received that make a report
+FIRST_LOOK_WITHIN = 900		# seconds after the boot: a first look later than that is not "from the boot"
 PORTS_BOOT = 'xgs.report.ports'	# kenv: which boot the record is of (kern.boottime moves when the clock steps)
 FRONT_PORT = re.compile(r'^(?:npup|oxp)\d+$')
+PER_PORT = 'dev.npuep.0.giu.rx_port.'
 DRIVER_RX = ('dev.npuep.0.giu.rx_port', 'dev.npuep.0.giu.rx_untagged', 'dev.npuep.0.giu.rx_dropped',
-             'dev.npuep.0.giu.rx_nobuf', 'dev.octep.0.dp.rx_untagged', 'dev.octep.0.dp.rx_untagged_other')
+             'dev.npuep.0.giu.rx_nobuf', 'dev.octep.0.dp.rx_done', 'dev.octep.0.dp.rx_untagged',
+             'dev.octep.0.dp.rx_untagged_other')
 NETSTAT_KEYS = (('in', 'received-packets'), ('in_errors', 'received-errors'), ('in_dropped', 'dropped-packets'),
                 ('out', 'sent-packets'), ('out_errors', 'send-errors'))
 
@@ -1428,20 +1460,47 @@ def port_line(look, name, boot):
         port.get('out', '?'), port.get('out_errors', '?'))
 
 
-def driver_line(look, which):
-    """The driver's receive counters at one look, shortened: Port1 5, PortF1 0, rx_untagged 2 ..."""
+def driver_lines(look, which):
+    """The driver's receive counters at one look, shortened, in two lines: first those for no port in
+    particular (rx_untagged 2, rx_dropped 0 ...), then, on the ARMADA family, those per front port
+    (Port1 5, PortF1 0 ...) - so that a line cut at EVIDENCE_WIDTH loses a port's count, never the
+    frames the driver could give no port."""
     driver = look.get('driver') or {}
     if not driver:
-        return 'the driver, %s: no receive counters read' % which
-    shown = ['%s %s' % (re.sub(r'^dev\.(?:npuep|octep)\.0\.(?:giu\.rx_port\.|giu\.|dp\.)', '', key), value)
-             for key, value in sorted(driver.items())]
-    return 'the driver, %s (frames it took per front port, and those it could give no port): %s' % (
-        which, ', '.join(shown))
+        return ['the driver, %s: no receive counters read' % which]
+    def short(key):
+        return re.sub(r'^dev\.(?:npuep|octep)\.0\.(?:giu\.rx_port\.|giu\.|dp\.)', '', key)
+    counted = sorted(driver.items())
+    totals = ['%s %s' % (short(key), value) for key, value in counted if not key.startswith(PER_PORT)]
+    ports = ['%s %s' % (short(key), value) for key, value in counted if key.startswith(PER_PORT)]
+    lines = []
+    if totals:
+        lines.append('the driver, %s, not by port: %s' % (which, ', '.join(totals)))
+    if ports:
+        lines.append('the driver, %s, per front port: %s' % (which, ', '.join(ports)))
+    return lines
+
+
+def silent_port_driver(look):
+    """What the driver's counters of this family can tell of a silent port, for a report's summary."""
+    driver = look.get('driver') or {}
+    if any(key.startswith(PER_PORT) for key in driver):
+        return ('The driver\'s counters are below as well: the frames the coprocessor handed it for each '
+                'front port, and those it could give no port or dropped. A frame the driver counted for '
+                'this port that the port did not count was lost in the host; one the driver never counted '
+                'did not reach it.')
+    if driver:
+        return ('The driver\'s counters are below as well, but this family\'s are totals for every front '
+                'port - the frames it took from the coprocessor, and those carrying a port tag no interface '
+                'claims - and count no frame by front port: they cannot tell whether this port\'s frames '
+                'reached the host.')
+    return 'No receive counter of the driver was read.'
 
 
 def from_ports():
-    """Each look's counters kept (PORTS_RECORD); a front port that has received nothing for SILENT_FOR
-    seconds while it had its link, an address and sent, reported."""
+    """Each look's counters kept (PORTS_RECORD); a front port silent from the boot on - nothing counted in
+    since this boot's first look, for SILENT_FOR seconds with its link and an address while it sent, and
+    something received in the boot before - reported, once a boot."""
     look = port_look()
     if look is None:
         return []
@@ -1453,49 +1512,66 @@ def from_ports():
             before = {'boot': record.get('boot'), 'first': record.get('first'), 'last': record['recent'][-1]}
         mark = '%d.%d' % (boot, os.getpid())
         run(['/bin/kenv', '%s=%s' % (PORTS_BOOT, mark)])
-        record = {'mark': mark, 'boot': boot, 'first': look, 'recent': [], 'before': before}
+        record = {'mark': mark, 'boot': boot, 'first': look, 'recent': [], 'before': before, 'reported': []}
     record['recent'] = (record.get('recent') or [])[-(PORT_LOOKS - 1):] + [look]
     save(PORTS_RECORD, record)
 
+    first = record['first']
+    before = record.get('before') or {}
+    before_ports = (before.get('last') or {}).get('ports') or {}
+    reported = record.get('reported') if isinstance(record.get('reported'), list) else []
+    # the boot's first look, soon enough after the boot that silent since then is silent from the boot
+    from_boot = bool(record.get('boot')) and 0 <= first['at'] - record['boot'] <= FIRST_LOOK_WITHIN
     # this boot's looks, oldest first, each time once
-    looks = sorted({l['at']: l for l in [record['first']] + record['recent']}.values(), key=lambda l: l['at'])
+    looks = sorted({l['at']: l for l in [first] + record['recent']}.values(), key=lambda l: l['at'])
     problems = []
     for name, now in sorted(look['ports'].items()):
-        if now.get('link') != 'active' or not now.get('address') or not isinstance(now.get('in'), int):
-            continue
-        # back from this look, as long as the port had its link and counted nothing more in
-        since = look
-        for earlier in reversed(looks):
-            port = earlier['ports'].get(name) or {}
-            if port.get('link') != 'active' or port.get('in') != now['in']:
-                break
-            since = earlier
-        first = since['ports'].get(name) or {}
-        if look['at'] - since['at'] < SILENT_FOR or not isinstance(first.get('out'), int)                 or not isinstance(now.get('out'), int) or now['out'] <= first['out']:
-            continue
-        minutes = (look['at'] - since['at']) // 60
+        at_first = first['ports'].get(name) or {}
+        if not isinstance(now.get('in'), int) or now['in'] != at_first.get('in'):
+            continue		# it has counted a frame in since the boot's first look: not this, this boot
+        if name not in reported:
+            if not from_boot or now.get('link') != 'active' or not now.get('address'):
+                continue
+            then = before_ports.get(name) or {}
+            if not isinstance(then.get('in'), int) or then['in'] <= 0:
+                continue		# nothing came in the boot before either: nothing on it talks
+            # back from this look, as long as the port had its link and counted nothing more in
+            since = look
+            for earlier in reversed(looks):
+                port = earlier['ports'].get(name) or {}
+                if port.get('link') != 'active' or port.get('in') != now['in']:
+                    break
+                since = earlier
+            sent = (since['ports'].get(name) or {}).get('out')
+            if look['at'] - since['at'] < SILENT_FOR or not isinstance(sent, int) \
+                    or not isinstance(now.get('out'), int) or now['out'] <= sent:
+                continue
+            reported.append(name)
+            record['reported'] = reported
+            save(PORTS_RECORD, record)
+        minutes = (look['at'] - first['at']) // 60
+        out = now['out'] - at_first['out'] if isinstance(now.get('out'), int) \
+            and isinstance(at_first.get('out'), int) else '?'
         evidence = [port_line(l, name, boot) for l in looks]
-        evidence += [driver_line(record['first'], 'at the first look of this boot'),
-                     driver_line(look, 'now')]
-        before = record.get('before') or {}
+        evidence += driver_lines(first, 'at the first look of this boot') + driver_lines(look, 'now')
         if before.get('first') and before.get('last'):
             evidence += ['the boot before, from %s:' % iso(before.get('boot')),
                          port_line(before['first'], name, before.get('boot')),
-                         port_line(before['last'], name, before.get('boot')),
-                         driver_line(before['last'], 'at its last look')]
+                         port_line(before['last'], name, before.get('boot'))]
+            evidence += driver_lines(before['last'], 'at its last look')
         problems.append({
             'part': 'os-xgs-npu', 'kind': 'port-silent',
-            'title': '%s has had its link and an address and has received nothing for %d minutes' % (name, minutes),
-            'summary': ('%s has its link up and an address of its own, and sent %d frame(s) in the last %d '
-                        'minutes, and counted none in (#1238). Its counters at each look of this boot are '
-                        'below, with the driver\'s: the frames the coprocessor handed it for each front port, '
-                        'and those it could give no port - which tell a frame that reached the host and was '
-                        'dropped there from one that never reached it.'
-                        % (name, now['out'] - first['out'], minutes)),
+            'title': '%s has received nothing since the boot, with its link and an address, for %d minutes'
+                     % (name, minutes),
+            'summary': ('%s has counted no frame in since this boot\'s first look, %d minutes ago, and sent '
+                        '%s, with its link up and an address of its own; in the boot before it did receive '
+                        '(#1238). Its counters at each look of this boot are below, and the boot before\'s. %s'
+                        % (name, minutes, out, silent_port_driver(look))),
             'evidence': evidence,
             'evidence_lines': len(evidence),
             'signature': 'port silent ' + name,
-            # once a boot: the record of the boot before is in the next one's report
+            # once a boot: found again at each look until the port counts a frame in, which it cannot stop
+            # having done before the next boot; the record of this one is in that boot's report
             'condition': 'boot %s' % record['mark'],
         })
     return problems
