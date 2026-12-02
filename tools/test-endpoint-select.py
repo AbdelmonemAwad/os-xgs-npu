@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 #
 """contrib/npuep/reload.sh and scripts/xgs/recover.sh find the XGS 136's endpoint in `pciconf -l` by the
 id its driver probes for, 11ab:7080, in both forms pciconf has printed it - not by Marvell's vendor id

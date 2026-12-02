@@ -1,6 +1,9 @@
 /*-
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+ * rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+ * text; removing them infringes the author's copyright.
  *
  * One TACACS+ authentication through FreeBSD's own libtacplus (taclib(3)), for the TACACS+ server type
  * of System: Access: Servers (src/opnsense/mvc/app/library/OPNsense/Auth/TacacsPlus.php; plan 01,

@@ -1,6 +1,9 @@
 #!/usr/local/bin/python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """The Captive Portal's logged-in clients as the coprocessor's live users, so its zones can run in
 hardware - XGS: Settings, "Captive Portal clients in hardware" (general.cp_hardware).
 

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """tools/changelog.py in a made-up repository, gh stood in for: what a release's section takes from the
 commits and what it leaves out - a release's own commit and the site, but not a change whose title
 begins with the word Release; the lines --release names to read again, those a later change of the

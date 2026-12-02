@@ -2,6 +2,9 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 #
 # THE FAST PATH'S HEARTBEAT FOR MONIT (decision row 9, 2026-11-13): a program for Services: Monit, a
 # Service of type Custom whose Service Test is "status != 0". One line on stdout, which Monit puts in

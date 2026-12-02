@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """scripts/xgs/hwdrop.py - which connections in hardware a cut drops on the coprocessor, read from
 each driver's own table as flows.py reads it, and that "Cut in hardware" off drops nothing. Each
 verdict carries the revision the table printed beside the index (since 2026-11-06), so an index that

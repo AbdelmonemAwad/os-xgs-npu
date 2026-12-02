@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """scripts/xgs/temperatures.sh on a made-up XGS 3300: the boot its flags and its memory sensor's answer
 are kept for. A boot's first reading says a flag that is not as a healthy board has it, and a module
 without a memory sensor is asked once a boot; a clock stepped within the boot changes neither (the

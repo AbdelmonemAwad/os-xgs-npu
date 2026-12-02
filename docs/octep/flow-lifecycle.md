@@ -161,13 +161,13 @@ may not:
 The driver's RPC path is disqualified twice over, and neither reason is "it sleeps":
 
 - `octep_rpc_post()` asserts its mutex held at `mtx_assert(&sc->mtx, MA_OWNED)`
-  (`contrib/octep/octep_rpc.c:288`), and that mutex is `MTX_DEF`
-  (`contrib/octep/octep.c:653`), so taking it inside the epoch is taking a sleepable-class mutex in
+  (`contrib/octep/octep_rpc.c:291`), and that mutex is `MTX_DEF`
+  (`contrib/octep/octep.c:656`), so taking it inside the epoch is taking a sleepable-class mutex in
   a non-sleepable section;
 - it then **busy-waits**, not sleeps. The completion loop runs
-  `DELAY(1000)` (`contrib/octep/octep_rpc.c:749`) as many times as
-  `OCTEP_RPC_CMD_WAIT_MS` allows (`contrib/octep/octep_rpc.c:1147`), and that constant is **2000**
-  (`contrib/octep/octep.h:3158`).
+  `DELAY(1000)` (`contrib/octep/octep_rpc.c:752`) as many times as
+  `OCTEP_RPC_CMD_WAIT_MS` allows (`contrib/octep/octep_rpc.c:1150`), and that constant is **2000**
+  (`contrib/octep/octep.h:3161`).
 
 So the worst case is two seconds of spinning on a CPU with a driver mutex and the net epoch both
 held. Inside an epoch section that is worse than sleeping would be: it stalls every epoch writer on
@@ -199,10 +199,10 @@ its memory was taken when the thing was installed.** A teardown that can fail to
 is not a teardown.
 
 Two points of shape, not of mechanism, come from this tree rather than from FreeBSD. `npuep` says
-why a taskqueue and not a callout (`contrib/npuep/npunwa.c:146`),
-and `octep` says the same at `octep_dp_link_poll` (`contrib/octep/octep_dp.c:14032`), which is
-enqueued on `taskqueue_thread` (`contrib/octep/octep_dp.c:14595`) because `octep_nwa_do_request()`
-sleeps (`contrib/octep/octep_nwa.c:850`). A new consumer of the RPC path should have **its own**
+why a taskqueue and not a callout (`contrib/npuep/npunwa.c:149`),
+and `octep` says the same at `octep_dp_link_poll` (`contrib/octep/octep_dp.c:14035`), which is
+enqueued on `taskqueue_thread` (`contrib/octep/octep_dp.c:14598`) because `octep_nwa_do_request()`
+sleeps (`contrib/octep/octep_nwa.c:853`). A new consumer of the RPC path should have **its own**
 taskqueue rather than adding two-second items to `taskqueue_thread`, which is single-threaded and
 already carries the link poll.
 
@@ -390,7 +390,7 @@ From this project's own reading of the coprocessor, all of it already recorded:
 - **The whole table can be thrown away in one command.** `fw_state_fpop_rev_set` calls
   `mflow_fpop_invalidate_issue` over the entire table as a side effect of storing the revision
   (`docs/families/octeon-tx-crypto-path.md:330`, and the driver comment at
-  `contrib/octep/octep_rpc.c:385`).
+  `contrib/octep/octep_rpc.c:388`).
 - **Every entry carries a revision that is checked.** Which is what makes the bump above a flush
   rather than only a number.
 - **A programmed flow carries a timeout.** `mflow_timeout` is a `uint32_t` at `+0x1c` of
@@ -403,7 +403,7 @@ From this project's own reading of the coprocessor, all of it already recorded:
 `MFLOW_INVALIDATE` failing is not the interesting case, and designing around it is the trap. A flow
 can outlive its state in ways no message can cover: the host panics, the module is unloaded, the
 driver detaches, the RPC ring wedges, the command times out after two seconds
-(`contrib/octep/octep_rpc.c:753`). None of those run a cleanup path, and a correctness argument that
+(`contrib/octep/octep_rpc.c:756`). None of those run a cleanup path, and a correctness argument that
 depends on one of them running is not an argument.
 
 So, proposed, and untested:
@@ -417,7 +417,7 @@ So, proposed, and untested:
    detach and on module unload. #211 says this already. The hazard is specific: `fw_cfg` has no read
    command, so a write replaces a value nobody has seen
    (`docs/families/octeon-tx-crypto-path.md:307`), and the bit currently lives in a writable sysctl
-   (`contrib/octep/octep_rpc.c:967`, surfaced at `src/opnsense/scripts/xgs/status.py:231`).
+   (`contrib/octep/octep_rpc.c:970`, surfaced at `src/opnsense/scripts/xgs/status.py:234`).
 3. **Bump the firewall revision on every ruleset reload.** #211's step 4 rather than this one, but
    the same mechanism: it is the correct global flush, it is what the revision field is for, and it
    is cheap.
@@ -479,11 +479,11 @@ act on the difference, repeatedly.
 
 **And this tree already has that pattern, with the scar tissue to prove it.** The receive-filter
 reconcile in `octep` keeps two pieces of state per attribute and no more - what is wanted, and what
-the far side was last *successfully* told (`filt_want`, `filt_have`, `contrib/octep/octep.h:2599`). The wanted value is
-read fresh each pass rather than recorded from an event (`IFF_PROMISC`, `contrib/octep/octep_dp.c:13491`), so there
+the far side was last *successfully* told (`filt_want`, `filt_have`, `contrib/octep/octep.h:2602`). The wanted value is
+read fresh each pass rather than recorded from an event (`IFF_PROMISC`, `contrib/octep/octep_dp.c:13494`), so there
 is no transition to miss and no second copy to go stale. A request that fails records nothing, so
 the comparison still disagrees and the next sweep asks again - the whole of the retry, with no
-counter, no budget and no latch. The comment at `contrib/octep/octep_dp.c:7217` records what the
+counter, no budget and no latch. The comment at `contrib/octep/octep_dp.c:7220` records what the
 alternative cost: a state machine of five fields per attribute, a retry budget and a refusal latch,
 three rounds of review, wrong in a new way after each of the first two. It was replaced by the shape
 `npuep` had used since it first carried a bridge.

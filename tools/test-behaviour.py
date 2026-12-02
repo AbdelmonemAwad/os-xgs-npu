@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 #
 """tools/behaviour/run.py against a made-up plugin, a stand-in for ssh and stand-ins for the FreeBSD commands
 the runner reads a box with, no appliance: each step sent as `env ... lockf ... timeout ... sh -s`, a line
