@@ -19,9 +19,10 @@
  *     that says a model's front ports are all behind the switch, is noted once for each appliance and
  *     binding it confirms - the report's evidence without its link states - and never reopens its
  *     issue (confirms());
- *   - keeps a contact address, when one is given, in its own store and never in the issue.
- * It changes nothing in the report: the appliance built the text and cleaned it, and the page there
- * shows the owner exactly what was sent.
+ *   - keeps a contact address, when one is given, in its own store and never in the issue;
+ *   - takes the addresses out of the title, the body and the model before any of them is written to
+ *     GitHub (scrub()): the appliance cleaned the text before it was sent, and this is for a cleaner
+ *     that missed one - since 2026-12-02 (#1246).
  *
  * Bindings (relay/README.md says how to create them): REPORTS, a KV namespace; GITHUB_OWNER, a
  * variable; GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_KEY (the App's private key as
@@ -129,6 +130,172 @@ function labelsFor(doc) {
     return labels.filter(Boolean);
 }
 
+/* ---------------------------------------------------------------------------- the second cleaning */
+
+// The appliance takes the addresses out of a report before it stores it (reporter.py, Scrubber), but
+// each appliance runs the cleaner of the release it has, and appliances update when their owners do.
+// Until 2026-12-02 that cleaner kept an IPv6 address the sentence's colon followed - the kernel's
+// "duplicate IPv6 address <address>: NS in/out" - and an owner's address went into an issue's title
+// (#1246). So the relay takes them out again from everything that becomes the issue's text - its
+// title, its body, the model - each replaced by REMOVED:
+//   - an IPv4 address, but for those that name nobody's network: loopback, 0.0.0.0, link-local (the
+//     link to the coprocessor is 169.254.254.x) and the documentation ranges; and not the vendor's
+//     coprocessor build, which the appliance table gives as four numbers (reporter.py, VENDOR_BUILD);
+//   - every IPv6 address but ::1 and ::, link-local ones too - compressed or not, with an IPv4 address
+//     in its last 32 bits, in brackets, followed by a zone (%pppoe0), a prefix length or a colon;
+//   - a MAC address in pairs with colons or hyphens, or in three groups of four with dots;
+//   - an e-mail address.
+// A time (12:34:56), a version, a longer run of pairs and the appliance's own markers (<ipv6>, <mac>)
+// stay. What the relay decides - the fingerprint's issue, what a confirmation confirmed, the last
+// sighting - it still reads from the report as it came, so a report lands where it did before.
+// The patterns are bounded, or a run of one class, so a long body costs time in proportion to it.
+export const REMOVED = '[address removed]';
+
+const IPV6_RUN = /(?<!\w)(?<!\w\.)\[?[0-9A-Fa-f:.]+\]?/g;
+const MAC = /(?<![0-9A-Fa-f])(?<!(?<!\w)[0-9A-Fa-f]{2}[:-])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])(?![:-][0-9A-Fa-f])/g;
+const MAC_DOTTED = /(?<![0-9A-Fa-f.])(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}(?![0-9A-Fa-f])(?!\.[0-9A-Fa-f])/g;
+// A longer dotted number - 1.2.3.4.5 - is not an address, and a full stop after one ends a sentence.
+const IPV4 = /(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)/g;
+const VENDOR_BUILD = /(?:vendor build |\bsfversion |"(?:vendor_build|sfversion)":\s*")$/;
+const LOCAL_PART = /[\w.%+-]/;
+const DOMAIN = /[A-Za-z0-9.-]/;
+const WORD = /\w/;
+
+function ipv4Bytes(text) {
+    const parts = text.split('.');
+    if (parts.length !== 4 || !parts.every(p => /^\d{1,3}$/.test(p) && Number(p) <= 255)) return null;
+    return parts.map(Number);
+}
+
+function keptIPv4(b) {
+    return b[0] === 127 || (b[0] === 169 && b[1] === 254) || b.every(x => x === 0)
+        || (b[0] === 192 && b[1] === 0 && b[2] === 2) || (b[0] === 198 && b[1] === 51 && b[2] === 100)
+        || (b[0] === 203 && b[1] === 0 && b[2] === 113);
+}
+
+// The eight 16-bit words of an IPv6 address written as text, or null when it is not one.
+function ipv6Words(text) {
+    let hex = text;
+    let four = null;
+    const last = text.lastIndexOf(':');
+    if (last === -1) return null;
+    if (text.includes('.', last)) {	// the last 32 bits as an IPv4 address: ::ffff:192.0.2.1
+        four = ipv4Bytes(text.slice(last + 1));
+        if (!four) return null;
+        hex = text.slice(0, last + 1) + '0:0';
+    }
+    // seven colons, or one "::" and eight colons at most - said before anything is split
+    let colons = 0;
+    for (let k = 0; k < hex.length; k += 1) if (hex[k] === ':') colons += 1;
+    const double = hex.indexOf('::');
+    if (double === -1 ? colons !== 7 : colons > 8 || hex.indexOf('::', double + 1) !== -1) return null;
+    const halves = hex.split('::');
+    const words = half => (half ? half.split(':') : []);
+    const left = words(halves[0]);
+    const right = halves.length === 2 ? words(halves[1]) : [];
+    const count = left.length + right.length;
+    if (halves.length === 2 ? count > 7 : count !== 8) return null;
+    const all = [...left, ...Array(8 - count).fill('0'), ...right];
+    if (!all.every(w => /^[0-9A-Fa-f]{1,4}$/.test(w))) return null;
+    const out = all.map(w => parseInt(w, 16));
+    if (four) out.splice(6, 2, four[0] * 256 + four[1], four[2] * 256 + four[3]);
+    return out;
+}
+
+function isHex(c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+// The longest IPv6 address that begins at run[i], as {end, kept}, or null. One begins where no word
+// goes on before it - at the run's start, after a colon, after a dot that follows no word - with a
+// group of four digits at most or with "::", and ends after a group or "::", never inside one, nine
+// colons and 45 characters on at most: so a colon, a dot and a port, or what follows, stay.
+function addressAt(run, i) {
+    if (i > 0 && run[i - 1] !== ':' && !(run[i - 1] === '.' && !WORD.test(run[i - 2] || ''))) return null;
+    const first = run.indexOf(':', i);
+    if (first === -1 || first - i > 4 || (first === i && (run[i + 1] !== ':' || run[i + 2] === ':'))) return null;
+    let limit = i;
+    for (let colons = 0; limit < run.length && limit < i + 45; limit += 1) {
+        if (run[limit] === ':' && ++colons > 8) break;
+    }
+    for (let end = limit; end >= i + 2; end -= 1) {
+        if (end < run.length && isHex(run[end])) continue;
+        const words = ipv6Words(run.slice(i, end));
+        if (words) return {end, kept: words.slice(0, 7).every(w => w === 0) && words[7] <= 1};
+    }
+    return null;
+}
+
+// A run of hex digits, colons and dots, with the brackets that may hold it: each address in it
+// replaced, and the brackets with it when it is the whole run.
+function ipv6Run(match) {
+    if (match.indexOf(':') === match.lastIndexOf(':')) return match;	// two colons at the least
+    const open = match[0] === '[' ? '[' : '';
+    const close = match.length > open.length && match.endsWith(']') ? ']' : '';
+    const run = match.slice(open.length, match.length - close.length);
+    let out = '';
+    let i = 0;
+    while (i < run.length) {
+        const found = addressAt(run, i);
+        if (found) {
+            out += found.kept ? run.slice(i, found.end) : REMOVED;
+            i = found.end;
+        } else {
+            out += run[i];
+            i += 1;
+        }
+    }
+    return open && close && out === REMOVED ? REMOVED : open + out + close;
+}
+
+function ipv4(match, offset, text) {
+    const bytes = ipv4Bytes(match);
+    if (!bytes || keptIPv4(bytes) || VENDOR_BUILD.test(text.slice(Math.max(0, offset - 24), offset))) return match;
+    return REMOVED;
+}
+
+// An e-mail address around each @: the local part before it, and after it a domain that ends in a
+// dot and two letters or more (a full stop after it ends the sentence). Walked by hand, not matched.
+function emails(text) {
+    let out = '';
+    let from = 0;
+    for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+        let start = at;
+        while (start > from && LOCAL_PART.test(text[start - 1])) start -= 1;
+        while (start < at && text[start] === '.') start += 1;
+        let end = at + 1;
+        while (end < text.length && DOMAIN.test(text[end])) end += 1;
+        while (end > at + 1 && (text[end - 1] === '.' || text[end - 1] === '-')) end -= 1;
+        if (start === at || end - at < 5) continue;	// a@b.cd at the least
+        const domain = text.slice(at + 1, end);
+        const dot = domain.lastIndexOf('.');
+        if (dot < 1 || !/^[A-Za-z]{2,}$/.test(domain.slice(dot + 1))) continue;
+        out += text.slice(from, start) + REMOVED;
+        from = end;
+    }
+    return out + text.slice(from);
+}
+
+export function scrub(text) {
+    if (typeof text !== 'string' || !text) return text;
+    return emails(text)
+        .replace(IPV6_RUN, ipv6Run)
+        .replace(MAC, REMOVED)
+        .replace(MAC_DOTTED, REMOVED)
+        .replace(IPV4, ipv4);
+}
+
+// The report as its issue shows it: the text scrubbed, each part within the length the report was
+// held to, though a marker is longer than most of what it replaces.
+function shown(doc) {
+    return {
+        ...doc,
+        title: scrub(doc.title).slice(0, 200),
+        body: scrub(doc.body).slice(0, 60000),
+        model: doc.model ? scrub(doc.model).slice(0, 80) : doc.model,
+    };
+}
+
 /* ------------------------------------------------------------------------------- the allowance */
 
 // Each allowance is a count a day in the store, given as [key, limit]. All of them are looked at
@@ -215,6 +382,8 @@ export async function file(doc, env, address) {
     }
     const token = await installationToken(env);
     const repo = `/repos/${env.GITHUB_OWNER}/${doc.repo}`;
+    // What GitHub is given; every key and decision below is read from doc, the report as it came.
+    const issueText = shown(doc);
     const known = await kv.get(`fp:${doc.repo}:${doc.fingerprint}`, 'json');
     const confirmation = confirms(doc);
     const confirmed = confirmation ? await confirmedKey(doc) : null;
@@ -252,9 +421,9 @@ export async function file(doc, env, address) {
             await github(env, token, 'POST', `${repo}/issues/${number}/labels`, {labels: ['seen again after a fix']});
         }
         const note = [
-            `Seen again on appliance \`${doc.appliance}\`${doc.model ? ' (' + doc.model + ')' : ''}: `
+            `Seen again on appliance \`${doc.appliance}\`${issueText.model ? ' (' + issueText.model + ')' : ''}: `
             + `${doc.count || 1} time(s) there so far, sent ${doc.mode === 'manual' ? 'by its owner' : 'automatically'}.`,
-            '', '<details><summary>The report as sent</summary>', '', doc.body, '', '</details>',
+            '', '<details><summary>The report as sent</summary>', '', issueText.body, '', '</details>',
         ].join('\n');
         const comment = await github(env, token, 'POST', `${repo}/issues/${number}/comments`, {body: note});
         if (!comment.ok) return refuse(502, 'GitHub did not take the comment: ' + comment.status);
@@ -267,12 +436,12 @@ export async function file(doc, env, address) {
     // The appliance's name, so reports from one machine and from many can be told apart. Not the
     // fingerprint: until 2026-10-19 it was printed here, handing whoever read the issue the one value
     // a note on it takes.
-    const body = doc.body + `\n\n---\nAppliance \`${doc.appliance}\``;
+    const body = issueText.body + `\n\n---\nAppliance \`${doc.appliance}\``;
     let created = await github(env, token, 'POST', `${repo}/issues`,
-        {title: doc.title, body, labels: labelsFor(doc)});
+        {title: issueText.title, body, labels: labelsFor(issueText)});
     if (!created.ok && created.status === 422) {
         // A label the repository refuses is not a reason to lose the report.
-        created = await github(env, token, 'POST', `${repo}/issues`, {title: doc.title, body});
+        created = await github(env, token, 'POST', `${repo}/issues`, {title: issueText.title, body});
     }
     if (!created.ok) return refuse(502, 'GitHub did not open the issue: ' + created.status);
     const number = created.data.number;

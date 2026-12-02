@@ -269,7 +269,10 @@ serials and UUID, the coprocessor's serials, the host name and the domain, key b
 and any long run of hex digits. An address that ends a sentence, or follows a word and a colon, went out
 whole until 2026-11-06 - none of the reports published before was found with one - and a serial the
 kernel or a tool prints as "Serial Number" (a disk's) goes since the same day. The vendor's coprocessor
-build in the appliance table stays, though it reads as an address.
+build in the appliance table stays, though it reads as an address. Since 2026-12-02 the relay takes the
+IPv4, IPv6, MAC and e-mail addresses out once more before it files a report
+([relay/README.md](../relay/README.md)): each appliance runs the cleaner of its own release, and one that
+kept an IPv6 address the sentence's colon followed put an owner's address in an issue's title (#1246).
 
 At most five new reports and twenty repeats a day leave one appliance, and the relay holds each
 appliance to twenty and itself to five hundred; the owner's own Send is never refused. A report the

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, createVerify} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import worker, {validate, appJwt} from './worker.js';
+import worker, {validate, appJwt, scrub, REMOVED, evidenceDigest} from './worker.js';
 
 const {privateKey, publicKey} = generateKeyPairSync('rsa', {
     modulusLength: 2048,
@@ -392,6 +392,133 @@ await test('an issue takes ten notes a day in all, and is reopened once a day', 
             `198.51.100.${i}`);
     }
     assert.equal(notes(), 10);
+});
+
+/* ------------------------------------------------------------- the second cleaning (#1246) */
+
+// Every address here is made up or names nobody: IPv4 from the private, shared, benchmarking and
+// documentation ranges, IPv6 from 2001:db8::/32 and fe80::/10, MACs from de:ad:be:, the placeholder
+// tools/check-private-data.py allows.
+const R = REMOVED;
+
+await test('the relay takes IPv6 addresses out, link-local ones too, whatever follows them (#1246)', async () => {
+    for (const [text, expected] of [
+        // the line that published an owner's address: the sentence's colon after it
+        ['npup1: DAD detected duplicate IPv6 address 2001:db8:1::1: NS in/out/loopback=0/1/0, NA in=1',
+            `npup1: DAD detected duplicate IPv6 address ${R}: NS in/out/loopback=0/1/0, NA in=1`],
+        ['2001:db8::1', R],
+        ['2001:0db8:0000:0000:0000:0000:0000:0001', R],
+        ['2001:DB8:0:0:8:800:200C:417A', R],
+        ['the last was 2001:db8::7.', `the last was ${R}.`],
+        ['2001:db8::1, 2001:db8::2; (2001:db8::3)', `${R}, ${R}; (${R})`],
+        // link-local too, with its zone, its prefix length, a colon after it; the zone and length stay
+        ['fe80::1%pppoe0', `${R}%pppoe0`],
+        ['gateway fe80::dcad:beff:feef:1%pppoe0/64', `gateway ${R}%pppoe0/64`],
+        ['fe80::1%npup1: NS in', `${R}%npup1: NS in`],
+        ['route 2001:db8:1::/48 via fe80::1', `route ${R}/48 via ${R}`],
+        // in brackets, with a port, in an address bar
+        ['[2001:db8::1]:443', `${R}:443`],
+        ['http://[2001:db8::2]/status', `http://${R}/status`],
+        // after a word and a colon, after an ellipsis
+        ['peer:2001:db8::5 went quiet', `peer:${R} went quiet`],
+        ['then ...2001:db8::6', `then ...${R}`],
+        // an IPv4 address in its last 32 bits
+        ['::ffff:192.0.2.1 and 64:ff9b::198.51.100.7', `${R} and ${R}`],
+        // tcpdump's address and port
+        ['2001:db8::1.443 > 2001:db8::2.51234: Flags [S]', `${R}.443 > ${R}.51234: Flags [S]`],
+    ]) assert.equal(scrub(text), expected, text);
+});
+
+await test('the relay takes out IPv4 addresses but those that name nobody\'s network', async () => {
+    for (const [text, expected] of [
+        ['gateway 10.0.0.40 is down', `gateway ${R} is down`],
+        ['192.168.1.1:443', `${R}:443`],
+        ['net 172.16.0.0/24', `net ${R}/24`],
+        // 198.18.0.5 stands for a public address: no rule keeps it
+        ['shared 100.64.0.9, benchmarking 198.18.0.5.', `shared ${R}, benchmarking ${R}.`],
+        ['peer:10.0.0.41,', `peer:${R},`],
+        // loopback, unspecified, link-local (the coprocessor's link) and documentation ones stay
+        ['127.0.0.1 0.0.0.0 169.254.254.2 192.0.2.1 198.51.100.7 203.0.113.9',
+            '127.0.0.1 0.0.0.0 169.254.254.2 192.0.2.1 198.51.100.7 203.0.113.9'],
+    ]) assert.equal(scrub(text), expected, text);
+});
+
+await test('the relay takes out MAC addresses in their usual notations, and e-mail addresses', async () => {
+    for (const [text, expected] of [
+        ['ether de:ad:be:ef:00:01', `ether ${R}`],
+        ['DE-AD-BE-EF-00-02 and dead.beef.0003', `${R} and ${R}`],
+        ['arp: de:ad:be:ef:00:04: moved', `arp: ${R}: moved`],
+        // after a word and a colon: one the appliance's cleaner keeps
+        ['mac:de:ad:be:ef:00:05', `mac:${R}`],
+        ['hwaddr=DE:AD:BE:EF:00:06,', `hwaddr=${R},`],
+        ['owner@example.org', R],
+        ['write to first.last+tag@mail.example.com.', `write to ${R}.`],
+        ['<mailto:someone@example.net>', `<mailto:${R}>`],
+    ]) assert.equal(scrub(text), expected, text);
+});
+
+await test('times, versions, the vendor build and what only looks like an address stay', async () => {
+    for (const text of [
+        '12:34:56', 'up at 08:26:18: done', '2026-12-02T12:34:56Z',
+        'Seen 3 time(s) between 2026-12-01 12:34:56 UTC and 2026-12-02 01:02:03 UTC.',
+        'OPNsense 26.7.1_2', 'FreeBSD 14.3-RELEASE-p5', 'os-xgs-npu 0.2.0-alpha.1.3',
+        'version 1.2.3.4.5 and 10.0.0.1.2',
+        '| Coprocessor software | vendor build 21.0.0.169, fast path 43e1f0dc (PROD) |',
+        '{"vendor_build": "21.0.0.169", "sfversion":"22.0.2.546"}',
+        'U-Boot in the flash 2019.10-10.21.01, not from the running copy\'s SDK 10.22.03',
+        'vgapci0@pci0:0:2:0: class=0x030000', 'OPNsense\\Core\\Backend::configdRun()',
+        // a longer run of pairs is not a MAC, as on the appliance
+        'id de:ad:be:ef:00:01:7f',
+        // the appliance's own markers, and the addresses that name nobody
+        '<ipv4> <ipv6> <ipv6 link-local>%pppoe0/64 <mac> <e-mail> <withheld>',
+        '::1 and :: and [::1]:8080 and ::/0', 'root@localhost', 'appliance a1b2c3d4e5f6, 0x1f',
+    ]) assert.equal(scrub(text), text);
+});
+
+await test('the issue, its note and its label carry no address, and the report lands where it did', async () => {
+    const env = environment();
+    const secrets = ['2001:db8', 'de:ad:be', '10.0.0.40', 'someone@example.net'];
+    const clean = (text) => secrets.every((secret) => !text.includes(secret));
+    const doc = report({
+        fingerprint: '0000000000001246', model: 'XGS 107r1 de:ad:be:ef:00:01',
+        title: '[driver] npup1: DAD detected duplicate IPv6 address 2001:db8:1::1: NS in/out/loopback=0/1/0, NA in=1',
+        body: '### What happened\n\nduplicate IPv6 address 2001:db8:1::1: NS in\n\n### Evidence\n\n```text\n'
+            + 'npup1: lladdr de:ad:be:ef:00:01, peer 10.0.0.40, mail someone@example.net\n```\n',
+    });
+    const {data} = await post(env, doc);
+    const issue = github.issues.get(data.issue);
+    assert.equal(issue.title, `[driver] npup1: DAD detected duplicate IPv6 address ${R}: NS in/out/loopback=0/1/0, NA in=1`);
+    assert.ok(clean(issue.body) && issue.labels.every(clean), issue.body);
+    assert.ok(issue.labels.includes('XGS 107r1 address removed'));
+    // the same problem from another appliance: a note on the same issue, kept under the fingerprint sent
+    const again = await post(env, {...doc, appliance: '0f0f0f0f0f0f'});
+    assert.equal(again.data.issue, data.issue);
+    assert.equal(again.data.noted, true);
+    const note = github.comments.at(-1);
+    assert.equal(note.issue, data.issue);
+    assert.ok(clean(note.body), note.body);
+    assert.match(note.body, /\(XGS 107r1 \[address removed\]\)/);
+    assert.equal((await env.REPORTS.get('fp:os-xgs-npu:0000000000001246', 'json')).issue, data.issue);
+});
+
+await test('what a confirmation confirmed is read from the report as it came', async () => {
+    const env = environment();
+    const doc = portCheck('a0a0a0a0a0a0', 'they agree');	// its evidence names a port's MAC
+    const {data} = await post(env, doc);
+    assert.ok(!github.issues.get(data.issue).body.includes('mac = 00:00:00:00:00:01'));
+    assert.notEqual(await evidenceDigest(scrub(doc.body)), await evidenceDigest(doc.body));
+    assert.deepEqual(confirmedKeys(env),
+        [`confirmed:os-xgs-npu:0000000000000812:a0a0a0a0a0a0:${await evidenceDigest(doc.body)}`]);
+});
+
+await test('a title and a body as long as a report may be stay within it, markers and all', async () => {
+    const env = environment();
+    const {data} = await post(env, report({
+        fingerprint: '0000000000012460', title: '10.0.0.1 '.repeat(22), body: '10.0.0.1 '.repeat(6000),
+    }));
+    const issue = github.issues.get(data.issue);
+    assert.ok(issue.title.length <= 200 && !issue.title.includes('10.0.0.1'));
+    assert.ok(issue.body.length <= 60000 + 40 && !issue.body.includes('10.0.0.1'));
 });
 
 await test('wrong method, wrong path, too large, not JSON', async () => {
