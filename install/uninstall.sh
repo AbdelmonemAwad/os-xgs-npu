@@ -280,7 +280,9 @@ rm -f "${PREFIX}/etc/devd/xgs-bridge.conf"
 /usr/sbin/service devd restart > /dev/null 2>&1 || true
 rm -f "${PREFIX}/opnsense/scripts/xgs/merge_ui_translations.py" "${PREFIX}/etc/rc.syshook.d/start/63-xgs-i18n" \
     "${PREFIX}/share/pkg/triggers/os-xgs-npu.ucl"
-rm -f "${PREFIX}/share/os-xgs-npu/installed.json" "${PREFIX}/share/os-xgs-npu/manifest.sha256"
+rm -f "${PREFIX}/share/os-xgs-npu/installed.json" "${PREFIX}/share/os-xgs-npu/manifest.sha256"     "${PREFIX}/share/os-xgs-npu/manifest.sources"
+# What an install set aside of the installation before it (install/manifest.sh): the plugin's own files.
+rm -rf /var/db/os-xgs-npu/set-aside
 rm -rf /var/db/os-xgs-npu/update
 # The problem reporter: the script, its hooks, its place in OPNsense's status, and its queue. Its
 # cron entry goes when the crontab is next written without xgs.inc, below.

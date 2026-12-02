@@ -31,9 +31,9 @@
 # the moment to fetch, build, install and stamp. Then one reboot brings everything up together.
 #
 # This script is that moment, made automatic. It is driven from rc.syshook.d/upgrade/20-octep, which
-# OPNsense's firmware upgrade runs between installing the packages and applying the kernel, and from
-# a cron entry every five minutes. It is also safe to run by hand at any time: when the stamp already
-# matches the kernel to follow it does nothing at all.
+# OPNsense's major upgrade runs between installing the packages and applying the kernel, from a cron
+# entry every five minutes, and from stop/20-octep at the reboot after any update. It is also safe to
+# run by hand at any time: when the stamp already matches the kernel to follow it does nothing at all.
 #
 #	sh install/kernel-follow.sh                  follow the kernel the next boot will use
 #	DRY=1 sh install/kernel-follow.sh            say what it would do and change nothing
@@ -154,21 +154,23 @@ warn() {
 # WHERE IT IS, AND WHY BOTH PLACES MATTER. This was worked out by reading OPNsense's own update path
 # rather than assumed, after the first version of this script assumed wrongly:
 #
-#	/usr/local/opnsense/scripts/firmware/upgrade.sh
+#	/usr/local/opnsense/scripts/firmware/upgrade.sh, a major upgrade
 #	    opnsense-update -u                    the packages
-#	    rc.syshook upgrade                    <-- the only hook level anything calls
+#	    rc.syshook upgrade                    <-- the upgrade hook
 #	    opnsense-update -K -c ; -K            the pending kernel is applied to /boot HERE
 #	    reboot
 #
 # So at the hook, the new kernel is downloaded but is NOT yet in /boot - it is a set waiting in
 # ${PENDINGDIR} with a marker beside it - and after it is applied the reboot follows with no hook in
-# between. Reading only /boot/kernel/kernel is therefore too late at the one place we are called, and
-# reading only the staged set misses the window cron has to work with. Both, staged first.
+# between. Reading only /boot/kernel/kernel is therefore too late at the hook, and reading only the
+# staged set misses the window cron has to work with. Both, staged first. Any other update
+# (update.sh) runs no upgrade hook: `opnsense-update -bk` puts the kernel straight into /boot, where
+# cron and the stop hook find it.
 #
 # A note on the `update` hook level, because it looks like the obvious home for this and is not: the
-# directory rc.syshook.d/update exists and OPNsense ships a script in it, and nothing on this
-# appliance passes `update` to rc.syshook. The callers pass facility, stop, start, monitor, upgrade,
-# import, early and carp. A hook placed there is read by nobody.
+# opnsense package's +POST_INSTALL calls it while the packages are installed, before update.sh fetches
+# the base and the kernel, so the kernel to follow is not on the disk there yet. Until 2026-12-02 this
+# said that nothing passes `update` to rc.syshook; it was wrong (rc.syshook.d/upgrade/20-octep).
 
 : ${WORKPREFIX:=/var/cache/opnsense-update}
 : ${PENDINGDIR:=${WORKPREFIX}/.sets.pending}

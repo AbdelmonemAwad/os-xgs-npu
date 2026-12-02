@@ -7,11 +7,12 @@
 # WHY THIS IS A CRON ENTRY AND NOT ONLY A HOOK.
 #
 # The first version of this work put the follower in rc.syshook.d/update, on the reading that
-# OPNsense runs that directory after an update installs its packages. The directory exists and
-# OPNsense ships a script in it - and on this appliance nothing calls that level. The callers of
-# rc.syshook pass facility, stop, start, monitor, upgrade, import, early and carp. There is no
-# `update`. A hook placed there is read by nobody, which is the most expensive kind of wrong: it
-# looks like a guarantee and it is a file.
+# OPNsense runs that directory after an update installs its packages. It does: the opnsense package's
+# +POST_INSTALL calls that level. But it calls it while the packages are being installed, before the
+# update fetches the base and the kernel (scripts/firmware/update.sh), so the kernel the next boot uses
+# is not on the disk there yet; and the level that sees a staged kernel, `upgrade`, is called only on a
+# major upgrade (upgrade.sh). Until 2026-12-02 this said that nothing calls `update` at all, which was
+# wrong (rc.syshook.d/upgrade/20-octep has both paths).
 #
 # So the guarantee is here instead, where it depends on cron and on nothing else. Every five minutes,
 # kernel-follow.sh compares the kernel on disk with the stamp beside the installed module. When they
@@ -26,10 +27,12 @@
 # reboot is the operator's, and it is normally minutes to hours away, not seconds. Five minutes fits
 # inside that comfortably and costs two file reads when there is nothing to do.
 #
-# IT IS NOT THE ONLY THING. The update hook is still installed in case a future OPNsense calls that
-# level, the bring-up script still refuses a mismatched module rather than loading one silently, and
-# it will fall back to the previous module when that one's stamp is an exact match for the running
-# kernel. This entry is the layer that does not need anyone's cooperation.
+# IT IS NOT THE ONLY THING. The upgrade hook runs the follower on a major upgrade, the stop hook
+# (stop/20-octep) at the reboot that follows any update, the bring-up script still refuses a
+# mismatched module rather than loading one silently, and it will fall back to the previous module
+# when that one's stamp is an exact match for the running kernel. This entry is the layer that does
+# not need anyone's cooperation. (Until 2026-12-02 this named an update hook kept "in case a future
+# OPNsense calls that level"; none has been installed since the upgrade hook replaced it.)
 #
 # AND IF IT MISSES THE WINDOW ENTIRELY - an update and an immediate reboot inside one interval - the
 # refusal at boot is still what happens, which is the behaviour that was always there. What this

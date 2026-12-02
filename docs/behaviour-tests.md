@@ -69,7 +69,9 @@ What makes a good one:
   a tar of `/conf/backup` before `state`, in `/root/behaviour-keep` (`--keep`), and puts back what the
   test did not: `config.xml` by a copy and a rename, with nothing reloaded, and the backups as they
   were - a backup made by a save the test put back is not a failure. The copy is taken away once the
-  appliance is back; the empty `/root/behaviour-keep` and the lock file `/tmp/behaviour.lock` stay.
+  appliance is back, and after the last test the empty `/root/behaviour-keep` and the lock file
+  `/tmp/behaviour.lock` go too, from a step that holds the lock (until 2026-12-02 they stayed); a
+  copy the runner could not put back stays, with its directory.
 - **Short.** A step that takes longer than `--timeout` (300 seconds unless it is given) is cut on the
   appliance, or by the runner itself with `--local`.
 - **Nothing left running.** `timeout` on the appliance waits for every process the step started, and

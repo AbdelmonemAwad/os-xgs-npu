@@ -29,6 +29,9 @@ WHAT IS LOOKED AT, and nothing else (docs/problem-reports.md lists it for the ow
     recorded as the cause of the reset (scripts/xgs/reset_reason.py);
   - the coprocessor's driver: attached on a board that has one, and ready ten minutes after boot;
   - its heartbeat with the fast path: taken as stopped since boot (scripts/xgs/fastpath.py);
+  - the front ports' counters at each look, kept for the last hour and for the boot before, and a front
+    port with its link and an address of its own that has received nothing for ten minutes while
+    sending (#1238);
   - the driver module's kernel stamp against the running kernel;
   - the last update of this plugin, and a fan incident of os-fanctl.
 Each part is looked at only when it is installed, and each one's reports go to its own repository.
@@ -401,8 +404,12 @@ MAC = re.compile(r'(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0
 # out whole when a dot after the address kept it. What keeps a longer dotted number - 1.2.3.4.5 - is
 # a digit beyond the dot, on either side. An IPv6 address may follow a word and a colon ("peer:..."),
 # which kept it whole as well; a match that is not an address is put back by address() either way.
+# And it may be followed by a colon that is the sentence's, as the kernel's duplicate-address line
+# has it ("duplicate IPv6 address fd00::1: NS in/out..."): until 2026-12-02 such an address went out
+# whole (#1246); the colon is matched with it and address() puts it back. A colon followed by more of
+# the token still keeps it from matching, as before.
 IPV4 = re.compile(r'(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?(?!\.?\d)')
-IPV6 = re.compile(r'(?<![\w.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[\w.]+)?(?:/\d{1,3})?(?![\w:])')
+IPV6 = re.compile(r'(?<![\w.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[\w.]+)?(?:/\d{1,3})?(?!\w)(?!:[\w:])')
 # A disk's or a module's serial as the kernel and the tools print it, "Serial Number S3Z9...": the
 # machine's own serials are taken out by name, a disk's are not known by name (the support bundle's
 # dmesg.txt carried them).
@@ -501,13 +508,17 @@ def address(match, label):
     A link-local one made from a MAC is said to be link-local and keeps its zone and prefix length -
     fe80::...%pppoe0/64 becomes <ipv6 link-local>%pppoe0/64 - so the line still says what it was."""
     text = match.group(0)
+    tail = ''
     kept = kept_address(text)
+    if kept is None and text.endswith(':') and label == '<ipv6>':
+        text, tail = text[:-1], ':'		# the sentence's colon, not the address's (#1246)
+        kept = kept_address(text)
     if kept is None or kept:
-        return text
+        return match.group(0)
     bare = text.split('%')[0].split('/')[0]
     if label == '<ipv6>' and ipaddress.ip_address(bare).is_link_local:
-        return '<ipv6 link-local>' + text[len(bare):]
-    return label
+        return '<ipv6 link-local>' + text[len(bare):] + tail
+    return label + tail
 
 
 def normalise(text):
@@ -562,18 +573,30 @@ def installed(name):
     }
 
 
+# The plugin's own folders. A file in one that its installer did not write is named as well, where the
+# manifest is the installer's own list of what it copied: manifest.sources beside it, since 2026-12-02
+# (install/manifest.sh, #1245). A manifest from before was every file in these folders, so none was.
+PLUGIN_FOLDERS = ('/usr/local/opnsense/scripts/xgs', '/usr/local/opnsense/scripts/octep',
+                  '/usr/local/opnsense/scripts/npuctl', '/usr/local/opnsense/mvc/app/controllers/OPNsense/XGS',
+                  '/usr/local/opnsense/mvc/app/models/OPNsense/XGS', '/usr/local/opnsense/mvc/app/views/OPNsense/XGS')
+NOT_WRITTEN_NAMED = 20
+
+
 def modified_files():
-    """The plugin's own files that differ from what its installer wrote, by name only."""
+    """The plugin's own files that differ from what its installer wrote, and those it did not write, by
+    name only."""
     manifest = read('/usr/local/share/os-xgs-npu/manifest.sha256')
     if not manifest:
         return None
     changed = []
+    listed = set()
     for line in manifest.splitlines():
         # sha256 -r: the digest, a space, the path
         digest, _, name = line.strip().partition(' ')
         name = name.strip()
         if not name:
             continue
+        listed.add(name)
         try:
             with open(path(name), 'rb') as handle:
                 now = hashlib.sha256(handle.read()).hexdigest()
@@ -582,6 +605,18 @@ def modified_files():
             continue
         if now != digest:
             changed.append(name)
+    if os.path.exists(path('/usr/local/share/os-xgs-npu/manifest.sources')):
+        others = []
+        for folder in PLUGIN_FOLDERS:
+            for top, folders, files in os.walk(path(folder)):
+                folders[:] = sorted(entry for entry in folders if entry != '__pycache__')
+                for entry in sorted(files):
+                    name = os.path.join(top, entry)[len(ROOT):] if ROOT else os.path.join(top, entry)
+                    if not entry.endswith('.pyc') and name not in listed:
+                        others.append(name)
+        changed.extend(name + ' (not from the installer)' for name in others[:NOT_WRITTEN_NAMED])
+        if len(others) > NOT_WRITTEN_NAMED:
+            changed.append('and %d more not from the installer' % (len(others) - NOT_WRITTEN_NAMED))
     return changed
 
 
@@ -1315,6 +1350,155 @@ def from_heartbeat(node, family, boot):
         # look between a reload and the next stop finds none, and the next is a new occurrence too.
         'condition': 'boot %d, %s stop(s)' % (boot, deaths),
     }]
+
+
+# A FRONT PORT THAT RECEIVES NOTHING (#1238). One boot of an XGS 136 left F1 answering nothing for 12 h
+# 43 min - its link up, its address set, its own frames going out - and a reboot cured it; #676 was the
+# same on Port1, one boot in eight. Whether its frames reached the host and were dropped there, or never
+# reached it, could not be told: the counters went with the boot. So each look keeps the front ports'
+# counters - each interface's own, and the driver's: the frames the coprocessor handed it for each front
+# port and those it could give no port (giu.rx_port, rx_untagged, rx_dropped and rx_nobuf on the ARMADA
+# family, dp.rx_untagged on the OCTEON TX) - for the last hour of this boot with its first look, and
+# the first and the last look of the boot before. A front port that has had its link and an address of
+# its own, and has counted nothing in while it sent, for SILENT_FOR seconds, is reported with them,
+# once a boot. Read only: ifconfig, netstat and sysctl; nothing is written to the ports or the driver.
+PORTS_RECORD = 'ports.json'
+PORT_LOOKS = 12			# the last hour of this boot, at the cron's five minutes
+SILENT_FOR = 600		# seconds of nothing received that make a report
+PORTS_BOOT = 'xgs.report.ports'	# kenv: which boot the record is of (kern.boottime moves when the clock steps)
+FRONT_PORT = re.compile(r'^(?:npup|oxp)\d+$')
+DRIVER_RX = ('dev.npuep.0.giu.rx_port', 'dev.npuep.0.giu.rx_untagged', 'dev.npuep.0.giu.rx_dropped',
+             'dev.npuep.0.giu.rx_nobuf', 'dev.octep.0.dp.rx_untagged', 'dev.octep.0.dp.rx_untagged_other')
+NETSTAT_KEYS = (('in', 'received-packets'), ('in_errors', 'received-errors'), ('in_dropped', 'dropped-packets'),
+                ('out', 'sent-packets'), ('out_errors', 'send-errors'))
+
+
+def port_look():
+    """The front ports now - each one's link, whether it has an address of its own (not a link-local
+    one), its counters - and the driver's receive counters; None where there is no front port."""
+    ports = {}
+    name = None
+    for line in run(['/sbin/ifconfig']).splitlines():
+        head = re.match(r'^(\S+): flags=', line)
+        if head:
+            name = head.group(1) if FRONT_PORT.match(head.group(1)) else None
+            if name:
+                ports[name] = {'link': '', 'address': False}
+            continue
+        words = line.split()
+        if not name or not words:
+            continue
+        if words[0] == 'status:':
+            ports[name]['link'] = ' '.join(words[1:])
+        elif words[0] == 'inet' or (words[0] == 'inet6' and len(words) > 1
+                                    and not words[1].lower().startswith('fe80')):
+            ports[name]['address'] = True
+    if not ports:
+        return None
+    try:
+        # not -d: with it the output drops are a second "dropped-packets" in each row (FreeBSD 15.1)
+        rows = json.loads(run(['/usr/bin/netstat', '-i', '-b', '-n', '--libxo', 'json']) or '{}')
+        rows = rows.get('statistics', {}).get('interface', [])
+    except (ValueError, AttributeError):
+        rows = []
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, dict) and row.get('name') in ports and str(row.get('network', '')).startswith('<Link'):
+            for key, field in NETSTAT_KEYS:
+                if isinstance(row.get(field), int):
+                    ports[row['name']][key] = row[field]
+    driver = {}
+    for node in DRIVER_RX:
+        for line in run(['/sbin/sysctl', node]).splitlines():
+            key, sep, value = line.partition(':')
+            if sep and value.strip().isdigit():
+                driver[key.strip()] = int(value.strip())
+    return {'at': int(time.time()), 'ports': ports, 'driver': driver}
+
+
+def port_line(look, name, boot):
+    """One look at one port, for a report."""
+    port = look.get('ports', {}).get(name)
+    if not isinstance(port, dict):
+        return '%s: %s not there' % (iso(look.get('at')), name)
+    after = ' (%d s after the boot)' % (look['at'] - boot) if boot and look.get('at', 0) >= boot else ''
+    return '%s%s: %s link %s, %s, in %s (errors %s, dropped %s), out %s (errors %s)' % (
+        iso(look.get('at')), after, name, port.get('link') or 'not read',
+        'an address' if port.get('address') else 'no address of its own',
+        port.get('in', '?'), port.get('in_errors', '?'), port.get('in_dropped', '?'),
+        port.get('out', '?'), port.get('out_errors', '?'))
+
+
+def driver_line(look, which):
+    """The driver's receive counters at one look, shortened: Port1 5, PortF1 0, rx_untagged 2 ..."""
+    driver = look.get('driver') or {}
+    if not driver:
+        return 'the driver, %s: no receive counters read' % which
+    shown = ['%s %s' % (re.sub(r'^dev\.(?:npuep|octep)\.0\.(?:giu\.rx_port\.|giu\.|dp\.)', '', key), value)
+             for key, value in sorted(driver.items())]
+    return 'the driver, %s (frames it took per front port, and those it could give no port): %s' % (
+        which, ', '.join(shown))
+
+
+def from_ports():
+    """Each look's counters kept (PORTS_RECORD); a front port that has received nothing for SILENT_FOR
+    seconds while it had its link, an address and sent, reported."""
+    look = port_look()
+    if look is None:
+        return []
+    boot = boot_time()
+    record = load(PORTS_RECORD, None)
+    if not isinstance(record, dict) or not record.get('mark') or kenv(PORTS_BOOT) != record['mark']:
+        before = None
+        if isinstance(record, dict) and record.get('recent'):
+            before = {'boot': record.get('boot'), 'first': record.get('first'), 'last': record['recent'][-1]}
+        mark = '%d.%d' % (boot, os.getpid())
+        run(['/bin/kenv', '%s=%s' % (PORTS_BOOT, mark)])
+        record = {'mark': mark, 'boot': boot, 'first': look, 'recent': [], 'before': before}
+    record['recent'] = (record.get('recent') or [])[-(PORT_LOOKS - 1):] + [look]
+    save(PORTS_RECORD, record)
+
+    # this boot's looks, oldest first, each time once
+    looks = sorted({l['at']: l for l in [record['first']] + record['recent']}.values(), key=lambda l: l['at'])
+    problems = []
+    for name, now in sorted(look['ports'].items()):
+        if now.get('link') != 'active' or not now.get('address') or not isinstance(now.get('in'), int):
+            continue
+        # back from this look, as long as the port had its link and counted nothing more in
+        since = look
+        for earlier in reversed(looks):
+            port = earlier['ports'].get(name) or {}
+            if port.get('link') != 'active' or port.get('in') != now['in']:
+                break
+            since = earlier
+        first = since['ports'].get(name) or {}
+        if look['at'] - since['at'] < SILENT_FOR or not isinstance(first.get('out'), int)                 or not isinstance(now.get('out'), int) or now['out'] <= first['out']:
+            continue
+        minutes = (look['at'] - since['at']) // 60
+        evidence = [port_line(l, name, boot) for l in looks]
+        evidence += [driver_line(record['first'], 'at the first look of this boot'),
+                     driver_line(look, 'now')]
+        before = record.get('before') or {}
+        if before.get('first') and before.get('last'):
+            evidence += ['the boot before, from %s:' % iso(before.get('boot')),
+                         port_line(before['first'], name, before.get('boot')),
+                         port_line(before['last'], name, before.get('boot')),
+                         driver_line(before['last'], 'at its last look')]
+        problems.append({
+            'part': 'os-xgs-npu', 'kind': 'port-silent',
+            'title': '%s has had its link and an address and has received nothing for %d minutes' % (name, minutes),
+            'summary': ('%s has its link up and an address of its own, and sent %d frame(s) in the last %d '
+                        'minutes, and counted none in (#1238). Its counters at each look of this boot are '
+                        'below, with the driver\'s: the frames the coprocessor handed it for each front port, '
+                        'and those it could give no port - which tell a frame that reached the host and was '
+                        'dropped there from one that never reached it.'
+                        % (name, now['out'] - first['out'], minutes)),
+            'evidence': evidence,
+            'evidence_lines': len(evidence),
+            'signature': 'port silent ' + name,
+            # once a boot: the record of the boot before is in the next one's report
+            'condition': 'boot %s' % record['mark'],
+        })
+    return problems
 
 
 def confirmed_table(result):
@@ -2055,6 +2239,7 @@ def collect(at_boot=False):
         crashes = load('crashes.json', [])
         problems = resets + from_logs(parts, cursor, first_run) + from_php(parts, cursor, first_run)
         problems += from_update(cursor) + from_fanctl(parts) + from_driver() + from_untested_model() + from_module() + from_crash(crashes)
+        problems += from_ports()
         save('cursor.json', cursor)
         save('crashes.json', crashes[-50:])
         # What held at the last look, to tell a condition that still holds from one that came back
