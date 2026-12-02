@@ -627,8 +627,9 @@ jobs:
       # Every plugin's source files open with their SPDX and copyright lines (plugin-headers.yml): a
       # made-up plugin passes with each kind of file the plugins hold, and fails naming the file when
       # either line is taken out; OPNsense's old form is put right with the licence's text kept, and a
-      # licence of three clauses or another holder's file is refused (2026-12-02).
-      # tools/test-check-headers.py.
+      # licence of three clauses or another holder's file is refused (2026-12-02). And the origin lines
+      # --origin asks for and --write puts under the author's line, in every kind's comment style (the
+      # same day; not asked by default until every repository carries them). tools/test-check-headers.py.
       - name: The plugins' source headers
         run: python3 tools/test-check-headers.py
 
