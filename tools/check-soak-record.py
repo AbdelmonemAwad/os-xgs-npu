@@ -6,13 +6,19 @@
     python3 tools/check-soak-record.py     checks.yml, on a pull request; on any other event it says so and passes
 
 THE CONNECTION PATH. The files the connection table, its closing check and the ARMADA front ports' rings
-are written in (PATHS below). A fault there does not show in a short test: a change that passed every
-check and every lab point of its own refused ordinary FINs and RSTs once a connection table under load
-held tens of thousands of connections - 312,782 refused against 17,411 passed in two hours, connections
-left half closed, new ones stalled - and was seen only in a long run with many connections.
+are written in, and where each driver asks pf whether a connection may go to hardware (PATHS below).
+The OCTEON TX driver's header, octep.h, holds its connection entry, the entry's budget and the closing
+check's fields beside everything else of the driver - its registers, its IPsec, its temperatures: a
+change to it is soaked when a line it adds or takes away names the connection table or the closing
+check (conn, closing, flow, cand, tcp_seg), or when its lines cannot be read. A fault there does not
+show in a short test: a change that passed every check and every lab point of its own refused ordinary
+FINs and RSTs once a connection table under load held tens of thousands of connections - 312,782
+refused against 17,411 passed in two hours, connections left half closed, new ones stalled - and was
+seen only in a long run with many connections.
 
 WHAT IT ASKS. A change to one of those files is soaked before it is merged: 30 minutes or more of
-connections opened and closed without a pause, hundreds of thousands of them, beside long-lived streams,
+connections opened and closed without a pause, hundreds of thousands of them, beside connections that
+live a few seconds - long enough to be made in hardware and closed there - and long-lived streams,
 through an appliance of each family whose files the change touches, read every minute - the closings
 the driver refused, whether each front port still receives, how full the connection table is, the
 coprocessor's memory and the appliance's health. The soak ends with one line for the pull request's
@@ -35,7 +41,7 @@ push would never be read. The event's body where the API cannot be asked (no tok
 
 WHICH FILES. What the checked-out merge commit changes against its first parent (checkout's
 fetch-depth: 2), which is what the pull request changes on its base; where the commit has one parent,
-the API's list of the pull request's files.
+the API's list of the pull request's files, with each file's patch for octep.h's lines.
 """
 
 import fnmatch
@@ -51,13 +57,22 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS_PY = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'models.py')
 
-# pattern, family, what it holds
+# pattern, family, what it holds, and for a file that holds more than the path: the changed lines that
+# make it the path's (None: any change is)
+TABLE_LINES = re.compile(r'conn|closing|flow|cand|tcp_seg', re.I)
 PATHS = (
-    ('contrib/npuep/npuflow*', 'armada', "the ARMADA driver's connection table and its closing check"),
+    ('contrib/npuep/npuflow*', 'armada', "the ARMADA driver's connection table and its closing check", None),
     ('contrib/npuep/npugiu.c', 'armada',
-     "the ARMADA front ports' rings, where a FIN or a RST is held for the closing check"),
-    ('contrib/octep/octep_dp*', 'octeontx', "the OCTEON TX datapath: its connection table and its closing check"),
-    ('contrib/octep/octep_flow*', 'octeontx', "the OCTEON TX connection table"),
+     "the ARMADA front ports' rings, where a FIN or a RST is held for the closing check", None),
+    ('contrib/npuep/npupf.c', 'armada', "where the ARMADA driver asks pf whether a connection may go to hardware",
+     None),
+    ('contrib/octep/octep_dp*', 'octeontx', "the OCTEON TX datapath: its connection table and its closing check",
+     None),
+    ('contrib/octep/octep_flow*', 'octeontx', "the OCTEON TX connection table", None),
+    ('contrib/octep/octep_pf.c', 'octeontx',
+     "where the OCTEON TX driver asks pf whether a connection may go to hardware", None),
+    ('contrib/octep/octep.h', 'octeontx',
+     "the OCTEON TX driver's header, lines that name its connection table or closing check", TABLE_LINES),
 )
 FAMILY = {'armada': 'the ARMADA family (npuep)', 'octeontx': 'the OCTEON TX family (octep)'}
 MINUTES = 30
@@ -92,13 +107,22 @@ def members(family, models):
                             key=lambda m: (int(re.sub(r'\D', '', m)), m)))
 
 
-def touched(files):
-    """{family: [(file, what it holds)]} for the files of the connection path among those changed."""
+def diff_lines(patch):
+    """The lines a unified diff adds or takes away, without their sign or the files' header lines."""
+    return [line[1:] for line in (patch or '').splitlines()
+            if line[:1] in ('+', '-') and not line.startswith(('+++ ', '--- '))]
+
+
+def touched(files, lines_of=None):
+    """{family: [(file, what it holds)]} for the files of the connection path among those changed.
+    lines_of(name) gives a file's changed lines, or None where they cannot be read: such a file counts."""
     found = {}
     for name in files:
-        for pattern, family, what in PATHS:
+        for pattern, family, what, lines in PATHS:
             if fnmatch.fnmatchcase(name, pattern):
-                found.setdefault(family, []).append((name, what))
+                changed = lines_of(name) if (lines is not None and lines_of) else None
+                if lines is None or changed is None or any(lines.search(x) for x in changed):
+                    found.setdefault(family, []).append((name, what))
                 break
     return found
 
@@ -138,9 +162,9 @@ def records(body, models):
     return out
 
 
-def judge(files, body, models):
+def judge(files, body, models, lines_of=None):
     """(passed, lines to print) for a pull request's changed files and body."""
-    need = touched(files)
+    need = touched(files, lines_of)
     if not need:
         return True, ['no file of the connection path changed: no soak record needed']
     lines = []
@@ -186,7 +210,8 @@ def api(path):
 
 
 def changed_files(repo, number):
-    """The files the pull request changes: the merge commit's against its first parent, or the API's list."""
+    """The files the pull request changes, how they were read, and a reader of a file's changed lines: the
+    merge commit's against its first parent, or the API's list with each file's patch."""
     try:
         parents = subprocess.run(['git', 'rev-list', '--parents', '-n', '1', 'HEAD'], capture_output=True,
                                  text=True, timeout=60).stdout.split()
@@ -194,15 +219,24 @@ def changed_files(repo, number):
             diff = subprocess.run(['git', 'diff', '--name-only', parents[1], parents[0]], capture_output=True,
                                   text=True, timeout=60)
             if diff.returncode == 0:
-                return [f for f in diff.stdout.splitlines() if f], 'the merge commit against its base'
+                def lines_of(name):
+                    try:
+                        d = subprocess.run(['git', 'diff', '-U0', parents[1], parents[0], '--', name],
+                                           capture_output=True, text=True, timeout=60)
+                    except (OSError, subprocess.SubprocessError):
+                        return None
+                    return diff_lines(d.stdout) if d.returncode == 0 else None
+                return [f for f in diff.stdout.splitlines() if f], 'the merge commit against its base', lines_of
     except (OSError, subprocess.SubprocessError):
         pass
-    files, page = [], 1
+    files, patches, page = [], {}, 1
     while True:
         batch = api('/repos/%s/pulls/%d/files?per_page=100&page=%d' % (repo, number, page))
-        files.extend(f['filename'] for f in batch)
+        for f in batch:
+            files.append(f['filename'])
+            patches[f['filename']] = diff_lines(f['patch']) if f.get('patch') else None
         if len(batch) < 100 or page >= 30:
-            return files, 'the pull request\'s files (API)'
+            return files, 'the pull request\'s files (API)', patches.get
         page += 1
 
 
@@ -222,11 +256,11 @@ def main():
         payload = json.load(f)
     pr = payload['pull_request']
     repo = os.environ.get('GITHUB_REPOSITORY') or payload['repository']['full_name']
-    files, how = changed_files(repo, int(pr['number']))
+    files, how, lines_of = changed_files(repo, int(pr['number']))
     print('%d files changed (%s)' % (len(files), how))
     body, where = current_body(repo, int(pr['number']), pr.get('body'))
     print('the body read %s' % where)
-    passed, lines = judge(files, body, families())
+    passed, lines = judge(files, body, families(), lines_of)
     print('\n'.join(lines))
     return 0 if passed else 1
 

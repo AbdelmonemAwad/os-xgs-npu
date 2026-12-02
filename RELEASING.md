@@ -124,13 +124,17 @@ A fault found once is given a check that would have caught it, where it can be c
   handler that refuses kldunload once an IPsec association's transform points into the module, and
   npuep's reload.sh to asking before it unloads anything (pull request 830, issue 1230).
 - **On a change to the connection path, before the merge:** either driver's connection table and its
-  closing check (`contrib/npuep/npuflow.c`, `contrib/octep/octep_dp.c`) and the ARMADA front ports'
-  rings (`contrib/npuep/npugiu.c`) are soaked on a lab appliance of each family the change touches: 30
-  minutes or more of connections opened and closed without a pause - hundreds of thousands of them -
-  beside long-lived streams, read every minute for the closings the driver refused, a front port that
-  stops receiving, how full the connection table is, the coprocessor's memory and the appliance's
-  health. The test machine's adapters are checked first, five minutes each at line rate, so a fault of
-  the bench is not taken for the appliance's. The soak ends with one line, `Soak record: PASS - XGS 136
+  closing check (`contrib/npuep/npuflow.c`, `contrib/octep/octep_dp.c`), where each driver asks pf
+  whether a connection may go to hardware (`contrib/npuep/npupf.c`, `contrib/octep/octep_pf.c`), the
+  lines of `contrib/octep/octep.h` that name the connection table or the closing check, and the ARMADA
+  front ports' rings (`contrib/npuep/npugiu.c`) are soaked on a lab appliance of each family the change
+  touches: 30 minutes or more of connections opened and closed without a pause - hundreds of thousands
+  of them - beside connections that live a few seconds, long enough to be made in hardware and closed
+  there, and long-lived streams, read every minute for the closings the driver refused, a front port
+  that stops receiving, how full the connection table is, the coprocessor's memory and the appliance's
+  health. A soak that leaves the connection table nearly empty says nothing of it and is not a pass.
+  The test machine's adapters are checked first, five minutes each at line rate, and again after the
+  soak, so a fault of the bench is not taken for the appliance's. The soak ends with one line, `Soak record: PASS - XGS 136
   (...), 30 min, ... connections, ...`, which goes into the pull request's body, and
   `tools/check-soak-record.py` refuses a pull request that changes these files without one, or with one
   that failed. A fix for issue 679 passed every check and every short lab point, and refused ordinary

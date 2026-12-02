@@ -57,6 +57,34 @@ check('npuep.c, octep.c, a page, a tool: none', csr.touched(
     ['contrib/npuep/npuep.c', 'contrib/octep/octep.c', 'docs/npuep/flows.md', 'tools/test-flows.py',
      'src/opnsense/scripts/xgs/flows.py', 'contrib/npuep/npunwa.c']), {})
 check('a file beside, not under: none', csr.touched(['other/contrib/npuep/npuflow.c']), {})
+check('npupf.c (the ARMADA driver asks pf) needs a soak', sorted(csr.touched(['contrib/npuep/npupf.c'])), ['armada'])
+check('octep_pf.c (the OCTEON TX driver asks pf) needs a soak', sorted(csr.touched(['contrib/octep/octep_pf.c'])),
+      ['octeontx'])
+# octep.h: by the lines changed
+PATCH_TABLE = ('--- a/contrib/octep/octep.h\n+++ b/contrib/octep/octep.h\n@@ -2283 +2283 @@\n'
+               '-#define\tOCTEP_CONN_BUDGET\t504\n+#define\tOCTEP_CONN_BUDGET\t584\n')
+PATCH_IPSEC = ('--- a/contrib/octep/octep.h\n+++ b/contrib/octep/octep.h\n@@ -900 +900,2 @@\n'
+               '-#define\tOCTEP_SA_MAX\t1024\n+#define\tOCTEP_SA_MAX\t2048\n+/* the engine\'s associations */\n')
+check('a patch read: its lines without sign or header', csr.diff_lines(PATCH_TABLE),
+      ['#define\tOCTEP_CONN_BUDGET\t504', '#define\tOCTEP_CONN_BUDGET\t584'])
+check("octep.h, the connection entry's budget changed: a soak", sorted(csr.touched(
+    ['contrib/octep/octep.h'], {'contrib/octep/octep.h': csr.diff_lines(PATCH_TABLE)}.get)), ['octeontx'])
+check("octep.h, the closing check's field: a soak", sorted(csr.touched(
+    ['contrib/octep/octep.h'], {'contrib/octep/octep.h': ['\tuint8_t\t\t cl_seen;\t/* a FIN reached the host */',
+                                                          '/* the closing task judges it */']}.get)), ['octeontx'])
+check('octep.h, IPsec lines only: none', csr.touched(
+    ['contrib/octep/octep.h'], {'contrib/octep/octep.h': csr.diff_lines(PATCH_IPSEC)}.get), {})
+check('octep.h, its lines not readable: a soak (the safe side)', sorted(csr.touched(
+    ['contrib/octep/octep.h'], lambda name: None)), ['octeontx'])
+check('octep.h with no reader of lines at all: a soak', sorted(csr.touched(['contrib/octep/octep.h'])), ['octeontx'])
+check('a file of the path is never filtered by its lines', sorted(csr.touched(
+    ['contrib/octep/octep_dp.c'], {'contrib/octep/octep_dp.c': ['/* a comment */']}.get)), ['octeontx'])
+check('octep.h IPsec-only beside npuflow.c: the ARMADA soak alone passes', csr.judge(
+    ['contrib/octep/octep.h', 'contrib/npuep/npuflow.c'], LINE136, MODELS,
+    {'contrib/octep/octep.h': csr.diff_lines(PATCH_IPSEC)}.get)[0], True)
+check('octep.h naming the table beside npuflow.c: the ARMADA soak alone does not', csr.judge(
+    ['contrib/octep/octep.h', 'contrib/npuep/npuflow.c'], LINE136, MODELS,
+    {'contrib/octep/octep.h': csr.diff_lines(PATCH_TABLE)}.get)[0], False)
 check('nothing of the path: passes without a line', passed(['README.md', 'contrib/npuep/npuep.c'], ''), True)
 
 # the lines
@@ -114,7 +142,7 @@ try:
             os.environ.pop('GH_TOKEN', None)
             os.environ.pop('GITHUB_TOKEN', None)
             real = csr.changed_files
-            csr.changed_files = lambda repo, number: (['contrib/npuep/npuflow.c'], 'made up')
+            csr.changed_files = lambda repo, number: (['contrib/npuep/npuflow.c'], 'made up', None)
             try:
                 check('a pull request, its body from the event (%s)' % ('a line' if want == 0 else 'none'),
                       csr.main(), want)
