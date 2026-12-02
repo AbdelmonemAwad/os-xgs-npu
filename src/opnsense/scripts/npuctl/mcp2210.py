@@ -317,6 +317,7 @@ def show(st):
 def main(argv):
     if len(argv) < 2:
         print(__doc__.strip())
+        print('mcp2210.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)')
         return 2
     cmd = argv[1]
 

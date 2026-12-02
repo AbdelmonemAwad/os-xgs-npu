@@ -450,7 +450,9 @@ def check(tree):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog='run.py', description='Run a plugin\'s behaviour tests on an appliance.')
+    ap = argparse.ArgumentParser(prog='run.py', description='Run a plugin\'s behaviour tests on an appliance.',
+                                 epilog='run.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('tree', help='the plugin\'s tree')
     ap.add_argument('box', nargs='?', help='the appliance, as ssh is given it')
     ap.add_argument('--check', action='store_true', help='check the tests\' headers and syntax, no box')

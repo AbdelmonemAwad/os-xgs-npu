@@ -495,4 +495,5 @@ if __name__ == '__main__':
     if what == 'show':
         sys.exit(show())
     print(__doc__.split('\n\n')[1], file=sys.stderr)
+    print('fastpath.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)', file=sys.stderr)
     sys.exit(64)

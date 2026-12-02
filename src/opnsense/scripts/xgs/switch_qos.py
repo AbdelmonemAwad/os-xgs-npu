@@ -1417,6 +1417,7 @@ def shown(assembly, family, ports, res):
 
 def usage():
     print(__doc__.split('THE SETTINGS FILE')[0].strip().split('\n\n', 1)[1], file=sys.stderr)
+    print('switch_qos.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)', file=sys.stderr)
     return 64
 
 

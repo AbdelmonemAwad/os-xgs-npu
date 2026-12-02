@@ -60,6 +60,7 @@ set -u
 
 usage() {
 	echo "usage: ${0##*/} init|clear|line1 TEXT|line2 TEXT|say TOP BOTTOM|raw 0xNN" >&2
+	echo "panel.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2
 	exit 2
 }
 

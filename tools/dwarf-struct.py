@@ -70,16 +70,19 @@ def members(cu, die, indent, base):
             members(cu, td, indent + 4, base + off)
 
 
+ORIGIN = 'dwarf-struct.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)'
+
+
 def main(argv):
     if len(argv) < 3:
-        sys.exit(__doc__)
+        sys.exit(__doc__ + ORIGIN)
     path = argv[1]
     mode = 'struct'
     want = argv[2]
     if want in ('--list', '--enum'):
         mode = want[2:]
         if len(argv) < 4:
-            sys.exit(__doc__)
+            sys.exit(__doc__ + ORIGIN)
         want = argv[3]
 
     with open(path, 'rb') as fh:

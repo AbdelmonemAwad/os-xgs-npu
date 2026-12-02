@@ -260,7 +260,9 @@ def sweep(call, clock=now, dry_run=False, say=print):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description=__doc__.split('\n')[0],
+                                epilog='answered.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--sweep', action='store_true')
     p.add_argument('--number', type=int)
     p.add_argument('--dry-run', action='store_true')

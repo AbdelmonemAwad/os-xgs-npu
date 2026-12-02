@@ -504,7 +504,9 @@ def kept(root, name, after, before, compat, board, dry):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
+                                 epilog='record-update.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--name', required=True, help="how the pages call the appliance, e.g. 'the second XGS 3300'")
     ap.add_argument('--after', required=True, help="collect-update-record.sh's output after the update")
     whence = ap.add_mutually_exclusive_group(required=True)

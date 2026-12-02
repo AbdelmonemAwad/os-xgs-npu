@@ -52,7 +52,7 @@ while [ $# -gt 0 ]; do
 	-z) sysctl "$DEV".rpc.counters_clear=1 > /dev/null || {
 		echo "the coprocessor did not take the clear (rpc.counters_clear)" >&2; exit 1; }
 	    sleep 2 ;;
-	*) echo "usage: $(basename "$0") [-z] [-a | -s FILE | -d FILE]" >&2; exit 2 ;;
+	*) echo "usage: $(basename "$0") [-z] [-a | -s FILE | -d FILE]" >&2; echo "octep-fpcnt.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 2 ;;
 	esac
 	shift
 done

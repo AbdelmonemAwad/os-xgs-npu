@@ -56,7 +56,7 @@ KV=0
 case ${1:-} in
 '') ;;
 -k) KV=1 ;;
-*) echo "usage: ftw-status.sh [-k]" >&2; exit 64 ;;
+*) echo "usage: ftw-status.sh [-k]" >&2; echo "ftw-status.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 64 ;;
 esac
 
 none() {

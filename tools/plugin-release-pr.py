@@ -279,7 +279,9 @@ def report(repo, sha):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p = argparse.ArgumentParser(description=__doc__.split('\n')[0],
+                                epilog='plugin-release-pr.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--dry-run', action='store_true')
     a = p.parse_args()
     next_version, found = plan()

@@ -1,0 +1,67 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+name: plugin headers
+
+# For a plugin of the family: every source file it tracks opens with its SPDX line and its author's
+# copyright line, "Copyright (c) 2026 Abdelmonem Awad", in the file's own comment style, within its
+# first lines. A file without them fails the job and is named; tools/check-headers.py, at
+# os-xgs-npu's main, does the reading, and its docstring says which files are source.
+#
+# A plugin's checks.yml calls it as a job of its own:
+#
+#   headers:
+#     uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-headers.yml@main
+#     with:
+#       exclude: |
+#         src/opnsense/scripts/demo/vendored/*
+#
+# With no input, every source file. A file of another author's, kept under its own notice, is left
+# out by a glob a line.
+
+on:
+  workflow_call:
+    inputs:
+      exclude:
+        description: "Files left out, a glob a line, against the path from the plugin's root: another author's, under its own notice."
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  headers:
+    name: every source file's SPDX and copyright lines
+    runs-on: ubuntu-latest
+    steps:
+      # the plugin, the repository whose checks.yml called this
+      - uses: actions/checkout@v7
+        with:
+          path: plugin
+          persist-credentials: false
+
+      # the check, as main has it, and add-copyright.py, whose kind() it reads files by
+      - uses: actions/checkout@v7
+        with:
+          repository: AbdelmonemAwad/os-xgs-npu
+          ref: main
+          path: source
+          persist-credentials: false
+          sparse-checkout: |
+            tools/add-copyright.py
+            tools/check-headers.py
+          sparse-checkout-cone-mode: false
+
+      - name: Every source file carries its SPDX and copyright lines
+        env:
+          EXCLUDE: ${{ inputs.exclude }}
+        run: |
+          args=()
+          while IFS= read -r line; do
+            line=$(printf '%s' "${line}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+            if [ -n "${line}" ]; then args+=(--exclude "${line}"); fi
+          done <<< "${EXCLUDE}"
+          python3 source/tools/check-headers.py plugin "${args[@]}"

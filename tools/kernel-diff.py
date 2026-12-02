@@ -354,7 +354,9 @@ def report(src, old, new, dirs, old_name=None, new_name=None):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
+                                 epilog='kernel-diff.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--src', required=True, help='a clone of opnsense/src holding both commits')
     ap.add_argument('--old', required=True, help='the commit of the kernel compat.json records')
     ap.add_argument('--new', required=True, help="the commit of the new release's kernel")

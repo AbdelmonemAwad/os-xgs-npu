@@ -411,6 +411,7 @@ ping)
 	;;
 *)
 	echo "usage: $0 assign|early|start|coprocessor|trust|status|ssh [command]|ping address [count]"
+	echo "mgmt-link.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)"
 	exit 2
 	;;
 esac

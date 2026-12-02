@@ -23,6 +23,7 @@ from PIL import Image, ImageOps
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
+        print('blur-labels.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)')
         return 2
     src, dst = argv[0], argv[1]
     boxes = []

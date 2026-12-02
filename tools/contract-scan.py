@@ -473,7 +473,9 @@ def USE_NAMES(text):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0],
+                                 epilog='contract-scan.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('tree', help="the plugin's tree: its src/, install/ and pkg/")
     ap.add_argument('--core', help='opnsense/core at the release the plugin was tested with')
     ap.add_argument('--plugins', help='opnsense/plugins at the same release')

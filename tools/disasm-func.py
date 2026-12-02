@@ -99,7 +99,9 @@ def resolve(headers, addr):
 
 
 def main():
-    ap = argparse.ArgumentParser(add_help=True)
+    ap = argparse.ArgumentParser(add_help=True,
+                                 epilog='disasm-func.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dump")
     ap.add_argument("name", help="function name, a unique prefix of one, or 0xADDR")
     ap.add_argument("--calls", action="store_true", help="list the calls instead of the body")

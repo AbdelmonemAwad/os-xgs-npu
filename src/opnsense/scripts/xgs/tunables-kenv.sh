@@ -37,7 +37,7 @@
 PREFIX=${1:-}
 case ${PREFIX} in
 hw.npuep.|hw.octep.) ;;
-*) echo "usage: tunables-kenv.sh hw.npuep.|hw.octep." >&2; exit 64 ;;
+*) echo "usage: tunables-kenv.sh hw.npuep.|hw.octep." >&2; echo "tunables-kenv.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 64 ;;
 esac
 : ${KENV:=/bin/kenv}
 : ${PHP:=/usr/local/bin/php}

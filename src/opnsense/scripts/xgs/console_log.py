@@ -229,9 +229,13 @@ def noted(text):
         pass
 
 
+ORIGIN = 'console_log.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)'
+
+
 def run():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     noted('started')
+    noted(ORIGIN)
     while True:
         try:
             held = not paused() and session()
@@ -259,6 +263,7 @@ def main(what, args=()):
     elif what == 'keep':
         if len(args) != 2:
             print('usage: console_log.py keep <file> <who>', file=sys.stderr)
+            print(ORIGIN, file=sys.stderr)
             return 64
         keep(args[0], args[1])
     elif what == 'start':
@@ -291,6 +296,7 @@ def main(what, args=()):
             print('not logging the coprocessor\'s console')
     else:
         print('usage: console_log.py start|stop|status|run|keep', file=sys.stderr)
+        print(ORIGIN, file=sys.stderr)
         return 64
     return 0
 

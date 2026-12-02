@@ -586,6 +586,22 @@ jobs:
       - name: The plugins' contracts with OPNsense
         run: python3 tools/test-contract-check.py
 
+      # Every plugin's source files open with their SPDX and copyright lines (plugin-headers.yml): a
+      # made-up plugin passes with each kind of file the plugins hold, and fails naming the file when
+      # either line is taken out; OPNsense's old form is put right with the licence's text kept, and a
+      # licence of three clauses or another holder's file is refused (2026-12-02).
+      # tools/test-check-headers.py.
+      - name: The plugins' source headers
+        run: python3 tools/test-check-headers.py
+
+      # Software Heritage asked to save a repository once its release is published (released.yml,
+      # plugin-archive.yml), against a stand-in of its API: the request and its answer said; a refusal,
+      # a limit reached, a server's error, an answer that is not JSON, nobody listening - each a
+      # warning, and the exit 0: an archive's error never fails a release (2026-12-02).
+      # tools/test-software-heritage.py.
+      - name: Software Heritage asked to save a released repository
+        run: python3 tools/test-software-heritage.py
+
       # compat.json, the badges and the machine pages written from what an appliance reports after an
       # update - an XGS 3300 first, then an XGS 136, the top-level fields only once both run the new
       # kernel - and every record refused that does not hold, with no file changed; and

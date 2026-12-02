@@ -577,7 +577,9 @@ def known_gaps(text):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0],
+                                 epilog='check-family.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)',
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--list', choices=LISTS, help="print one of family.json's lists")
     ap.add_argument('--plugin', help="a plugin's checkout: check the models its files name")
     ap.add_argument('--models', action='append', default=[], metavar='PATH[:COVER]',

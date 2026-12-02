@@ -61,7 +61,8 @@ say() { echo "fchemmc (image): $*"; }
 
 case "${1:-}" in
 put)
-	[ $# -eq 2 ] || [ $# -eq 3 ] || { echo "usage: $0 put <image root> [<sys directory of the image kernel's sources>]" >&2; exit 64; }
+	[ $# -eq 2 ] || [ $# -eq 3 ] || { echo "usage: $0 put <image root> [<sys directory of the image kernel's sources>]" >&2
+	echo "image-fchemmc.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 64; }
 	IMG=${2%/}
 	SYS=${3:-}
 	SYS=${SYS%/}
@@ -188,6 +189,7 @@ settle)
 	;;
 *)
 	echo "usage: $0 put <image root> [<sys>] | settle [unknown-board]" >&2
+	echo "image-fchemmc.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2
 	exit 64
 	;;
 esac
