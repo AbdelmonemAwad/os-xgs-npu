@@ -1,0 +1,295 @@
+{
+  "repo": "os-quota",
+  "title": "Quotas",
+  "icon": "timer-sand",
+  "group": "access",
+  "order": 62,
+  "menu": {
+    "xgs": "XGS: Quotas",
+    "own": "Firewall: Quotas"
+  },
+  "screenshot": null,
+  "first_release": "2026-11-20",
+  "text": {
+    "en": {
+      "summary": "Time and volume quotas per host, user or group, counted from pf with what the coprocessor forwards, and a block at the limit.",
+      "body": [
+        "A quota is for an address, a MAC, or one of os-useridentity's users or groups: a volume, minutes of use, or both, over a cycle started again on the day chosen. Once a minute it is counted from pf's states - every byte of the host's connections, to and from the firewall too, and what the coprocessor forwards where os-xgs-npu's \"Count hardware traffic in pf\" is on.",
+        "A host over a quota goes into the table quota_over, and rules the plugin registers block its new connections; those it already has open are cut there and then, on the coprocessor first where os-xgs-npu is installed. Where os-netreport is installed, an alert goes out before the limit, at 80 % by default. Off by default."
+      ],
+      "features": [
+        [
+          "Hosts, users and groups",
+          "An IPv4 or IPv6 address, a MAC's addresses from OPNsense's host discovery, or a table of os-useridentity's."
+        ],
+        [
+          "Volume and minutes",
+          "Bytes both ways, and minutes in which the host moved more than the threshold Settings gives."
+        ],
+        [
+          "A new cycle",
+          "The count starts again on its day, or by Reset on a quota's row; a boot loses no count."
+        ],
+        [
+          "Near the limit",
+          "An alert through os-netreport when a quota reaches the share Settings gives."
+        ]
+      ],
+      "install": "Since os-xgs-npu 0.2.0-alpha.1, XGS: Updates lists it on its Plugins tab, where it is installed and updated from its signed releases, and an update of the project installs it on an appliance that never had it; nothing is updated on its own. By hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Firewall without it, and keeps the settings when run again; a copy installed this way is updated by its own self-update.py, and sh install/uninstall.sh takes it away. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "The page in a browser: its data was read through configctl quota status, the page's own backend.",
+        "A plain OPNsense: the second part ran on the two appliances only.",
+        "A group's members from a real directory: in the lab, os-useridentity's groups came from a stand-in of the directory's answer.",
+        "On the XGS 136, a user's or a group's quota in hardware, and the logon through a captive portal: both ran on the second XGS 3300 only.",
+        "Alerts by mail and by ntfy: os-netreport sent them by webhook in the lab.",
+        "IPv6 in hardware: counted as IPv4 is by the code, not measured.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why)."
+      ]
+    },
+    "ar": {
+      "summary": "حصص وقت وحجم لكل مضيف أو مستخدم أو مجموعة، تُعدّ من pf مع ما يمرّره المعالج المساعد، وحظر عند الحدّ.",
+      "body": [
+        "الحصة لعنوان، أو لعنوان MAC، أو لأحد مستخدمي os-useridentity أو مجموعاته: حجم، أو دقائق استعمال، أو كلاهما، على دورة تبدأ من جديد في اليوم المختار. وتُعدّ مرة في الدقيقة من حالات pf - كل بايت من اتصالات المضيف، ومنها ما يذهب إلى الجدار الناري نفسه ويأتي منه، وما يمرّره المعالج المساعد حيث يكون الإعداد \"Count hardware traffic in pf\" في os-xgs-npu مفعّلًا.",
+        "والمضيف الذي تجاوز حصته يدخل الجدول quota_over، وتحظر قواعد تسجّلها الإضافة اتصالاته الجديدة؛ وتُقطع اتصالاته المفتوحة في الحال، في المعالج المساعد أولًا حيث يكون os-xgs-npu مثبّتًا. وحيث يكون os-netreport مثبّتًا يُرسَل تنبيه قبل الحدّ، عند 80 % افتراضيًّا. معطّلة افتراضيًّا."
+      ],
+      "features": [
+        [
+          "المضيفون والمستخدمون والمجموعات",
+          "عنوان IPv4 أو IPv6، أو عناوين MAC من اكتشاف المضيفين في OPNsense، أو جدول من جداول os-useridentity."
+        ],
+        [
+          "الحجم والدقائق",
+          "البايتات في الاتجاهين، والدقائق التي نقل فيها المضيف أكثر من العتبة التي تعطيها Settings."
+        ],
+        [
+          "دورة جديدة",
+          "يبدأ العدّ من جديد في يومه، أو بالزر Reset في صف الحصة؛ ولا تُفقد الإعادة أيّ عدّ."
+        ],
+        [
+          "قرب الحدّ",
+          "تنبيه عبر os-netreport حين تبلغ الحصة النسبة التي تعطيها Settings."
+        ]
+      ],
+      "install": "منذ os-xgs-npu 0.2.0-alpha.1 تظهر الإضافة في تبويب Plugins في XGS: Updates، فتُثبَّت منه وتُحدَّث من إصداراتها الموقّعة، ويثبّتها تحديث المشروع على الجهاز الذي لم تكن عليه قط؛ ولا يُحدَّث شيء من تلقاء نفسه. أمّا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: فمن نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Firewall من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ والنسخة المثبّتة بهذه الطريقة تُحدَّث بسكربتها self-update.py، ويزيلها الأمر sh install/uninstall.sh. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "الصفحة في المتصفح: قُرئت بياناتها عبر configctl quota status، الخلفية التي تستعملها الصفحة نفسها.",
+        "OPNsense عادي: لم يعمل الجزء الثاني إلا على الجهازين.",
+        "أعضاء مجموعة من دليل حقيقي: جاءت مجموعات os-useridentity في المختبر من بديلٍ يحاكي جواب الدليل.",
+        "على XGS 136، حصة مستخدم أو مجموعة في العتاد، وتسجيل الدخول عبر البوابة المقيّدة: لم يعمل الاثنان إلا على جهاز XGS 3300 الثاني.",
+        "التنبيهات بالبريد وعبر ntfy: أرسلها os-netreport بخطاف ويب (webhook) في المختبر.",
+        "IPv6 في العتاد: يعدّه الكود كما يعدّ IPv4، ولم يُقَس.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why) في ملف README."
+      ]
+    },
+    "de": {
+      "summary": "Zeit- und Volumenkontingente je Host, Benutzer oder Gruppe, aus pf gezählt samt dem, was der Koprozessor weiterleitet, und eine Sperre an der Grenze.",
+      "body": [
+        "Ein Kontingent gilt für eine Adresse, eine MAC oder einen Benutzer oder eine Gruppe von os-useridentity: ein Volumen, Nutzungsminuten oder beides, über einen Zyklus, der am gewählten Tag neu beginnt. Einmal pro Minute wird aus den Zuständen von pf gezählt - jedes Byte der Verbindungen des Hosts, auch zur und von der Firewall selbst, und was der Koprozessor weiterleitet, wo \"Count hardware traffic in pf\" von os-xgs-npu an ist.",
+        "Ein Host über seinem Kontingent kommt in die Tabelle quota_over, und Regeln, die das Plugin registriert, sperren seine neuen Verbindungen; die schon offenen werden sofort getrennt, zuerst auf dem Koprozessor, wo os-xgs-npu installiert ist. Wo os-netreport installiert ist, geht vor der Grenze ein Alarm hinaus, standardmäßig bei 80 %. Standardmäßig aus."
+      ],
+      "features": [
+        [
+          "Hosts, Benutzer und Gruppen",
+          "Eine IPv4- oder IPv6-Adresse, die Adressen einer MAC aus der Host Discovery von OPNsense oder eine Tabelle von os-useridentity."
+        ],
+        [
+          "Volumen und Minuten",
+          "Bytes in beide Richtungen und Minuten, in denen der Host mehr als die Schwelle aus Settings bewegte."
+        ],
+        [
+          "Ein neuer Zyklus",
+          "Die Zählung beginnt an ihrem Tag neu oder mit Reset in der Zeile eines Kontingents; ein Neustart verliert keine Zählung."
+        ],
+        [
+          "Nahe der Grenze",
+          "Ein Alarm über os-netreport, wenn ein Kontingent den Anteil aus Settings erreicht."
+        ]
+      ],
+      "install": "Seit os-xgs-npu 0.2.0-alpha.1 steht es in XGS: Updates im Reiter Plugins, wo es aus seinen signierten Releases installiert und aktualisiert wird, und ein Update des Projekts installiert es auf einer Appliance, die es nie hatte; nichts wird von selbst aktualisiert. Von Hand, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Firewall einordnet und bei erneutem Lauf die Einstellungen behält; eine so installierte Kopie wird über ihr eigenes self-update.py aktualisiert, und sh install/uninstall.sh entfernt sie. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Die Seite im Browser: Ihre Daten wurden über configctl quota status gelesen, das eigene Backend der Seite.",
+        "Ein einfaches OPNsense: Der zweite Teil lief nur auf den beiden Appliances.",
+        "Die Mitglieder einer Gruppe aus einem echten Verzeichnis: Im Labor kamen die Gruppen von os-useridentity aus einem Ersatz für die Antwort des Verzeichnisses.",
+        "Auf der XGS 136 das Kontingent eines Benutzers oder einer Gruppe in Hardware und die Anmeldung über das Captive Portal: Beides lief nur auf der zweiten XGS 3300.",
+        "Alarme per Mail und über ntfy: os-netreport sandte sie im Labor per Webhook.",
+        "IPv6 in Hardware: vom Code wie IPv4 gezählt, nicht gemessen.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why)."
+      ]
+    },
+    "es": {
+      "summary": "Cuotas de tiempo y de volumen por host, usuario o grupo, contadas desde pf con lo que reenvía el coprocesador, y un bloqueo al llegar al límite.",
+      "body": [
+        "Una cuota es para una dirección, una MAC o uno de los usuarios o grupos de os-useridentity: un volumen, minutos de uso o ambos, en un ciclo que vuelve a empezar el día elegido. Una vez por minuto se cuenta desde los estados de pf - cada byte de las conexiones del host, también hacia y desde el propio cortafuegos, y lo que reenvía el coprocesador donde \"Count hardware traffic in pf\" de os-xgs-npu está activado.",
+        "Un host que supera una cuota entra en la tabla quota_over, y reglas que registra el plugin bloquean sus conexiones nuevas; las que ya tiene abiertas se cortan en el acto, primero en el coprocesador donde está instalado os-xgs-npu. Donde está instalado os-netreport, sale una alerta antes del límite, al 80 % por defecto. Desactivado por defecto."
+      ],
+      "features": [
+        [
+          "Hosts, usuarios y grupos",
+          "Una dirección IPv4 o IPv6, las direcciones de una MAC según el descubrimiento de hosts de OPNsense, o una tabla de os-useridentity."
+        ],
+        [
+          "Volumen y minutos",
+          "Bytes en ambos sentidos, y minutos en los que el host movió más que el umbral que da Settings."
+        ],
+        [
+          "Un ciclo nuevo",
+          "La cuenta vuelve a empezar en su día, o con Reset en la fila de una cuota; un reinicio no pierde ninguna cuenta."
+        ],
+        [
+          "Cerca del límite",
+          "Una alerta por os-netreport cuando una cuota llega a la proporción que da Settings."
+        ]
+      ],
+      "install": "Desde os-xgs-npu 0.2.0-alpha.1, XGS: Updates lo muestra en su pestaña Plugins, donde se instala y se actualiza desde sus versiones firmadas, y una actualización del proyecto lo instala en un equipo que nunca lo tuvo; nada se actualiza por sí solo. A mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Firewall sin él, y conserva los ajustes si se vuelve a ejecutar; una copia instalada así se actualiza con su propio self-update.py, y sh install/uninstall.sh la quita. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "La página en un navegador: sus datos se leyeron con configctl quota status, el backend de la propia página.",
+        "Un OPNsense normal: la segunda parte funcionó solo en los dos equipos.",
+        "Los miembros de un grupo desde un directorio real: en el laboratorio, los grupos de os-useridentity vinieron de un sustituto de la respuesta del directorio.",
+        "En el XGS 136, la cuota de un usuario o de un grupo en hardware, y el inicio de sesión por el portal cautivo: ambos funcionaron solo en el segundo XGS 3300.",
+        "Alertas por correo y por ntfy: os-netreport las envió por webhook en el laboratorio.",
+        "IPv6 en hardware: el código lo cuenta como IPv4, sin medir.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why)."
+      ]
+    },
+    "fr": {
+      "summary": "Des quotas de temps et de volume par hôte, utilisateur ou groupe, comptés depuis pf avec ce que transmet le coprocesseur, et un blocage à la limite.",
+      "body": [
+        "Un quota vise une adresse, une MAC, ou l'un des utilisateurs ou groupes d'os-useridentity : un volume, des minutes d'usage, ou les deux, sur un cycle qui recommence le jour choisi. Une fois par minute, il est compté depuis les états de pf - chaque octet des connexions de l'hôte, y compris vers et depuis le pare-feu lui-même, et ce que transmet le coprocesseur là où « Count hardware traffic in pf » d'os-xgs-npu est activé.",
+        "Un hôte au-delà d'un quota entre dans la table quota_over, et des règles que le plugin enregistre bloquent ses nouvelles connexions ; celles qu'il a déjà ouvertes sont coupées sur-le-champ, d'abord sur le coprocesseur là où os-xgs-npu est installé. Là où os-netreport est installé, une alerte part avant la limite, à 80 % par défaut. Désactivé par défaut."
+      ],
+      "features": [
+        [
+          "Hôtes, utilisateurs et groupes",
+          "Une adresse IPv4 ou IPv6, les adresses d'une MAC d'après la découverte d'hôtes d'OPNsense, ou une table d'os-useridentity."
+        ],
+        [
+          "Volume et minutes",
+          "Les octets dans les deux sens, et les minutes où l'hôte a fait passer plus que le seuil que donne Settings."
+        ],
+        [
+          "Un nouveau cycle",
+          "Le compte repart à son jour, ou par Reset sur la ligne d'un quota ; un redémarrage ne perd aucun compte."
+        ],
+        [
+          "Près de la limite",
+          "Une alerte via os-netreport quand un quota atteint la part que donne Settings."
+        ]
+      ],
+      "install": "Depuis os-xgs-npu 0.2.0-alpha.1, XGS: Updates l'affiche dans son onglet Plugins, où il s'installe et se met à jour depuis ses versions signées, et une mise à jour du projet l'installe sur une appliance qui ne l'a jamais eu ; rien ne se met à jour tout seul. À la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Firewall sans lui, et garde les réglages s'il est relancé ; une copie installée ainsi se met à jour par son propre self-update.py, et sh install/uninstall.sh la retire. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "La page dans un navigateur : ses données ont été lues par configctl quota status, le backend de la page elle-même.",
+        "Un OPNsense ordinaire : la deuxième partie n'a tourné que sur les deux appliances.",
+        "Les membres d'un groupe depuis un vrai annuaire : au laboratoire, les groupes d'os-useridentity venaient d'une imitation de la réponse de l'annuaire.",
+        "Sur le XGS 136, le quota d'un utilisateur ou d'un groupe en matériel, et la connexion par le portail captif : les deux n'ont tourné que sur le deuxième XGS 3300.",
+        "Les alertes par courriel et par ntfy : os-netreport les a envoyées par webhook au laboratoire.",
+        "IPv6 en matériel : compté comme IPv4 par le code, non mesuré.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why)."
+      ]
+    },
+    "ja": {
+      "summary": "ホスト、ユーザー、グループごとの時間と容量のクォータ。コプロセッサーが転送した分も含めて pf から数え、上限に達するとブロックします。",
+      "body": [
+        "クォータの対象は、アドレス、MAC、または os-useridentity のユーザーかグループです。容量、使用分数、またはその両方を、選んだ日に始まり直す周期で数えます。カウントは 1 分ごとに pf のステートから取ります。ホストの接続のすべてのバイト (ファイアウォール自身との通信も含む) と、os-xgs-npu の \"Count hardware traffic in pf\" がオンならコプロセッサーが転送した分です。",
+        "クォータを超えたホストは quota_over テーブルに入り、プラグインが登録するルールが新しい接続をブロックします。すでに開いている接続はその場で切断し、os-xgs-npu があればまずコプロセッサー上で切断します。os-netreport があれば、上限の前 (既定 80 %) に警告を送ります。既定ではオフです。"
+      ],
+      "features": [
+        [
+          "ホスト、ユーザー、グループ",
+          "IPv4 または IPv6 のアドレス、OPNsense のホスト検出から得た MAC のアドレス、または os-useridentity のテーブル。"
+        ],
+        [
+          "容量と分数",
+          "双方向のバイト数と、Settings のしきい値を超えて通信した分数。"
+        ],
+        [
+          "新しい周期",
+          "カウントはその日に、またはクォータの行の Reset で始まり直します。再起動でカウントが失われることはありません。"
+        ],
+        [
+          "上限間近",
+          "クォータが Settings の割合に達すると、os-netreport 経由で警告します。"
+        ]
+      ],
+      "install": "os-xgs-npu 0.2.0-alpha.1 からは、XGS: Updates の Plugins タブにこのプラグインが表示され、署名済みのリリースからそこでインストールと更新ができます。プロジェクトの更新は、一度も入っていなかったアプライアンスにもこれをインストールします。何かが勝手に更新されることはありません。手動では、XGS アプライアンスでもほかの OPNsense でも、root で、リポジトリのチェックアウトから sh install/install.sh を実行します。ページは os-xgs-npu があれば XGS の下、なければ Firewall の下に置かれ、再実行しても設定は保たれます。この方法でインストールしたコピーは自身の self-update.py で更新し、sh install/uninstall.sh で削除します。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "ブラウザーでのページ: データはページ自身のバックエンドである configctl quota status で読みました。",
+        "通常の OPNsense: 第 2 部は 2 台のアプライアンスでのみ動かしました。",
+        "実際のディレクトリからのグループのメンバー: 実験環境では、os-useridentity のグループはディレクトリの応答の代用品から得ました。",
+        "XGS 136 での、ユーザーまたはグループのクォータのハードウェア処理と、キャプティブポータルからのログオン: どちらも 2 台目の XGS 3300 でのみ動かしました。",
+        "メールと ntfy による警告: 実験環境では os-netreport が webhook で送りました。",
+        "ハードウェアでの IPv6: コード上は IPv4 と同様に数えますが、測定していません。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why) にあります。"
+      ]
+    },
+    "ru": {
+      "summary": "Квоты времени и объёма для хоста, пользователя или группы, считаемые по pf вместе с тем, что пересылает сопроцессор, и блокировка на пределе.",
+      "body": [
+        "Квота задаётся для адреса, MAC или одного из пользователей или групп os-useridentity: объём, минуты использования или и то и другое, на цикл, который начинается заново в выбранный день. Раз в минуту она считается по состояниям pf - каждый байт соединений хоста, в том числе к самому межсетевому экрану и от него, и то, что пересылает сопроцессор, где в os-xgs-npu включено «Count hardware traffic in pf».",
+        "Хост, превысивший квоту, попадает в таблицу quota_over, и правила, которые регистрирует плагин, блокируют его новые соединения; уже открытые разрываются сразу, сначала на сопроцессоре, где установлен os-xgs-npu. Где установлен os-netreport, до предела уходит оповещение, по умолчанию на 80 %. По умолчанию выключен."
+      ],
+      "features": [
+        [
+          "Хосты, пользователи и группы",
+          "Адрес IPv4 или IPv6, адреса MAC из обнаружения хостов OPNsense или таблица os-useridentity."
+        ],
+        [
+          "Объём и минуты",
+          "Байты в обе стороны и минуты, в которые хост передал больше порога из Settings."
+        ],
+        [
+          "Новый цикл",
+          "Счёт начинается заново в свой день или по Reset в строке квоты; перезагрузка не теряет счёт."
+        ],
+        [
+          "Близко к пределу",
+          "Оповещение через os-netreport, когда квота доходит до доли из Settings."
+        ]
+      ],
+      "install": "Начиная с os-xgs-npu 0.2.0-alpha.1, XGS: Updates показывает его на вкладке Plugins, где он устанавливается и обновляется из своих подписанных релизов, а обновление проекта устанавливает его на устройство, где его никогда не было; ничего не обновляется само. Вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Firewall без него и при повторном запуске сохраняет настройки; установленная так копия обновляется своим self-update.py, а sh install/uninstall.sh удаляет её. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Страница в браузере: её данные читались через configctl quota status, собственный бэкенд страницы.",
+        "Обычный OPNsense: вторая часть работала только на двух устройствах.",
+        "Участники группы из настоящего каталога: в лаборатории группы os-useridentity брались из заменителя ответа каталога.",
+        "На XGS 136 - квота пользователя или группы в аппаратуре и вход через captive portal: и то и другое работало только на второй XGS 3300.",
+        "Оповещения по почте и через ntfy: в лаборатории os-netreport отправлял их через webhook.",
+        "IPv6 в аппаратуре: код считает его так же, как IPv4, но это не измерено.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why)."
+      ]
+    },
+    "tr": {
+      "summary": "Ana bilgisayar, kullanıcı ya da grup başına zaman ve hacim kotaları; yardımcı işlemcinin ilettikleriyle birlikte pf'den sayılır ve sınırda engellenir.",
+      "body": [
+        "Bir kota bir adres, bir MAC ya da os-useridentity'nin kullanıcılarından veya gruplarından biri içindir: bir hacim, kullanım dakikaları ya da ikisi birden, seçilen günde yeniden başlayan bir dönem boyunca. Dakikada bir pf'nin durumlarından sayılır - ana bilgisayarın bağlantılarının her baytı, güvenlik duvarının kendisine giden ve ondan gelenler de dahil, ayrıca os-xgs-npu'nun \"Count hardware traffic in pf\" ayarı açıksa yardımcı işlemcinin ilettikleri.",
+        "Kotasını aşan bir ana bilgisayar quota_over tablosuna girer ve eklentinin kaydettiği kurallar yeni bağlantılarını engeller; zaten açık olanlar hemen kesilir, os-xgs-npu yüklüyse önce yardımcı işlemcide. os-netreport yüklüyse sınırdan önce, varsayılan olarak %80'de bir uyarı gider. Varsayılan olarak kapalıdır."
+      ],
+      "features": [
+        [
+          "Ana bilgisayarlar, kullanıcılar ve gruplar",
+          "Bir IPv4 ya da IPv6 adresi, OPNsense'in ana bilgisayar keşfinden bir MAC'in adresleri ya da os-useridentity'nin bir tablosu."
+        ],
+        [
+          "Hacim ve dakikalar",
+          "İki yöndeki baytlar ve ana bilgisayarın Settings'teki eşikten fazla veri aktardığı dakikalar."
+        ],
+        [
+          "Yeni dönem",
+          "Sayım kendi gününde ya da bir kota satırındaki Reset ile yeniden başlar; yeniden başlatma hiçbir sayımı kaybettirmez."
+        ],
+        [
+          "Sınıra yakın",
+          "Bir kota Settings'teki orana ulaştığında os-netreport üzerinden bir uyarı."
+        ]
+      ],
+      "install": "os-xgs-npu 0.2.0-alpha.1'den beri XGS: Updates onu Plugins sekmesinde listeler; orada imzalı sürümlerinden kurulur ve güncellenir, projenin güncellemesi de onu hiç bulunmadığı bir cihaza kurar; hiçbir şey kendi kendine güncellenmez. Elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Firewall altına koyar ve yeniden çalıştırıldığında ayarları korur. Bu yolla kurulan kopya kendi self-update.py'si ile güncellenir, sh install/uninstall.sh de onu kaldırır. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Tarayıcıda sayfa: verileri, sayfanın kendi arka ucu olan configctl quota status ile okundu.",
+        "Sade bir OPNsense: ikinci bölüm yalnızca iki cihazda çalıştı.",
+        "Gerçek bir dizinden bir grubun üyeleri: laboratuvarda os-useridentity'nin grupları, dizinin yanıtının bir taklidinden geldi.",
+        "XGS 136'da bir kullanıcının ya da grubun donanımdaki kotası ve captive portal üzerinden oturum açma: ikisi de yalnızca ikinci XGS 3300'de çalıştı.",
+        "E-posta ve ntfy ile uyarılar: os-netreport laboratuvarda onları webhook ile gönderdi.",
+        "Donanımda IPv6: kod onu IPv4 gibi sayar, ölçülmedi.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-quota#not-yet-and-why) bölümünde."
+      ]
+    }
+  }
+}

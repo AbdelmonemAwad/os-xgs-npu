@@ -224,7 +224,7 @@
       },
       {
         "name": "xgs-image-builder",
-        "text": "صورة OPNsense لجهاز Sophos XGS فيها كل شيء: جاهزة للتنزيل مع كل إصدار رئيسي، أو تُبنى لك على GitHub Actions من صفحة البناء في هذا الموقع.",
+        "text": "صورة OPNsense لجهاز Sophos XGS فيها المُشغِّلات والإضافات التي تسردها صفحتها: جاهزة للتنزيل مع كل إصدار رئيسي، أو تُبنى لك على GitHub Actions من صفحة البناء في هذا الموقع.",
         "site": "https://npuforge.org/ar/build/",
         "site_text": "نزّل صورة أو ابنِها",
         "installs": "os-xgs-npu"
@@ -298,6 +298,71 @@
         "name": "os-fallbackcrypto",
         "text": "يختار أيَّ مُشغِّل من مُشغِّلات التشفير في النواة يُشفِّر IPsec على المضيف: AES-NI، أو مُشغِّل OpenSSL، أو الاثنين معاً.",
         "link": "/ar/plugins/os-fallbackcrypto/"
+      },
+      {
+        "name": "os-trafficpriority",
+        "text": "أولوية لحركة مختارة - الصوت والألعاب وإدارة الجدار الناري نفسه - تُعلَّم بقيمة DSCP عبر pf، وتُعطى على XGS 3300 طابورًا خاصًّا بها في المبدّل.",
+        "link": "/ar/plugins/os-trafficpriority/"
+      },
+      {
+        "name": "os-appcontrol",
+        "text": "تسمّي تطبيق كل اتصال بمكتبة nDPI وتتصرّف بناءً عليه: جداول pf للقواعد والبوابات، والحظر، وقواعد Suricata.",
+        "link": "/ar/plugins/os-appcontrol/"
+      },
+      {
+        "name": "os-useridentity",
+        "text": "من وراء العنوان: تسجيلات الدخول من وحدات التحكم بالمجال، ومحاسبة RADIUS، والبوابة المقيّدة، محفوظةً في جداول pf لكل مجموعة ولكل مستخدم.",
+        "link": "/ar/plugins/os-useridentity/"
+      },
+      {
+        "name": "os-quota",
+        "text": "حصص وقت وحجم لكل مضيف أو مستخدم أو مجموعة، تُعدّ من pf مع ما يمرّره المعالج المساعد، وحظر عند الحدّ.",
+        "link": "/ar/plugins/os-quota/"
+      },
+      {
+        "name": "os-modsecurity",
+        "text": "جدار حماية لتطبيقات الويب أمام المواقع المنشورة عبر الجدار الناري: Apache مع ModSecurity ومجموعة قواعد OWASP Core Rule Set.",
+        "link": "/ar/plugins/os-modsecurity/"
+      },
+      {
+        "name": "os-configaudit",
+        "text": "قائمة فحص تُشغَّل على إعدادات الجدار الناري - القواعد وNAT والإدارة وكلمات المرور - مع درجة، ورابط إلى الصفحة التي تصلح كل ملاحظة.",
+        "link": "/ar/plugins/os-configaudit/"
+      },
+      {
+        "name": "os-whoisonline",
+        "text": "جدول واحد لكل المتصلين: جلسات البوابة المقيّدة وOpenVPN وIPsec وWireGuard جنبًا إلى جنب.",
+        "link": "/ar/plugins/os-whoisonline/"
+      },
+      {
+        "name": "os-filetypes",
+        "text": "سياسة لأنواع الملفات - مسموحة أو مسجّلة أو محظورة بحسب النوع - تُكتب قواعدَ Suricata لنظام كشف التسلل في OPNsense.",
+        "link": "/ar/plugins/os-filetypes/"
+      },
+      {
+        "name": "os-hotspotpolicy",
+        "text": "سياسة واحدة لكل منطقة في البوابة المقيّدة: إلى أين يذهب عملاؤها بعد الدخول، وبأيّ سرعة يُنزّل كلٌّ منهم ويرفع، وهل يفحصهم Suricata.",
+        "link": "/ar/plugins/os-hotspotpolicy/"
+      },
+      {
+        "name": "os-pimd",
+        "text": "صفحة لـ pimd، موجّه البث المتعدد PIM-SM، للشبكات التي تحتاج توجيه بث متعدد أبعد من وكيل IGMP.",
+        "link": "/ar/plugins/os-pimd/"
+      },
+      {
+        "name": "os-sflow",
+        "text": "عدّادات الواجهات تُرسَل إلى جامعَين على الأكثر عيّناتِ عدّادات بصيغة sFlow الإصدار 5، ومعها ما يمرّره المعالج المساعد.",
+        "link": "/ar/plugins/os-sflow/"
+      },
+      {
+        "name": "os-clientless",
+        "text": "أعضاء مجموعة واحدة في OPNsense يدخلون Apache Guacamole من المتصفح، دون تثبيت شيء، عبر خوادم المصادقة الخاصة بالجدار الناري.",
+        "link": "/ar/plugins/os-clientless/"
+      },
+      {
+        "name": "os-openwisp",
+        "text": "نقاط الوصول في خادم OpenWISP يعمل في مكان آخر - صحتها وحالة إعدادها وعملاء Wi-Fi عليها - معروضةً في OPNsense.",
+        "link": "/ar/plugins/os-openwisp/"
       }
     ],
     "more": "المشروع",
@@ -311,6 +376,8 @@
       "appliance": "عتاد الجهاز",
       "system": "النظام",
       "protection": "الحماية",
+      "access": "المستخدمون والوصول",
+      "network": "الشبكة",
       "reports": "التقارير",
       "language": "اللغة",
       "look": "المظهر"
@@ -328,6 +395,7 @@
     "not_tested": "الحدود، وما لم يُختبر بعد",
     "repository": "المستودع",
     "first_release": "أول إصدار",
+    "no_release": "لم يصدر بعد",
     "releases": "الإصدارات"
   },
   "story": {

@@ -1,0 +1,311 @@
+{
+  "repo": "os-appcontrol",
+  "title": "Application Control",
+  "icon": "shape-outline",
+  "group": "protection",
+  "order": 59,
+  "menu": {
+    "xgs": "XGS: Application Control",
+    "own": "Firewall: Application Control"
+  },
+  "screenshot": null,
+  "first_release": "2026-11-20",
+  "text": {
+    "en": {
+      "summary": "Names each connection's application with nDPI and acts on it: pf tables for rules and gateways, blocking, and Suricata rules.",
+      "body": [
+        "A service reads a copy of what the internal interfaces carry and names each connection's application with nDPI's ndpiReader, from OPNsense's own package ndpi, which the installer adds when it is not there. It stands in no connection's way: stopped or failing, it changes no traffic. Each server it names goes into the pf table of its category, and of its application where one is chosen - aliases in Firewall: Aliases that a rule can name.",
+        "An application chosen in Blocked applications is blocked: a rule of the plugin's on its table stops new connections, and the connections nDPI names as it are cut, on the coprocessor first where os-xgs-npu is installed. A server goes into a blocked application's table only when the firewall's own resolver gives its address for the name the connection carried. The Rules tab blocks or alerts for one source, with Suricata rules for OPNsense's Intrusion Detection."
+      ],
+      "features": [
+        [
+          "Categories and applications",
+          "A table for every category of the installed nDPI and one for each application chosen; an address leaves its table after the alias's Expire, an hour by default."
+        ],
+        [
+          "Blocking",
+          "Off until an application is chosen; the Applications tab says, for each, the connections cut and the packets its rules stopped."
+        ],
+        [
+          "Rules by source",
+          "Block or Alert for any source: an interface's network, an alias, an address or a network, or every device but one of them."
+        ],
+        [
+          "Unknown",
+          "The connections nDPI could not name, or named by their protocol alone, each with the server name and the JA4 fingerprint its client sent."
+        ],
+        [
+          "A gateway by application",
+          "The rules of Firewall: Rules that send an application's or a category's table by a gateway, with what pf holds of each; the plugin writes no rule."
+        ]
+      ],
+      "install": "Since os-xgs-npu 0.2.0-alpha.1, XGS: Updates lists it on its Plugins tab, where it is installed and updated from its signed releases, and an update of the project installs it on an appliance that never had it; nothing is updated on its own. By hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Firewall without it, and keeps the settings when run again; a copy installed this way is updated by its own self-update.py, and sh install/uninstall.sh takes it away. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "The page in a browser: the plugin ran on the second XGS 3300, the XGS 136 and a plain OPNsense, driven through the calls the page makes.",
+        "Above 1 Gbit/s: the service reads at most 2,000,000 packets an interface in a window, and the rest are not named.",
+        "The first connection to a new server is not blocked: its server joins the table once a connection to it has been named.",
+        "A whole category blocked: only applications can be chosen.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why)."
+      ]
+    },
+    "ar": {
+      "summary": "تسمّي تطبيق كل اتصال بمكتبة nDPI وتتصرّف بناءً عليه: جداول pf للقواعد والبوابات، والحظر، وقواعد Suricata.",
+      "body": [
+        "تقرأ خدمةٌ نسخةً مما تحمله الواجهات الداخلية، وتسمّي تطبيق كل اتصال بأداة ndpiReader من nDPI، من حزمة ndpi الخاصة بـ OPNsense، التي يضيفها المثبّت إن لم تكن موجودة. ولا تقف في طريق أيّ اتصال: فإن توقفت أو تعطّلت لم تغيّر شيئًا من الحركة. وكل خادم تسمّيه يدخل جدول pf الخاص بفئته، وجدول تطبيقه حيث يُختار التطبيق - وهي أسماء مستعارة في Firewall: Aliases يمكن أن تسمّيها القاعدة.",
+        "والتطبيق المختار في Blocked applications يُحظر: قاعدة للإضافة على جدوله توقف الاتصالات الجديدة، والاتصالات التي يسمّيها nDPI به تُقطع، في المعالج المساعد أولًا حيث يكون os-xgs-npu مثبّتًا. ولا يدخل الخادم جدول التطبيق المحظور إلا حين يعطي محلّل الأسماء الخاص بالجدار الناري عنوانه للاسم الذي حمله الاتصال. وتبويب Rules يحظر أو ينبّه لمصدر واحد، بقواعد Suricata لنظام كشف التسلل في OPNsense."
+      ],
+      "features": [
+        [
+          "الفئات والتطبيقات",
+          "جدول لكل فئة في nDPI المثبّت، وجدول لكل تطبيق مختار؛ ويخرج العنوان من جدوله بعد مدة Expire للاسم المستعار، وهي ساعة افتراضيًّا."
+        ],
+        [
+          "الحظر",
+          "معطّل حتى يُختار تطبيق؛ ويذكر تبويب Applications لكلٍّ منها الاتصالات المقطوعة والحِزَم التي أوقفتها قواعده."
+        ],
+        [
+          "قواعد بحسب المصدر",
+          "Block أو Alert لأيّ مصدر: شبكة واجهة، أو اسم مستعار، أو عنوان أو شبكة، أو كل الأجهزة عدا واحدًا منها."
+        ],
+        [
+          "المجهول",
+          "الاتصالات التي لم يستطع nDPI تسميتها، أو سمّاها ببروتوكولها وحده، مع اسم الخادم وبصمة JA4 اللذين أرسلهما عميلها."
+        ],
+        [
+          "بوابة بحسب التطبيق",
+          "قواعد Firewall: Rules التي ترسل جدول تطبيق أو فئة عبر بوابة، مع ما يحمله pf من كلٍّ منها؛ ولا تكتب الإضافة أيّ قاعدة."
+        ]
+      ],
+      "install": "منذ os-xgs-npu 0.2.0-alpha.1 تظهر الإضافة في تبويب Plugins في XGS: Updates، فتُثبَّت منه وتُحدَّث من إصداراتها الموقّعة، ويثبّتها تحديث المشروع على الجهاز الذي لم تكن عليه قط؛ ولا يُحدَّث شيء من تلقاء نفسه. أمّا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: فمن نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Firewall من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ والنسخة المثبّتة بهذه الطريقة تُحدَّث بسكربتها self-update.py، ويزيلها الأمر sh install/uninstall.sh. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136 وعلى OPNsense عادي، مُدارةً بالطلبات التي ترسلها الصفحة.",
+        "ما فوق 1 Gbit/s: تقرأ الخدمة 2,000,000 حزمة على الأكثر من كل واجهة في النافذة، ولا يُسمّى الباقي.",
+        "أول اتصال إلى خادم جديد لا يُحظر: يدخل خادمه الجدول حين يُسمّى اتصال إليه.",
+        "حظر فئة كاملة: لا يُختار إلا التطبيقات.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why) في ملف README."
+      ]
+    },
+    "de": {
+      "summary": "Benennt die Anwendung jeder Verbindung mit nDPI und handelt danach: pf-Tabellen für Regeln und Gateways, Sperren und Suricata-Regeln.",
+      "body": [
+        "Ein Dienst liest eine Kopie dessen, was die internen Schnittstellen tragen, und benennt die Anwendung jeder Verbindung mit ndpiReader von nDPI, aus dem OPNsense-eigenen Paket ndpi, das der Installer hinzufügt, wenn es fehlt. Er steht keiner Verbindung im Weg: angehalten oder fehlerhaft, ändert er keinen Verkehr. Jeder benannte Server kommt in die pf-Tabelle seiner Kategorie und, wo eine gewählt ist, seiner Anwendung - Aliase in Firewall: Aliases, die eine Regel nennen kann.",
+        "Eine unter Blocked applications gewählte Anwendung wird gesperrt: Eine Regel des Plugins auf ihrer Tabelle stoppt neue Verbindungen, und die Verbindungen, die nDPI als sie benennt, werden getrennt, zuerst auf dem Koprozessor, wo os-xgs-npu installiert ist. Ein Server kommt nur dann in die Tabelle einer gesperrten Anwendung, wenn der eigene Resolver der Firewall seine Adresse für den Namen liefert, den die Verbindung trug. Der Reiter Rules sperrt oder alarmiert für eine Quelle, mit Suricata-Regeln für die Intrusion Detection von OPNsense."
+      ],
+      "features": [
+        [
+          "Kategorien und Anwendungen",
+          "Eine Tabelle für jede Kategorie des installierten nDPI und eine für jede gewählte Anwendung; eine Adresse verlässt ihre Tabelle nach dem Expire des Alias, standardmäßig eine Stunde."
+        ],
+        [
+          "Sperren",
+          "Aus, bis eine Anwendung gewählt ist; der Reiter Applications nennt für jede die getrennten Verbindungen und die von ihren Regeln gestoppten Pakete."
+        ],
+        [
+          "Regeln nach Quelle",
+          "Block oder Alert für jede Quelle: das Netz einer Schnittstelle, ein Alias, eine Adresse oder ein Netz, oder jedes Gerät außer einem davon."
+        ],
+        [
+          "Unbekannt",
+          "Die Verbindungen, die nDPI nicht benennen konnte oder nur nach ihrem Protokoll benannte, jede mit dem Servernamen und dem JA4-Fingerabdruck, den ihr Client sandte."
+        ],
+        [
+          "Ein Gateway nach Anwendung",
+          "Die Regeln von Firewall: Rules, die die Tabelle einer Anwendung oder Kategorie über ein Gateway schicken, mit dem, was pf von jeder hält; das Plugin schreibt keine Regel."
+        ]
+      ],
+      "install": "Seit os-xgs-npu 0.2.0-alpha.1 steht es in XGS: Updates im Reiter Plugins, wo es aus seinen signierten Releases installiert und aktualisiert wird, und ein Update des Projekts installiert es auf einer Appliance, die es nie hatte; nichts wird von selbst aktualisiert. Von Hand, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Firewall einordnet und bei erneutem Lauf die Einstellungen behält; eine so installierte Kopie wird über ihr eigenes self-update.py aktualisiert, und sh install/uninstall.sh entfernt sie. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300, der XGS 136 und einem einfachen OPNsense, gesteuert über die Aufrufe, die die Seite macht.",
+        "Über 1 Gbit/s: Der Dienst liest höchstens 2.000.000 Pakete je Schnittstelle in einem Fenster; der Rest wird nicht benannt.",
+        "Die erste Verbindung zu einem neuen Server wird nicht gesperrt: Sein Server kommt in die Tabelle, sobald eine Verbindung zu ihm benannt wurde.",
+        "Eine ganze Kategorie sperren: Nur Anwendungen können gewählt werden.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why)."
+      ]
+    },
+    "es": {
+      "summary": "Nombra la aplicación de cada conexión con nDPI y actúa en consecuencia: tablas de pf para reglas y pasarelas, bloqueo y reglas de Suricata.",
+      "body": [
+        "Un servicio lee una copia de lo que llevan las interfaces internas y nombra la aplicación de cada conexión con ndpiReader de nDPI, del paquete ndpi del propio OPNsense, que el instalador añade si falta. No se interpone en ninguna conexión: detenido o con fallos, no cambia el tráfico. Cada servidor que nombra entra en la tabla de pf de su categoría y, si se ha elegido, de su aplicación - alias de Firewall: Aliases que una regla puede nombrar.",
+        "Una aplicación elegida en Blocked applications se bloquea: una regla del plugin sobre su tabla detiene las conexiones nuevas, y las conexiones que nDPI nombra como ella se cortan, primero en el coprocesador donde está instalado os-xgs-npu. Un servidor entra en la tabla de una aplicación bloqueada solo cuando el resolvedor del propio cortafuegos da su dirección para el nombre que llevaba la conexión. La pestaña Rules bloquea o alerta para un origen, con reglas de Suricata para la Intrusion Detection de OPNsense."
+      ],
+      "features": [
+        [
+          "Categorías y aplicaciones",
+          "Una tabla para cada categoría del nDPI instalado y una para cada aplicación elegida; una dirección sale de su tabla tras el Expire del alias, una hora por defecto."
+        ],
+        [
+          "Bloqueo",
+          "Desactivado hasta que se elige una aplicación; la pestaña Applications indica para cada una las conexiones cortadas y los paquetes que detuvieron sus reglas."
+        ],
+        [
+          "Reglas por origen",
+          "Block o Alert para cualquier origen: la red de una interfaz, un alias, una dirección o una red, o todos los dispositivos menos uno de ellos."
+        ],
+        [
+          "Desconocido",
+          "Las conexiones que nDPI no pudo nombrar, o que nombró solo por su protocolo, cada una con el nombre del servidor y la huella JA4 que envió su cliente."
+        ],
+        [
+          "Una pasarela por aplicación",
+          "Las reglas de Firewall: Rules que envían la tabla de una aplicación o categoría por una pasarela, con lo que pf tiene de cada una; el plugin no escribe ninguna regla."
+        ]
+      ],
+      "install": "Desde os-xgs-npu 0.2.0-alpha.1, XGS: Updates lo muestra en su pestaña Plugins, donde se instala y se actualiza desde sus versiones firmadas, y una actualización del proyecto lo instala en un equipo que nunca lo tuvo; nada se actualiza por sí solo. A mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Firewall sin él, y conserva los ajustes si se vuelve a ejecutar; una copia instalada así se actualiza con su propio self-update.py, y sh install/uninstall.sh la quita. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "La página en un navegador: el plugin funcionó en el segundo XGS 3300, el XGS 136 y un OPNsense normal, dirigido por las llamadas que hace la página.",
+        "Por encima de 1 Gbit/s: el servicio lee como máximo 2.000.000 de paquetes por interfaz en una ventana, y el resto no se nombra.",
+        "La primera conexión a un servidor nuevo no se bloquea: su servidor entra en la tabla cuando se ha nombrado una conexión a él.",
+        "Bloquear una categoría entera: solo se pueden elegir aplicaciones.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why)."
+      ]
+    },
+    "fr": {
+      "summary": "Nomme l'application de chaque connexion avec nDPI et agit en conséquence : tables pf pour les règles et les passerelles, blocage, et règles Suricata.",
+      "body": [
+        "Un service lit une copie de ce que portent les interfaces internes et nomme l'application de chaque connexion avec ndpiReader de nDPI, du paquet ndpi d'OPNsense lui-même, que l'installateur ajoute s'il manque. Il ne se met en travers d'aucune connexion : arrêté ou en échec, il ne change aucun trafic. Chaque serveur qu'il nomme entre dans la table pf de sa catégorie et, si elle est choisie, de son application - des alias de Firewall: Aliases qu'une règle peut nommer.",
+        "Une application choisie dans Blocked applications est bloquée : une règle du plugin sur sa table arrête les nouvelles connexions, et les connexions que nDPI nomme comme elle sont coupées, d'abord sur le coprocesseur là où os-xgs-npu est installé. Un serveur n'entre dans la table d'une application bloquée que lorsque le résolveur du pare-feu lui-même donne son adresse pour le nom que portait la connexion. L'onglet Rules bloque ou alerte pour une source, avec des règles Suricata pour l'Intrusion Detection d'OPNsense."
+      ],
+      "features": [
+        [
+          "Catégories et applications",
+          "Une table pour chaque catégorie du nDPI installé et une pour chaque application choisie ; une adresse quitte sa table après l'Expire de l'alias, une heure par défaut."
+        ],
+        [
+          "Blocage",
+          "Désactivé tant qu'aucune application n'est choisie ; l'onglet Applications indique pour chacune les connexions coupées et les paquets arrêtés par ses règles."
+        ],
+        [
+          "Règles par source",
+          "Block ou Alert pour toute source : le réseau d'une interface, un alias, une adresse ou un réseau, ou tous les appareils sauf l'un d'eux."
+        ],
+        [
+          "Inconnu",
+          "Les connexions que nDPI n'a pas su nommer, ou n'a nommées que par leur protocole, chacune avec le nom de serveur et l'empreinte JA4 envoyés par son client."
+        ],
+        [
+          "Une passerelle par application",
+          "Les règles de Firewall: Rules qui envoient la table d'une application ou d'une catégorie par une passerelle, avec ce que pf détient de chacune ; le plugin n'écrit aucune règle."
+        ]
+      ],
+      "install": "Depuis os-xgs-npu 0.2.0-alpha.1, XGS: Updates l'affiche dans son onglet Plugins, où il s'installe et se met à jour depuis ses versions signées, et une mise à jour du projet l'installe sur une appliance qui ne l'a jamais eu ; rien ne se met à jour tout seul. À la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Firewall sans lui, et garde les réglages s'il est relancé ; une copie installée ainsi se met à jour par son propre self-update.py, et sh install/uninstall.sh la retire. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "La page dans un navigateur : le plugin a tourné sur le second XGS 3300, le XGS 136 et un OPNsense ordinaire, piloté par les appels que fait la page.",
+        "Au-delà de 1 Gbit/s : le service lit au plus 2 000 000 de paquets par interface dans une fenêtre, et le reste n'est pas nommé.",
+        "La première connexion vers un nouveau serveur n'est pas bloquée : son serveur entre dans la table une fois qu'une connexion vers lui a été nommée.",
+        "Bloquer une catégorie entière : seules des applications peuvent être choisies.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why)."
+      ]
+    },
+    "ja": {
+      "summary": "nDPI で各接続のアプリケーションを特定し、それに応じて動作します。ルールとゲートウェイ用の pf テーブル、ブロック、Suricata ルールです。",
+      "body": [
+        "サービスが内部インターフェイスを流れるもののコピーを読み、各接続のアプリケーションを nDPI の ndpiReader で特定します。ndpiReader は OPNsense 自身の ndpi パッケージのもので、なければインストーラーが追加します。どの接続の妨げにもならず、停止しても失敗してもトラフィックは変わりません。特定したサーバーは、そのカテゴリーの pf テーブルと、選ばれていればアプリケーションの pf テーブルに入ります。これらは Firewall: Aliases のエイリアスで、ルールから指定できます。",
+        "Blocked applications で選んだアプリケーションはブロックされます。そのテーブルに対するプラグインのルールが新しい接続を止め、nDPI がそのアプリケーションと判定した接続は切断されます。os-xgs-npu があれば、まずコプロセッサー上で切断します。サーバーがブロック対象のテーブルに入るのは、接続が持っていた名前に対してファイアウォール自身のリゾルバーがそのアドレスを返したときだけです。Rules タブでは送信元ごとにブロックまたは警告ができ、OPNsense の Intrusion Detection 用の Suricata ルールも書かれます。"
+      ],
+      "features": [
+        [
+          "カテゴリーとアプリケーション",
+          "インストール済みの nDPI のカテゴリーごとに 1 つ、選んだアプリケーションごとに 1 つのテーブル。アドレスはエイリアスの Expire (既定 1 時間) の後にテーブルから外れます。"
+        ],
+        [
+          "ブロック",
+          "アプリケーションを選ぶまではオフです。Applications タブには、それぞれ切断した接続とルールが止めたパケットが表示されます。"
+        ],
+        [
+          "送信元ごとのルール",
+          "任意の送信元に Block または Alert。インターフェイスのネットワーク、エイリアス、アドレスやネットワーク、またはそのうち 1 つを除くすべての機器です。"
+        ],
+        [
+          "不明",
+          "nDPI が特定できなかった接続、またはプロトコルだけで特定した接続。クライアントが送ったサーバー名と JA4 フィンガープリントを添えます。"
+        ],
+        [
+          "アプリケーションごとのゲートウェイ",
+          "アプリケーションやカテゴリーのテーブルをゲートウェイ経由で送る Firewall: Rules のルールと、それぞれについて pf が保持する内容。プラグインはルールを書きません。"
+        ]
+      ],
+      "install": "os-xgs-npu 0.2.0-alpha.1 からは、XGS: Updates の Plugins タブにこのプラグインが表示され、署名済みのリリースからそこでインストールと更新ができます。プロジェクトの更新は、一度も入っていなかったアプライアンスにもこれをインストールします。何かが勝手に更新されることはありません。手動では、XGS アプライアンスでもほかの OPNsense でも、root で、リポジトリのチェックアウトから sh install/install.sh を実行します。ページは os-xgs-npu があれば XGS の下、なければ Firewall の下に置かれ、再実行しても設定は保たれます。この方法でインストールしたコピーは自身の self-update.py で更新し、sh install/uninstall.sh で削除します。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "ブラウザーでのページ: プラグインは 2 台目の XGS 3300、XGS 136、通常の OPNsense で、ページが行う呼び出しによって動かしました。",
+        "1 Gbit/s 超: サービスは 1 つのウィンドウでインターフェイスごとに最大 2,000,000 パケットを読み、残りは特定しません。",
+        "新しいサーバーへの最初の接続はブロックされません。そのサーバーは、接続が特定された後でテーブルに入ります。",
+        "カテゴリー全体のブロック: 選べるのはアプリケーションだけです。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why) にあります。"
+      ]
+    },
+    "ru": {
+      "summary": "Определяет приложение каждого соединения с помощью nDPI и действует по нему: таблицы pf для правил и шлюзов, блокировка и правила Suricata.",
+      "body": [
+        "Служба читает копию того, что несут внутренние интерфейсы, и определяет приложение каждого соединения программой ndpiReader из nDPI, из собственного пакета OPNsense ndpi, который установщик добавляет, если его нет. Она не стоит на пути ни одного соединения: остановленная или со сбоем, она не меняет трафик. Каждый названный ею сервер попадает в таблицу pf своей категории и, если оно выбрано, своего приложения - это алиасы в Firewall: Aliases, которые может назвать правило.",
+        "Приложение, выбранное в Blocked applications, блокируется: правило плагина на его таблице останавливает новые соединения, а соединения, которые nDPI называет этим приложением, разрываются, сначала на сопроцессоре, где установлен os-xgs-npu. Сервер попадает в таблицу заблокированного приложения, только когда собственный резолвер межсетевого экрана выдаёт его адрес для имени, которое несло соединение. Вкладка Rules блокирует или оповещает для одного источника, с правилами Suricata для Intrusion Detection в OPNsense."
+      ],
+      "features": [
+        [
+          "Категории и приложения",
+          "Таблица для каждой категории установленного nDPI и по одной для каждого выбранного приложения; адрес покидает таблицу через Expire алиаса, по умолчанию через час."
+        ],
+        [
+          "Блокировка",
+          "Выключена, пока не выбрано приложение; вкладка Applications показывает для каждого разорванные соединения и пакеты, остановленные его правилами."
+        ],
+        [
+          "Правила по источнику",
+          "Block или Alert для любого источника: сеть интерфейса, алиас, адрес или сеть, или все устройства, кроме одного из них."
+        ],
+        [
+          "Неизвестное",
+          "Соединения, которые nDPI не смог назвать или назвал только по протоколу, - каждое с именем сервера и отпечатком JA4, которые отправил его клиент."
+        ],
+        [
+          "Шлюз по приложению",
+          "Правила Firewall: Rules, отправляющие таблицу приложения или категории через шлюз, с тем, что держит pf из каждой; сам плагин правил не пишет."
+        ]
+      ],
+      "install": "Начиная с os-xgs-npu 0.2.0-alpha.1, XGS: Updates показывает его на вкладке Plugins, где он устанавливается и обновляется из своих подписанных релизов, а обновление проекта устанавливает его на устройство, где его никогда не было; ничего не обновляется само. Вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Firewall без него и при повторном запуске сохраняет настройки; установленная так копия обновляется своим self-update.py, а sh install/uninstall.sh удаляет её. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Страница в браузере: плагин работал на втором XGS 3300, на XGS 136 и на обычном OPNsense, управляемый теми вызовами, которые делает страница.",
+        "Выше 1 Гбит/с: служба читает не больше 2 000 000 пакетов на интерфейс за окно, остальные не определяются.",
+        "Первое соединение с новым сервером не блокируется: его сервер попадает в таблицу, когда соединение с ним уже названо.",
+        "Блокировка целой категории: выбрать можно только приложения.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why)."
+      ]
+    },
+    "tr": {
+      "summary": "Her bağlantının uygulamasını nDPI ile adlandırır ve buna göre davranır: kurallar ve ağ geçitleri için pf tabloları, engelleme ve Suricata kuralları.",
+      "body": [
+        "Bir hizmet, iç arayüzlerin taşıdıklarının bir kopyasını okur ve her bağlantının uygulamasını nDPI'nin ndpiReader'ı ile adlandırır; OPNsense'in kendi ndpi paketinden, yoksa kurucu bu paketi ekler. Hiçbir bağlantının yoluna girmez: durdurulsa ya da hata verse de trafiği değiştirmez. Adlandırdığı her sunucu kendi kategorisinin, seçildiyse uygulamasının pf tablosuna girer - bunlar Firewall: Aliases'taki, bir kuralın adlandırabileceği takma adlardır.",
+        "Blocked applications'ta seçilen bir uygulama engellenir: eklentinin onun tablosu üzerindeki bir kuralı yeni bağlantıları durdurur, nDPI'nin o uygulama olarak adlandırdığı bağlantılar da kesilir; os-xgs-npu yüklüyse önce yardımcı işlemcide. Bir sunucu engellenen bir uygulamanın tablosuna ancak güvenlik duvarının kendi çözümleyicisi, bağlantının taşıdığı ad için onun adresini verdiğinde girer. Rules sekmesi bir kaynak için engeller ya da uyarır; OPNsense'in Intrusion Detection'ı için Suricata kurallarıyla."
+      ],
+      "features": [
+        [
+          "Kategoriler ve uygulamalar",
+          "Kurulu nDPI'nin her kategorisi için bir tablo ve seçilen her uygulama için bir tablo; bir adres, takma adın Expire süresinden sonra, varsayılan olarak bir saat, tablosundan çıkar."
+        ],
+        [
+          "Engelleme",
+          "Bir uygulama seçilene kadar kapalı; Applications sekmesi her biri için kesilen bağlantıları ve kurallarının durdurduğu paketleri söyler."
+        ],
+        [
+          "Kaynağa göre kurallar",
+          "Herhangi bir kaynak için Block ya da Alert: bir arayüzün ağı, bir takma ad, bir adres ya da ağ, ya da bunlardan biri hariç tüm cihazlar."
+        ],
+        [
+          "Bilinmeyen",
+          "nDPI'nin adlandıramadığı ya da yalnızca protokolüyle adlandırdığı bağlantılar; her biri istemcisinin gönderdiği sunucu adı ve JA4 parmak iziyle."
+        ],
+        [
+          "Uygulamaya göre ağ geçidi",
+          "Bir uygulamanın ya da kategorinin tablosunu bir ağ geçidinden gönderen Firewall: Rules kuralları, pf'nin her birinden tuttuklarıyla; eklenti kural yazmaz."
+        ]
+      ],
+      "install": "os-xgs-npu 0.2.0-alpha.1'den beri XGS: Updates onu Plugins sekmesinde listeler; orada imzalı sürümlerinden kurulur ve güncellenir, projenin güncellemesi de onu hiç bulunmadığı bir cihaza kurar; hiçbir şey kendi kendine güncellenmez. Elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Firewall altına koyar ve yeniden çalıştırıldığında ayarları korur. Bu yolla kurulan kopya kendi self-update.py'si ile güncellenir, sh install/uninstall.sh de onu kaldırır. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de, XGS 136'da ve sade bir OPNsense'te, sayfanın yaptığı çağrılarla sürülerek çalıştı.",
+        "1 Gbit/s üzeri: hizmet bir pencerede arayüz başına en çok 2.000.000 paket okur, gerisi adlandırılmaz.",
+        "Yeni bir sunucuya ilk bağlantı engellenmez: sunucusu, ona bir bağlantı adlandırıldıktan sonra tabloya girer.",
+        "Bütün bir kategoriyi engellemek: yalnızca uygulamalar seçilebilir.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-appcontrol#not-yet-and-why) bölümünde."
+      ]
+    }
+  }
+}

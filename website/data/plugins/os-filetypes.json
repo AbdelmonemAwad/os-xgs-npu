@@ -1,0 +1,279 @@
+{
+  "repo": "os-filetypes",
+  "title": "File Types",
+  "icon": "file-cancel-outline",
+  "group": "protection",
+  "order": 65,
+  "menu": {
+    "xgs": "XGS: File Types",
+    "own": "Services: Intrusion Detection: File Types"
+  },
+  "screenshot": null,
+  "first_release": null,
+  "text": {
+    "en": {
+      "summary": "A policy for file types - allowed, logged or blocked by type - written as Suricata rules for OPNsense's Intrusion Detection.",
+      "body": [
+        "For each of seven file types, Allow, Log or Block, matched by the file's content, its extension, or both. Apply writes the Suricata rules - an alert for Log, a drop for Block - and has the Intrusion Detection load them live, without a restart. Off by default, every type Allow until it is set.",
+        "The page shows what the installed rules of each type do after the Intrusion Detection's own policies, and the files they matched, from its alerts. Block is offered in IPS mode only; the cards say whether the Intrusion Detection is on, in which mode, and whether Suricata runs - and, with os-xgs-npu, whether Suricata sees each connection past its first packets."
+      ],
+      "features": [
+        [
+          "Seven types",
+          "Windows programs, scripts, archives, Office documents, Office documents with macros, PDF documents and Android packages."
+        ],
+        [
+          "By content or by extension",
+          "The name libmagic gives a file's content, the file's extension, or both."
+        ],
+        [
+          "What is in force",
+          "For each type, what its installed rules do, and the policy that made one differ."
+        ],
+        [
+          "Matches",
+          "The newest 500 files the rules matched, one row a file."
+        ]
+      ],
+      "install": "It has no release yet. Until its first, it is installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "The page in a browser: the plugin ran on the second XGS 3300 and the XGS 136, and its page's API was read there; and a plain OPNsense.",
+        "Blocking on the XGS 136: measured on the second XGS 3300 only.",
+        "Rules for SMTP, FTP, SMB and NFS: not measured, so not written.",
+        "Microsoft OOXML by its content: not yet named by Suricata for a sample.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why)."
+      ]
+    },
+    "ar": {
+      "summary": "سياسة لأنواع الملفات - مسموحة أو مسجّلة أو محظورة بحسب النوع - تُكتب قواعدَ Suricata لنظام كشف التسلل في OPNsense.",
+      "body": [
+        "لكل نوع من سبعة أنواع للملفات: Allow أو Log أو Block، بمطابقة محتوى الملف، أو امتداده، أو كليهما. ويكتب Apply قواعد Suricata - تنبيه لـ Log، وإسقاط لـ Block - ويجعل نظام كشف التسلل يحمّلها وهو يعمل، دون إعادة تشغيل. معطّلة افتراضيًّا، وكل نوع Allow حتى يُضبط.",
+        "وتعرض الصفحة ما تفعله القواعد المثبّتة لكل نوع بعد سياسات نظام كشف التسلل نفسه، والملفات التي طابقتها، من تنبيهاته. ولا يُعرض Block إلا في وضع IPS؛ وتقول البطاقات هل نظام كشف التسلل مفعّل، وفي أيّ وضع، وهل يعمل Suricata - ومع os-xgs-npu، هل يرى Suricata كل اتصال بعد حِزَمه الأولى."
+      ],
+      "features": [
+        [
+          "سبعة أنواع",
+          "برامج Windows، والسكربتات، والأرشيفات، ومستندات Office، ومستندات Office ذات الماكرو، ومستندات PDF، وحزم Android."
+        ],
+        [
+          "بالمحتوى أو بالامتداد",
+          "الاسم الذي تعطيه libmagic لمحتوى الملف، أو امتداد الملف، أو كلاهما."
+        ],
+        [
+          "ما يُعمل به",
+          "لكل نوع ما تفعله قواعده المثبّتة، والسياسة التي جعلت إحداها مختلفة."
+        ],
+        [
+          "المطابقات",
+          "أحدث 500 ملف طابقتها القواعد، صف لكل ملف."
+        ]
+      ],
+      "install": "لا إصدار لها بعد. وإلى أن يصدر أولها تُثبَّت يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136، وقُرئت واجهة صفحتها البرمجية هناك؛ وOPNsense عادي.",
+        "الحظر على XGS 136: لم يُقَس إلا على XGS 3300 الثاني.",
+        "قواعد SMTP وFTP وSMB وNFS: لم تُقَس، فلم تُكتب.",
+        "Microsoft OOXML بمحتواه: لم يسمّه Suricata بعد في عيّنة.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why) في ملف README."
+      ]
+    },
+    "de": {
+      "summary": "Eine Richtlinie für Dateitypen - je Typ erlaubt, protokolliert oder gesperrt -, als Suricata-Regeln für die Intrusion Detection von OPNsense geschrieben.",
+      "body": [
+        "Für jeden von sieben Dateitypen Allow, Log oder Block, erkannt am Inhalt der Datei, an ihrer Endung oder an beidem. Apply schreibt die Suricata-Regeln - einen Alarm für Log, ein Verwerfen für Block - und lässt die Intrusion Detection sie im laufenden Betrieb laden, ohne Neustart. Standardmäßig aus, jeder Typ Allow, bis er gesetzt ist.",
+        "Die Seite zeigt, was die installierten Regeln jedes Typs nach den eigenen Richtlinien der Intrusion Detection tun, und die Dateien, die sie trafen, aus deren Alarmen. Block wird nur im IPS-Modus angeboten; die Karten sagen, ob die Intrusion Detection an ist, in welchem Modus und ob Suricata läuft - und mit os-xgs-npu, ob Suricata jede Verbindung über ihre ersten Pakete hinaus sieht."
+      ],
+      "features": [
+        [
+          "Sieben Typen",
+          "Windows-Programme, Skripte, Archive, Office-Dokumente, Office-Dokumente mit Makros, PDF-Dokumente und Android-Pakete."
+        ],
+        [
+          "Nach Inhalt oder Endung",
+          "Der Name, den libmagic dem Inhalt einer Datei gibt, die Endung der Datei oder beides."
+        ],
+        [
+          "Was gilt",
+          "Für jeden Typ, was seine installierten Regeln tun, und die Richtlinie, durch die eine abweicht."
+        ],
+        [
+          "Treffer",
+          "Die neuesten 500 Dateien, die die Regeln trafen, eine Zeile je Datei."
+        ]
+      ],
+      "install": "Es hat noch kein Release. Bis zum ersten wird es von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300 und der XGS 136, und die API seiner Seite wurde dort gelesen; und ein einfaches OPNsense.",
+        "Sperren auf der XGS 136: nur auf der zweiten XGS 3300 gemessen.",
+        "Regeln für SMTP, FTP, SMB und NFS: nicht gemessen, daher nicht geschrieben.",
+        "Microsoft OOXML am Inhalt: von Suricata für eine Probe noch nicht benannt.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why)."
+      ]
+    },
+    "es": {
+      "summary": "Una política para tipos de archivo - permitidos, registrados o bloqueados según el tipo - escrita como reglas de Suricata para la Intrusion Detection de OPNsense.",
+      "body": [
+        "Para cada uno de siete tipos de archivo, Allow, Log o Block, reconocido por el contenido del archivo, por su extensión o por ambos. Apply escribe las reglas de Suricata - una alerta para Log, un descarte para Block - y hace que la Intrusion Detection las cargue en marcha, sin reiniciar. Desactivado por defecto, cada tipo Allow hasta que se ajusta.",
+        "La página muestra lo que hacen las reglas instaladas de cada tipo tras las políticas propias de la Intrusion Detection, y los archivos que coincidieron, según sus alertas. Block solo se ofrece en modo IPS; las tarjetas dicen si la Intrusion Detection está activada, en qué modo y si Suricata funciona - y, con os-xgs-npu, si Suricata ve cada conexión más allá de sus primeros paquetes."
+      ],
+      "features": [
+        [
+          "Siete tipos",
+          "Programas de Windows, scripts, archivos comprimidos, documentos de Office, documentos de Office con macros, documentos PDF y paquetes de Android."
+        ],
+        [
+          "Por contenido o por extensión",
+          "El nombre que libmagic da al contenido de un archivo, la extensión del archivo, o ambos."
+        ],
+        [
+          "Lo que está en vigor",
+          "Para cada tipo, lo que hacen sus reglas instaladas, y la política que hizo distinta a una de ellas."
+        ],
+        [
+          "Coincidencias",
+          "Los 500 archivos más recientes que encontraron las reglas, una fila por archivo."
+        ]
+      ],
+      "install": "Aún no tiene versión publicada. Hasta la primera se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "La página en un navegador: el plugin funcionó en el segundo XGS 3300 y el XGS 136, y allí se leyó la API de su página; y un OPNsense normal.",
+        "El bloqueo en el XGS 136: medido solo en el segundo XGS 3300.",
+        "Reglas para SMTP, FTP, SMB y NFS: sin medir, así que sin escribir.",
+        "Microsoft OOXML por su contenido: Suricata aún no lo ha nombrado en una muestra.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why)."
+      ]
+    },
+    "fr": {
+      "summary": "Une politique de types de fichiers - autorisés, journalisés ou bloqués selon le type - écrite en règles Suricata pour l'Intrusion Detection d'OPNsense.",
+      "body": [
+        "Pour chacun de sept types de fichiers, Allow, Log ou Block, reconnu au contenu du fichier, à son extension, ou aux deux. Apply écrit les règles Suricata - une alerte pour Log, un rejet pour Block - et fait charger l'Intrusion Detection à chaud, sans redémarrage. Désactivé par défaut, chaque type Allow tant qu'il n'est pas réglé.",
+        "La page montre ce que font les règles installées de chaque type après les politiques propres de l'Intrusion Detection, et les fichiers qu'elles ont reconnus, d'après ses alertes. Block n'est proposé qu'en mode IPS ; les cartes disent si l'Intrusion Detection est activée, dans quel mode, et si Suricata tourne - et, avec os-xgs-npu, si Suricata voit chaque connexion au-delà de ses premiers paquets."
+      ],
+      "features": [
+        [
+          "Sept types",
+          "Programmes Windows, scripts, archives, documents Office, documents Office à macros, documents PDF et paquets Android."
+        ],
+        [
+          "Par contenu ou par extension",
+          "Le nom que libmagic donne au contenu d'un fichier, l'extension du fichier, ou les deux."
+        ],
+        [
+          "Ce qui est en vigueur",
+          "Pour chaque type, ce que font ses règles installées, et la politique qui en a rendu une différente."
+        ],
+        [
+          "Correspondances",
+          "Les 500 fichiers les plus récents reconnus par les règles, une ligne par fichier."
+        ]
+      ],
+      "install": "Il n'a pas encore de version publiée. Jusqu'à la première, il s'installe à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "La page dans un navigateur : le plugin a tourné sur le second XGS 3300 et le XGS 136, et l'API de sa page y a été lue ; et un OPNsense ordinaire.",
+        "Le blocage sur le XGS 136 : mesuré seulement sur le second XGS 3300.",
+        "Des règles pour SMTP, FTP, SMB et NFS : non mesurées, donc non écrites.",
+        "Microsoft OOXML par son contenu : pas encore nommé par Suricata pour un échantillon.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why)."
+      ]
+    },
+    "ja": {
+      "summary": "ファイルの種類ごとのポリシー (許可、記録、ブロック)。OPNsense の Intrusion Detection 用の Suricata ルールとして書き出します。",
+      "body": [
+        "7 種類のファイルそれぞれに Allow、Log、Block を設定し、ファイルの内容、拡張子、またはその両方で判定します。Apply は Suricata ルール (Log には警告、Block には破棄) を書き、Intrusion Detection に再起動なしで読み込ませます。既定ではオフで、設定するまではどの種類も Allow です。",
+        "ページには、Intrusion Detection 自身のポリシーを経た後で各種類のインストール済みルールが何をするか、そしてその警告から、一致したファイルが表示されます。Block は IPS モードでのみ選べます。カードには、Intrusion Detection がオンか、どのモードか、Suricata が動いているか、os-xgs-npu があれば Suricata が各接続を最初のパケット以降も見ているかが出ます。"
+      ],
+      "features": [
+        [
+          "7 つの種類",
+          "Windows のプログラム、スクリプト、アーカイブ、Office 文書、マクロ付き Office 文書、PDF 文書、Android パッケージ。"
+        ],
+        [
+          "内容または拡張子",
+          "libmagic がファイルの内容に付ける名前、ファイルの拡張子、またはその両方。"
+        ],
+        [
+          "有効な内容",
+          "種類ごとにインストール済みルールが何をするか、そしてルールが異なる原因となったポリシー。"
+        ],
+        [
+          "一致",
+          "ルールが一致した最新 500 ファイル。1 ファイル 1 行。"
+        ]
+      ],
+      "install": "まだリリースはありません。最初のリリースまでは、XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールします。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "ブラウザーでのページ: プラグインは 2 台目の XGS 3300 と XGS 136 で動かし、ページの API をそこで読みました。通常の OPNsense も未実施です。",
+        "XGS 136 でのブロック: 測定したのは 2 台目の XGS 3300 だけです。",
+        "SMTP、FTP、SMB、NFS のルール: 測定していないため、書いていません。",
+        "内容による Microsoft OOXML: サンプルで Suricata がまだその名前を示していません。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why) にあります。"
+      ]
+    },
+    "ru": {
+      "summary": "Политика для типов файлов - разрешённых, записываемых в журнал или блокируемых по типу, - записанная как правила Suricata для Intrusion Detection в OPNsense.",
+      "body": [
+        "Для каждого из семи типов файлов - Allow, Log или Block, с распознаванием по содержимому файла, по расширению или по обоим. Apply пишет правила Suricata - оповещение для Log, отбрасывание для Block - и заставляет Intrusion Detection загрузить их на ходу, без перезапуска. По умолчанию выключен, каждый тип Allow, пока не задан.",
+        "Страница показывает, что делают установленные правила каждого типа после собственных политик Intrusion Detection, и файлы, которые они распознали, по её оповещениям. Block предлагается только в режиме IPS; карточки говорят, включена ли Intrusion Detection, в каком режиме и работает ли Suricata, а с os-xgs-npu - видит ли Suricata каждое соединение после его первых пакетов."
+      ],
+      "features": [
+        [
+          "Семь типов",
+          "Программы Windows, скрипты, архивы, документы Office, документы Office с макросами, документы PDF и пакеты Android."
+        ],
+        [
+          "По содержимому или по расширению",
+          "Имя, которое libmagic даёт содержимому файла, расширение файла или оба."
+        ],
+        [
+          "Что действует",
+          "Для каждого типа - что делают его установленные правила и политика, из-за которой одно из них отличается."
+        ],
+        [
+          "Совпадения",
+          "Последние 500 файлов, которые распознали правила, по строке на файл."
+        ]
+      ],
+      "install": "Релиза у него ещё нет. До первого он устанавливается вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Страница в браузере: плагин работал на втором XGS 3300 и на XGS 136, и там читался API его страницы; и обычный OPNsense.",
+        "Блокировка на XGS 136: измерена только на втором XGS 3300.",
+        "Правила для SMTP, FTP, SMB и NFS: не измерены, поэтому не написаны.",
+        "Microsoft OOXML по содержимому: Suricata ещё не назвала его на образце.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why)."
+      ]
+    },
+    "tr": {
+      "summary": "Dosya türleri için bir ilke - türe göre izin verilen, günlüğe yazılan ya da engellenen -; OPNsense'in Intrusion Detection'ı için Suricata kuralları olarak yazılır.",
+      "body": [
+        "Yedi dosya türünün her biri için Allow, Log ya da Block; dosyanın içeriğiyle, uzantısıyla ya da ikisiyle eşleştirilir. Apply Suricata kurallarını yazar - Log için bir uyarı, Block için bir düşürme - ve Intrusion Detection'a onları yeniden başlatmadan, çalışırken yükletir. Varsayılan olarak kapalıdır, her tür ayarlanana kadar Allow'dur.",
+        "Sayfa, her türün kurulu kurallarının Intrusion Detection'ın kendi ilkelerinden sonra ne yaptığını ve onun uyarılarından, eşleştikleri dosyaları gösterir. Block yalnızca IPS modunda sunulur; kartlar Intrusion Detection'ın açık olup olmadığını, hangi modda olduğunu ve Suricata'nın çalışıp çalışmadığını - os-xgs-npu ile, Suricata'nın her bağlantıyı ilk paketlerinden sonra da görüp görmediğini - söyler."
+      ],
+      "features": [
+        [
+          "Yedi tür",
+          "Windows programları, betikler, arşivler, Office belgeleri, makrolu Office belgeleri, PDF belgeleri ve Android paketleri."
+        ],
+        [
+          "İçeriğe ya da uzantıya göre",
+          "libmagic'in bir dosyanın içeriğine verdiği ad, dosyanın uzantısı ya da ikisi."
+        ],
+        [
+          "Yürürlükte olan",
+          "Her tür için kurulu kurallarının ne yaptığı ve birini farklı kılan ilke."
+        ],
+        [
+          "Eşleşmeler",
+          "Kuralların eşleştiği en yeni 500 dosya, dosya başına bir satır."
+        ]
+      ],
+      "install": "Henüz bir sürümü yok. İlk sürümüne kadar elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de ve XGS 136'da çalıştı, sayfasının API'si orada okundu; ve sade bir OPNsense.",
+        "XGS 136'da engelleme: yalnızca ikinci XGS 3300'de ölçüldü.",
+        "SMTP, FTP, SMB ve NFS kuralları: ölçülmedi, bu yüzden yazılmadı.",
+        "İçeriğiyle Microsoft OOXML: Suricata bir örnekte henüz adlandırmadı.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-filetypes#not-yet-and-why) bölümünde."
+      ]
+    }
+  }
+}

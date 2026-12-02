@@ -224,7 +224,7 @@
       },
       {
         "name": "xgs-image-builder",
-        "text": "Ein OPNsense-Image für eine Sophos XGS mit allem darin: fertig zum Herunterladen für jede Hauptversion, oder für Sie mit GitHub Actions über die Build-Seite dieser Website gebaut.",
+        "text": "Ein OPNsense-Image für eine Sophos XGS mit den Treibern und den Plugins, die seine Seite aufführt: fertig zum Herunterladen für jede Hauptversion, oder für Sie mit GitHub Actions über die Build-Seite dieser Website gebaut.",
         "site": "https://npuforge.org/build/",
         "site_text": "Ein Image herunterladen oder bauen",
         "installs": "os-xgs-npu"
@@ -298,6 +298,71 @@
         "name": "os-fallbackcrypto",
         "text": "Wählt, welcher Krypto-Treiber des Kernels IPsec auf dem Host verschlüsselt: AES-NI, der von OpenSSL oder beide.",
         "link": "/de/plugins/os-fallbackcrypto/"
+      },
+      {
+        "name": "os-trafficpriority",
+        "text": "Vorrang für ausgewählten Verkehr - Sprache, Spiele, die Verwaltung der Firewall selbst -, von pf mit einem DSCP markiert und auf einer XGS 3300 mit einer eigenen Warteschlange im Switch.",
+        "link": "/de/plugins/os-trafficpriority/"
+      },
+      {
+        "name": "os-appcontrol",
+        "text": "Benennt die Anwendung jeder Verbindung mit nDPI und handelt danach: pf-Tabellen für Regeln und Gateways, Sperren und Suricata-Regeln.",
+        "link": "/de/plugins/os-appcontrol/"
+      },
+      {
+        "name": "os-useridentity",
+        "text": "Wer hinter einer Adresse steht: Anmeldungen von den Domänencontrollern, RADIUS-Accounting und das Captive Portal, als pf-Tabellen je Gruppe und je Benutzer.",
+        "link": "/de/plugins/os-useridentity/"
+      },
+      {
+        "name": "os-quota",
+        "text": "Zeit- und Volumenkontingente je Host, Benutzer oder Gruppe, aus pf gezählt samt dem, was der Koprozessor weiterleitet, und eine Sperre an der Grenze.",
+        "link": "/de/plugins/os-quota/"
+      },
+      {
+        "name": "os-modsecurity",
+        "text": "Eine Web Application Firewall vor den über die Firewall veröffentlichten Websites: Apache mit ModSecurity und dem OWASP Core Rule Set.",
+        "link": "/de/plugins/os-modsecurity/"
+      },
+      {
+        "name": "os-configaudit",
+        "text": "Eine Checkliste für die Konfiguration der Firewall - Regeln, NAT, Verwaltung, Passwörter - mit einer Punktzahl und einem Link zur Seite, die jeden Befund behebt.",
+        "link": "/de/plugins/os-configaudit/"
+      },
+      {
+        "name": "os-whoisonline",
+        "text": "Eine Tabelle aller Verbundenen: Sitzungen von Captive Portal, OpenVPN, IPsec und WireGuard nebeneinander.",
+        "link": "/de/plugins/os-whoisonline/"
+      },
+      {
+        "name": "os-filetypes",
+        "text": "Eine Richtlinie für Dateitypen - je Typ erlaubt, protokolliert oder gesperrt -, als Suricata-Regeln für die Intrusion Detection von OPNsense geschrieben.",
+        "link": "/de/plugins/os-filetypes/"
+      },
+      {
+        "name": "os-hotspotpolicy",
+        "text": "Eine Richtlinie je Zone des Captive Portal: wohin ihre angemeldeten Clients dürfen, wie schnell jeder herunter- und hochladen darf und ob Suricata sie prüft.",
+        "link": "/de/plugins/os-hotspotpolicy/"
+      },
+      {
+        "name": "os-pimd",
+        "text": "Eine Seite für pimd, den PIM-SM-Multicast-Router, für Netze, die Multicast-Routing über einen IGMP-Proxy hinaus brauchen.",
+        "link": "/de/plugins/os-pimd/"
+      },
+      {
+        "name": "os-sflow",
+        "text": "Die Zähler der Schnittstellen an bis zu zwei Collector gesendet, als Counter Samples von sFlow Version 5, samt dem, was der Koprozessor weiterleitet.",
+        "link": "/de/plugins/os-sflow/"
+      },
+      {
+        "name": "os-clientless",
+        "text": "Die Mitglieder einer OPNsense-Gruppe melden sich aus dem Browser bei Apache Guacamole an, ohne etwas zu installieren, über die eigenen Authentifizierungsserver der Firewall.",
+        "link": "/de/plugins/os-clientless/"
+      },
+      {
+        "name": "os-openwisp",
+        "text": "Die Access Points eines anderswo betriebenen OpenWISP-Servers - ihr Zustand, der Stand ihrer Konfiguration und ihre WLAN-Clients - in OPNsense angezeigt.",
+        "link": "/de/plugins/os-openwisp/"
       }
     ],
     "more": "Projekt (Englisch)",
@@ -311,6 +376,8 @@
       "appliance": "Hardware des Geräts",
       "system": "System",
       "protection": "Schutz",
+      "access": "Benutzer und Zugang",
+      "network": "Netzwerk",
       "reports": "Berichte",
       "language": "Sprache",
       "look": "Aussehen"
@@ -328,6 +395,7 @@
     "not_tested": "Grenzen, und was noch nicht getestet ist",
     "repository": "Repository",
     "first_release": "Erste Veröffentlichung",
+    "no_release": "noch keines",
     "releases": "Releases"
   },
   "story": {

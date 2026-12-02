@@ -133,6 +133,15 @@ jobs:
           done
           exit "${fail}"
 
+      # The image builder's page on the site says what every image carries: family.json's image list
+      # (website/hooks.py). xgs-image-builder's components.list is what is fetched into the image, read
+      # from its main. Until 2026-12-02 the page listed every plugin with a page, and the thirteen
+      # given one that day are in no image. tools/check-family.py --components.
+      - name: What the site says every image carries is what the image builder fetches
+        run: |
+          git clone --quiet --depth 1 https://github.com/AbdelmonemAwad/xgs-image-builder.git "${RUNNER_TEMP}/xgs-image-builder"
+          python3 tools/check-family.py --components "${RUNNER_TEMP}/xgs-image-builder/components.list"
+
   reporter:
     name: problem reporter
     runs-on: ubuntu-latest

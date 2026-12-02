@@ -224,7 +224,7 @@
       },
       {
         "name": "xgs-image-builder",
-        "text": "すべてを含んだ Sophos XGS 用の OPNsense イメージ。メインリリースごとにそのままダウンロードでき、このサイトのビルドページから GitHub Actions でビルドすることもできます。",
+        "text": "ドライバーと、そのページに載っているプラグインを含んだ Sophos XGS 用の OPNsense イメージ。メインリリースごとにそのままダウンロードでき、このサイトのビルドページから GitHub Actions でビルドすることもできます。",
         "site": "https://npuforge.org/build/",
         "site_text": "イメージをダウンロード・作成",
         "installs": "os-xgs-npu"
@@ -298,6 +298,71 @@
         "name": "os-fallbackcrypto",
         "text": "ホストで IPsec を暗号化するカーネルの暗号ドライバーを選びます。AES-NI、OpenSSL のもの、またはその両方。",
         "link": "/ja/plugins/os-fallbackcrypto/"
+      },
+      {
+        "name": "os-trafficpriority",
+        "text": "選んだトラフィック (音声、ゲーム、ファイアウォール自身の管理) に優先度を与えます。pf が DSCP でマークし、XGS 3300 ではスイッチに専用のキューを与えます。",
+        "link": "/ja/plugins/os-trafficpriority/"
+      },
+      {
+        "name": "os-appcontrol",
+        "text": "nDPI で各接続のアプリケーションを特定し、それに応じて動作します。ルールとゲートウェイ用の pf テーブル、ブロック、Suricata ルールです。",
+        "link": "/ja/plugins/os-appcontrol/"
+      },
+      {
+        "name": "os-useridentity",
+        "text": "アドレスの向こうにいるのは誰か。ドメインコントローラーのログオン、RADIUS アカウンティング、キャプティブポータルから調べ、グループごと・ユーザーごとの pf テーブルに保持します。",
+        "link": "/ja/plugins/os-useridentity/"
+      },
+      {
+        "name": "os-quota",
+        "text": "ホスト、ユーザー、グループごとの時間と容量のクォータ。コプロセッサーが転送した分も含めて pf から数え、上限に達するとブロックします。",
+        "link": "/ja/plugins/os-quota/"
+      },
+      {
+        "name": "os-modsecurity",
+        "text": "ファイアウォール経由で公開するサイトの前に置く Web アプリケーションファイアウォール。ModSecurity と OWASP Core Rule Set を組み込んだ Apache です。",
+        "link": "/ja/plugins/os-modsecurity/"
+      },
+      {
+        "name": "os-configaudit",
+        "text": "ファイアウォールの設定 (ルール、NAT、管理、パスワード) に対するチェックリスト。スコアと、各指摘を直すページへのリンクを示します。",
+        "link": "/ja/plugins/os-configaudit/"
+      },
+      {
+        "name": "os-whoisonline",
+        "text": "接続中の全員を 1 つの表に。キャプティブポータル、OpenVPN、IPsec、WireGuard のセッションを並べて示します。",
+        "link": "/ja/plugins/os-whoisonline/"
+      },
+      {
+        "name": "os-filetypes",
+        "text": "ファイルの種類ごとのポリシー (許可、記録、ブロック)。OPNsense の Intrusion Detection 用の Suricata ルールとして書き出します。",
+        "link": "/ja/plugins/os-filetypes/"
+      },
+      {
+        "name": "os-hotspotpolicy",
+        "text": "キャプティブポータルのゾーンごとのポリシー。ログイン済みのクライアントがどこへ行けるか、各自のダウンロードとアップロードの速度、Suricata で検査するかを決めます。",
+        "link": "/ja/plugins/os-hotspotpolicy/"
+      },
+      {
+        "name": "os-pimd",
+        "text": "PIM-SM マルチキャストルーター pimd のページ。IGMP プロキシを超えるマルチキャストルーティングが必要なネットワーク向けです。",
+        "link": "/ja/plugins/os-pimd/"
+      },
+      {
+        "name": "os-sflow",
+        "text": "インターフェイスのカウンターを、sFlow バージョン 5 のカウンターサンプルとして最大 2 台のコレクターへ送ります。コプロセッサーが転送した分も数えます。",
+        "link": "/ja/plugins/os-sflow/"
+      },
+      {
+        "name": "os-clientless",
+        "text": "OPNsense の 1 つのグループのメンバーが、何もインストールせずにブラウザーから Apache Guacamole にサインインします。認証はファイアウォール自身の認証サーバーで行います。",
+        "link": "/ja/plugins/os-clientless/"
+      },
+      {
+        "name": "os-openwisp",
+        "text": "別の場所で動く OpenWISP サーバーのアクセスポイントを OPNsense に表示します。状態、設定の状況、Wi-Fi クライアントです。",
+        "link": "/ja/plugins/os-openwisp/"
       }
     ],
     "more": "プロジェクト（英語）",
@@ -311,6 +376,8 @@
       "appliance": "アプライアンスのハードウェア",
       "system": "システム",
       "protection": "保護",
+      "access": "ユーザーとアクセス",
+      "network": "ネットワーク",
       "reports": "レポート",
       "language": "言語",
       "look": "外観"
@@ -328,6 +395,7 @@
     "not_tested": "制限と、まだテストされていないこと",
     "repository": "リポジトリ",
     "first_release": "最初のリリース",
+    "no_release": "まだありません",
     "releases": "リリース"
   },
   "story": {

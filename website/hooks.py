@@ -70,11 +70,14 @@ def on_config(config):
     except ValueError:
         config.extra['repos'] = {}
     config.extra['t'] = catalogues.get('en', {})
-    # What every image carries, for the image builder's page (overrides/build.html): the plugins in
-    # the order their own page lists them.
+    # What every image carries, for the image builder's page (overrides/build.html): the plugins of
+    # family.json's image list - xgs-image-builder's components.list, held to it by
+    # tools/check-family.py - in the order their own page lists them. One with a page and no place in
+    # the image is installed on its own, and is not on it.
+    image = plugins.in_image()
     config.extra['image_contents'] = [
         {'repo': p['repo'], 'title': p['title'], 'icon': p['icon'], 'group': p['group']}
-        for p in sorted(plugins.load(), key=lambda p: p['order'])]
+        for p in sorted(plugins.load(), key=lambda p: p['order']) if p['repo'] in image]
     # Every model, as tools/devices-table.py writes it from scripts/xgs/models.py and tools/device_facts.py -
     # the home page's table; devices.py writes the pages from the same file.
     try:

@@ -138,6 +138,8 @@ plugin's job as its checks.yml writes it, so a change to the models that would b
 here first. Every plugin's checks.yml also calls `.github/workflows/plugin-headers.yml`: each source
 file it tracks opens with its SPDX line and its author's copyright line, "Copyright (c) 2026 Abdelmonem
 Awad", in its own comment style (`tools/check-headers.py`; with `--write` it puts most right).
+What every image carries is family.json's `image` list: the image builder's page on the
+site names those, and the checks hold the list to xgs-image-builder's `components.list`.
 
 It does **not** compile the drivers - they cannot be built on a Linux runner - so a green tick says
 nothing about whether the coprocessor is still written to correctly. Nor can it check a claim about

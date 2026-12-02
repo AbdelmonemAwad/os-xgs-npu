@@ -224,7 +224,7 @@
       },
       {
         "name": "xgs-image-builder",
-        "text": "Une image OPNsense pour un Sophos XGS avec tout dedans : prête à télécharger pour chaque version principale, ou construite pour vous avec GitHub Actions depuis la page de construction de ce site.",
+        "text": "Une image OPNsense pour un Sophos XGS avec les pilotes et les plugins que sa page énumère : prête à télécharger pour chaque version principale, ou construite pour vous avec GitHub Actions depuis la page de construction de ce site.",
         "site": "https://npuforge.org/build/",
         "site_text": "Télécharger ou construire une image",
         "installs": "os-xgs-npu"
@@ -298,6 +298,71 @@
         "name": "os-fallbackcrypto",
         "text": "Choisit lequel des pilotes cryptographiques du noyau chiffre IPsec sur l'hôte : AES-NI, celui d'OpenSSL, ou les deux.",
         "link": "/fr/plugins/os-fallbackcrypto/"
+      },
+      {
+        "name": "os-trafficpriority",
+        "text": "Une priorité pour le trafic choisi - voix, jeux, administration du pare-feu lui-même -, marqué d'un DSCP par pf et, sur un XGS 3300, doté d'une file à lui dans le switch.",
+        "link": "/fr/plugins/os-trafficpriority/"
+      },
+      {
+        "name": "os-appcontrol",
+        "text": "Nomme l'application de chaque connexion avec nDPI et agit en conséquence : tables pf pour les règles et les passerelles, blocage, et règles Suricata.",
+        "link": "/fr/plugins/os-appcontrol/"
+      },
+      {
+        "name": "os-useridentity",
+        "text": "Qui est derrière une adresse : ouvertures de session des contrôleurs de domaine, comptabilité RADIUS et portail captif, tenues en tables pf par groupe et par utilisateur.",
+        "link": "/fr/plugins/os-useridentity/"
+      },
+      {
+        "name": "os-quota",
+        "text": "Des quotas de temps et de volume par hôte, utilisateur ou groupe, comptés depuis pf avec ce que transmet le coprocesseur, et un blocage à la limite.",
+        "link": "/fr/plugins/os-quota/"
+      },
+      {
+        "name": "os-modsecurity",
+        "text": "Un pare-feu applicatif web devant les sites publiés à travers le pare-feu : Apache avec ModSecurity et l'OWASP Core Rule Set.",
+        "link": "/fr/plugins/os-modsecurity/"
+      },
+      {
+        "name": "os-configaudit",
+        "text": "Une liste de contrôle passée sur la configuration du pare-feu - règles, NAT, administration, mots de passe - avec un score et un lien vers la page qui corrige chaque constat.",
+        "link": "/fr/plugins/os-configaudit/"
+      },
+      {
+        "name": "os-whoisonline",
+        "text": "Une seule table de tous les connectés : sessions du portail captif, d'OpenVPN, d'IPsec et de WireGuard côte à côte.",
+        "link": "/fr/plugins/os-whoisonline/"
+      },
+      {
+        "name": "os-filetypes",
+        "text": "Une politique de types de fichiers - autorisés, journalisés ou bloqués selon le type - écrite en règles Suricata pour l'Intrusion Detection d'OPNsense.",
+        "link": "/fr/plugins/os-filetypes/"
+      },
+      {
+        "name": "os-hotspotpolicy",
+        "text": "Une politique pour chaque zone du portail captif : où ses clients connectés peuvent aller, à quelle vitesse chacun peut télécharger et envoyer, et si Suricata les inspecte.",
+        "link": "/fr/plugins/os-hotspotpolicy/"
+      },
+      {
+        "name": "os-pimd",
+        "text": "Une page pour pimd, le routeur multicast PIM-SM, pour les réseaux qui ont besoin d'un routage multicast au-delà d'un proxy IGMP.",
+        "link": "/fr/plugins/os-pimd/"
+      },
+      {
+        "name": "os-sflow",
+        "text": "Les compteurs des interfaces envoyés à deux collecteurs au plus, en échantillons de compteurs sFlow version 5, ce que transmet le coprocesseur compris.",
+        "link": "/fr/plugins/os-sflow/"
+      },
+      {
+        "name": "os-clientless",
+        "text": "Les membres d'un groupe d'OPNsense se connectent à Apache Guacamole depuis un navigateur, sans rien installer, par les serveurs d'authentification du pare-feu lui-même.",
+        "link": "/fr/plugins/os-clientless/"
+      },
+      {
+        "name": "os-openwisp",
+        "text": "Les points d'accès d'un serveur OpenWISP qui tourne ailleurs - leur santé, l'état de leur configuration et leurs clients Wi-Fi - affichés dans OPNsense.",
+        "link": "/fr/plugins/os-openwisp/"
       }
     ],
     "more": "Projet (en anglais)",
@@ -311,6 +376,8 @@
       "appliance": "Matériel du boîtier",
       "system": "Système",
       "protection": "Protection",
+      "access": "Utilisateurs et accès",
+      "network": "Réseau",
       "reports": "Rapports",
       "language": "Langue",
       "look": "Apparence"
@@ -328,6 +395,7 @@
     "not_tested": "Limites, et ce qui n'est pas encore testé",
     "repository": "Dépôt",
     "first_release": "Première version",
+    "no_release": "aucune pour l’instant",
     "releases": "Versions"
   },
   "story": {

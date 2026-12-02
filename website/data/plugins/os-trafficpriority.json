@@ -1,0 +1,311 @@
+{
+  "repo": "os-trafficpriority",
+  "title": "Traffic Priority",
+  "icon": "sort-variant",
+  "group": "network",
+  "order": 47,
+  "menu": {
+    "xgs": "XGS: Traffic Priority",
+    "own": "Firewall: Traffic Priority"
+  },
+  "screenshot": null,
+  "first_release": "2026-11-18",
+  "text": {
+    "en": {
+      "summary": "Priority for chosen traffic - voice, games, the firewall's own management - marked with a DSCP by pf and, on an XGS 3300, given a queue of its own in the switch.",
+      "body": [
+        "A class names the connections to mark: the interfaces they come in on, the protocol, the source and destination with their ports, the DSCP they arrive with - or the groups and users of os-useridentity and the applications and categories of os-appcontrol. pf marks them with the class's DSCP, EF by default, through match rules the plugin registers at every filter reload, never among the owner's own rules.",
+        "On an XGS 3300 with os-xgs-npu, the first two DSCPs get a queue of their own in the switch, strict or weighted with a guaranteed minimum, and Firewall: Shaper can be followed into the switch where the switch can do what a rule does. A connection the coprocessor forwards keeps pf's mark; a marked IPv6 connection stays with the host, since the fast path writes no IPv6 traffic class. Off by default."
+      ],
+      "features": [
+        [
+          "Classes",
+          "Each with what it matches and the DSCP to set, one of the 21 code points Firewall: Shaper names; IPv4 unless told otherwise."
+        ],
+        [
+          "Groups, users and applications",
+          "A class by the pf tables os-useridentity and os-appcontrol fill, read and never written."
+        ],
+        [
+          "Switch queues",
+          "On an XGS 3300, queue 7 or 6 for a class, strict or with a minimum share of a port, so a bulk class cannot starve the rest."
+        ],
+        [
+          "Firewall: Shaper followed",
+          "Read and never written: each rule with what the switch takes of it and what stays with the host, and why."
+        ],
+        [
+          "Applied",
+          "For each class, what pf holds of it, the connections it counted and its switch queue, with the connections marked now."
+        ]
+      ],
+      "install": "Since os-xgs-npu 0.2.0-alpha.1, XGS: Updates lists it on its Plugins tab, where it is installed and updated from its signed releases, and an update of the project installs it on an appliance that never had it; nothing is updated on its own. By hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Firewall without it, and keeps the settings when run again; a copy installed this way is updated by its own self-update.py, and sh install/uninstall.sh takes it away. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "The page in a browser: the plugin ran on the second XGS 3300, the XGS 136 and a plain OPNsense, driven through the calls the page makes.",
+        "A class's mark in hardware on the XGS 136, whose switch is only read; and installing from the release's package.",
+        "The first call to a server new to an application's table stays unmarked for its whole life.",
+        "Connections that a port forward set to Pass lets through keep the DSCP they arrive with.",
+        "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
+      ]
+    },
+    "ar": {
+      "summary": "أولوية لحركة مختارة - الصوت والألعاب وإدارة الجدار الناري نفسه - تُعلَّم بقيمة DSCP عبر pf، وتُعطى على XGS 3300 طابورًا خاصًّا بها في المبدّل.",
+      "body": [
+        "الفئة تسمّي الاتصالات التي تُعلَّم: الواجهات التي تدخل منها، والبروتوكول، والمصدر والوجهة بمنافذهما، وقيمة DSCP التي تصل بها - أو مجموعات os-useridentity ومستخدميه، وتطبيقات os-appcontrol وفئاته. ويعلّمها pf بقيمة DSCP الخاصة بالفئة، وهي EF افتراضيًّا، بقواعد match تسجّلها الإضافة عند كل إعادة تحميل للمرشِّح، ولا تكون أبدًا بين قواعد المالك نفسه.",
+        "وعلى XGS 3300 مع os-xgs-npu تحصل أول قيمتَي DSCP على طابور خاص بكلٍّ منهما في المبدّل، صارمًا أو موزونًا بحدٍّ أدنى مضمون، ويمكن أن يُتبَع Firewall: Shaper إلى المبدّل حيث يستطيع المبدّل أن يفعل ما تفعله القاعدة. والاتصال الذي يمرّره المعالج المساعد يحتفظ بعلامة pf؛ أمّا اتصال IPv6 المعلَّم فيبقى مع المضيف، لأن المسار السريع لا يكتب فئة حركة IPv6. معطّلة افتراضيًّا."
+      ],
+      "features": [
+        [
+          "الفئات",
+          "لكلٍّ منها ما تطابقه وقيمة DSCP التي تضعها، واحدة من النقاط الـ21 التي يسمّيها Firewall: Shaper؛ وهي IPv4 ما لم يُقل غير ذلك."
+        ],
+        [
+          "المجموعات والمستخدمون والتطبيقات",
+          "فئة بجداول pf التي يملؤها os-useridentity وos-appcontrol، تُقرأ ولا تُكتب أبدًا."
+        ],
+        [
+          "طوابير المبدّل",
+          "على XGS 3300 الطابور 7 أو 6 للفئة، صارمًا أو بحصة دنيا من المنفذ، فلا تستطيع فئة حركة كثيفة أن تحرم البقية."
+        ],
+        [
+          "اتباع Firewall: Shaper",
+          "يُقرأ ولا يُكتب أبدًا: كل قاعدة مع ما يأخذه المبدّل منها وما يبقى مع المضيف، ولماذا."
+        ],
+        [
+          "المطبَّق",
+          "لكل فئة ما يحمله pf منها، والاتصالات التي عدّها، وطابورها في المبدّل، مع الاتصالات المعلَّمة الآن."
+        ]
+      ],
+      "install": "منذ os-xgs-npu 0.2.0-alpha.1 تظهر الإضافة في تبويب Plugins في XGS: Updates، فتُثبَّت منه وتُحدَّث من إصداراتها الموقّعة، ويثبّتها تحديث المشروع على الجهاز الذي لم تكن عليه قط؛ ولا يُحدَّث شيء من تلقاء نفسه. أمّا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: فمن نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Firewall من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ والنسخة المثبّتة بهذه الطريقة تُحدَّث بسكربتها self-update.py، ويزيلها الأمر sh install/uninstall.sh. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136 وعلى OPNsense عادي، مُدارةً بالطلبات التي ترسلها الصفحة.",
+        "علامة الفئة في العتاد على XGS 136، الذي يُقرأ مبدّله فقط؛ والتثبيت من حزمة الإصدار.",
+        "أول مكالمة إلى خادم جديد على جدول التطبيق تبقى بلا علامة طوال عمرها.",
+        "الاتصالات التي يمرّرها توجيه منافذ مضبوط على Pass تحتفظ بقيمة DSCP التي وصلت بها.",
+        "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why) في ملف README."
+      ]
+    },
+    "de": {
+      "summary": "Vorrang für ausgewählten Verkehr - Sprache, Spiele, die Verwaltung der Firewall selbst -, von pf mit einem DSCP markiert und auf einer XGS 3300 mit einer eigenen Warteschlange im Switch.",
+      "body": [
+        "Eine Klasse benennt die zu markierenden Verbindungen: die Schnittstellen, über die sie hereinkommen, das Protokoll, Quelle und Ziel mit ihren Ports, den DSCP, mit dem sie ankommen - oder die Gruppen und Benutzer von os-useridentity und die Anwendungen und Kategorien von os-appcontrol. pf markiert sie mit dem DSCP der Klasse, standardmäßig EF, über match-Regeln, die das Plugin bei jedem Neuladen des Filters registriert, nie unter den eigenen Regeln des Besitzers.",
+        "Auf einer XGS 3300 mit os-xgs-npu erhalten die ersten beiden DSCPs je eine eigene Warteschlange im Switch, strikt oder gewichtet mit garantiertem Minimum, und Firewall: Shaper kann in den Switch übernommen werden, wo der Switch kann, was eine Regel tut. Eine Verbindung, die der Koprozessor weiterleitet, behält die Markierung von pf; eine markierte IPv6-Verbindung bleibt beim Host, da der Fast Path keine IPv6-Traffic-Class schreibt. Standardmäßig aus."
+      ],
+      "features": [
+        [
+          "Klassen",
+          "Jede mit dem, was sie erfasst, und dem zu setzenden DSCP, einem der 21 Codepunkte, die Firewall: Shaper nennt; IPv4, sofern nicht anders angegeben."
+        ],
+        [
+          "Gruppen, Benutzer und Anwendungen",
+          "Eine Klasse nach den pf-Tabellen, die os-useridentity und os-appcontrol füllen - gelesen, nie geschrieben."
+        ],
+        [
+          "Warteschlangen des Switch",
+          "Auf einer XGS 3300 Warteschlange 7 oder 6 für eine Klasse, strikt oder mit einem Mindestanteil am Port, damit eine Massenklasse den Rest nicht aushungert."
+        ],
+        [
+          "Firewall: Shaper übernommen",
+          "Gelesen, nie geschrieben: jede Regel mit dem, was der Switch davon übernimmt und was beim Host bleibt, und warum."
+        ],
+        [
+          "Angewendet",
+          "Für jede Klasse, was pf von ihr hält, die gezählten Verbindungen und ihre Switch-Warteschlange, dazu die jetzt markierten Verbindungen."
+        ]
+      ],
+      "install": "Seit os-xgs-npu 0.2.0-alpha.1 steht es in XGS: Updates im Reiter Plugins, wo es aus seinen signierten Releases installiert und aktualisiert wird, und ein Update des Projekts installiert es auf einer Appliance, die es nie hatte; nichts wird von selbst aktualisiert. Von Hand, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Firewall einordnet und bei erneutem Lauf die Einstellungen behält; eine so installierte Kopie wird über ihr eigenes self-update.py aktualisiert, und sh install/uninstall.sh entfernt sie. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300, der XGS 136 und einem einfachen OPNsense, gesteuert über die Aufrufe, die die Seite macht.",
+        "Die Markierung einer Klasse in Hardware auf der XGS 136, deren Switch nur gelesen wird; und die Installation aus dem Paket des Release.",
+        "Der erste Anruf zu einem Server, der neu in der Tabelle einer Anwendung ist, bleibt sein ganzes Leben lang unmarkiert.",
+        "Verbindungen, die eine Portweiterleitung mit Pass durchlässt, behalten den DSCP, mit dem sie ankommen.",
+        "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
+      ]
+    },
+    "es": {
+      "summary": "Prioridad para el tráfico elegido - voz, juegos, la gestión del propio cortafuegos -, marcado con un DSCP por pf y, en un XGS 3300, con una cola propia en el switch.",
+      "body": [
+        "Una clase nombra las conexiones que se marcan: las interfaces por las que entran, el protocolo, el origen y el destino con sus puertos, el DSCP con el que llegan - o los grupos y usuarios de os-useridentity y las aplicaciones y categorías de os-appcontrol. pf las marca con el DSCP de la clase, EF por defecto, mediante reglas match que el plugin registra en cada recarga del filtro, nunca entre las reglas del propietario.",
+        "En un XGS 3300 con os-xgs-npu, los dos primeros DSCP reciben cada uno una cola propia en el switch, estricta o ponderada con un mínimo garantizado, y Firewall: Shaper puede seguirse en el switch donde el switch puede hacer lo que hace una regla. Una conexión que reenvía el coprocesador conserva la marca de pf; una conexión IPv6 marcada se queda en el host, porque la ruta rápida no escribe la clase de tráfico de IPv6. Desactivado por defecto."
+      ],
+      "features": [
+        [
+          "Clases",
+          "Cada una con lo que abarca y el DSCP que pone, uno de los 21 puntos de código que nombra Firewall: Shaper; IPv4 salvo que se indique otra cosa."
+        ],
+        [
+          "Grupos, usuarios y aplicaciones",
+          "Una clase según las tablas de pf que llenan os-useridentity y os-appcontrol, leídas y nunca escritas."
+        ],
+        [
+          "Colas del switch",
+          "En un XGS 3300, la cola 7 o 6 para una clase, estricta o con una parte mínima del puerto, para que una clase masiva no deje sin nada al resto."
+        ],
+        [
+          "Firewall: Shaper seguido",
+          "Leído y nunca escrito: cada regla con lo que el switch toma de ella y lo que queda en el host, y por qué."
+        ],
+        [
+          "Aplicado",
+          "Para cada clase, lo que pf tiene de ella, las conexiones que contó y su cola en el switch, con las conexiones marcadas ahora."
+        ]
+      ],
+      "install": "Desde os-xgs-npu 0.2.0-alpha.1, XGS: Updates lo muestra en su pestaña Plugins, donde se instala y se actualiza desde sus versiones firmadas, y una actualización del proyecto lo instala en un equipo que nunca lo tuvo; nada se actualiza por sí solo. A mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Firewall sin él, y conserva los ajustes si se vuelve a ejecutar; una copia instalada así se actualiza con su propio self-update.py, y sh install/uninstall.sh la quita. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "La página en un navegador: el plugin funcionó en el segundo XGS 3300, el XGS 136 y un OPNsense normal, dirigido por las llamadas que hace la página.",
+        "La marca de una clase en hardware en el XGS 136, cuyo switch solo se lee; y la instalación desde el paquete de la versión.",
+        "La primera llamada a un servidor nuevo en la tabla de una aplicación queda sin marcar durante toda su vida.",
+        "Las conexiones que deja pasar una redirección de puertos con Pass conservan el DSCP con el que llegan.",
+        "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
+      ]
+    },
+    "fr": {
+      "summary": "Une priorité pour le trafic choisi - voix, jeux, administration du pare-feu lui-même -, marqué d'un DSCP par pf et, sur un XGS 3300, doté d'une file à lui dans le switch.",
+      "body": [
+        "Une classe nomme les connexions à marquer : les interfaces par lesquelles elles entrent, le protocole, la source et la destination avec leurs ports, le DSCP avec lequel elles arrivent - ou les groupes et utilisateurs d'os-useridentity et les applications et catégories d'os-appcontrol. pf les marque du DSCP de la classe, EF par défaut, par des règles match que le plugin enregistre à chaque rechargement du filtre, jamais parmi les règles du propriétaire.",
+        "Sur un XGS 3300 avec os-xgs-npu, les deux premiers DSCP ont chacun une file à eux dans le switch, stricte ou pondérée avec un minimum garanti, et Firewall: Shaper peut être suivi dans le switch là où le switch sait faire ce que fait une règle. Une connexion que le coprocesseur transmet garde la marque de pf ; une connexion IPv6 marquée reste sur l'hôte, car le chemin rapide n'écrit pas la classe de trafic IPv6. Désactivé par défaut."
+      ],
+      "features": [
+        [
+          "Classes",
+          "Chacune avec ce qu'elle désigne et le DSCP à poser, l'un des 21 points de code que nomme Firewall: Shaper ; IPv4 sauf indication contraire."
+        ],
+        [
+          "Groupes, utilisateurs et applications",
+          "Une classe d'après les tables pf que remplissent os-useridentity et os-appcontrol, lues et jamais écrites."
+        ],
+        [
+          "Files du switch",
+          "Sur un XGS 3300, la file 7 ou 6 pour une classe, stricte ou avec une part minimale du port, pour qu'une classe de masse n'affame pas le reste."
+        ],
+        [
+          "Firewall: Shaper suivi",
+          "Lu et jamais écrit : chaque règle avec ce que le switch en prend et ce qui reste sur l'hôte, et pourquoi."
+        ],
+        [
+          "Appliqué",
+          "Pour chaque classe, ce que pf en détient, les connexions comptées et sa file dans le switch, avec les connexions marquées maintenant."
+        ]
+      ],
+      "install": "Depuis os-xgs-npu 0.2.0-alpha.1, XGS: Updates l'affiche dans son onglet Plugins, où il s'installe et se met à jour depuis ses versions signées, et une mise à jour du projet l'installe sur une appliance qui ne l'a jamais eu ; rien ne se met à jour tout seul. À la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Firewall sans lui, et garde les réglages s'il est relancé ; une copie installée ainsi se met à jour par son propre self-update.py, et sh install/uninstall.sh la retire. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "La page dans un navigateur : le plugin a tourné sur le second XGS 3300, le XGS 136 et un OPNsense ordinaire, piloté par les appels que fait la page.",
+        "La marque d'une classe en matériel sur le XGS 136, dont le switch est seulement lu ; et l'installation depuis le paquet de la version.",
+        "Le premier appel vers un serveur nouveau dans la table d'une application reste non marqué toute sa vie.",
+        "Les connexions qu'une redirection de port réglée sur Pass laisse passer gardent le DSCP avec lequel elles arrivent.",
+        "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
+      ]
+    },
+    "ja": {
+      "summary": "選んだトラフィック (音声、ゲーム、ファイアウォール自身の管理) に優先度を与えます。pf が DSCP でマークし、XGS 3300 ではスイッチに専用のキューを与えます。",
+      "body": [
+        "クラスはマークする接続を指定します。入ってくるインターフェイス、プロトコル、ポート付きの送信元と宛先、到着時の DSCP、または os-useridentity のグループとユーザー、os-appcontrol のアプリケーションとカテゴリーです。pf はそれらにクラスの DSCP (既定は EF) を付けます。そのための match ルールはフィルターの再読み込みのたびにプラグインが登録し、所有者自身のルールには決して入りません。",
+        "os-xgs-npu を入れた XGS 3300 では、最初の 2 つの DSCP がそれぞれスイッチに専用のキューを持ちます。厳密優先か、保証された最小値付きの重み付けです。また、スイッチがルールと同じことをできる範囲で、Firewall: Shaper をスイッチに反映できます。コプロセッサーが転送する接続は pf のマークを保ちます。マーク付きの IPv6 接続はホストに残ります。高速パスは IPv6 のトラフィッククラスを書かないためです。既定ではオフです。"
+      ],
+      "features": [
+        [
+          "クラス",
+          "対象と設定する DSCP を持ちます。DSCP は Firewall: Shaper が挙げる 21 のコードポイントのいずれかです。指定がなければ IPv4 です。"
+        ],
+        [
+          "グループ、ユーザー、アプリケーション",
+          "os-useridentity と os-appcontrol が埋める pf テーブルによるクラス。テーブルは読むだけで、書きません。"
+        ],
+        [
+          "スイッチのキュー",
+          "XGS 3300 では、クラスにキュー 7 または 6 を割り当てます。厳密優先か、ポートの最小割合付きなので、大量転送のクラスがほかを押しのけることはありません。"
+        ],
+        [
+          "Firewall: Shaper への追従",
+          "読むだけで書きません。各ルールについて、スイッチが引き受ける部分とホストに残る部分、その理由を示します。"
+        ],
+        [
+          "適用状況",
+          "クラスごとに pf が保持している内容、数えた接続、スイッチのキュー、そして現在マークされている接続。"
+        ]
+      ],
+      "install": "os-xgs-npu 0.2.0-alpha.1 からは、XGS: Updates の Plugins タブにこのプラグインが表示され、署名済みのリリースからそこでインストールと更新ができます。プロジェクトの更新は、一度も入っていなかったアプライアンスにもこれをインストールします。何かが勝手に更新されることはありません。手動では、XGS アプライアンスでもほかの OPNsense でも、root で、リポジトリのチェックアウトから sh install/install.sh を実行します。ページは os-xgs-npu があれば XGS の下、なければ Firewall の下に置かれ、再実行しても設定は保たれます。この方法でインストールしたコピーは自身の self-update.py で更新し、sh install/uninstall.sh で削除します。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "ブラウザーでのページ: プラグインは 2 台目の XGS 3300、XGS 136、通常の OPNsense で、ページが行う呼び出しによって動かしました。",
+        "スイッチを読むだけの XGS 136 での、クラスのマークのハードウェア処理。リリースのパッケージからのインストール。",
+        "アプリケーションのテーブルにまだない新しいサーバーへの最初の通話は、最後までマークされません。",
+        "Pass に設定したポートフォワードが通す接続は、到着時の DSCP のままです。",
+        "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why) にあります。"
+      ]
+    },
+    "ru": {
+      "summary": "Приоритет для выбранного трафика - голоса, игр, управления самим межсетевым экраном, - помеченного DSCP через pf, а на XGS 3300 - со своей очередью в коммутаторе.",
+      "body": [
+        "Класс называет соединения, которые нужно пометить: интерфейсы, через которые они входят, протокол, источник и назначение с их портами, DSCP, с которым они приходят, - или группы и пользователей os-useridentity и приложения и категории os-appcontrol. pf помечает их DSCP класса, по умолчанию EF, правилами match, которые плагин регистрирует при каждой перезагрузке фильтра, никогда не среди собственных правил владельца.",
+        "На XGS 3300 с os-xgs-npu первые два DSCP получают каждый свою очередь в коммутаторе, строгую или взвешенную с гарантированным минимумом, а Firewall: Shaper может переноситься в коммутатор там, где коммутатор умеет то, что делает правило. Соединение, которое пересылает сопроцессор, сохраняет метку pf; помеченное соединение IPv6 остаётся на хосте, поскольку быстрый путь не пишет класс трафика IPv6. По умолчанию выключен."
+      ],
+      "features": [
+        [
+          "Классы",
+          "Каждый - с тем, что он охватывает, и DSCP, который ставит: одна из 21 кодовой точки, которые называет Firewall: Shaper; IPv4, если не сказано иное."
+        ],
+        [
+          "Группы, пользователи и приложения",
+          "Класс по таблицам pf, которые заполняют os-useridentity и os-appcontrol, - они читаются и никогда не пишутся."
+        ],
+        [
+          "Очереди коммутатора",
+          "На XGS 3300 очередь 7 или 6 для класса, строгая или с минимальной долей порта, чтобы массовый класс не оставил без полосы остальных."
+        ],
+        [
+          "Firewall: Shaper",
+          "Читается и никогда не пишется: каждое правило с тем, что из него берёт коммутатор и что остаётся на хосте, и почему."
+        ],
+        [
+          "Применено",
+          "Для каждого класса - что держит из него pf, подсчитанные соединения и его очередь в коммутаторе, а также соединения, помеченные сейчас."
+        ]
+      ],
+      "install": "Начиная с os-xgs-npu 0.2.0-alpha.1, XGS: Updates показывает его на вкладке Plugins, где он устанавливается и обновляется из своих подписанных релизов, а обновление проекта устанавливает его на устройство, где его никогда не было; ничего не обновляется само. Вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Firewall без него и при повторном запуске сохраняет настройки; установленная так копия обновляется своим self-update.py, а sh install/uninstall.sh удаляет её. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Страница в браузере: плагин работал на втором XGS 3300, на XGS 136 и на обычном OPNsense, управляемый теми вызовами, которые делает страница.",
+        "Метка класса в аппаратуре на XGS 136, коммутатор которого только читается; и установка из пакета релиза.",
+        "Первый звонок к серверу, новому в таблице приложения, остаётся непомеченным всю свою жизнь.",
+        "Соединения, которые пропускает проброс порта с Pass, сохраняют DSCP, с которым пришли.",
+        "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
+      ]
+    },
+    "tr": {
+      "summary": "Seçilen trafiğe öncelik - ses, oyunlar, güvenlik duvarının kendi yönetimi -; pf ile bir DSCP ile işaretlenir ve bir XGS 3300'de anahtarda kendi kuyruğunu alır.",
+      "body": [
+        "Bir sınıf, işaretlenecek bağlantıları adlandırır: girdikleri arayüzler, protokol, portlarıyla kaynak ve hedef, geldikleri DSCP - ya da os-useridentity'nin grupları ve kullanıcıları ile os-appcontrol'ün uygulamaları ve kategorileri. pf onları sınıfın DSCP'si ile, varsayılan olarak EF ile, eklentinin her filtre yeniden yüklemesinde kaydettiği match kurallarıyla işaretler; bu kurallar asla sahibin kendi kuralları arasında olmaz.",
+        "os-xgs-npu yüklü bir XGS 3300'de ilk iki DSCP'nin her biri anahtarda kendi kuyruğunu alır; katı ya da garantili bir asgari payla ağırlıklı. Firewall: Shaper da anahtarın bir kuralın yaptığını yapabildiği yerde anahtara taşınabilir. Yardımcı işlemcinin ilettiği bağlantı pf'nin işaretini korur; işaretli bir IPv6 bağlantısı ise ana sistemde kalır, çünkü hızlı yol IPv6 trafik sınıfını yazmaz. Varsayılan olarak kapalıdır."
+      ],
+      "features": [
+        [
+          "Sınıflar",
+          "Her biri neyi kapsadığı ve koyacağı DSCP ile; Firewall: Shaper'ın adlandırdığı 21 kod noktasından biri. Aksi söylenmedikçe IPv4."
+        ],
+        [
+          "Gruplar, kullanıcılar ve uygulamalar",
+          "os-useridentity ve os-appcontrol'ün doldurduğu pf tablolarına göre bir sınıf; tablolar okunur, asla yazılmaz."
+        ],
+        [
+          "Anahtarın kuyrukları",
+          "Bir XGS 3300'de bir sınıf için kuyruk 7 ya da 6, katı ya da portun asgari bir payıyla; böylece yoğun bir sınıf diğerlerini aç bırakamaz."
+        ],
+        [
+          "Firewall: Shaper izlenir",
+          "Okunur, asla yazılmaz: her kural, anahtarın ondan aldığı ve ana sistemde kalan kısmıyla ve nedeniyle."
+        ],
+        [
+          "Uygulanan",
+          "Her sınıf için pf'nin ondan tuttukları, saydığı bağlantılar ve anahtardaki kuyruğu; şu an işaretli bağlantılarla birlikte."
+        ]
+      ],
+      "install": "os-xgs-npu 0.2.0-alpha.1'den beri XGS: Updates onu Plugins sekmesinde listeler; orada imzalı sürümlerinden kurulur ve güncellenir, projenin güncellemesi de onu hiç bulunmadığı bir cihaza kurar; hiçbir şey kendi kendine güncellenmez. Elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Firewall altına koyar ve yeniden çalıştırıldığında ayarları korur. Bu yolla kurulan kopya kendi self-update.py'si ile güncellenir, sh install/uninstall.sh de onu kaldırır. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de, XGS 136'da ve sade bir OPNsense'te, sayfanın yaptığı çağrılarla sürülerek çalıştı.",
+        "Anahtarı yalnızca okunan XGS 136'da bir sınıfın donanımdaki işareti; ve sürümün paketinden kurulum.",
+        "Bir uygulamanın tablosunda yeni olan bir sunucuya yapılan ilk arama, ömrü boyunca işaretsiz kalır.",
+        "Pass olarak ayarlı bir port yönlendirmesinin geçirdiği bağlantılar geldikleri DSCP'yi korur.",
+        "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why) bölümünde."
+      ]
+    }
+  }
+}

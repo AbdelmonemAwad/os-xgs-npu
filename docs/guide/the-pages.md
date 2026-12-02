@@ -1,11 +1,17 @@
 <!-- reviewed: 2026-11-08 -->
 # The pages, one by one
 
-Every page this project and its plugins add to OPNsense, photographed on 2026-11-08 on a real
-appliance - the second XGS 3300, with its 4x10G expansion module and vendor version 22's software on
-its coprocessor (build 22.0.2.546), running os-xgs-npu v0.1.0-alpha.15.2 on OPNsense 26.7 - full
-screen, in the dark theme, in English and in Arabic. The English photographs come first; each page's
-Arabic ones are under them. Nothing was staged: the figures are that appliance's at that moment.
+Every page this project and its plugins add to OPNsense; those there on 2026-11-08 photographed that
+day on a real appliance - the second XGS 3300, with its 4x10G expansion module and vendor version
+22's software on its coprocessor (build 22.0.2.546), running os-xgs-npu v0.1.0-alpha.15.2 on
+OPNsense 26.7 - full screen, in the dark theme, in English and in Arabic. The English photographs
+come first; each page's Arabic ones are under them. Nothing was staged: the figures are that
+appliance's at that moment.
+
+The thirteen plugins that joined the family after that sitting - rows 22 to 34, os-trafficpriority
+to os-clientless - are described without photographs: their pages have not been photographed yet,
+and each section says so where its photographs will be. They are to be taken, in English and in
+Arabic, at the next sitting.
 
 Four older photographs were kept, each named where it is shown: the question a new install asks on
 XGS: Overview, in English and in Arabic; the XGS 136's Power over Ethernet tab; and the Plugins tab
@@ -44,6 +50,19 @@ photographed. All of them, with every other image in the repository, are listed 
 | 16 | [XGS: Block Lists](#xgs-block-lists) | os-blocklists | address, DNS, country and JA4 block lists |
 | 17 | [XGS: Port Guard](#xgs-port-guard) | os-portguard | devices blocked by their MAC address |
 | 18 | [XGS: Fallback Crypto](#xgs-fallback-crypto) | os-fallbackcrypto | which crypto driver encrypts IPsec on the host |
+| 22 | [XGS: Traffic Priority](#xgs-traffic-priority) | os-trafficpriority | chosen traffic marked with a DSCP, and the switch's queues |
+| 23 | [XGS: Application Control](#xgs-application-control) | os-appcontrol | each connection's application, its tables, and what is blocked |
+| 24 | [XGS: User Identity](#xgs-user-identity) | os-useridentity | who is behind an address, as tables per group and per user |
+| 25 | [XGS: Quotas](#xgs-quotas) | os-quota | time and volume quotas, and a block at the limit |
+| 26 | [XGS: Configuration Audit](#xgs-configuration-audit) | os-configaudit | the configuration checked, with a score |
+| 27 | [XGS: Who Is Online](#xgs-who-is-online) | os-whoisonline | everyone connected, in one table |
+| 28 | [XGS: File Types](#xgs-file-types) | os-filetypes | file types allowed, logged or blocked through Suricata |
+| 29 | [XGS: Hotspot Policy](#xgs-hotspot-policy) | os-hotspotpolicy | each captive portal zone's destinations, speeds and inspection |
+| 30 | [XGS: Web Application Firewall](#xgs-web-application-firewall) | os-modsecurity | ModSecurity in front of the sites published |
+| 31 | [XGS: OpenWISP](#xgs-openwisp) | os-openwisp | the access points of an OpenWISP server |
+| 32 | [XGS: PIM Multicast](#xgs-pim-multicast) | os-pimd | multicast routing with pimd |
+| 33 | [XGS: sFlow](#xgs-sflow) | os-sflow | the interfaces' counters sent as sFlow |
+| 34 | [XGS: Clientless Access](#xgs-clientless-access) | os-clientless | Apache Guacamole from a browser, for one group |
 | 20 | [The image builder](#the-image-builder) | its own site | where an install starts |
 
 ## Lobby: Dashboard
@@ -770,6 +789,133 @@ Under VPN: IPsec: Fallback Crypto without os-xgs-npu.
 ![XGS: Fallback Crypto on the second XGS 3300, in Arabic](../images/screens/ar/18-fallback-crypto.png)
 
 </details>
+
+## XGS: Traffic Priority
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-trafficpriority](https://github.com/AbdelmonemAwad/os-trafficpriority), since 2026-11-18: classes
+of connections, each marked with a DSCP by pf - by interface, protocol, addresses and ports, the DSCP
+it arrives with, or the groups and users of os-useridentity and the applications and categories of
+os-appcontrol. On an XGS 3300 the first two DSCPs get a queue of their own in the switch, strict or
+with a minimum share of a port. **Classes** is its first tab; **Applied**, **Firewall: Shaper** and
+**General** are its other tabs. Under Firewall: Traffic Priority without os-xgs-npu.
+
+## XGS: Application Control
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-appcontrol](https://github.com/AbdelmonemAwad/os-appcontrol), since 2026-11-20: each connection's
+application named by nDPI from a copy of what the internal interfaces carry, its server put in pf
+tables of its category and its application, and an application chosen blocked, its connections cut -
+in the coprocessor first. **Applications** is its first tab; **Rules**, **Unknown** and **Settings**
+are its other tabs. Under Firewall: Application Control without os-xgs-npu.
+
+## XGS: User Identity
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-useridentity](https://github.com/AbdelmonemAwad/os-useridentity), since 2026-11-20: who is behind an
+address, from the domain controllers' logon events, RADIUS accounting and the captive portal's
+sessions, with each user's groups asked of the directory, kept as a pf table for each group and each
+user named. **Users** is its first tab; **Groups**, **Sources** and **Settings** are its other tabs.
+Under Firewall: User Identity without os-xgs-npu.
+
+## XGS: Quotas
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-quota](https://github.com/AbdelmonemAwad/os-quota), since 2026-11-20: a volume, minutes of use or
+both for a host, a MAC, or a user or group of os-useridentity, counted from pf's states with what the
+coprocessor forwards, and a block at the limit - the connections open then cut, in the coprocessor
+first. **Quotas** is its first tab; **Settings** is its other. Under Firewall: Quotas without
+os-xgs-npu.
+
+## XGS: Configuration Audit
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-configaudit](https://github.com/AbdelmonemAwad/os-configaudit), merged and not released yet: 26
+checks of the firewall's configuration - rules, NAT, administration, users and passwords, and two of
+os-xgs-npu's settings - read from config.xml and never written, with a score and a link to the page
+that fixes each finding. **Findings** is its first tab; **Accepted** and **Settings** are its other
+tabs. Under System: Configuration Audit without os-xgs-npu.
+
+## XGS: Who Is Online
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-whoisonline](https://github.com/AbdelmonemAwad/os-whoisonline), merged and not released yet: one
+table of the sessions of the captive portal, OpenVPN, IPsec and WireGuard, each read as its own page
+reads it, with a card for each service, and Disconnect for a portal login or an OpenVPN client. One
+table and no tabs. Under Reporting: Who Is Online without os-xgs-npu.
+
+## XGS: File Types
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-filetypes](https://github.com/AbdelmonemAwad/os-filetypes), merged and not released yet: Allow, Log
+or Block for each of seven file types, by content, by extension or both, written as Suricata rules for
+the Intrusion Detection; Block in IPS mode only. **Types** is its first tab; **Matches** and
+**Settings** are its other tabs. Under Services: Intrusion Detection: File Types without os-xgs-npu.
+
+## XGS: Hotspot Policy
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-hotspotpolicy](https://github.com/AbdelmonemAwad/os-hotspotpolicy), merged and not released yet: a
+policy for each captive portal zone - where its logged-in clients may go past the firewall, a download
+and an upload limit for each client, and whether Suricata inspects them. On an XGS appliance the page
+asks for its tag to be named in XGS: Settings, so that limited connections stay with the host.
+**Policies** is its first tab; **Settings** is its other. Under Services: Captive Portal: Zone Policy
+without os-xgs-npu.
+
+## XGS: Web Application Firewall
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-modsecurity](https://github.com/AbdelmonemAwad/os-modsecurity), since 2026-11-20: an Apache of its
+own in front of the sites published through the firewall, each request inspected by ModSecurity with
+the OWASP Core Rule Set, a new site in Detection only. **Sites** is its first tab; **Exclusions**,
+**Incidents** and **Settings** are its other tabs. Under Services: Web Application Firewall without
+os-xgs-npu.
+
+## XGS: OpenWISP
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-openwisp](https://github.com/AbdelmonemAwad/os-openwisp), merged and not released yet: the access
+points of an OpenWISP server run elsewhere - their health, their configuration's state and their
+Wi-Fi clients - read once a minute, and, where asked, made clients of os-freeradius. **Access points**
+is its first tab; **Clients** and **Settings** are its other tabs. Under Services: OpenWISP without
+os-xgs-npu.
+
+## XGS: PIM Multicast
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-pimd](https://github.com/AbdelmonemAwad/os-pimd), merged and not released yet: pimd, the PIM-SM
+multicast router of OPNsense's own package, on the interfaces chosen, with a fixed rendezvous point or
+this firewall as a candidate. **Status** is its first tab; **Interfaces** and **Settings** are its
+other tabs. Under Services: PIM Multicast without os-xgs-npu.
+
+## XGS: sFlow
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-sflow](https://github.com/AbdelmonemAwad/os-sflow), merged and not released yet: the interfaces'
+counters sent to up to two collectors as sFlow version 5 counter samples, every 20 seconds by default,
+with what the coprocessor forwards counted in. Four cards and **Settings**. Under Reporting: sFlow
+without os-xgs-npu.
+
+## XGS: Clientless Access
+
+*Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
+
+[os-clientless](https://github.com/AbdelmonemAwad/os-clientless), merged and not released yet: the
+members of one OPNsense group signed in to Apache Guacamole from a browser, through os-caddy, by the
+firewall's own authentication servers, a one-time password required by default. **Settings** is its
+first tab; **Sign-ins** is its other. Under VPN: Clientless Access without os-xgs-npu.
 
 ## The image builder
 

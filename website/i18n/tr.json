@@ -224,7 +224,7 @@
       },
       {
         "name": "xgs-image-builder",
-        "text": "İçinde her şey olan bir Sophos XGS için OPNsense imajı; her ana sürüm için indirmeye hazır, ya da bu sitenin derleme sayfasından GitHub Actions ile sizin için oluşturulur.",
+        "text": "Sürücüleri ve sayfasında listelenen eklentileri içeren bir Sophos XGS için OPNsense imajı; her ana sürüm için indirmeye hazır, ya da bu sitenin derleme sayfasından GitHub Actions ile sizin için oluşturulur.",
         "site": "https://npuforge.org/build/",
         "site_text": "İmaj indir veya oluştur",
         "installs": "os-xgs-npu"
@@ -298,6 +298,71 @@
         "name": "os-fallbackcrypto",
         "text": "Ana sistemde IPsec'i çekirdeğin hangi şifreleme sürücüsünün şifreleyeceğini seçer: AES-NI, OpenSSL'inki ya da ikisi.",
         "link": "/tr/plugins/os-fallbackcrypto/"
+      },
+      {
+        "name": "os-trafficpriority",
+        "text": "Seçilen trafiğe öncelik - ses, oyunlar, güvenlik duvarının kendi yönetimi -; pf ile bir DSCP ile işaretlenir ve bir XGS 3300'de anahtarda kendi kuyruğunu alır.",
+        "link": "/tr/plugins/os-trafficpriority/"
+      },
+      {
+        "name": "os-appcontrol",
+        "text": "Her bağlantının uygulamasını nDPI ile adlandırır ve buna göre davranır: kurallar ve ağ geçitleri için pf tabloları, engelleme ve Suricata kuralları.",
+        "link": "/tr/plugins/os-appcontrol/"
+      },
+      {
+        "name": "os-useridentity",
+        "text": "Bir adresin arkasında kim var: etki alanı denetleyicilerinden oturum açmalar, RADIUS hesap kayıtları ve captive portal; grup ve kullanıcı başına pf tabloları olarak tutulur.",
+        "link": "/tr/plugins/os-useridentity/"
+      },
+      {
+        "name": "os-quota",
+        "text": "Ana bilgisayar, kullanıcı ya da grup başına zaman ve hacim kotaları; yardımcı işlemcinin ilettikleriyle birlikte pf'den sayılır ve sınırda engellenir.",
+        "link": "/tr/plugins/os-quota/"
+      },
+      {
+        "name": "os-modsecurity",
+        "text": "Güvenlik duvarı üzerinden yayımlanan sitelerin önünde bir web uygulaması güvenlik duvarı: ModSecurity ve OWASP Core Rule Set ile Apache.",
+        "link": "/tr/plugins/os-modsecurity/"
+      },
+      {
+        "name": "os-configaudit",
+        "text": "Güvenlik duvarının yapılandırmasına uygulanan bir denetim listesi - kurallar, NAT, yönetim, parolalar -; bir puan ve her bulguyu düzelten sayfaya bir bağlantıyla.",
+        "link": "/tr/plugins/os-configaudit/"
+      },
+      {
+        "name": "os-whoisonline",
+        "text": "Bağlı herkesin tek bir tablosu: captive portal, OpenVPN, IPsec ve WireGuard oturumları yan yana.",
+        "link": "/tr/plugins/os-whoisonline/"
+      },
+      {
+        "name": "os-filetypes",
+        "text": "Dosya türleri için bir ilke - türe göre izin verilen, günlüğe yazılan ya da engellenen -; OPNsense'in Intrusion Detection'ı için Suricata kuralları olarak yazılır.",
+        "link": "/tr/plugins/os-filetypes/"
+      },
+      {
+        "name": "os-hotspotpolicy",
+        "text": "Her captive portal bölgesi için tek bir ilke: oturum açmış istemcilerinin nereye gidebileceği, her birinin hangi hızla indirip yükleyebileceği ve Suricata'nın onları denetleyip denetlemeyeceği.",
+        "link": "/tr/plugins/os-hotspotpolicy/"
+      },
+      {
+        "name": "os-pimd",
+        "text": "PIM-SM çok noktaya yayın yönlendiricisi pimd için bir sayfa; bir IGMP vekilinin ötesinde çok noktaya yayın yönlendirmesi gereken ağlar için.",
+        "link": "/tr/plugins/os-pimd/"
+      },
+      {
+        "name": "os-sflow",
+        "text": "Arayüzlerin sayaçları en çok iki toplayıcıya sFlow sürüm 5 sayaç örnekleri olarak gönderilir; yardımcı işlemcinin ilettikleri de sayılır.",
+        "link": "/tr/plugins/os-sflow/"
+      },
+      {
+        "name": "os-clientless",
+        "text": "Tek bir OPNsense grubunun üyeleri, hiçbir şey kurmadan, güvenlik duvarının kendi kimlik doğrulama sunucularıyla bir tarayıcıdan Apache Guacamole'e girer.",
+        "link": "/tr/plugins/os-clientless/"
+      },
+      {
+        "name": "os-openwisp",
+        "text": "Başka bir yerde çalışan bir OpenWISP sunucusunun erişim noktaları - sağlıkları, yapılandırmalarının durumu ve Wi-Fi istemcileri - OPNsense'te gösterilir.",
+        "link": "/tr/plugins/os-openwisp/"
       }
     ],
     "more": "Proje (İngilizce)",
@@ -311,6 +376,8 @@
       "appliance": "Cihaz donanımı",
       "system": "Sistem",
       "protection": "Koruma",
+      "access": "Kullanıcılar ve erişim",
+      "network": "Ağ",
       "reports": "Raporlar",
       "language": "Dil",
       "look": "Görünüm"
@@ -328,6 +395,7 @@
     "not_tested": "Sınırlar ve henüz test edilmeyenler",
     "repository": "Depo",
     "first_release": "İlk sürüm",
+    "no_release": "henüz yok",
     "releases": "Sürümler"
   },
   "story": {
