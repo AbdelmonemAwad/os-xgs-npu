@@ -278,8 +278,8 @@ numbers are the version's - 46 to 48 on vendor version 21, which has no direct-f
 22, 48 to 51 on 23 - and showed that vendor version 21 and 22 number every command from 46 on differently,
 which the drivers now follow ([measured](../measurements/counters-clear-2026-10-25.md)). Since the
 same day XGS: Overview's Datapath counters tab has a Clear button that does the same
-(`src/opnsense/mvc/app/views/OPNsense/XGS/status.volt:937`;
-`src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/OffloadController.php:63-68`).
+(`src/opnsense/mvc/app/views/OPNsense/XGS/status.volt:938`;
+`src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/OffloadController.php:64-69`).
 
 ### IPsec state kept in step
 
@@ -456,11 +456,11 @@ alike. A host that freezes there is a fault of its own
 
 **Used since then, on both families.** XGS: Overview shows the coprocessor's watchdog, what feeds it
 and how often, and its EDAC counts since 2026-10-25
-(`src/opnsense/scripts/xgs/coprocessor.py:121-129`, `src/opnsense/mvc/app/views/OPNsense/XGS/status.volt:661-669`).
+(`src/opnsense/scripts/xgs/coprocessor.py:121-129`, `src/opnsense/mvc/app/views/OPNsense/XGS/status.volt:662-670`).
 And since 2026-10-27 the host looks after the feeder from every boot: every 20 s it asks the
 coprocessor whether its feeder runs, and puts it right when it has stopped, before the watchdog
 resets the coprocessor (`src/etc/rc.syshook.d/start/69-xgs-feeder`;
-`src/opnsense/scripts/xgs/feeder.py:7-25`; `install/install.sh:419-428`).
+`src/opnsense/scripts/xgs/feeder.py:7-25`; `install/install.sh:429-438`).
 
 ## The vendor's stack and board package
 

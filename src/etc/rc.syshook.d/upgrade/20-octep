@@ -5,22 +5,36 @@
 #
 # Rebuild the module against the kernel an update has just installed, before the host reboots onto it.
 #
-# THE LEVEL IS `upgrade`, AND THAT WAS CHECKED RATHER THAN ASSUMED. The first version of this file sat
-# in rc.syshook.d/update, which looks like the obvious home: the directory exists and OPNsense ships a
-# script in it. Nothing on this appliance passes `update` to rc.syshook. The callers pass facility,
-# stop, start, monitor, upgrade, import, early and carp - so that file would have been read by nobody,
-# which is the most expensive kind of wrong, because it looks like a guarantee and it is a file.
+# THE LEVEL IS `upgrade`, AND WHICH OF OPNSENSE'S TWO FIRMWARE PATHS CALLS WHICH LEVEL WAS READ, not
+# assumed (scripts/firmware in opnsense/core, as 26.7.10 has them):
 #
-# `upgrade` is called, from scripts/firmware/upgrade.sh, and here is where it sits:
-#
+#	upgrade.sh, a major upgrade:
 #	opnsense-update -u                 the packages
 #	rc.syshook upgrade                 <-- this file
 #	opnsense-update -K -c ; -K         the pending kernel is applied to /boot
 #	reboot
 #
-# Which means the new kernel is NOT in /boot when we run - it is a set waiting in the pending
-# directory - and after it is applied the reboot follows with no hook in between. So the follower reads
-# the staged set first and /boot second; see install/kernel-follow.sh.
+#	update.sh, any other update:
+#	opnsense-update -pt opnsense       the packages; the opnsense package's +POST_INSTALL ends
+#	                                   with `rc.syshook update`
+#	opnsense-update -bk                the base and the kernel, straight into /boot
+#	reboot
+#
+# So on a major upgrade the new kernel is NOT in /boot when this runs - it is a set waiting in the
+# pending directory - and after it is applied the reboot follows with no hook in between: the follower
+# reads the staged set first and /boot second (install/kernel-follow.sh). On any other update no
+# `upgrade` hook runs at all. The kernel goes straight into /boot and the reboot follows, and the module
+# follows it from cron (cron.d/octep, every five minutes) and, at that reboot, from stop/20-octep: on
+# 2026-11-30, going to 26.7.10, the XGS 136 and the XGS 3300 logged no `upgrade` hook, and their stop
+# hooks ran.
+#
+# THE `update` LEVEL IS CALLED, BUT TOO EARLY FOR THIS. The first version of this file sat in
+# rc.syshook.d/update, and until 2026-12-02 this said that nothing passes `update` to rc.syshook. The
+# opnsense package does, from its +POST_INSTALL, whenever it is installed or upgraded: both updates of
+# 2026-11-30 logged "Invoking update script 'refresh.sh'". It runs while the packages are installed,
+# before update.sh fetches the base and the kernel, so the kernel the next boot uses is not on the disk
+# there and the follower would find nothing to follow - and a fetch made there would hold the package
+# install up. So the follower is not at that level.
 #
 # Numbered 20 so it runs after OPNsense's own hooks at that level. Nothing here depends on them; the
 # number keeps the order stable.

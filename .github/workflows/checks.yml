@@ -145,6 +145,13 @@ jobs:
       - name: The reporter on the appliance
         run: python3 tools/test-reporter.py
 
+      # The front ports' counters kept at each look, for the last hour and the boot before, and a port
+      # with its link and an address that receives nothing for ten minutes while it sends reported with
+      # them (#1238); no address kept. A made-up XGS 136's ifconfig, netstat, sysctl and kenv.
+      # tools/test-port-silence.py.
+      - name: A front port that receives nothing
+        run: python3 tools/test-port-silence.py
+
       # tools/check-family.py on a copy of the lists with one changed at a time, and on a made-up
       # plugin's issue form and model table, as .github/workflows/plugin-family-check.yml runs it for
       # a plugin. tools/test-check-family.py.
@@ -188,6 +195,14 @@ jobs:
       # gone with it (2026-11-17). tools/test-uninstall.py.
       - name: The uninstall and the follower's fall-back
         run: python3 tools/test-uninstall.py
+
+      # install/manifest.sh in a made-up root (#1245): the manifest is what the install copied and where
+      # from; a file the installation before wrote and this tree does not ship - a release put back over
+      # a newer tree - is set aside before anything is copied, and said; an installation from before the
+      # record is named and left; and the problem reporter names a file in the plugin's folders that the
+      # installer did not write. tools/test-manifest.py.
+      - name: What the install copied, and what the one before it left
+        run: python3 tools/test-manifest.py
 
       # bringup.sh with the driver's answers made up: a coprocessor an earlier load of the driver
       # handshook with is said so at once and offered nothing, where it was waited out for a minute and
@@ -849,6 +864,13 @@ jobs:
       # the file's own comment style; here it only reports, and a missing line fails the check.
       - name: Every source file carries the copyright line
         run: python3 tools/add-copyright.py
+
+      # And its SPDX line, beside the copyright line, so that a copy of the file says under which
+      # licence it came: the check every plugin of the family runs through plugin-headers.yml, on this
+      # repository's own files. The pages' controllers, models, views and plugins.inc.d hook had the
+      # copyright line and the licence's text, and no SPDX line, until 2026-12-02.
+      - name: Every source file carries its SPDX and copyright lines
+        run: python3 tools/check-headers.py .
 
       # The datapath carries four numbers that are not independent - the private header length,
       # the instruction front size, the PKI skip length and the checksum offset - and two of them

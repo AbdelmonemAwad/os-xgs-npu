@@ -113,6 +113,14 @@ else
     esac
 fi
 
+# What the installation before this one wrote and this tree does not ship is set aside before anything
+# is copied, and every file copied from here on is noted for the manifest at the end (install/manifest.sh,
+# #1245): until 2026-12-02 a release put back over a newer tree kept that tree's cron job, scripts, page
+# and model migration, and its manifest listed them as its own.
+. "${SRC}/install/manifest.sh"
+manifest_begin
+manifest_set_aside
+
 # TACACS+ as a server type of System: Access: Servers (plan 01, package 3.10), on every family: the
 # connector (library/OPNsense/Auth/TacacsPlus.php) asks the server through FreeBSD's own libtacplus,
 # which OPNsense's PHP has no binding to, so a small C tool does it, built here with the appliance's
@@ -148,6 +156,7 @@ install -d -m 0755 "${KEYS}.new"
 install -m 0644 "${SRC}"/src/opnsense/scripts/xgs/release-keys/*.pub "${KEYS}.new/"
 if [ -d "${KEYS}" ]; then mv "${KEYS}" "${KEYS}.old"; fi
 mv "${KEYS}.new" "${KEYS}"
+manifest_moved "${KEYS}.new" "${KEYS}"
 rm -rf "${KEYS}.old"
 # -S: each file flushed to disk once it is copied, so a power cut just after leaves the whole file, not part
 # of it. The copy itself is written beside the one there and renamed over it either way: install(1) on
@@ -291,6 +300,7 @@ install -d -m 0755 "${PREFIX}/share/os-xgs-npu"
 # and the Updates page, finding the release installed, offered nothing to finish it with.
 BUILD_FAILED=0
 echo "   this install: ${REL:-${REV:-an unknown commit}} (${RSRC})"
+manifest_older "${RDATE}"
 # Every release's changes, as CHANGELOG.md has them, for the Releases tab of XGS: About.
 install -m 0644 "${SRC}/CHANGELOG.md" "${PREFIX}/share/os-xgs-npu/CHANGELOG.md"
 install -d -m 0755 "${PREFIX}/etc/inc/plugins.inc.d"
@@ -1051,20 +1061,10 @@ fi
 
 # What this installer wrote, by digest, so that a problem report can say whether the installation it
 # came from has been changed by hand since (scripts/xgs/reporter.py, modified_files). Names only
-# ever leave the machine, never contents.
-{
-    find "${PREFIX}/opnsense/scripts/xgs" "${PREFIX}/opnsense/scripts/octep" "${PREFIX}/opnsense/scripts/npuctl" \
-        "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS" "${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS" \
-        "${PREFIX}/opnsense/mvc/app/views/OPNsense/XGS" -type f ! -name '*.pyc' 2> /dev/null
-    for f in "${PREFIX}/etc/inc/plugins.inc.d/xgs.inc" \
-        "${PREFIX}/opnsense/service/conf/actions.d/actions_xgs.conf" \
-        "${PREFIX}/opnsense/mvc/app/library/OPNsense/System/Status/XGSReporterStatus.php" \
-        "${PREFIX}/opnsense/mvc/app/library/OPNsense/Auth/TacacsPlus.php" \
-        "${PREFIX}"/etc/rc.syshook.d/*/*-xgs-* "${PREFIX}"/etc/rc.syshook.d/*/*-octep* \
-        "${PREFIX}"/etc/rc.syshook.d/*/*-npuep* "${PREFIX}"/etc/rc.syshook.d/*/*-npuctl*; do
-        [ -f "${f}" ] && echo "${f}"
-    done
-} | sort -u | xargs sha256 -r > "${PREFIX}/share/os-xgs-npu/manifest.sha256" 2> /dev/null || true
+# ever leave the machine, never contents. The files it copied from this tree, as install/manifest.sh
+# noted them, and where each came from beside it (manifest.sources) for the next install to read; until
+# 2026-12-02 a find(1) over the plugin's folders, which listed whatever lay there (#1245).
+manifest_finish
 
 # The record of what is installed, last: with the driver in place and the manifest written. Not when
 # the driver's build failed - the release is not installed while its driver is the one from before,

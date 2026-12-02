@@ -45,6 +45,11 @@ directory of its own (--keep). After restore it reads all of it again:
   - the box not read before: nothing is sent and the test FAILS; not read after: it FAILS, and the copy
     is left where --keep says.
 
+When every test has run, the runner takes away what it made on the box: the --keep directory once it
+is empty - a copy left there for a test it could not put back stays, with the directory - and the lock
+file, which lockf -k keeps between the steps, from the last step that holds it. Until 2026-12-02 both
+were left (an empty /root/behaviour-keep and /tmp/behaviour.lock after a run).
+
 Printed: one line per test - PASS, FAIL or SKIP, the plugin and the test, and the last line the test
 printed, or why it failed - then the summary in JSON (also to --json FILE). --log DIR keeps every step's
 whole output. Exit 0 when every test passed, 1 when one failed, 3 when none failed and one was skipped,
@@ -163,6 +168,14 @@ fi
 '''
 CLEAN = r'''
 rm -rf "$KEEP"
+'''
+# After the last test: the --keep directory if it is empty, and the lock file - taken away while this
+# step holds it, as lockf(1) without -k takes its file away after the command it ran. Sent over ssh only
+# (a --local run has no lock): $LOCK is the one the step's own lockf holds.
+TIDY = r'''
+rmdir "$KEEP" 2> /dev/null && echo "taken away: $KEEP"
+if [ -n "$LOCK" ] && [ -f "$LOCK" ] && [ ! -s "$LOCK" ]; then rm -f "$LOCK" && echo "taken away: $LOCK"; fi
+exit 0
 '''
 
 
@@ -508,6 +521,11 @@ def main(argv=None):
         print('%-5s %s/%s: %s' % (r['status'], plugin, r['name'], r['detail']), flush=True)
     if not found:
         print('no behaviour tests in %s' % args.tree)
+    else:
+        tidy = {'KEEP': args.keep.rstrip('/'), 'PLUGIN': plugin}
+        if not args.local:
+            tidy['LOCK'] = args.lock
+        box.job('tidy', TIDY, tidy)
     summary['finished'] = now()
     text = json.dumps(summary, indent=2)
     print(text)

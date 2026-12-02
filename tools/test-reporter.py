@@ -331,6 +331,31 @@ class ReporterTest(unittest.TestCase):
         for word in ('1.2.3.4.5', '10.0.0.1.2', 'vendor build 21.0.0.169', 'serial console'):
             self.assertIn(word, kept)
 
+    def test_scrubber_takes_out_an_address_a_colon_follows(self):
+        # the kernel's duplicate-address line, which went out with its address whole until 2026-12-02 (#1246)
+        scrub = self.reporter.Scrubber()
+        text = scrub('npup1: DAD detected duplicate IPv6 address 2001:db8:1::1: NS in/out/loopback=0/1/0, '
+                     'NA in=1\nnpup2: DAD detected duplicate IPv6 address fe80::ff:fe00:5%npup2: '
+                     'NS in/out/loopback=0/1/0, NA in=1\nlast 2001:db8::7:')
+        self.assertNotIn('2001:db8', text)
+        self.assertNotIn('ff:fe00:5', text)
+        self.assertIn('duplicate IPv6 address <ipv6>: NS in/out/loopback=0/1/0, NA in=1', text)
+        self.assertIn('address <ipv6 link-local>%npup2: NS', text)
+        self.assertTrue(text.endswith('last <ipv6>:'), text)
+        # a link-local address that carries no MAC stays, and a time a colon follows is not one
+        kept = scrub('fe80::1%npup1: up at 08:26:18: done')
+        self.assertEqual(kept, 'fe80::1%npup1: up at 08:26:18: done')
+
+    def test_scrubber_takes_out_a_mac_a_colon_follows(self):
+        # as the IPv6 address above: until 2026-12-02 a MAC the sentence's colon followed went out whole
+        scrub = self.reporter.Scrubber()
+        text = scrub('arp: 02:00:00:00:53:01: moved from 02-00-00-00-53-02: to npup1\nlast 02:00:00:00:53:03:')
+        self.assertNotIn('02:00:00:00:53', text)
+        self.assertNotIn('02-00-00-00-53', text)
+        self.assertEqual(text, 'arp: <mac>: moved from <mac>: to npup1\nlast <mac>:')
+        # a longer run of pairs is not a MAC, as before: a colon followed by more of the token keeps it
+        self.assertNotIn('<mac>', scrub('id 02:00:00:00:53:01:7f and 02:00:00:00:53:01::'))
+
     def test_scrubber_keeps_the_vendor_build_under_the_bundle_s_keys(self):
         # An XGS 87's support bundle had <ipv4> for its vendor build in system.json and coprocessor.json
         # (2026-11-21): the keys say what it is, as the table's words do.

@@ -291,8 +291,12 @@ class Runner(unittest.TestCase):
         self.assertEqual(by['a-pass']['box']['modules'].split(), ['kernel', 'pf.ko'])
         self.assertEqual(by['a-pass']['box']['daemons'].split(), ['cron', 'sshd'])
         self.assertEqual(by['a-pass']['box']['ipfw'], 'not loaded')
-        # the runner's copies are gone once each test is back
-        self.assertEqual(os.listdir(self.keep), [])
+        # the runner's copies are gone once each test is back, and after the last test its directory and
+        # the lock file, from a step of its own that holds the lock
+        self.assertFalse(os.path.exists(self.keep))
+        self.assertFalse(os.path.exists(self.lock))
+        self.assertEqual([c[2] for c in self.calls()][-1], 'tidy')
+        self.assertIn(' LOCK=%s ' % self.lock, self.calls()[-1][3])
 
     def test_restore_waits_for_a_cut_session(self):
         self.add_test('n-slow', test_file('n-slow', test='sleep 2\necho ended >> "$BOX_ROOT/order"',
@@ -341,6 +345,8 @@ class Runner(unittest.TestCase):
         # the copy is left on the box, not cleaned away
         self.assertEqual(self.steps_of('l-lost'), ['look', 'keep', 'state', 'test', 'restore', 'look'])
         self.assertTrue(os.path.exists(os.path.join(self.keep, 'os-sample-l-lost', 'config.xml')))
+        # the copy left there keeps its directory: the tidy step takes away only an empty one
+        self.assertTrue(os.path.isdir(self.keep))
 
     def test_check(self):
         rc, out = self.run_it('--check', box=None)
