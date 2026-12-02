@@ -10,7 +10,12 @@ time is taken out of one file - the SPDX line, the copyright line - and the chec
 it. OPNsense's form of the header ("Copyright (C)" over the licence's whole text, no SPDX line), a
 header past its first lines and a file the tree does not track are each met as they would be; --write
 puts the old form right and leaves the licence's text as it was, and refuses a licence of three
-clauses and another holder's file; --exclude leaves a file out.
+clauses and another holder's file; --exclude leaves a file out. And the origin lines (2026-12-02):
+not asked until they are required; --origin --write puts them under the author's line in every
+kind's comment style, wrapped at 100 characters, the file otherwise as it was and a second run
+changing nothing; the repository named is --repo's or the remote's; a name that does not agree
+with its address, a piece taken out or a word changed fails; a copyright line that is a comment
+of one line is left to be put right by hand.
 
     python3 tools/test-check-headers.py
 """
@@ -20,11 +25,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from xml.etree import ElementTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, 'check-headers.py')
 SPDX = 'SPDX-License-Identifier: BSD-2-Clause'
 HOLDER = 'Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>'
+ORIGIN = ('Origin: os-demo (https://github.com/AbdelmonemAwad/os-demo). Any copy, port, translation or '
+          'rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause '
+          "licence text; removing them infringes the author's copyright.")
 
 BSD2 = '''All rights reserved.
 
@@ -189,6 +198,102 @@ class Headers(unittest.TestCase):
         self.assertIn('src/mit.py: not put right, its SPDX line names another licence', out)
         self.assertEqual(self.read('src/other.py'), '# Copyright (c) 2020 Someone Else\nprint(1)\n')
         self.assertNotIn(SPDX, self.read('pkg/pre-install.sh'))
+
+    # -- the origin lines (2026-12-02) --------------------------------------------------------------
+
+    def origin_lines(self, text):
+        """The origin lines of a file as written: the lines under its author's line, without their
+        leader, up to the one that ends the text."""
+        lines = text.split('\n')
+        at = next(i for i, l in enumerate(lines) if HOLDER in l)
+        lead = lines[at][:lines[at].index(HOLDER)]
+        out = []
+        for line in lines[at + 1:]:
+            self.assertTrue(line.startswith(lead), line)
+            self.assertLessEqual(len(line), 100, line)
+            out.append(line[len(lead):])
+            if line.endswith("infringes the author's copyright."):
+                break
+        return ' '.join(out)
+
+    def test_origin_is_not_asked_until_it_is_required(self):
+        rc, out = run(self.tree)
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn('origin', out)
+
+    def test_origin_written_in_every_style(self):
+        rc, out = run(self.tree, '--origin')
+        self.assertEqual(rc, 1, out)
+        sources = [p for p, text in GOOD.items() if HOLDER in text]
+        for path in sources:
+            self.assertIn('%s: no origin lines in its first 20 lines' % path, out)
+        rc, out = run(self.tree, '--origin', '--write', '--repo', 'os-demo')
+        self.assertEqual(rc, 0, out)
+        for path in sources:
+            with self.subTest(path=path):
+                text = self.read(path)
+                self.assertEqual(self.origin_lines(text), ORIGIN)
+                # the rest of the file as it was
+                lines = text.split('\n')
+                at = next(i for i, l in enumerate(lines) if HOLDER in l)
+                end = next(i for i, l in enumerate(lines) if l.endswith("infringes the author's copyright."))
+                self.assertEqual('\n'.join(lines[:at + 1] + lines[end + 1:]), GOOD[path])
+        # each file still what it was: the Python compiles, the XML parses, the Volt's comment closes
+        compile(self.read('src/opnsense/scripts/demo/run.py'), 'run.py', 'exec')
+        ElementTree.fromstring(self.read('src/opnsense/mvc/app/models/OPNsense/Demo/Demo.xml').split('?>', 1)[1])
+        self.assertTrue(self.read('src/opnsense/mvc/app/views/OPNsense/Demo/index.volt').count('#}') == 1)
+        rc, out = run(self.tree, '--origin')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('10 source file(s) checked, each with its SPDX and copyright lines and its origin lines', out)
+        # a second run changes nothing
+        before = {p: self.read(p) for p in sources}
+        self.assertEqual(run(self.tree, '--origin', '--write', '--repo', 'os-demo')[0], 0)
+        self.assertEqual(before, {p: self.read(p) for p in sources})
+
+    def test_origin_names_the_remote_repository(self):
+        subprocess.run(['git', '-C', self.tree, 'remote', 'add', 'origin',
+                        'https://github.com/AbdelmonemAwad/os-demo.git'], check=True)
+        rc, out = run(self.tree, '--origin', '--write')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.origin_lines(self.read('Makefile')), ORIGIN)
+
+    def test_origin_must_agree_with_its_address(self):
+        path = 'src/opnsense/scripts/demo/run.py'
+        self.assertEqual(run(self.tree, '--origin', '--write', '--repo', 'os-demo')[0], 0)
+        good = self.read(path)
+        # a file copied from another repository of the family keeps its own lines, and passes
+        self.put(path, good.replace('os-demo', 'os-xgs-npu'))
+        self.assertEqual(run(self.tree, '--origin')[0], 0)
+        # a name and an address that do not agree, a piece taken out, a word changed: each fails
+        lines = good.split('\n')
+        first = next(i for i, l in enumerate(lines) if l.startswith('# Origin: '))
+        broken = (('another address', good.replace('AbdelmonemAwad/os-demo', 'AbdelmonemAwad/os-other')),
+                  ('a piece taken out', '\n'.join(lines[:first + 1] + lines[first + 2:])),
+                  ('a word changed', good.replace('must keep', 'may drop')))
+        for said, text in broken:
+            with self.subTest(said=said):
+                self.put(path, text)
+                rc, out = run(self.tree, '--origin')
+                self.assertEqual(rc, 1, out)
+                self.assertIn('%s: no origin lines' % path, out)
+
+    def test_origin_after_opnsense_form(self):
+        self.put('pkg/post-deinstall.sh', OLD_SH)
+        rc, out = run(self.tree, '--origin', '--write', '--repo', 'os-demo')
+        self.assertEqual(rc, 0, out)
+        sh = self.read('pkg/post-deinstall.sh')
+        self.assertTrue(sh.startswith('#!/bin/sh\n#\n# %s\n# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>\n'
+                                      '# Origin: os-demo (' % SPDX), sh)
+        self.assertIn(commented('# ', BSD2), sh)
+        self.assertEqual(run(self.tree, '--origin')[0], 0)
+
+    def test_origin_refused_on_a_comment_of_one_line(self):
+        one = '<?php\n/* %s */\n/* %s */\nnamespace X;\n' % (SPDX, HOLDER)
+        self.put('src/One.php', one)
+        rc, out = run(self.tree, '--origin', '--write', '--repo', 'os-demo')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('src/One.php: not put right, its copyright line opens or closes a comment of its own', out)
+        self.assertEqual(self.read('src/One.php'), one)
 
     def test_its_help_says_where_it_is_from(self):
         r = subprocess.run([sys.executable, CHECK, '--help'], capture_output=True, text=True, encoding='utf-8')

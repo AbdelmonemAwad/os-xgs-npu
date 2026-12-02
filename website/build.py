@@ -680,7 +680,8 @@ class Site:
         src = src_of(lang)
         text = (HERE / 'mkdocs.yml').read_text(encoding='utf-8')
         text = re.sub(r'\n  # blog-begin\n.*?\n  # blog-end\n', '\n', text, flags=re.S)
-        text = re.sub(r'\nnot_in_nav: \|\n(?:  .*\n)+', '\nnot_in_nav: |\n  /compare.md\n', text)
+        # and the official source and credit page (2026-12-02), linked from the header and the footer
+        text = re.sub(r'\nnot_in_nav: \|\n(?:  .*\n)+', '\nnot_in_nav: |\n  /compare.md\n  /notice.md\n', text)
         text = re.sub(r'\ncopyright: >-\n(?:  .*\n)+', '\ncopyright: %s\n' % json.dumps(cat['footer']['copyright'], ensure_ascii=False), text)
         contact = '/%s/contact/' % lang if (src / 'contact.md').exists() else '/contact/'
         for a, b in (('site_url: https://npuforge.org/', 'site_url: https://npuforge.org/%s/' % lang),

@@ -302,6 +302,36 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
   background: color-mix(in srgb, var(--nf-alert) 10%, transparent); }
 .md-typeset .nf-alert p { font-size: .82rem; line-height: 1.7; margin: .3rem 0; max-width: 52rem; }
 .md-typeset .nf-alert strong { color: var(--nf-alert); }
+/* Official source and credit (2026-12-02): the short notice - above the home page's sections and at the
+   top of its own page - in red, in a red frame, the theme's triangle with an exclamation mark at its
+   start (hooks.py, rights_block); and its page linked in the header and the footer of every page, in a
+   lighter red that reads on their carbon in both schemes. Logical sides, so Arabic mirrors it. */
+.nf-rights { display: flex; align-items: flex-start; gap: .8rem; margin: 1.6rem 0 0; padding: .9rem 1.2rem;
+  border: 2px solid var(--nf-alert); border-radius: var(--nf-radius); color: var(--nf-alert);
+  background: color-mix(in srgb, var(--nf-alert) 7%, transparent); }
+.md-typeset .nf-rights { font-size: .82rem; }
+.nf-rights__icon { flex: none; width: 1.8rem; height: 1.8rem; margin-top: .1rem; }
+.nf-rights__icon svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.nf-rights__text { min-width: 0; }
+.md-typeset .nf-rights p { color: var(--nf-alert); font-size: .82rem; line-height: 1.7; margin: .2rem 0; max-width: 52rem; }
+.md-typeset .nf-rights strong { color: var(--nf-alert); }
+.md-typeset .nf-rights a { color: var(--nf-alert); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+.md-typeset .nf-rights a:hover, .md-typeset .nf-rights a:focus { opacity: .85; }
+.md-typeset h1 + .nf-rights { margin-top: 0; margin-bottom: 1.4rem; }
+.nf-rights-button { display: inline-flex; align-items: center; gap: .3rem; flex: none; margin: 0 .3rem; padding: .3rem .55rem;
+  border: 1px solid #ff7b72; border-radius: 6px; color: #ff7b72; font-size: .62rem; font-weight: 600; line-height: 1.2;
+  white-space: nowrap; }
+.nf-rights-button svg, .nf-rights-link svg { display: block; flex: none; width: 1rem; height: 1rem; fill: currentColor; }
+.nf-rights-button:hover, .nf-rights-button:focus,
+.nf-rights-link:hover, .nf-rights-link:focus { color: #fff; background: #cf222e; border-color: #cf222e; }
+@media screen and (max-width: 76.1875em) {
+  .nf-rights-button { padding: .3rem; }
+  .nf-rights-button__text { display: none; }
+}
+.nf-rights-bar { background: var(--md-footer-bg-color); border-top: 1px solid #ffffff14; }
+.nf-rights-bar__inner { padding: .8rem; }
+.nf-rights-link { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .7rem;
+  border: 1px solid #ff7b72; border-radius: 6px; color: #ff7b72; font-size: .7rem; font-weight: 600; }
 /* A notice above the home page's sections: what changed in what the project knows (2026-10-22). */
 .nf-notice { margin: 1.6rem 0 0; padding: .8rem 1.1rem; border: 1px solid var(--xgs-line);
   border-inline-start: 4px solid var(--xgs-caution); border-radius: var(--nf-radius);

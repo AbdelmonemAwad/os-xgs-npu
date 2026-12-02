@@ -9,7 +9,8 @@
   The theme's footer - the previous and next page, then the copyright line - with the site's most
   used pages above that line, in four short columns: getting started, the hardware, the numbers, the
   project. The words and the links are each language's catalogue's (footer.columns), so the Arabic
-  site's lead to its own pages where they are translated.
+  site's lead to its own pages where they are translated. Under them, since 2026-12-02, the link to
+  the official source and credit page (the catalogue's rights).
 -#}
 <footer class="md-footer">
   {% if "navigation.footer" in features %}
@@ -69,6 +70,16 @@
       </div>
       {%- endfor %}
     </nav>
+  </div>
+  {%- endif %}
+  {#- Official source and credit (2026-12-02): its page, above the copyright line of every page, in red
+      with the theme's triangle and exclamation mark; the English catalogue's where a page has none. #}
+  {%- set rt = t if t else config.extra.t %}
+  {%- if rt and rt.rights %}
+  <div class="nf-rights-bar" dir="{{ rt.meta.dir }}">
+    <div class="nf-rights-bar__inner md-grid">
+      <a href="{{ rt.rights.link }}" class="nf-rights-link">{% include ".icons/material/alert.svg" %}<span>{{ rt.rights.label }}</span></a>
+    </div>
   </div>
   {%- endif %}
   <div class="md-footer-meta md-typeset">

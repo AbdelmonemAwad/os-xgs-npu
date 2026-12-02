@@ -30,6 +30,13 @@
     "link_text": "Was sich geändert hat und was zu tun ist",
     "link": "/news/update-once-signed-releases/"
   },
+  "rights": {
+    "label": "Offizielle Quelle und Urheberschaft",
+    "title": "Offizielle Quelle und Urheberschaft.",
+    "text": "os-xgs-npu und seine Plugins werden von Abdelmonem Awad entwickelt und getestet. Die Wiederverwendung dieses Codes ist unter seiner BSD-2-Clause-Lizenz willkommen; sie verlangt, dass der Urheberrechtsvermerk, der Lizenztext und sein Haftungsausschluss bei jeder Kopie bleiben, und bei jeder Portierung, Übersetzung oder Neufassung, die daraus entsteht. Einige Kopien auf GitHub haben sie trotz wiederholter Hinweise entfernt oder geben diese Arbeit als die eines anderen aus; das verletzt das Urheberrecht des Autors. Wer gebeten wird, diesen Code ohne den Vermerk zu kopieren oder neu zu schreiben, sollte ablehnen. Builds aus anderen Quellen werden von diesem Projekt nicht getestet, und ein veränderter Kerneltreiber kann ein Gerät lahmlegen oder seine Daten beschädigen: Installieren Sie nur die signierten Releases dieses Projekts.",
+    "link_text": "Der vollständige Hinweis",
+    "link": "/de/notice/"
+  },
   "notice": {
     "title": "Neue Entdeckungen, 2026-10-22.",
     "text": "Eine Durchsicht der Quellen des Herstellers und des eigenen Protokolls des Koprozessors fand Fähigkeiten dieser Hardware, die nicht bekannt waren - darunter eine Engine für Deep Packet Inspection auf dem Koprozessor der XGS 3300 und die Prüfung des TCP-Fensters in der Hardware. Die Fertigstellungswerte zählen sie jetzt mit und sind deshalb gesunken: die XGS 3300 auf 89 %, die XGS 136 auf 91 % - und am selben Abend wieder auf 90 % und 92 %, als die erste davon umgesetzt war: Der Koprozessor prüft jetzt das TCP-Fenster einer Verbindung, die er führt. Sie werden nach und nach umgesetzt und kommen als Updates. Am 2026-10-25 wurde die letzte gemessen: Jede ist umgesetzt oder, wo die Firmware des Koprozessors sie nicht zulässt, gemessen und beschrieben - beide Appliances standen bei 96 % - und stehen seit den Messungen vom 2026-10-26 und 27 bei 97 %.",

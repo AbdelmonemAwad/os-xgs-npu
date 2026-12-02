@@ -30,6 +30,13 @@
     "link_text": "Ne değişti ve ne yapmalı",
     "link": "/news/update-once-signed-releases/"
   },
+  "rights": {
+    "label": "Resmî kaynak ve atıf",
+    "title": "Resmî kaynak ve atıf.",
+    "text": "os-xgs-npu ve eklentileri Abdelmonem Awad tarafından geliştirilir ve test edilir. Bu kodun yeniden kullanılması BSD-2-Clause lisansı altında memnuniyetle karşılanır; bu lisans, telif hakkı bildiriminin, lisans metninin ve sorumluluk reddinin her kopyada ve koddan türetilen her taşımada, çeviride ya da yeniden yazımda korunmasını şart koşar. GitHub'daki bazı kopyalar, tekrarlanan bildirimlere rağmen bunları kaldırdı ya da bu çalışmayı başkasınınmış gibi sunuyor; bu, yazarın telif hakkını ihlal eder. Bu kodu bildirim olmadan kopyalaması ya da yeniden yazması istenen herkes bunu reddetmelidir. Başka kaynaklardan yapılan derlemeler bu proje tarafından test edilmez ve değiştirilmiş bir çekirdek sürücüsü bir cihazı durdurabilir ya da verilerine zarar verebilir: yalnızca bu projenin imzalı sürümlerini kurun.",
+    "link_text": "Bildirimin tamamı",
+    "link": "/tr/notice/"
+  },
   "notice": {
     "title": "Yeni keşifler, 2026-10-22.",
     "text": "Üreticinin kaynaklarının ve yardımcı işlemcinin kendi günlüğünün taranması, bu donanımın bilinmeyen yeteneklerini ortaya çıkardı; aralarında XGS 3300'ün yardımcı işlemcisinde çalışan bir derin paket inceleme motoru ve TCP penceresinin donanımda denetlenmesi var. Tamamlanma oranları artık bunları da sayıyor, bu yüzden düştü: XGS 3300 %89'a, XGS 136 %91'e - ve ilki tamamlanınca aynı akşam yeniden %90 ve %92'ye çıktı: yardımcı işlemci artık taşıdığı bağlantının TCP penceresini denetliyor. Adım adım üzerinde çalışılacak ve güncellemelerle gelecekler. 2026-10-25'te sonuncusu da ölçüldü: her biri yapıldı ya da yardımcı işlemcinin yazılımının izin vermediği yerde ölçülüp belgelendi; iki cihaz da %96'ya çıktı; 2026-10-26 ve 27 ölçümlerinden beri %97'de.",
