@@ -1,0 +1,67 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+name: plugin self-check kit
+
+# Called by every plugin's own checks.yml, in the jobs tools/selfcheck/generate.py writes there:
+#
+#   selfcheck-kit:
+#     uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-selfcheck.yml@main
+#
+# A plugin's self-check at boot and after updates (docs/selfcheck.md) is in two halves: what is its own -
+# selfcheck.json, its checks in selfcheck.py, what reads its safe mode - and what every plugin shares, which
+# the generator writes into it from here: the core, the PHP probe, the hooks, the hourly look, the configd
+# action, the line in OPNsense's status, the blocks in the installers, the README and checks.yml. This holds
+# the shared half to the generator: a file of it changed by hand, or the plugin's selfcheck.json changed
+# without the generator run, fails here. The generator it is held to is the kit the plugin was written from:
+# main's first, then each earlier kit of main's history, newest first. A plugin written from an earlier kit
+# passes with a warning that main's is newer, so a change to the kit here turns no plugin's checks red; the
+# generator is then run over every plugin, as tools/selfcheck/generate.py says.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  kit:
+    name: the self-check kit's files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: plugin
+          persist-credentials: false
+
+      # main's history too, its files fetched only as a kit is read
+      - uses: actions/checkout@v7
+        with:
+          repository: AbdelmonemAwad/os-xgs-npu
+          ref: main
+          path: .os-xgs-npu
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            tools/selfcheck
+          persist-credentials: false
+
+      - name: The kit's files are what its generator writes from selfcheck.json, at the kit they were written from
+        run: |
+          if python3 .os-xgs-npu/tools/selfcheck/generate.py --check plugin > kit-main.txt 2>&1; then
+            cat kit-main.txt
+            exit 0
+          fi
+          # the earlier kits, newest first: the first commit of main's that changed tools/selfcheck is main's own
+          for c in $(git -C .os-xgs-npu log --format=%H -n 60 HEAD -- tools/selfcheck | tail -n +2); do
+            rm -rf .kit && mkdir .kit
+            git -C .os-xgs-npu archive "${c}" tools/selfcheck | tar -x -C .kit || continue
+            if python3 .kit/tools/selfcheck/generate.py --check plugin > /dev/null 2>&1; then
+              echo "::warning::This plugin's self-check kit is os-xgs-npu's tools/selfcheck at ${c}, and main's is newer: run main's tools/selfcheck/generate.py over the plugin."
+              exit 0
+            fi
+          done
+          echo "Not the kit of main, nor of any earlier commit of main's that changed it - what main's generator says:"
+          cat kit-main.txt
+          exit 1

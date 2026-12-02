@@ -162,9 +162,10 @@ PARTS = [
         'name': 'os-trafficpriority',
         'present': '/usr/local/opnsense/scripts/trafficpriority',
         # its rules hook logs under OPNsense's own name, "opnsense" (the filter reload's PHP; seen on the
-        # second XGS 3300 on 2026-11-17), which every other part of OPNsense shares: its lines are not
-        # taken by program, its PHP errors and configd's lines by path
-        'tags': (),
+        # second XGS 3300 on 2026-11-17), which every other part of OPNsense shares: those lines are not
+        # taken by program, its PHP errors and configd's lines by path. Its self-check (docs/selfcheck.md,
+        # 2026-12-02) logs under a name of its own
+        'tags': ('trafficpriority',),
         'kernel': None,
         'paths': ('/OPNsense/TrafficPriority/', '/scripts/trafficpriority/', '/plugins.inc.d/trafficpriority.inc'),
     },
@@ -201,10 +202,11 @@ PARTS = [
     {
         'name': 'os-modsecurity',
         'present': '/usr/local/opnsense/scripts/modsecurity',
-        # its scripts log nothing of their own but the update, taken by its name in the message. Apache's
-        # httpd, of the package apache24 it runs with ModSecurity, writes its errors and the audit log
-        # to files of its own (httpd.conf, through rotatelogs), not to the system log: no program here
-        'tags': (),
+        # its scripts log nothing of their own but the update, taken by its name in the message, and its
+        # self-check (docs/selfcheck.md, 2026-12-02), under a name of its own. Apache's httpd, of the
+        # package apache24 it runs with ModSecurity, writes its errors and the audit log to files of its
+        # own (httpd.conf, through rotatelogs), not to the system log
+        'tags': ('modsecurity',),
         'kernel': None,
         'paths': ('/OPNsense/ModSecurity/', '/scripts/modsecurity/', '/plugins.inc.d/modsecurity.inc'),
     },
