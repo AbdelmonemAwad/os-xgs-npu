@@ -13,6 +13,91 @@ release on an appliance you can reach before you trust it with a network you dep
 
 Nothing yet.
 
+## 0.2.0-alpha.2 - 2026-12-02
+
+A gathered release of what was merged since 0.2.0-alpha.1.3, with the first part of a plan to keep updates of
+OPNsense and FreeBSD from breaking the drivers and the plugins unnoticed. On the ARMADA family (XGS 87, 107,
+116, 126, 136 and 138), a busy new connection is made in hardware between the sweeps, within a hundredth of a
+second. On the OCTEON TX family, a short link loss on a port that carries connections in hardware is seen at
+once. In both drivers, the connection entry's size has a budget the build holds.
+
+Every model of the range is named by its family, with its page on the site. The installer names what the
+installation before it left, and sets aside what it no longer ships. A front port is reported only when it is
+silent from the boot on, once a boot. Problem reports take out an IPv6 address a colon follows, and the relay
+that files them takes out an address an appliance's cleaner missed. Each plugin gains a self-check that
+switches off only the part whose OPNsense assumption broke, and canary.py lets a lab appliance take each
+OPNsense release before the owners do. What the IPS drops is cut by each rule's scope, read from Suricata's own
+analysis. A new OPNsense release is followed with no hands. The README and NOTICE now carry the official source
+and credit notice, as every plugin's repository does, and every source file's header carries the origin lines
+under its author's line. npuep and octep both changed, so on every model the update says it takes effect at the
+next boot, and the page offers the reboot.
+
+Released beside it on 2026-12-02, each at v1.0.0, the first releases of seven plugins: os-sflow, os-whoisonline,
+os-filetypes, os-hotspotpolicy, os-clientless, os-configaudit and os-pimd.
+
+Tried on the lab's appliances before this release, the XGS 136 (vendor version 21) and the second XGS 3300
+(vendor version 22), both on OPNsense 26.7.10:
+- `install/verify.sh` ran on the XGS 136 only: 15 passed, 0 failed, 1 worth a look. It did not run on the
+  XGS 3300;
+- the rules' engine analysis of the 53,116 ET Open rules took 25.3 s and 1.71 GB on the XGS 3300, and 34.3 s
+  and 1.70 GB on the XGS 136, with no dip in a line-rate stream while it ran;
+- on both, the board read, the status row and the report block as before;
+- an install over an older installation named its 15 and 54 leftover files and moved nothing; extras were set
+  aside and named before the GUI steps; an older tree printed its note;
+- the self-checks of 11 plugins, each broken and put back, switched their part off and on again, with the
+  status warning and the problem report for a part in use, except for one break: a block rule that OPNsense
+  writes commented out does not switch off the block part of os-quota, os-portguard or os-appcontrol yet;
+- 11 behaviour tests of 9 plugins passed on both appliances; the twelfth, os-whoisonline's, needs ipfw loaded.
+
+Not measured before this release:
+- the drivers merged on 2026-12-01 (#1248, #1249 and #1250, which change the connection path) had no
+  30-minute soak of their own; the lab's soaks that carried them also carried a change that is not in this
+  release;
+- no A/B run against 0.2.0-alpha.1.3 was made;
+- a drop:packet rule of the IPS after the ten-minute settle;
+- a port silent from the boot on (the report's own case), which the repository's tests cover;
+- the DAD check on its second and third boots;
+- the update through XGS: Updates before the release was published;
+- any model other than these two.
+
+Left for the next release: #679's closing check with its state in a side table (D2), which failed its soak on
+the XGS 136 and whose soak on the XGS 3300 was void, and with it 2.10b (the application, pf's tag and the
+verdict in each driver's record) and T10 (a revival writes the host's latest numbers for a pfsync peer);
+2.10c (acceleration after eight packets) and q2 (a link-local tunnel end and gateway keep their zone), whose lab
+points passed but which have no soak of their own; 3.11 (the Captive Portal's password of the day and a
+voucher's data limit) and 948 (first boot layouts and Assign the ports again), not run; os-openwisp's first
+release; and the releases of the other plugins, after the self-check fault above and os-frontpanel's log lines
+are fixed.
+
+### Improvements and additions
+
+- Overview's IPsec count in its plural forms, and what Suricata does at its own limits ([#1235](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1235))
+- recover.sh: the interfaces' reload under a limit of its own ([#1236](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1236))
+- Switch tool: the pause off with a port's limit, every register compared, a class's count from its load ([#1241](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1241))
+- Reporter: an orderly reboot told without the clock, and the boot's reset record kept ([#1242](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1242))
+- A new OPNsense release followed with no hands: kernel diff, issue text, record from the appliance ([#1244](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1244))
+- Bump ossf/scorecard-action from 2.5.0 to 2.6.0 ([#1247](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1247))
+- npuep: a busy new connection made between sweeps, within a hundredth of a second ([#1248](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1248))
+- octep: a short link loss on a port that carries connections in hardware is seen at once ([#1249](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1249))
+- Drivers: the connection entry's size has a budget the build holds ([#1250](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1250))
+- One source for the family and the models, and the eight new plugins on every list ([#1251](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1251))
+- What each plugin relies on in OPNsense, read against every new release: contract.json, its scan and its check ([#1252](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1252))
+- tools/behaviour: a runner for the plugins' behaviour tests, the box kept and put back ([#1253](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1253))
+- A plugin's release pull request reports its own checks: the dispatched run's jobs as commit statuses ([#1254](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1254))
+- A change to the connection path carries its soak record ([#1257](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1257))
+- Every plugin's source headers checked, each release saved at Software Heritage, and where each script comes from in its usage ([#1258](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1258))
+- The plugins' self-check kit, and the canary that takes each OPNsense release first ([#1259](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1259))
+- What an install copied and what the one before it left, the hook levels as OPNsense calls them, a front port silent from the boot on, every file's SPDX line ([#1261](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1261))
+- Every model of the range named, by its family, with its page on the site ([#1262](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1262))
+- The site and the pages guide: the thirteen newer plugins, a page, a card and a forms row each, in every language ([#1263](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1263))
+- The relay takes the addresses out of what it files, for an appliance whose cleaner missed one ([#1264](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1264))
+- ja4_cut.py: cut what the IPS drops by each rule's scope, read from Suricata's engine analysis (Q3) ([#1265](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1265))
+- Official source and credit: the README's notice, NOTICE, npuforge.org's notice page, and the origin lines in check-headers.py ([#1266](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1266))
+
+### Documentation
+
+- docs: #830 is a pull request, not an issue ([#1233](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1233))
+
 ## 0.2.0-alpha.1.3 - 2026-11-28
 
 A small release of one fix, for a panic. On the ARMADA family (XGS 87, 107, 116, 126, 136 and 138) with IPsec
