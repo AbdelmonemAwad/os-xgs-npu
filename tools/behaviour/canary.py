@@ -242,7 +242,7 @@ def main(argv):
         answer = run_update(conf, True)
         answer['state'] = load_state()
     else:
-        print(__doc__)
+        sys.stderr.write(__doc__ + '\ncanary.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)\n')
         return 2
     print(json.dumps(answer, sort_keys=True))
     return 0
