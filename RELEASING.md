@@ -69,8 +69,8 @@ done, and the number stays alpha until the owner says otherwise.
    checked there with the public keys `main` holds before anything goes up, and what goes up is read
    back and compared. The owner can sign on the owner's own machine instead, with the same tool; this
    repository's CI never signs. Once the release is published, `.github/workflows/released.yml` does
-   what follows it: the site built again, the issues it fixes told, "A release is due" closed, the
-   ready-made images started. The three files:
+   what follows it: the site built again, the issues it fixes told, "A release is due" closed,
+   Software Heritage asked to save the repository, the ready-made images started. The three files:
    - `os-xgs-npu-<tag>.tar.gz`: `git archive --format=tar.gz --prefix=os-xgs-npu-<tag>/ <tag>`, made from
      a clone whose tag is the commit GitHub's own tag names (`git ls-remote origin refs/tags/<tag>`);
    - `release.json`: the manifest - `format` 1, `repository`, `tag`, `commit` (40 hex digits), `date`
@@ -180,6 +180,14 @@ the issue it raises says, a line a plugin, what no longer holds. This repository
 `contract.json` as well, for its pages, hooks and models, which its checks read and `upstream.yml` reads
 with the plugins'. PHP is 8.5 in all three, as OPNsense 26.7 has it, and a check asked for the PHP lint
 where there is no PHP fails rather than pass without it.
+
+Once a release is published, Software Heritage is asked to save the repository, so that a copy of it
+as the release left it is kept there, dated, for good (since 2026-12-02): `released.yml` here, and each
+plugin's own `released.yml` through
+[.github/workflows/plugin-archive.yml](.github/workflows/plugin-archive.yml) - both run
+`tools/software-heritage.py`, which asks the archive's "save code now" API anonymously and says its
+answer. An archive's error is a warning in the run's log and never undoes or fails a release; the visit
+itself follows as the archive's queue allows, and the request's address in the log says when it did.
 
 ## What a release is not
 

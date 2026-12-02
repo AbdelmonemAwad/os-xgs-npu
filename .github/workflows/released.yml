@@ -83,6 +83,17 @@ jobs:
             echo "no open \"${title}\" issue"
           fi
 
+      # Software Heritage asked to save the repository, so that a copy of it as this release left it is
+      # kept there, dated, for good (tools/software-heritage.py, anonymously; each plugin's released.yml
+      # does the same through plugin-archive.yml). An archive's error is a warning and never undoes the
+      # release.
+      - name: Software Heritage asked to save the repository
+        if: steps.version.outputs.version != ''
+        continue-on-error: true
+        env:
+          ORIGIN: ${{ github.server_url }}/${{ github.repository }}
+        run: python3 tools/software-heritage.py "${ORIGIN}"
+
       # A main release has its ready-made images built at once, by xgs-image-builder's own workflow;
       # a small release - its number has a fourth part, 0.1.0-alpha.5.6 - gets none (the owner's
       # word, 2026-10-24). That workflow is another repository's, which this run's own token cannot

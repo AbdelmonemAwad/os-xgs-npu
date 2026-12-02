@@ -594,6 +594,14 @@ jobs:
       - name: The plugins' source headers
         run: python3 tools/test-check-headers.py
 
+      # Software Heritage asked to save a repository once its release is published (released.yml,
+      # plugin-archive.yml), against a stand-in of its API: the request and its answer said; a refusal,
+      # a limit reached, a server's error, an answer that is not JSON, nobody listening - each a
+      # warning, and the exit 0: an archive's error never fails a release (2026-12-02).
+      # tools/test-software-heritage.py.
+      - name: Software Heritage asked to save a released repository
+        run: python3 tools/test-software-heritage.py
+
       # compat.json, the badges and the machine pages written from what an appliance reports after an
       # update - an XGS 3300 first, then an XGS 136, the top-level fields only once both run the new
       # kernel - and every record refused that does not hold, with no file changed; and

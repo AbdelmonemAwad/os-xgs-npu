@@ -1,0 +1,49 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+#
+name: plugin archive
+
+# For a plugin of the family: once a release is published, Software Heritage is asked to save the
+# repository, so that a copy of it as the release left it is kept there, dated, for good.
+# tools/software-heritage.py, at os-xgs-npu's main, does the asking, anonymously, and says the
+# answer; its docstring says how. An archive's error is a warning and never fails anything: the
+# release is out whatever the archive says. os-xgs-npu's own released.yml runs the same tool.
+#
+# A plugin's released.yml, started when a release is published, calls it as a job of its own:
+#
+#   archive:
+#     if: startsWith(github.event.release.tag_name, 'v')
+#     uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-archive.yml@main
+#
+# A plugin's release.yml makes its release a draft, and os-xgs-npu-release-signing publishes it once
+# it is signed, with that repository's own token, which starts the plugin's released.yml.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    name: Software Heritage asked to save the repository
+    runs-on: ubuntu-latest
+    steps:
+      # the tool, as main has it
+      - uses: actions/checkout@v7
+        with:
+          repository: AbdelmonemAwad/os-xgs-npu
+          ref: main
+          path: source
+          persist-credentials: false
+          sparse-checkout: |
+            tools/software-heritage.py
+          sparse-checkout-cone-mode: false
+
+      # the repository whose release was published: github.repository is the caller's
+      - name: Software Heritage asked to save the repository
+        continue-on-error: true
+        env:
+          ORIGIN: ${{ github.server_url }}/${{ github.repository }}
+        run: python3 source/tools/software-heritage.py "${ORIGIN}"
