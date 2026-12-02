@@ -51,8 +51,12 @@ and a block, between `selfcheck: begin` and `selfcheck: end`, in the plugin's ow
     python3 tools/selfcheck/generate.py <plugin checkout>             write them
     python3 tools/selfcheck/generate.py --check <plugin checkout>...  what the plugins' checks run
 
-A change to the kit here is followed by the generator run over every plugin, in one pull request each:
-their checks fail on the old copy until then.
+A change to the kit here is followed by the generator run over every plugin, in one pull request each.
+Until then a plugin holds to the kit it was written from: its checks
+([plugin-selfcheck.yml](../.github/workflows/plugin-selfcheck.yml)) try main's generator first, then each
+earlier kit of main's history, newest first, and pass on the first that writes the plugin's files as they
+are, with a warning that main's is newer. A file changed by hand, or a `selfcheck.json` changed without
+the generator run, is no kit's, and fails.
 
 ## selfcheck.json
 

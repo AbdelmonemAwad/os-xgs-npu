@@ -72,6 +72,15 @@ What makes a good one:
   appliance is back; the empty `/root/behaviour-keep` and the lock file `/tmp/behaviour.lock` stay.
 - **Short.** A step that takes longer than `--timeout` (300 seconds unless it is given) is cut on the
   appliance, or by the runner itself with `--local`.
+- **Nothing left running.** `timeout` on the appliance waits for every process the step started, and
+  the runner with `--local` for every one that holds the step's output: a job a step leaves in the
+  background - a listener, a connection held open - holds the step to `--timeout`, and what it measured
+  is lost as cut. Start such a job with its input and output redirected (`< /dev/null > /dev/null
+  2>&1 &`), and stop and wait for it in a `trap ... EXIT` set before it starts, so it ends however the
+  step does. os-quota's `pf-table-block.sh` does both.
+- **FreeBSD's `sh`.** `--check` runs the `sh -n` of the machine it runs on, which may not be FreeBSD's:
+  FreeBSD's refuses a function named as one of its special built-ins (`times`, `trap`, `exit`, `set`),
+  and a step it cannot read exits 2 - `state` read as skipped. Run a new test once on a FreeBSD machine.
 - **Judged in the test.** The figures go in the output, and the verdict is the exit: the runner does
   not read numbers.
 - **Plain shell.** FreeBSD's base system and what OPNsense installs are all there is: `sh`, `awk`,
@@ -117,14 +126,20 @@ put in place by hand, it only says what it would do (`canary.py status`).
 Switched on, each run looks for upstream.yml's open issue of a release newer than the one the appliance
 runs. Where every plugin holds, it keeps the appliance's record before the update
 ([tools/collect-update-record.sh](../tools/collect-update-record.sh)) and starts System: Firmware's own
-update (`configctl firmware update`), which reboots where the release needs it. After the boot it keeps
-the record after, runs every installed plugin's behaviour tests on itself, one plugin at a time -
+update (`configctl firmware update`), which reboots where the release needs it. After the boot - from a
+start hook of its own, detached with `daemon -f`, as the boot waits for each start hook - and once no
+firmware run, pkg or boot is going on, it keeps the record after, runs every installed plugin's behaviour
+tests on itself, one plugin at a time -
 
     python3 tools/behaviour/run.py <plugin checkout> canary --local --json <plugin>.json
 
-- and [tools/record-update.py](../tools/record-update.py) `--dry-run` on the two records. The result is
-kept on the appliance. With a token file it may use, it is a comment on the release's issue, and the issue
-is closed where every test passed and the record holds; without one it waits there for whoever reads it.
-A `SKIP` is in the result too: a test the canary cannot run is a behaviour nobody has checked.
+- and [tools/record-update.py](../tools/record-update.py) `--dry-run` on the two records. A release that
+changes packages alone does not reboot: the next daily run finds the update in and nothing going on, and
+makes the same check. The result is kept on the appliance. With a token file it may use, it is a comment on
+the release's issue, and the issue is closed where every test passed and the record holds; without one it
+waits there for whoever reads it. A comment GitHub does not take is said in the result, and the check is
+not run again. A `SKIP` is in the result too: a test the canary cannot run is a behaviour nobody has
+checked. The record itself - compat.json and the "verified on" lines - is a signed commit, which the
+appliance cannot make: it is written by hand from the comment.
 [tools/test-canary.py](../tools/test-canary.py) holds it to this with stand-ins for the appliance, git and
 GitHub.
