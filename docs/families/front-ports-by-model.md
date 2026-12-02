@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-11-05 -->
+<!-- reviewed: 2026-12-02 -->
 # Every model's front ports, by the number on its board
 
 Written 2026-10-21. Which ports an XGS has and what each is called on the metal is a fact of its
@@ -61,6 +61,16 @@ as a recovery not done - with the default setting, the appliance is restarted - 
 `contrib/npuep/reload.sh`. `XGS_NPUCTL_RND=1` drives them, for an owner's run with the console watched.
 Up to v0.1.0-alpha.14 the tool drove those boards' lines with the vendor's values for every caller but
 the boot hook.
+
+## The models without a driver
+
+The table above is the two families with a driver. Every other model of the range - OCTEON TX2 and its
+98XX, TOPAZ and GR - is in `models.py`'s `KNOWN` too, by the host's system version, and has no port
+table at all: no driver of this project's makes an interface for it, and nothing assigns one. Its ports
+are on the site only, from the vendor's board file (`tools/device_facts.py`, `NODRIVER`), and
+`tools/test-models.py` holds that the site gives them no interface and no tag. `KNOWN` also carries the
+two families' models, so that `models.py --json` can say, beside the assembly, which model the system
+version names: a mismatch is printed, and the assembly is taken.
 
 ## What changes on each model
 

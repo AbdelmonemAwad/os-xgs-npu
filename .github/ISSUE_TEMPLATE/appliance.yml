@@ -17,7 +17,7 @@ body:
     id: appliance
     attributes:
       label: Appliance
-      description: The model on the front; a "w" model is its model.
+      description: The model on the front; a "w" model is its model. Every model of the range, by its family - the two this project drives first.
       options:
         - XGS 87
         - XGS 107
@@ -30,9 +30,26 @@ body:
         - XGS 3100
         - XGS 3300
         - XGS 4300
+        - XGS 4380
         - XGS 4500
+        - XGS 4580
         - XGS 5500
+        - XGS 5510
+        - XGS 5580
         - XGS 6500
+        - XGS 6510
+        - XGS 6580
+        - XGS 7500
+        - XGS 7580
+        - XGS 8500
+        - XGS 88
+        - XGS 108
+        - XGS 118
+        - XGS 128
+        - XGS 2180
+        - XGS 2380
+        - XGS 3180
+        - XGS 3380
         - Another model
     validations:
       required: true

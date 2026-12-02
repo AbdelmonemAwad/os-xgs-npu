@@ -39,34 +39,13 @@ spec = importlib.util.spec_from_file_location('device_facts', os.path.join(HERE,
 facts = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(facts)
 
-FAMILY = {'armada': 'ARMADA', 'octeontx': 'OCTEON TX'}
-DRIVER = {'armada': 'npuep', 'octeontx': 'octep'}
+FAMILY = {k: v[0] for k, v in models.FAMILIES.items()}
+DRIVER = {k: v[1] for k, v in models.FAMILIES.items()}
+# The families in the order the pages, the README and the site list them: the two with a driver, then
+# the coprocessor families without one, then the boards without a coprocessor.
+ORDER = ['armada', 'octeontx', 'octeontx2', 'octeontx2-98xx', 'topaz', 'gr']
 # The module bays of the boards with a driver, as their board files list them.
 BAYS = {'AMDA0202': 'A'}
-
-# The families without a driver, from the vendor's board files: model, assembly, coprocessor, the front
-# ports by socket, the module bays.
-OTHERS = [
-    ('OCTEON TX2', [
-        ('XGS 4300', 'AMDA0203-0001', 'CN9265', '8 RJ45, 4 SFP+', 'A, B'),
-        ('XGS 4500', 'AMDA0203-0002', 'CN9265', '8 RJ45, 4 SFP+', 'A, B'),
-        ('XGS 4310', 'AMDA0228', 'CN9670', '8 RJ45, 4 SFP28', 'A, B'),
-        ('XGS 5500', 'AMDA0204-0001', 'CN9670', '8 RJ45, 8 SFP+', 'A-D'),
-        ('XGS 6500', 'AMDA0204-0002', 'CN9670', '8 RJ45, 12 SFP+', 'A-D'),
-        ('XGS 6580', 'AMDA0225-0001', 'CN9670', '4 RJ45, 6 SFP+, 4 SFP28', 'A-D'),
-    ]),
-    ('OCTEON TX2 98XX', [
-        ('XGS 7500', 'AMDA0205-0001', 'CN9880', '8 RJ45, 12 SFP+, 2 QSFP28', 'A-D'),
-        ('XGS 8500', 'AMDA0205-0001', 'CN9880', '8 RJ45, 12 SFP+, 2 QSFP28', 'A-D'),
-        ('XGS 7580', 'AMDA0226-0001', 'CN9880', '6 RJ45, 4 SFP+, 8 SFP28, 2 QSFP28', 'A-D'),
-    ]),
-    ('no coprocessor in the board file', [
-        ('XGS 88, 88w', 'AMDA0220', '-', '4 RJ45', '-'),
-        ('XGS 108, 108w', 'AMDA0221', '-', '6 RJ45, 1 SFP', '-'),
-        ('XGS 118, 118w', 'AMDA0222', '-', '9 RJ45, 1 SFP', '-'),
-        ('XGS 128, 128w', 'AMDA0223', '-', '9 RJ45, 1 SFP', '-'),
-    ]),
-]
 
 
 def sockets(ports):
@@ -75,6 +54,9 @@ def sockets(ports):
     for p in ports:
         count[p['socket']] = count.get(p['socket'], 0) + 1
     order = ['RJ45', 'SFP', 'SFP+', 'SFP28', 'QSFP', 'QSFP28']
+    for p in ports:
+        if p['socket'] not in order:
+            sys.exit('%s: a socket the tables do not know: %s' % (p['label'], p['socket']))
     return ', '.join('%d %s' % (count[s], s) for s in order if s in count)
 
 
@@ -118,7 +100,9 @@ def page_ports(assembly):
 
 
 def pages():
-    """A page a model: the wired model with its Wi-Fi twin, each of them with its own state."""
+    """A page a model: the wired model with its Wi-Fi twin, each of them with its own state - the two
+    families with a driver from models.py's table, and then every model of the others that the
+    vendor's board files describe whole (nodriver_pages)."""
     groups = {}
     order = sorted(models.MODELS, key=lambda a: (models.MODELS[a][1] != 'armada',
                                                  int(re.sub(r'\D', '', models.MODELS[a][0].split(' ')[1])), a))
@@ -133,6 +117,7 @@ def pages():
         wired = wiring(first)
         ports = page_ports(first)
         side, layout, modelled_on = facts.PANELS[base]
+        physical = facts.PHYSICAL.get(base)
         out.append({
             'slug': slug(base), 'model': base, 'run': run,
             'variants': [{'model': models.MODELS[a][0], 'assembly': a, 'run': models.MODELS[a][3]} for a in assemblies],
@@ -143,11 +128,81 @@ def pages():
             'count': len(ports), 'sockets': sockets(ports), 'ports': ports,
             'panel': {'side': side, 'layout': layout, 'modelled_on': modelled_on, 'modelled_on_slug': slug(modelled_on) if modelled_on else None},
             'host': facts.HOSTS.get(base), 'link': facts.LINK[family],
-            'physical': facts.PHYSICAL.get(base),
+            'physical': physical, 'display': bool(physical and physical.get('display')),
             'vendor': [{'source': s, 'figures': f} for s, f in facts.VENDOR.get(base, [])],
             'photo': facts.PHOTOS.get(base),
             'module_bay': {'bays': facts.BAYS_FIT[base][0], 'modules': [slug(a) for a in facts.BAYS_FIT[base][1]]}
                           if base in facts.BAYS_FIT else None,
+            'host_bay': {'source': facts.HOST_BAY[base][0], 'items': facts.HOST_BAY[base][1]} if base in facts.HOST_BAY else None,
+        })
+    return out + nodriver_pages()
+
+
+def nodriver_ports(spec):
+    """A model's ports without a driver, as its board file has them: no interface and no tag, only what
+    each is on - the host's own controller, the host processor's switch, the board's switch or the
+    coprocessor's own port - and the PHY between."""
+    out = []
+    for p in spec:
+        out.append({'label': p['label'], 'socket': p['socket'], 'speed': p['speed'], 'device': None, 'tag': None,
+                    'switch_port': p['n'] if p['attach'] == 'switch' else None,
+                    'attach': p['attach'], 'index': p['n'] if p['attach'] != 'switch' else None,
+                    'mac': None, 'phy': p['phy'], 'poe': False, 'bypass': p['bypass']})
+    return out
+
+
+PANEL_PARTS = ('|', '//', 'lcd', 'com', 'usb', 'mgmt', 'bay')
+
+
+def panel_labels(layout):
+    """The ports a panel's layout shows, each once it should be."""
+    out = []
+    for tok in layout.split():
+        if tok in PANEL_PARTS or tok.startswith(('led:', 'bay:', 'empty:')):
+            continue
+        out += [label for label in tok.split('/') if label != '-']
+    return out
+
+
+def nodriver_pages():
+    """The families without a driver: a page for each model whose board the vendor's files describe
+    whole (device_facts.NODRIVER), named and keyed as models.py's KNOWN has it, its Wi-Fi twin with it."""
+    out = []
+    bases = sorted(facts.NODRIVER, key=lambda m: (ORDER.index(facts.NODRIVER[m]['family']), int(m.split(' ')[1])))
+    for base in bases:
+        f = facts.NODRIVER[base]
+        family = f['family']
+        stems = sorted((s for s, k in models.KNOWN.items() if k[0] in (base, base + 'w')), key=lambda s: s.endswith('W'))
+        variants = []
+        for s in stems:
+            model, fam, assembly, cls = models.KNOWN[s]
+            if fam != family:
+                sys.exit('%s: tools/device_facts.py says %s, models.py %s' % (model, family, fam))
+            variants.append({'model': model, 'assembly': assembly, 'class': cls, 'system_version': s + 'r', 'run': False})
+        board = variants[0]['assembly'].split('-')[0]
+        ports = nodriver_ports(f['ports'])
+        side, layout = facts.NODRIVER_PANELS[base]
+        if sorted(panel_labels(layout)) != sorted(p['label'] for p in ports):
+            sys.exit('%s: its panel shows %s, its board file has %s' % (
+                base, ', '.join(sorted(panel_labels(layout))), ', '.join(sorted(p['label'] for p in ports))))
+        chip = models.chip(variants[0]['assembly']) if models.FAMILIES[family][2] else None
+        switch = f.get('switch')
+        physical = facts.PHYSICAL.get(base)
+        out.append({
+            'slug': slug(base), 'model': base, 'run': False, 'variants': variants,
+            'family': FAMILY[family], 'family_key': family, 'driver': None, 'coprocessor': models.FAMILIES[family][2],
+            'wan': f.get('wan'), 'board': board, 'platform': f.get('platform'),
+            'chip': chip, 'chip_parts': None,
+            'switch': switch[0] if switch else None, 'switches': switch[1] if switch else 0, 'uplink': None,
+            'slot': f.get('bays'),
+            'count': len(ports), 'sockets': sockets(ports), 'ports': ports,
+            'panel': {'side': side, 'layout': layout, 'modelled_on': None, 'modelled_on_slug': None, 'drawn_from': 'grid'},
+            'host': facts.HOSTS.get(base), 'link': facts.LINK.get(family),
+            'physical': physical, 'display': f['display'],
+            'vendor': [{'source': s, 'figures': fig} for s, fig in facts.VENDOR.get(base, [])],
+            'photo': None,
+            'module_bay': ({'bays': facts.BAYS_FIT[base][0], 'modules': [slug(a) for a in facts.BAYS_FIT[base][1]]}
+                           if base in facts.BAYS_FIT else ({'bays': f['bays'], 'modules': None} if f.get('bays') else None)),
             'host_bay': {'source': facts.HOST_BAY[base][0], 'items': facts.HOST_BAY[base][1]} if base in facts.HOST_BAY else None,
         })
     return out
@@ -159,12 +214,13 @@ def modules():
     here, added untested (it fits a model the drivers know, whose coprocessor names a module's ports
     itself), or no driver yet (it fits only the larger families)."""
     driven = {m[0] for m in models.MODELS.values()}
+    paged = {p['model'] for p in pages()}
     out = []
     for assembly, (name, vendor_name, kind, ports) in facts.MODULES.items():
-        fits = [{'model': m, 'bays': bays, 'slug': slug(m) if m in driven else None}
+        fits = [{'model': m, 'bays': bays, 'slug': slug(m) if m in paged else None, 'driven': m in driven}
                 for m, (bays, listed) in facts.BAYS_FIT.items() if assembly in listed]
         run_on = facts.MODULES_RUN.get(assembly)
-        state = 'run' if run_on else ('rnd' if any(f['slug'] for f in fits) else 'none')
+        state = 'run' if run_on else ('rnd' if any(f['driven'] for f in fits) else 'none')
         shown = [{'label': 'A%d' % p['n'], 'socket': p['socket'], 'speed': p['speed'], 'phy': p['phy'],
                   'poe': p['poe'], 'bypass': p['bypass']} for p in sorted(ports, key=lambda p: p['n'])]
         out.append({'slug': slug(assembly), 'assembly': assembly, 'name': name, 'vendor_name': vendor_name, 'kind': kind,
@@ -174,16 +230,39 @@ def modules():
 
 
 def others():
-    return [{'family': fam, 'model': m, 'assembly': a, 'chip': c, 'ports': p, 'bays': b}
-            for fam, rows in OTHERS for m, a, c, p, b in rows]
+    """The models without a page yet, of the families without a driver, each with what is not known that
+    keeps it here (device_facts.SUMMARY)."""
+    known = {k[0]: k for k in models.KNOWN.values()}
+    for fam, m, a, c, p, b, d, u in facts.SUMMARY:
+        if known.get(m, (None, None, None))[1:3] != (fam, a):
+            sys.exit('%s: tools/device_facts.py says %s, %s; models.py %s' % (m, fam, a, known.get(m)))
+    return [{'family': FAMILY[fam], 'family_key': fam, 'model': m, 'assembly': a or '-', 'class': known[m][3],
+             'chip': c or '?', 'ports': p or '?', 'bays': b or '?', 'display': d, 'unknown': u}
+            for fam, m, a, c, p, b, d, u in facts.SUMMARY]
+
+
+UNKNOWN = {'assembly': 'its board', 'chip': 'its coprocessor', 'path': 'what each port is on',
+           'ports': 'which ports', 'family': 'its family'}
 
 
 def state_cell(page):
+    if not page['driver']:
+        return 'no driver'
     run = [v['model'] for v in page['variants'] if v['run']]
     rest = [v['model'].split(' ')[1] for v in page['variants'] if not v['run']]
     if not run:
         return 'added, untested'
     return '**run here**' + ((' (%s: added, untested)' % ', '.join(rest)) if rest else '')
+
+
+def readme_row(p):
+    names = ', '.join([('**%s**' % v['model']) if v['run'] else v['model'] for v in p['variants'][:1]] +
+                      [('**%s**' % v['model'].split(' ')[1]) if v['run'] else v['model'].split(' ')[1] for v in p['variants'][1:]])
+    boards = ', '.join([p['variants'][0]['assembly'] + (p['variants'][0].get('class') or '')] +
+                       [v['assembly'].split('-')[1] for v in p['variants'][1:]])
+    return '| [%s](%s/devices/%s/) | %s | `%s` | %s | %d: %s | %s |' % (
+        names, SITE, p['slug'], p['family'], boards, p['chip'] or 'none',
+        p['count'], p['sockets'], state_cell(p))
 
 
 def readme_block():
@@ -200,20 +279,24 @@ def readme_block():
            '[every model on npuforge.org](%s/devices/).' % SITE, '',
            '| model | family | board | coprocessor | front ports | state |',
            '|---|---|---|---|---|---|']
-    for p in pages():
-        names = ', '.join([('**%s**' % v['model']) if v['run'] else v['model'] for v in p['variants'][:1]] +
-                          [('**%s**' % v['model'].split(' ')[1]) if v['run'] else v['model'].split(' ')[1] for v in p['variants'][1:]])
-        boards = ', '.join([p['variants'][0]['assembly']] + [v['assembly'].split('-')[1] for v in p['variants'][1:]])
-        out.append('| [%s](%s/devices/%s/) | %s | `%s` | %s | %d: %s | %s |' % (
-            names, SITE, p['slug'], p['family'], boards, p['chip'],
-            p['count'], p['sockets'], state_cell(p)))
+    every = pages()
+    out += [readme_row(p) for p in every if p['driver']]
     out += ['', '> [!NOTE]', '> **Appliances of these models will be bought to test on.** Until then, each model '
             'marked untested is confirmed or corrected by its first owner\'s report.',
-            '', 'The families without a driver, from the vendor\'s board files:', '',
-            '| family | model | board | coprocessor | front ports | module bays |',
-            '|---|---|---|---|---|:-:|']
+            '', 'Every other model of the range, by its family. This project names one by its system version when '
+            'it is installed on it, and installs nothing there ([`models.py`](src/opnsense/scripts/xgs/models.py), '
+            '`KNOWN`). Each whose board the vendor\'s files describe whole has a page too, from those files alone - '
+            'the board with its class letter where two models share one:', '',
+            '| model | family | board | coprocessor | front ports | state |',
+            '|---|---|---|---|---|---|']
+    out += [readme_row(p) for p in every if not p['driver']]
+    out += ['', 'And the ones a page waits for, for what is not known of them:', '',
+            '| family | model | board | coprocessor | front ports | module bays | not known |',
+            '|---|---|---|---|---|:-:|---|']
     for r in others():
-        out.append('| %s | %s | `%s` | %s | %s | %s |' % (r['family'], r['model'], r['assembly'], r['chip'], r['ports'], r['bays']))
+        out.append('| %s | %s | %s | %s | %s | %s | %s |' % (
+            r['family'], r['model'], ('`%s`' % r['assembly']) if r['assembly'] != '-' else '-', r['chip'], r['ports'],
+            r['bays'], ', '.join(UNKNOWN[u] for u in r['unknown'])))
     out += ['', END]
     return '\n'.join(out)
 

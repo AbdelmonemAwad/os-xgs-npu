@@ -846,12 +846,19 @@ class Wiring(unittest.TestCase):
 
     def test_install_settles_the_image_first_on_every_board(self):
         text = self.read(INSTALL)
-        board = text.index('if ! BOARD=$(/bin/sh "${SRC}/src/opnsense/scripts/xgs/board.sh"); then')
+        board = text.index('BOARD=$(/bin/sh "${SRC}/src/opnsense/scripts/xgs/board.sh")\ncase $? in\n0)\n')
         unknown = text.index('/bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board || true')
         known = text.index('/bin/sh "${SRC}/install/image-fchemmc.sh" settle || true')
         self.assertLess(board, unknown)
         self.assertLess(unknown, text.index('exit 1', unknown))
         self.assertLess(text.index('exit 1', unknown), known)
+        # both the board this project knows nothing of and the model it has no driver for (board.sh's
+        # exit 2) settle the image and install nothing, before the image is settled for a known board
+        for branch in ('\n2)\n', '\n*)\n    /bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board'):
+            at = text.index(branch, board)
+            self.assertLess(at, known, branch)
+            self.assertLess(text.index('settle unknown-board', at), text.index('exit 1', at))
+            self.assertLess(text.index('exit 1', at), known)
         # before anything else is installed
         self.assertLess(known, text.index('install -d -m 0755 "${PREFIX}/opnsense/scripts/xgs"'))
         self.assertIn('install -m 0755 "${SRC}/src/opnsense/scripts/xgs/system-disk.sh" '

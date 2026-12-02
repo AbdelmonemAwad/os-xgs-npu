@@ -21,20 +21,25 @@ drifted: os-quota and the three that came with it on 2026-11-20 joined eleven of
 plugins merged on 2026-11-30 none; the site's forms page had stayed at the thirteen of 2026-10-25.
 
 THE MODELS are website/data/devices.json's: every model of the two families with a driver, from
-scripts/xgs/models.py, and the others from tools/devices-table.py, which writes the file and whose
---check says when it is stale. The issue forms' Appliance lists, the site's compatibility choices
-(website/build.py), the family cards of the site's home page in each language and the README's
-families table are held to it:
+scripts/xgs/models.py, and every other model of the range (models.py's KNOWN) from
+tools/devices-table.py, which writes the file and whose --check says when it is stale - a page for each
+whose board the vendor's files describe whole, a row for the rest. The issue forms' Appliance lists,
+the site's compatibility choices (website/build.py), the family cards of the site's home page in each
+language and the README's families table are held to it:
 a model named that the table does not have is an extra, and a model a list must offer and does not
 is missing. Which a list must offer is its COVER:
 
-    run       the models the project has run (models.py marks them): the problem forms
-    armada    every model of the ARMADA family
-    octeontx  every model of the OCTEON TX family
-    others    every model of the table with no driver of the project's: the OCTEON TX2 ones (XGS 4300
-              to 8500) and the ones with no coprocessor (XGS 88 to 128)
-    all       every model of the table: armada, octeontx and others
-    none      nothing; what it names must still be in the table
+    run             the models the project has run (models.py marks them): the problem forms
+    armada          every model of the ARMADA family
+    octeontx        every model of the OCTEON TX family
+    octeontx2       every model of the OCTEON TX2 family (XGS 4300 to 6580)
+    octeontx2-98xx  every model of the OCTEON TX2 98XX family (XGS 7500, 7580, 8500)
+    topaz           every model of the TOPAZ family (XGS 88 to 128, no coprocessor)
+    gr              every model of the GR family (XGS 2180 to 3380, no coprocessor)
+    others          every model with no driver of the project's: the last four together
+    lcd             every model with a display on its front, by the vendor's sheet or installer
+    all             every model of the table
+    none            nothing; what it names must still be in the table
 
 A model is named by its name ("XGS 136", "XGS 2100, 2300 and 3100") or by its assembly number
 (AMDA0201-0003), and a whole board by its number alone (AMDA0202, or AMDA0202- in a pattern). A
@@ -69,7 +74,10 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LISTS = ('parts', 'updates', 'about', 'forms', 'cloned', 'site', 'signing')
 KINDS = ('drivers', 'plugin', 'translation', 'layout', 'theme', 'builder')
-COVERS = ('run', 'armada', 'octeontx', 'others', 'all', 'none')
+COVERS = ('run', 'armada', 'octeontx', 'octeontx2', 'octeontx2-98xx', 'topaz', 'gr', 'others', 'lcd', 'all', 'none')
+# The families with a driver, the README's families table names each family by its name.
+FAMILY_NAMES = {'armada': 'ARMADA', 'octeontx': 'OCTEON TX', 'octeontx2': 'OCTEON TX2',
+                'octeontx2-98xx': 'OCTEON TX2 98XX', 'topaz': 'TOPAZ', 'gr': 'GR'}
 GITHUB = 'https://github.com/AbdelmonemAwad/'
 
 # "XGS 136", "XGS 87w", "XGS 2100, 2300, 3100 and 3300", "XGS 2380 / XGS 3180"
@@ -184,10 +192,14 @@ def load_models(root):
     with open(os.path.join(root, 'website', 'data', 'devices.json'), encoding='utf-8') as f:
         data = json.load(f)
     t = {'names': set(), 'assemblies': set(), 'boards': set(), 'run': [], 'pages': {}, 'family_boards': {},
-         'others': []}
+         'others': [], 'driven': set(), 'lcd': []}
     for p in data['pages']:
         page = {'model': p['model'], 'variants': []}
         t['pages'].setdefault(p['family_key'], []).append(page)
+        if p.get('driver'):
+            t['driven'].add(p['family_key'])
+        if p.get('display'):
+            t['lcd'].append(page)
         t['family_boards'].setdefault(p['family_key'], set()).add(p['board'])
         for v in p['variants']:
             t['names'].add(v['model'])
@@ -202,12 +214,18 @@ def load_models(root):
         names = models_in(o['model'])
         for n in names:
             t['names'].add(n)
-        a = o['assembly']
-        t['boards'].add(a[:8])
+        # a row whose board is not known has none ('-'): it is offered by its name alone
+        a = o['assembly'] if o['assembly'].startswith('AMDA') else ''
+        if a:
+            t['boards'].add(a[:8])
         if len(a) > 8:
             t['assemblies'].add(a)
         # "XGS 88, 88w" is a model and its variant: either name, the assembly or the board offers it
-        t['others'].append({'model': names[0] if names else o['model'], 'names': names, 'assembly': a})
+        row = {'model': names[0] if names else o['model'], 'names': names, 'assembly': a,
+               'family_key': o.get('family_key')}
+        t['others'].append(row)
+        if o.get('display'):
+            t['lcd'].append(row)
     return t
 
 
@@ -314,8 +332,8 @@ def covered(page_or_variant, named_models, named_assemblies):
     if 'names' in page_or_variant:
         # one of the table's others: by one of its names, its assembly or its board
         a = page_or_variant['assembly']
-        return any(n in named_models for n in page_or_variant['names']) or a in named_assemblies or \
-            a[:8] in named_assemblies
+        return any(n in named_models for n in page_or_variant['names']) or bool(a) and (
+            a in named_assemblies or a[:8] in named_assemblies)
     variants = page_or_variant.get('variants') or [page_or_variant]
     for v in variants:
         if v['model'] in named_models or v['assembly'] in named_assemblies or v['assembly'][:8] in named_assemblies:
@@ -337,11 +355,20 @@ def check_models(where, named_models, named_assemblies, covers, table, problems)
     for cover in covers:
         if cover == 'run':
             missing += [v['model'] for v in table['run'] if not covered(v, named_models, named_assemblies)]
-        for fam in (sorted(table['pages']) if cover == 'all' else [cover]):
+        if cover == 'lcd':
+            missing += [x['model'] for x in table['lcd'] if not covered(x, named_models, named_assemblies)]
+        if cover == 'all':
+            families = sorted(table['pages'])
+        elif cover == 'others':
+            families = sorted(f for f in table['pages'] if f not in table['driven'])
+        else:
+            families = [cover]
+        for fam in families:
             if fam in table['pages']:
                 missing += [p['model'] for p in table['pages'][fam] if not covered(p, named_models, named_assemblies)]
-        if cover in ('others', 'all'):
-            missing += [o['model'] for o in table['others'] if not covered(o, named_models, named_assemblies)]
+        missing += [o['model'] for o in table['others']
+                    if (cover in ('others', 'all') or o['family_key'] == cover) and
+                    not covered(o, named_models, named_assemblies)]
     missing = list(dict.fromkeys(missing))
     known = [n for n in missing + extra if n in problems.known]
     missing, extra = problems.gaps(missing), problems.gaps(extra)
@@ -464,8 +491,7 @@ def check_repository(root, problems):
 
     # the models
     table = load_models(root)
-    driven = sorted(table['pages'])
-    check_model_file(root, '.github/ISSUE_TEMPLATE/appliance.yml', driven, table, problems)
+    check_model_file(root, '.github/ISSUE_TEMPLATE/appliance.yml', ['all'], table, problems)
     for rel in ('.github/ISSUE_TEMPLATE/problem.yml', '.github/ISSUE_TEMPLATE/measurement.yml'):
         if not check_model_file(root, rel, ['run'], table, problems):
             problems.add(rel, 'Appliance', 'no dropdown with id appliance')
@@ -491,17 +517,20 @@ def check_repository(root, problems):
                             ['XGS ' + n for n in MORE.findall(names)], [p['model'] for p in table['pages'][fam]])
             problems.differ(rel, 'appliances, %s\'s boards' % item.get('driver'),
                             ['AMDA' + n for n in re.findall(r'\d{4}', boards)], sorted(table['family_boards'][fam]))
-    # the README's families table: each family with a driver, its boards and their models
+    # the README's families table: each family, its boards and their models - the pages', and the
+    # rows' whose board is known
     text = read(root, 'README.md')
-    for name, fam in (('ARMADA', 'armada'), ('OCTEON TX', 'octeontx')):
+    for fam, name in FAMILY_NAMES.items():
         m = re.search(r'^\| \[%s\]\([^)]*\) \| [^|]* \| ([^|]*) \|' % re.escape(name), text, re.M)
         if not m:
             problems.add('README.md', 'the families table', 'no row for %s' % name)
             continue
-        problems.differ('README.md', 'the families table, %s\'s models' % name,
-                        models_in(m.group(1)), [p['model'] for p in table['pages'][fam]])
+        rows = [o for o in table['others'] if o['family_key'] == fam]
+        problems.differ('README.md', 'the families table, %s\'s models' % name, models_in(m.group(1)),
+                        [p['model'] for p in table['pages'].get(fam, [])] + [o['model'] for o in rows])
         problems.differ('README.md', 'the families table, %s\'s boards' % name,
-                        sorted(set(a[:8] for a in assemblies_in(m.group(1)))), sorted(table['family_boards'][fam]))
+                        sorted(set(a[:8] for a in assemblies_in(m.group(1)))),
+                        sorted(table['family_boards'].get(fam, set()) | {o['assembly'][:8] for o in rows if o['assembly']}))
 
 
 # ------------------------------------------------------------------------------------- a plugin

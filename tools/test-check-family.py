@@ -167,7 +167,7 @@ class Repository(unittest.TestCase):
 
     def test_a_model_off_the_appliance_form(self):
         self.edit('.github/ISSUE_TEMPLATE/appliance.yml', '        - XGS 138\n', '')
-        self.fails('.github/ISSUE_TEMPLATE/appliance.yml: models (armada+octeontx): missing XGS 138',
+        self.fails('.github/ISSUE_TEMPLATE/appliance.yml: models (all): missing XGS 138',
                    "website/build.py: APPLIANCES, against appliance.yml's Appliance: extra XGS 138")
 
     def test_a_model_the_table_does_not_have(self):
@@ -182,6 +182,19 @@ class Repository(unittest.TestCase):
         self.edit('README.md', 'AMDA0201 XGS 126/136, AMDA0208 XGS 116', 'AMDA0201 XGS 126/136/137')
         self.fails("README.md: the families table, ARMADA's models: missing XGS 116; extra XGS 137",
                    "README.md: the families table, ARMADA's boards: missing AMDA0208")
+
+    def test_a_family_of_the_range_off_the_readme(self):
+        # every family has its row, the ones without a driver too, their pages' and their rows' models
+        self.edit('README.md', 'AMDA0223 XGS 128 |', 'AMDA0223 XGS 128, AMDA0224 XGS 129 |')
+        self.edit('README.md', '| [GR](docs/families/gr.md) |', '| [GR family](docs/families/gr.md) |')
+        self.fails("README.md: the families table, TOPAZ's models: extra XGS 129",
+                   "README.md: the families table, TOPAZ's boards: extra AMDA0224",
+                   'README.md: the families table: no row for GR')
+
+    def test_a_model_without_a_driver_off_the_appliance_form(self):
+        self.edit('.github/ISSUE_TEMPLATE/appliance.yml', '        - XGS 5510\n', '')
+        self.fails('.github/ISSUE_TEMPLATE/appliance.yml: models (all): missing XGS 5510',
+                   "website/build.py: APPLIANCES, against appliance.yml's Appliance: extra XGS 5510")
 
     def test_a_family_card_in_one_language(self):
         self.edit('website/i18n/de.json', 'XGS 87, 107, 116, 126, 136, 138', 'XGS 87, 107, 116, 126, 136')
@@ -235,12 +248,14 @@ class Plugin(unittest.TestCase):
 
     def test_an_assembly_the_table_does_not_have(self):
         self.form('XGS 136', 'XGS 3300')
-        self.table('{"a": {"serial": "AMDA0004-0001"}, "b": {"serial": "AMDA0228-0002"}, "c": "AMDA0106-0001"}')
+        self.table('{"a": {"serial": "AMDA0004-0001"}, "b": {"serial": "AMDA0228-0002"}, "c": "AMDA0106-0001",'
+                   ' "d": {"serial": "AMDA0099-0001"}}')
         rc, out = run('--plugin', self.plugin, '--models', 'src/*.json')
         self.assertEqual(rc, 1, out)
-        # AMDA0228 is in the table as a board alone, AMDA0106-0001 is an expansion module it has
-        self.assertIn('src/models.json: models (none): not in website/data/devices.json AMDA0004-0001', out)
-        self.assertNotIn('AMDA0228', out)
+        # AMDA0004-0001 is the XGS 2180's, AMDA0106-0001 an expansion module the table has; the table has
+        # AMDA0228-0003 alone of its board, and no AMDA0099 at all
+        self.assertIn('src/models.json: models (none): not in website/data/devices.json AMDA0228-0002, AMDA0099-0001', out)
+        self.assertNotIn('AMDA0004', out)
         self.assertNotIn('AMDA0106', out)
 
     def test_a_plugin_family_json_does_not_name(self):
@@ -256,7 +271,7 @@ class Plugin(unittest.TestCase):
         # every model by name, a variant or a board, but XGS 88 and its XGS 88w
         self.table('XGS 87, XGS 107, XGS 116w, XGS 126, XGS 136, XGS 138, AMDA0202, XGS 4300, XGS 4500, '
                    'AMDA0228, XGS 5500, XGS 6500, XGS 6580, AMDA0205-0001, XGS 7580, '
-                   'XGS 108w, AMDA0222, XGS 128')
+                   'XGS 108w, AMDA0222, XGS 128, AMDA0004, XGS 4380, XGS 4580, XGS 5510, XGS 6510')
         rc, out = run('--plugin', self.plugin, '--models', 'src/models.json:all')
         self.assertEqual(rc, 1, out)
         self.assertIn('src/models.json: models (all): missing XGS 88\n', out)
@@ -269,21 +284,39 @@ class Plugin(unittest.TestCase):
         rc, out = run('--plugin', self.plugin, '--models', 'src/models.json:others')
         self.assertEqual(rc, 0, out)
 
+    def test_the_families_without_a_driver_and_the_display(self):
+        self.form('XGS 136', 'XGS 3300')
+        self.table('XGS 88, XGS 108, AMDA0222, XGS 128w, AMDA0004, XGS 3300')
+        for cover, rc_want in (('topaz', 0), ('gr', 0), ('topaz+gr', 0), ('octeontx2-98xx', 1), ('others', 1)):
+            rc, out = run('--plugin', self.plugin, '--models', 'src/models.json:%s' % cover)
+            self.assertEqual(rc, rc_want, '%s: %s' % (cover, out))
+        rc, out = run('--plugin', self.plugin, '--models', 'src/models.json:octeontx2-98xx')
+        self.assertIn('models (octeontx2-98xx): missing XGS 7500, XGS 7580, XGS 8500', out)
+        # a row of the table whose board is not known is offered by its name
+        rc, out = run('--plugin', self.plugin, '--models', 'src/models.json:octeontx2')
+        self.assertIn('missing XGS 4300, XGS 4500, XGS 5500, XGS 5580, XGS 6500, XGS 4380, XGS 4580, XGS 5510, '
+                      'XGS 6510, XGS 6580', out)
+        # the models with a display: the 1U and 2U ones, the desktops not
+        rc, out = run('--plugin', self.plugin, '--models', 'src/models.json:lcd')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('models (lcd): missing XGS 2100, XGS 2300, XGS 3100, XGS 4300', out)
+        self.assertNotIn('XGS 88', out.split('missing')[1].split('\n')[0])
+
     def test_a_known_gap_is_printed_and_a_new_one_fails(self):
         self.form('XGS 136', 'XGS 3300')
-        self.table('AMDA0201, AMDA0208, XGS 2100, XGS 2300, XGS 3100, XGS 3300, AMDA0004-0001')
+        self.table('AMDA0201, AMDA0208, XGS 2100, XGS 2300, XGS 3100, XGS 3300, AMDA0099-0001')
         args = ['--plugin', self.plugin, '--models', 'src/models.json:armada,octeontx']
         rc, out = run(*args)
         self.assertEqual(rc, 1, out)
-        self.assertIn('missing XGS 87, XGS 107, XGS 138; not in website/data/devices.json AMDA0004-0001', out)
-        rc, out = run(*args + ['--known-gap', 'XGS 87, XGS 107, XGS 138', '--known-gap', 'AMDA0004-0001'])
+        self.assertIn('missing XGS 87, XGS 107, XGS 138; not in website/data/devices.json AMDA0099-0001', out)
+        rc, out = run(*args + ['--known-gap', 'XGS 87, XGS 107, XGS 138', '--known-gap', 'AMDA0099-0001'])
         self.assertEqual(rc, 0, out)
         self.assertIn('note: src/models.json: models (armada+octeontx): known gaps, not failed: '
-                      'XGS 87, XGS 107, XGS 138, AMDA0004-0001', out)
+                      'XGS 87, XGS 107, XGS 138, AMDA0099-0001', out)
         # a gap not named fails; a named one that is a gap no longer is printed
         rc, out = run(*args + ['--known-gap', 'XGS 87, XGS 107, XGS 116'])
         self.assertEqual(rc, 1, out)
-        self.assertIn('missing XGS 138; not in website/data/devices.json AMDA0004-0001', out)
+        self.assertIn('missing XGS 138; not in website/data/devices.json AMDA0099-0001', out)
         self.assertIn('known gap XGS 116: no longer a gap', out)
 
     def test_the_models_and_gaps_from_the_plugin_s_checks(self):

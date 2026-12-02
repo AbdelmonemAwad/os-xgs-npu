@@ -37,18 +37,18 @@
 | 21 | [Families](families/README.md) | | | 2026-10-01 | 2026-12-30 |
 | 22 | [ARMADA - Marvell CN913x](families/armada.md) | | | 2026-10-20 | 2027-01-18 |
 | 23 | [Each board's own limits](families/board-limits.md) | | | 2026-10-18 | 2027-01-16 |
-| 24 | [Every model's front ports, by the number on its board](families/front-ports-by-model.md) | | | 2026-11-05 | 2027-02-03 |
-| 25 | [GR](families/gr.md) | | | 2026-09-28 | 2026-12-27 |
+| 24 | [Every model's front ports, by the number on its board](families/front-ports-by-model.md) | | | 2026-12-02 | 2027-03-02 |
+| 25 | [GR](families/gr.md) | | | 2026-12-02 | 2027-03-02 |
 | 26 | [The crypto path, and why a host frame is refused](families/octeon-tx-crypto-path.md) | | | 2026-10-11 | 2027-01-09 |
 | 27 | [The rest of the appliance, and what driving each piece would need](families/octeon-tx-peripherals.md) | | | 2026-10-17 | 2027-01-15 |
 | 28 | [OCTEON TX - the reference](families/octeon-tx-reference.md) | | | 2026-10-20 | 2027-01-18 |
 | 29 | [The RPC facility, and the LIF gate behind the return direction](families/octeon-tx-rpc.md) | | | 2026-10-07 | 2027-01-05 |
 | 30 | [OCTEON TX - Cavium CN83XX](families/octeon-tx.md) | | | 2026-10-11 | 2027-01-09 |
-| 31 | [OCTEON TX2 98XX - Marvell CN98XX](families/octeon-tx2-98xx.md) | | | 2026-09-28 | 2026-12-27 |
-| 32 | [OCTEON TX2 - Marvell CN9xxx](families/octeon-tx2.md) | | | 2026-09-28 | 2026-12-27 |
+| 31 | [OCTEON TX2 98XX - Marvell CN98XX](families/octeon-tx2-98xx.md) | | | 2026-12-02 | 2027-03-02 |
+| 32 | [OCTEON TX2 - Marvell CN9xxx](families/octeon-tx2.md) | | | 2026-12-02 | 2027-03-02 |
 | 33 | [What one appliance has and the other does not](families/parity.md) | | | 2026-10-24 | 2027-01-22 |
 | 34 | [How each vendor version numbers the control channel's commands, and how the drivers tell](families/rpc-numbering.md) | | | 2026-10-25 | 2027-01-23 |
-| 35 | [TOPAZ](families/topaz.md) | | | 2026-09-28 | 2026-12-27 |
+| 35 | [TOPAZ](families/topaz.md) | | | 2026-12-02 | 2027-03-02 |
 | | <a name="kind-hardware"></a>**The appliances as objects** &nbsp;<sub>`docs/hardware/`</sub> | **2** | **90 days** | | |
 | 36 | [The XGS 136](hardware/xgs136.md) | | | 2026-10-20 | 2027-01-18 |
 | 37 | [The XGS 3300](hardware/xgs3300.md) | | | 2026-10-16 | 2027-01-14 |

@@ -634,6 +634,8 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .nf-dev-state--run { color: var(--xgs-up); }
 .nf-dev-state--rnd { color: var(--xgs-caution); }
 .nf-dev-state--owner { color: var(--xgs-signal); }
+/* A model of a family this project has no driver for (since 2026-12-02). */
+.nf-dev-state--none { color: var(--xgs-muted); }
 .md-typeset .nf-dev-lede { color: var(--xgs-muted); font-size: .8rem; margin-top: -.6rem; }
 
 /* The drawings on a model's page: its panel and its board, in the theme's own colours. */
@@ -655,6 +657,9 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .nf-hw-jack { fill: var(--xgs-ground); stroke: var(--xgs-muted); stroke-width: 1.3; }
 .nf-hw-latch { fill: var(--xgs-line); stroke: none; }
 .nf-hw-port--own .nf-hw-jack, .nf-hw-port--own .nf-hw-chip { stroke: var(--xgs-signal); stroke-width: 2; }
+/* On a board without a coprocessor: a port of the host's own controller, or on its processor's switch. */
+.nf-hw-port--host .nf-hw-jack, .nf-hw-port--host .nf-hw-chip { stroke: var(--xgs-copper); stroke-width: 2; }
+.nf-hw-port--soc .nf-hw-jack, .nf-hw-port--soc .nf-hw-chip { stroke: var(--xgs-copper); stroke-width: 1.4; stroke-dasharray: 4 2; }
 .nf-hw-port--bypass .nf-hw-jack { stroke-dasharray: 3 2; }
 .nf-hw-poe { fill: var(--xgs-copper); }
 .nf-hw-port:hover .nf-hw-jack, .nf-hw-port:hover .nf-hw-chip, .nf-hw-port:focus .nf-hw-jack { fill: var(--xgs-line); }
@@ -674,6 +679,8 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .md-typeset .nf-hw-legend { font-size: .66rem; color: var(--xgs-muted); display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; }
 .nf-hw-key { display: inline-block; width: .9rem; height: .65rem; margin-inline-end: .3rem; border-radius: 2px; vertical-align: -1px; background: var(--xgs-ground); border: 1.5px solid var(--xgs-muted); }
 .nf-hw-key--own { border: 2px solid var(--xgs-signal); }
+.nf-hw-key--host { border: 2px solid var(--xgs-copper); }
+.nf-hw-key--soc { border: 1.5px dashed var(--xgs-copper); }
 .nf-hw-key--poe { width: .5rem; height: .5rem; border: 0; border-radius: 50%; background: var(--xgs-copper); }
 .nf-hw-key--bypass { border-style: dashed; }
 /* A row a port links to, when it is the one asked for. */

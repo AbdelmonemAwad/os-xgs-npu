@@ -460,8 +460,8 @@
   },
   "devices": {
     "title": "Her model",
-    "index_description": "Sürücüsü olan iki ailenin her Sophos XGS modeli - portları, kartı, üreticinin rakamları - ve sürücüsü olmayan aileler.",
-    "lede": "Sürücüsü olan iki aile, model model, sürücülerin ve ilk açılışın okuduğu tablodan. Her birinin bir sayfası var: portları paneldeki yerlerinde çizilmiş, her portun yardımcı işlemciye giden yolu, ana sistemden soketlere kadar çizilmiş kart, teknik ayrıntılar ve üreticinin kendi rakamları; her bilgi okunduğu yerle birlikte. İki model burada çalıştırıldı; diğerlerinin hepsi test edilmeden eklendi - üreticinin kart dosyalarından ve aygıt ağaçlarından, araştırma ve geliştirme olarak, çünkü burada test edilecek böyle bir cihaz yok.",
+    "index_description": "Her Sophos XGS modeli, sürücüsü olan iki aileden ve olmayan dört aileden - portları, kartı, üreticinin rakamları.",
+    "lede": "Sürücüsü olan iki aile, model model, sürücülerin ve ilk açılışın okuduğu tablodan. Her birinin bir sayfası var: portları paneldeki yerlerinde çizilmiş, her portun yardımcı işlemciye giden yolu, ana sistemden soketlere kadar çizilmiş kart, teknik ayrıntılar ve üreticinin kendi rakamları; her bilgi okunduğu yerle birlikte. İki model burada çalıştırıldı; diğerlerinin hepsi test edilmeden eklendi - üreticinin kart dosyalarından ve aygıt ağaçlarından, araştırma ve geliştirme olarak, çünkü burada test edilecek böyle bir cihaz yok. Serinin diğer her modeli aşağıda, ailesine göre: üreticinin dosyalarının kartını tanımladığı her yerde, yalnızca bu dosyalardan bir sayfa.",
     "family_text": "{family} ailesi - [nasıl çalışır]({link}).",
     "head": [
       "model",
@@ -479,16 +479,17 @@
     "note_title": "Bu modellerden cihazlar test için satın alınacak",
     "note": "O zamana kadar, test edilmedi olarak işaretlenen her model ilk sahibinin raporuyla doğrulanır ya da düzeltilir.",
     "others_title": "Sürücüsü olmayan aileler",
-    "others": "Üreticinin kart dosyalarından: her modelin ne olduğu, ailesi için bir sürücü yazılacağı gün için.",
+    "others": "Serinin diğer her modeli, ailesine göre. Kartını üreticinin dosyalarının tümüyle tanımladığı her birinin, yalnızca bu dosyalardan çizilmiş bir sayfası var; bu proje hiçbirine bir şey kurmaz.",
     "others_head": [
       "aile",
       "model",
       "kart",
       "yardımcı işlemci",
       "ön portlar",
-      "modül yuvaları"
+      "modül yuvaları",
+      "bilinmeyen"
     ],
-    "none": "kart dosyasında yardımcı işlemci yok",
+    "none": "yok",
     "index_more": "Her modelde bir portun nasıl adlandırıldığı ve etiketlendiği ve bir modelin tablosunu neyin denetlediği: [front-ports-by-model.md]({link}).",
     "description": "{model}: {family} ailesi, {chip} yardımcı işlemci, {count} ön port - paneli, kartı, her portun yolu ve üreticinin rakamları. {state}.",
     "ports_count": "{count} ön port: {sockets}",
@@ -573,7 +574,8 @@
     "row_power": "çekilen güç",
     "mount": {
       "desktop": "masaüstü",
-      "1U": "1U raf"
+      "1U": "1U raf",
+      "2U": "2U raf"
     },
     "psu": {
       "external": "harici",
@@ -585,14 +587,16 @@
       "dt": "üreticinin aygıt ağacı",
       "read": "burada okundu",
       "outside": "başka bir proje",
-      "vendor": "üreticinin veri sayfası"
+      "vendor": "üreticinin veri sayfası",
+      "installer": "üreticinin kurulum programı"
     },
     "source_kinds_short": {
       "board": "kart dosyası",
       "dt": "aygıt ağacı",
       "read": "burada okundu",
       "outside": "başka proje",
-      "vendor": "veri sayfası"
+      "vendor": "veri sayfası",
+      "installer": "kurulum programı"
     },
     "vendor_title": "Üreticinin rakamları",
     "vendor_text": "Üreticinin veri sayfasının bastığı gibi; burada ölçülmedi. Bildirilen yöntemi ideal koşullarda Keysight-Ixia BreakingPoint'tir; MTU, portlar ve bir rakamın iki yönü de sayıp saymadığı belirtilmez.",
@@ -652,7 +656,75 @@
       "kurulduğu yer",
       "rapor"
     ],
-    "reports_none": "Bu modelin hiçbir cihazı henüz rapor vermedi. Sizde bir tane varsa: [bildirin]({report})."
+    "reports_none": "Bu modelin hiçbir cihazı henüz rapor vermedi. Sizde bir tane varsa: [bildirin]({report}).",
+    "nodriver": "sürücü yok",
+    "nodriver_title": {
+      "cop": "Bu aile için henüz sürücü yok",
+      "topaz": "Yardımcı işlemci yok",
+      "gr": "Yardımcı işlemci yok"
+    },
+    "nodriver_text": {
+      "cop": "{model}, yardımcı işlemcisini bu projenin henüz sürmediği {family} ailesindendir. Bu sayfa yalnızca üreticinin kart dosyasından ve kurulum programından çizildi; hiçbir kısmı burada görülmedi. Birine kurulduğunda bu proje modeli adlandırır ve hiçbir şey kurmaz.",
+      "topaz": "{model}'de yardımcı işlemci yok: bakır portları, FreeBSD'nin igc sürücüsünün yazıldığı, ana sistemin kendi Intel I226 ağ denetleyicileridir; SFP yuvası ise türü okunmamış bir ana sistem denetleyicisinde bir PHY'nin arkasındadır. Bu projenin onda yükleyeceği bir şey yok ve hiçbirinde çalıştırılmadı; birine kurulduğunda modeli adlandırır ve hiçbir şey kurmaz.",
+      "gr": "{model}'de yardımcı işlemci yok: ön portları, üreticinin sisteminin kendi sürücüleriyle kurduğu, ana sistem işlemcisinin kendi Intel Ethernet anahtarındadır. Bu projeden hiçbir şey onu sürmez ve FreeBSD'nin sürüp süremeyeceği bilinmiyor. Birine kurulduğunda bu proje modeli adlandırır ve hiçbir şey kurmaz."
+    },
+    "glance_nodriver": "Bu projenin sürücüsü olmadığı [{family}]({family_link}) ailesi: {count} ön port ({sockets}).",
+    "glance_wan": "Üreticinin resminde WAN, {wan} yanında yazılı.",
+    "key_host": "ana sistemin kendi ağ denetleyicileri",
+    "key_soc": "ana sistem işlemcisinin kendi anahtarında",
+    "panel_grid": "**Yaklaşık.** Portların yeri, üreticinin kurulum sayfalarının paneli çizdiği bu modele ait port ızgarasıdır; soketleri, etiketleri ve hızları kart dosyasındandır. Burada görülmedi.",
+    "ports_text_nodriver": "Üreticinin kart dosyasında olduğu gibi. Bu projenin bu model için sürücüsü yok, bu yüzden burada hiçbir portun arayüzü ya da etiketi yok: her birinin neye bağlı olduğu ve aradaki PHY kart dosyasındandır.",
+    "ports_head_nodriver": [
+      "etiket",
+      "soket",
+      "hız",
+      "PHY",
+      "bağlı olduğu",
+      ""
+    ],
+    "host_nic": "ana sistemin kendi {phy} ağ denetleyicisi",
+    "host_phy": "{phy} üzerinden ana sistemin bir denetleyicisine, türü okunmadı",
+    "soc_port": "ana sistem işlemcisinin anahtarı, dizin {n}",
+    "soc_phy": "{where}, {phy} üzerinden",
+    "switch_phy": "{where}, {phy} üzerinden",
+    "own_port_phy": "yardımcı işlemcinin {n}. portu, {phy} üzerinden",
+    "arch_switches": "{chip} anahtarı, kartta {count} tane",
+    "arch_uplink_unread": "yardımcı işlemciye bağlantıları: kart dosyasında yok",
+    "arch_nics": "{chip}, port başına bir",
+    "arch_host_own": "ana sistemin kendi ağ denetleyicileri",
+    "arch_host_unread": "ana sistemin bir denetleyicisine, okunmadı",
+    "arch_soc": "ana sistem işlemcisinin kendi anahtarında",
+    "arch_cages": "yuvalar, doğrudan anahtara",
+    "arch_nodriver": {
+      "cop": "Bu projenin sürdüğü ailelerde olduğu gibi tek kutuda iki bilgisayar: ana sistem ve ön portları kartın anahtarlarının arkasında ya da kendisinde olan yardımcı işlemci. Yalnızca üreticinin kart dosyasından: anahtarların yardımcı işlemciye nasıl ulaştığı onda yok ve burada hiçbir şey bu modelde görülmedi.",
+      "topaz": "Tek bilgisayar: ana sistem her ön porta kendisi ulaşır, her bakır port kendine ait bir Intel I226. Yalnızca üreticinin kart dosyasından; burada hiçbir şey bu modelde görülmedi.",
+      "gr": "Tek bilgisayar: ana sistem işlemcisinin kendi Ethernet anahtarı her ön portu taşır, bakır portlar her biri bir GPY241 PHY üzerinden, yuvalar doğrudan. Yalnızca üreticinin kart dosyasından; burada hiçbir şey bu modelde görülmedi."
+    },
+    "row_cop_none": {
+      "topaz": "yok - portları ana sistemin kendi denetleyicileri taşır",
+      "gr": "yok - portları ana sistem işlemcisinin kendi anahtarı taşır"
+    },
+    "row_phys_all": "PHY'ler",
+    "row_class": "sınıf harfi",
+    "row_system": "sistem sürümü",
+    "row_wan": "basılı WAN",
+    "bypass_pairs": "bypass çiftleri, {pairs}",
+    "owner_nodriver": "Bu proje ona hiçbir şey kurmaz. En çok yardımı, ne olduğu dokunur: [cihazınızı bildirin]({report}) - model ve bu sayfanın onunla ilgili söylemediği her şey.",
+    "family_text_nodriver": {
+      "octeontx2": "{family} ailesi: bu projenin henüz sürmediği bir yardımcı işlemci - [bilinenler]({link}).",
+      "octeontx2-98xx": "{family} ailesi: bu projenin henüz sürmediği bir yardımcı işlemci - [bilinenler]({link}).",
+      "topaz": "{family} ailesi: yardımcı işlemci yok, portlar ana sistemin kendisinin - [bilinenler]({link}).",
+      "gr": "{family} ailesi: yardımcı işlemci yok, portlar ana sistem işlemcisinin kendi anahtarında - [bilinenler]({link})."
+    },
+    "summary_title": "Sayfa bekleyenler",
+    "summary_text": "Üreticinin kurulum programında adı geçen ve hakkında bilinmeyenler yüzünden burada tutulanlar.",
+    "unknown": {
+      "assembly": "kartı",
+      "chip": "yardımcı işlemcisi",
+      "path": "her portun neye bağlı olduğu",
+      "ports": "hangi portlar",
+      "family": "ailesi"
+    }
   },
   "modules": {
     "title": "Genişleme modülleri",
@@ -698,7 +770,7 @@
     "template": "bir şablon; portları içinde bulunduğu yuvaya göre adlandırılır",
     "doc_link": "genişleme modülleri sayfası (İngilizce)",
     "desk_title": "Masaüstü cihazların yuvası ana sistemindir",
-    "desk_text": "XGS 116, 126, 136 ve 138'in de bir yuvası var, ama ana sistemindir: üretici onun için 3G/4G ya da 5G modem veya ikinci bir Wi-Fi radyosu satar, buradaki modüllerden hiçbirini değil. Her modelin sayfası kendi yuvasına neyin girdiğini söyler: [her model]({link}).",
+    "desk_text": "XGS 116, 126, 136 ve 138'in de bir yuvası var, XGS 118 ve 128'in de, ama ana sistemindir: üretici onun için 3G/4G ya da 5G modem veya ikinci bir Wi-Fi radyosu satar, buradaki modüllerden hiçbirini değil. Her modelin sayfası kendi yuvasına neyin girdiğini söyler: [her model]({link}).",
     "index_more": "Bir modülün portlarının nasıl bulunduğu ve adlandırıldığı, XGS 3300'de ölçüldü: [expansion-modules.md]({link}).",
     "dev_bay_text": "{bays} yuvası yardımcı işlemcinindir: bir modülün portları onun kendi portlarıdır ve sürücü her birini metalin üzerindeki adla bir arayüz olarak bağlar. Üreticinin veri sayfasının onun için listelediği modüller - [her modül]({link}):",
     "dev_head": [
@@ -707,7 +779,8 @@
       "bu modelde"
     ],
     "dev_host_text": "Yuvası yardımcı işlemcinin değil ana sistemindir: üretici onun için {items} satar. Burada hiçbiri takılmadı ve hiçbiri yardımcı işlemciden geçmez.",
-    "dev_none": "Modül yuvası yoktur."
+    "dev_none": "Modül yuvası yoktur.",
+    "dev_bay_unknown": "Modül yuvaları {bays}. Üreticinin hangi modüllerinin bunlara uyduğu, bu model için veri sayfasında yok; üreticinin tanımladığı her modül: [modüller]({link})."
   },
   "project": {
     "status_title": "Projenin durumu",

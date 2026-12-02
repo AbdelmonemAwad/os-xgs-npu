@@ -423,9 +423,10 @@ Every badge links to the page that holds its number, and the page names the modu
 |---|---|---|---|---|---|
 | [ARMADA](docs/families/armada.md) | Marvell CN913x, `11ab:7080` | AMDA0200 XGS 87/107, AMDA0201 XGS 126/136, AMDA0208 XGS 116, AMDA0224 XGS 138 | `npuep` | **XGS 136** | all 14 front ports, flow and IPsec offload |
 | [OCTEON TX](docs/families/octeon-tx.md) | Cavium CN83xx, `177d:a300` | AMDA0202 XGS 2100/2300/3100/3300 | `octep` | **XGS 3300** | all 12 front ports and the module's, flow and IPsec offload |
-| [OCTEON TX2](docs/families/octeon-tx2.md) | `177d:b200` | the larger boards | none | no | described from the vendor's binaries |
-| [OCTEON TX2 98XX](docs/families/octeon-tx2-98xx.md) | `177d:b100` | the largest boards | none | no | described from the vendor's binaries |
-| [TOPAZ](docs/families/topaz.md), [GR](docs/families/gr.md) | none | Atom boards | not needed | no | no coprocessor exists |
+| [OCTEON TX2](docs/families/octeon-tx2.md) | `177d:b200` | AMDA0203 XGS 4300/4500, AMDA0204 XGS 5500/6500, AMDA0228 XGS 5580, AMDA0225 XGS 6580; board not known: XGS 4380/4580/5510/6510 | none | no | described from the vendor's binaries; named, nothing installed |
+| [OCTEON TX2 98XX](docs/families/octeon-tx2-98xx.md) | `177d:b100` | AMDA0205 XGS 7500/8500, AMDA0226 XGS 7580 | none | no | described from the vendor's binaries; named, nothing installed |
+| [TOPAZ](docs/families/topaz.md) | none | AMDA0220 XGS 88, AMDA0221 XGS 108, AMDA0222 XGS 118, AMDA0223 XGS 128 | none | no | no coprocessor: the host's own Intel I226 controllers; named, nothing installed |
+| [GR](docs/families/gr.md) | none | AMDA0004 XGS 2180/2380/3180/3380 | none | no | no coprocessor: the host processor's own Intel switch, FreeBSD support not known; named, nothing installed |
 
 <!-- devices: written by tools/devices-table.py -->
 
@@ -449,23 +450,36 @@ The two families with a driver, model by model - the table the drivers and the f
 > [!NOTE]
 > **Appliances of these models will be bought to test on.** Until then, each model marked untested is confirmed or corrected by its first owner's report.
 
-The families without a driver, from the vendor's board files:
+Every other model of the range, by its family. This project names one by its system version when it is installed on it, and installs nothing there ([`models.py`](src/opnsense/scripts/xgs/models.py), `KNOWN`). Each whose board the vendor's files describe whole has a page too, from those files alone - the board with its class letter where two models share one:
 
-| family | model | board | coprocessor | front ports | module bays |
-|---|---|---|---|---|:-:|
-| OCTEON TX2 | XGS 4300 | `AMDA0203-0001` | CN9265 | 8 RJ45, 4 SFP+ | A, B |
-| OCTEON TX2 | XGS 4500 | `AMDA0203-0002` | CN9265 | 8 RJ45, 4 SFP+ | A, B |
-| OCTEON TX2 | XGS 4310 | `AMDA0228` | CN9670 | 8 RJ45, 4 SFP28 | A, B |
-| OCTEON TX2 | XGS 5500 | `AMDA0204-0001` | CN9670 | 8 RJ45, 8 SFP+ | A-D |
-| OCTEON TX2 | XGS 6500 | `AMDA0204-0002` | CN9670 | 8 RJ45, 12 SFP+ | A-D |
-| OCTEON TX2 | XGS 6580 | `AMDA0225-0001` | CN9670 | 4 RJ45, 6 SFP+, 4 SFP28 | A-D |
-| OCTEON TX2 98XX | XGS 7500 | `AMDA0205-0001` | CN9880 | 8 RJ45, 12 SFP+, 2 QSFP28 | A-D |
-| OCTEON TX2 98XX | XGS 8500 | `AMDA0205-0001` | CN9880 | 8 RJ45, 12 SFP+, 2 QSFP28 | A-D |
-| OCTEON TX2 98XX | XGS 7580 | `AMDA0226-0001` | CN9880 | 6 RJ45, 4 SFP+, 8 SFP28, 2 QSFP28 | A-D |
-| no coprocessor in the board file | XGS 88, 88w | `AMDA0220` | - | 4 RJ45 | - |
-| no coprocessor in the board file | XGS 108, 108w | `AMDA0221` | - | 6 RJ45, 1 SFP | - |
-| no coprocessor in the board file | XGS 118, 118w | `AMDA0222` | - | 9 RJ45, 1 SFP | - |
-| no coprocessor in the board file | XGS 128, 128w | `AMDA0223` | - | 9 RJ45, 1 SFP | - |
+| model | family | board | coprocessor | front ports | state |
+|---|---|---|---|---|---|
+| [XGS 4300](https://npuforge.org/devices/xgs-4300/) | OCTEON TX2 | `AMDA0203-0001` | CN9265 | 12: 8 RJ45, 4 SFP+ | no driver |
+| [XGS 4500](https://npuforge.org/devices/xgs-4500/) | OCTEON TX2 | `AMDA0203-0002` | CN9265 | 12: 8 RJ45, 4 SFP+ | no driver |
+| [XGS 5500](https://npuforge.org/devices/xgs-5500/) | OCTEON TX2 | `AMDA0204-0001` | CN9670 | 16: 8 RJ45, 8 SFP+ | no driver |
+| [XGS 5580](https://npuforge.org/devices/xgs-5580/) | OCTEON TX2 | `AMDA0228-0003a` | CN9670 | 12: 8 RJ45, 4 SFP28 | no driver |
+| [XGS 6500](https://npuforge.org/devices/xgs-6500/) | OCTEON TX2 | `AMDA0204-0002` | CN9670 | 20: 8 RJ45, 12 SFP+ | no driver |
+| [XGS 7500](https://npuforge.org/devices/xgs-7500/) | OCTEON TX2 98XX | `AMDA0205-0001a` | CN9880 | 22: 8 RJ45, 12 SFP+, 2 QSFP28 | no driver |
+| [XGS 7580](https://npuforge.org/devices/xgs-7580/) | OCTEON TX2 98XX | `AMDA0226-0001b` | CN9880 | 20: 6 RJ45, 4 SFP+, 8 SFP28, 2 QSFP28 | no driver |
+| [XGS 8500](https://npuforge.org/devices/xgs-8500/) | OCTEON TX2 98XX | `AMDA0205-0001b` | CN9880 | 22: 8 RJ45, 12 SFP+, 2 QSFP28 | no driver |
+| [XGS 88, 88w](https://npuforge.org/devices/xgs-88/) | TOPAZ | `AMDA0220-0001, 0002` | none | 4: 4 RJ45 | no driver |
+| [XGS 108, 108w](https://npuforge.org/devices/xgs-108/) | TOPAZ | `AMDA0221-0001, 0002` | none | 7: 6 RJ45, 1 SFP | no driver |
+| [XGS 118, 118w](https://npuforge.org/devices/xgs-118/) | TOPAZ | `AMDA0222-0001, 0002` | none | 10: 9 RJ45, 1 SFP | no driver |
+| [XGS 128, 128w](https://npuforge.org/devices/xgs-128/) | TOPAZ | `AMDA0223-0001, 0002` | none | 10: 9 RJ45, 1 SFP | no driver |
+| [XGS 2180](https://npuforge.org/devices/xgs-2180/) | GR | `AMDA0004-0001` | none | 12: 8 RJ45, 2 SFP, 2 SFP+ | no driver |
+| [XGS 2380](https://npuforge.org/devices/xgs-2380/) | GR | `AMDA0004-0002a` | none | 12: 8 RJ45, 2 SFP, 2 SFP+ | no driver |
+| [XGS 3180](https://npuforge.org/devices/xgs-3180/) | GR | `AMDA0004-0002b` | none | 12: 8 RJ45, 2 SFP+, 2 SFP28 | no driver |
+| [XGS 3380](https://npuforge.org/devices/xgs-3380/) | GR | `AMDA0004-0003a` | none | 12: 8 RJ45, 2 SFP+, 2 SFP28 | no driver |
+
+And the ones a page waits for, for what is not known of them:
+
+| family | model | board | coprocessor | front ports | module bays | not known |
+|---|---|---|---|---|:-:|---|
+| OCTEON TX2 | XGS 4380 | - | ? | 8 RJ45, 4 SFP28 | A, B | its board, its coprocessor, what each port is on |
+| OCTEON TX2 | XGS 4580 | - | ? | 8 RJ45, 4 SFP28 | A, B | its board, its coprocessor, what each port is on |
+| OCTEON TX2 | XGS 5510 | - | ? | ? | ? | its board, which ports, what each port is on |
+| OCTEON TX2 | XGS 6510 | - | ? | ? | ? | its board, its family, which ports, what each port is on |
+| OCTEON TX2 | XGS 6580 | `AMDA0225-0001` | CN9670 | ? | A-D | which ports |
 
 <!-- /devices -->
 

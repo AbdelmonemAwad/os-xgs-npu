@@ -92,19 +92,26 @@ SPEED = {'AMDA0201-0003': {'Port11': '2.5G', 'Port12': '2.5G'},
 POE = {'AMDA0201': ('Port11', 'Port12'), 'AMDA0224': ('Port5', 'Port6')}
 BYPASS = {'AMDA0202': ('Port1', 'Port2')}
 
-# The panel the ports are on, left to right as the appliance stands: '|' a gap, 'A/B' A above B,
-# 'led:A/B' the lights of cages A and B beside them, and com, usb, mgmt, lcd, bay the rest. Two are
-# drawn from the appliances photographed here; the others put the vendor's ports where the nearest
-# of those two has them, and say so.
+# The panel the ports are on, left to right as the appliance stands: '|' a gap, 'A/B' A above B ('-/B':
+# B below with nothing above it), 'led:A/B' the lights of cages A and B beside them, 'empty:N' the room
+# of N sockets with none in it, '//' the panel's lower band under the upper one (the 2U boards), and
+# com, usb, mgmt, lcd, bay (the board's module bay) and bay:X (module bay X) the rest. Two are drawn
+# from the appliances photographed here; the others put the vendor's ports where the nearest of those
+# two has them, and say so. Where the ports sit is the vendor's port grid for the model, which its
+# setup pages draw the panel from, and which matched both panels photographed here: the XGS 2100's and
+# 2300's two cages are where the XGS 3300 has its F3 and F4, the place of its F1 and F2 left empty, and
+# the XGS 138's F1 and F2 sit side by side in the lower row, a gap after each pair of copper ports -
+# until 2026-12-02 the first two were drawn where the XGS 3300 has F1 and F2, and the 138's cages
+# stacked, as the XGS 136's are.
 PANELS = {
     'XGS 87': ('back', 'com usb | F1 | Port1/Port2 Port3/Port4', 'XGS 136'),
     'XGS 107': ('back', 'com usb | F1 | Port1/Port2 Port3/Port4 Port5/Port6 Port7/Port8', 'XGS 136'),
     'XGS 116': ('back', 'com usb | F1 | Port1/Port2 Port3/Port4 Port5/Port6 | Port7/Port8 | bay', 'XGS 136'),
     'XGS 126': ('back', 'com usb | F1/F2 | Port1/Port2 Port3/Port4 Port5/Port6 Port7/Port8 | Port9/Port10 Port11/Port12 | bay', 'XGS 136'),
     'XGS 136': ('back', 'com usb | F1/F2 | Port1/Port2 Port3/Port4 Port5/Port6 Port7/Port8 | Port9/Port10 Port11/Port12 | bay', None),
-    'XGS 138': ('back', 'com usb | F1/F2 | Port1/Port2 Port3/Port4 | Port5/Port6 | bay', 'XGS 136'),
-    'XGS 2100': ('front', 'lcd | com usb mgmt | led:F2/F1 F1 F2 | Port2/Port1 Port4/Port3 Port6/Port5 Port8/Port7 | bay', 'XGS 3300'),
-    'XGS 2300': ('front', 'lcd | com usb mgmt | led:F2/F1 F1 F2 | Port2/Port1 Port4/Port3 Port6/Port5 Port8/Port7 | bay', 'XGS 3300'),
+    'XGS 138': ('back', 'com usb | -/F1 | -/F2 | Port1/Port2 | Port3/Port4 | Port5/Port6 | bay', 'XGS 136'),
+    'XGS 2100': ('front', 'lcd | com usb mgmt | empty:2 led:F2/F1 F1 F2 | Port2/Port1 Port4/Port3 Port6/Port5 Port8/Port7 | bay', 'XGS 3300'),
+    'XGS 2300': ('front', 'lcd | com usb mgmt | empty:2 led:F2/F1 F1 F2 | Port2/Port1 Port4/Port3 Port6/Port5 Port8/Port7 | bay', 'XGS 3300'),
     'XGS 3100': ('front', 'lcd | com usb mgmt | led:F2/F1 F1 F2 led:F4/F3 F3 F4 | Port2/Port1 Port4/Port3 Port6/Port5 Port8/Port7 | bay', 'XGS 3300'),
     'XGS 3300': ('front', 'lcd | com usb mgmt | led:F2/F1 F1 F2 led:F4/F3 F3 F4 | Port2/Port1 Port4/Port3 Port6/Port5 Port8/Port7 | bay', None),
 }
@@ -245,6 +252,8 @@ MODULES_RUN = {'AMDA0207-0001': 'XGS 3300'}
 
 # Each appliance's module bays and the modules its datasheet lists for them (br2026). The 1U boards
 # and the XGS 4300 and 4500 list the same seven; the 2U ones nine, the 40G and 8 x 10G among them.
+# The XGS 5500 has three bays, two and one for the high-density module, as its datasheet and the
+# vendor's port grid have it, though its board file declares a fourth (until 2026-12-02: A-D).
 _FITS_1U = ['AMDA0106-0001', 'AMDA0108-0001', 'AMDA0207-0001', 'AMDA0109-0001', 'AMDA0124-0001', 'AMDA0214-0001',
             'AMDA0110-0001']
 _FITS_2U = ['AMDA0106-0001', 'AMDA0108-0001', 'AMDA0207-0001', 'AMDA0109-0001', 'AMDA0112-0001', 'AMDA0108-0002',
@@ -252,7 +261,7 @@ _FITS_2U = ['AMDA0106-0001', 'AMDA0108-0001', 'AMDA0207-0001', 'AMDA0109-0001', 
 BAYS_FIT = {
     'XGS 2100': ('A', _FITS_1U), 'XGS 2300': ('A', _FITS_1U), 'XGS 3100': ('A', _FITS_1U), 'XGS 3300': ('A', _FITS_1U),
     'XGS 4300': ('A, B', _FITS_1U), 'XGS 4500': ('A, B', _FITS_1U),
-    'XGS 5500': ('A-D', _FITS_2U), 'XGS 6500': ('A-D', _FITS_2U), 'XGS 7500': ('A-D', _FITS_2U), 'XGS 8500': ('A-D', _FITS_2U),
+    'XGS 5500': ('A-C', _FITS_2U), 'XGS 6500': ('A-D', _FITS_2U), 'XGS 7500': ('A-D', _FITS_2U), 'XGS 8500': ('A-D', _FITS_2U),
 }
 
 # The desktops' bay is the host's, not the coprocessor's: what the vendor's datasheet sells for it.
@@ -262,3 +271,219 @@ HOST_BAY = {
     'XGS 136': ('br2024-126', ['3G/4G', '5G', 'Wi-Fi (136w)']),
     'XGS 138': ('br2026', ['5G']),
 }
+
+
+# ------------------------------------------------------------------------------------------------
+# THE FAMILIES WITHOUT A DRIVER (since 2026-12-02). Every other model of the range whose board the
+# vendor's files describe whole has a page too - drawn from those files alone, nothing of it seen here,
+# and nothing of it in any driver: scripts/xgs/models.py names these models by their system version
+# (KNOWN) and gives them no ports. What a page says is here, each fact with its source: the board file
+# for the ports, the PHYs and what each port is on; the vendor's installer for the host's threads and
+# memory, the display, the panel's port grid and, from its picture of the appliance, the port printed
+# WAN; the brochure for the rest, where the model is in it. The vendor's class tools say which model a
+# class letter is where two share an assembly (the XGS 2380 and 3180, the XGS 7500 and 8500).
+#
+# Each port: label:socket:speed:PHY ('-' none):where, then b (one of a bypass pair). Where it is:
+#   n    a network controller of the host's own (TOPAZ; which one the file numbers, not read here)
+#   iN   index N of the host processor's built-in Ethernet switch (GR)
+#   sN   port N of the board's first switch (OCTEON TX2 and 98XX)
+#   cN   the coprocessor's own port N, behind the PHY named (OCTEON TX2)
+def _nodriver_ports(spec):
+    out = []
+    for item in spec.split():
+        label, socket, speed, phy, where = item.split(':')[:5]
+        flags = item.split(':')[5:]
+        kind = {'n': 'host-nic', 'i': 'soc-switch', 's': 'switch', 'c': 'coprocessor'}[where[0]]
+        out.append({'label': label, 'socket': socket, 'speed': speed, 'phy': None if phy == '-' else phy,
+                    'attach': kind, 'n': int(where[1:]) if where[1:] else None, 'bypass': 'b' in flags})
+    return out
+
+
+_TOPAZ_COPPER = ['Port%d:RJ45:2.5G:I226:n' % n for n in range(1, 10)]
+_GR_COPPER = ' '.join('Port%d:RJ45:2.5G:GPY241:i%d' % (n, 16 - n) for n in range(1, 9))
+_GR_1G = ' F1:SFP:1G:-:i19 F2:SFP:1G:-:i18 F3:SFP+:10G:-:i17 F4:SFP+:10G:-:i16'
+_GR_10G = ' F1:SFP+:10G:-:i19 F2:SFP+:10G:-:i18 F3:SFP28:25G:-:i17 F4:SFP28:25G:-:i16'
+_TX2_1UL_COPPER = (' '.join('Port%d:RJ45:1G:88E1543:s%d:b' % (n, n + 3) for n in range(1, 5)) + ' ' +
+                   ' '.join('Port%d:RJ45:2.5G:AQR412:s%d' % (n, n + 3) for n in range(5, 9)))
+_TX2_1UL_CAGES = 'F1:%s:88X5113:c1 F2:%s:88X5113:c0 F3:%s:88X5113:c3 F4:%s:88X5113:c2'
+
+
+def _tx2_2u_copper(first):
+    return ' '.join('Port%d:RJ45:1G:88E1543:s%d%s' % (n, first + 1 - n, ':b' if n <= 4 else '') for n in range(1, 9))
+
+
+_TX2_2U_CAGES = ['F%d:SFP+:10G:-:s%d' % (n, p) for n, p in
+                 zip(range(1, 13), (58, 59, 56, 57, 54, 55, 52, 53, 50, 51, 48, 49))]
+
+# model -> its family, the board's switches (chip, how many), the coprocessor's platform (the boot
+# loader the vendor's map gives the assembly), its ports, the port its chassis prints WAN beside (the
+# vendor's picture), its module bays as its board file declares them, and whether it has a display.
+NODRIVER = {
+    'XGS 88': {'family': 'topaz', 'ports': _nodriver_ports(' '.join(_TOPAZ_COPPER[:4])), 'display': False},
+    'XGS 108': {'family': 'topaz', 'ports': _nodriver_ports(' '.join(_TOPAZ_COPPER[:6]) + ' F1:SFP:1G:RTL8211:n'),
+                'display': False},
+    'XGS 118': {'family': 'topaz', 'ports': _nodriver_ports(' '.join(_TOPAZ_COPPER) + ' F1:SFP:1G:RTL8211:n'),
+                'display': False},
+    'XGS 128': {'family': 'topaz', 'ports': _nodriver_ports(' '.join(_TOPAZ_COPPER) + ' F1:SFP:1G:RTL8211:n'),
+                'display': False},
+    'XGS 2180': {'family': 'gr', 'ports': _nodriver_ports(_GR_COPPER + _GR_1G), 'wan': 'Port2', 'bays': 'A', 'display': True},
+    'XGS 2380': {'family': 'gr', 'ports': _nodriver_ports(_GR_COPPER + _GR_1G), 'wan': 'Port2', 'bays': 'A', 'display': True},
+    'XGS 3180': {'family': 'gr', 'ports': _nodriver_ports(_GR_COPPER + _GR_10G), 'wan': 'Port2', 'bays': 'A', 'display': True},
+    'XGS 3380': {'family': 'gr', 'ports': _nodriver_ports(_GR_COPPER + _GR_10G), 'wan': 'Port2', 'bays': 'A', 'display': True},
+    'XGS 4300': {'family': 'octeontx2', 'switch': ('98PX1008', 3), 'platform': 'xgs1ul',
+                 'ports': _nodriver_ports(_TX2_1UL_COPPER + ' ' + _TX2_1UL_CAGES % (('SFP+:10G',) * 4)),
+                 'bays': 'A, B', 'display': True},
+    'XGS 4500': {'family': 'octeontx2', 'switch': ('98PX1008', 3), 'platform': 'xgs1ul',
+                 'ports': _nodriver_ports(_TX2_1UL_COPPER + ' ' + _TX2_1UL_CAGES % (('SFP+:10G',) * 4)),
+                 'bays': 'A, B', 'display': True},
+    'XGS 5580': {'family': 'octeontx2', 'switch': ('98PX1008', 3), 'platform': 'xgs1ul_4x80',
+                 'ports': _nodriver_ports(' '.join('Port%d:RJ45:2.5G:AQR412:s%d' % (n, n + 3) for n in range(1, 9)) + ' ' +
+                                          _TX2_1UL_CAGES % (('SFP28:25G',) * 4)),
+                 'wan': 'Port2', 'bays': 'A, B', 'display': True},
+    'XGS 5500': {'family': 'octeontx2', 'switch': ('98DX8524', 2), 'platform': 'xgs2u',
+                 'ports': _nodriver_ports(_tx2_2u_copper(23) + ' ' + ' '.join(_TX2_2U_CAGES[:8])),
+                 'bays': 'A-C', 'display': True},
+    'XGS 6500': {'family': 'octeontx2', 'switch': ('98DX8524', 2), 'platform': 'xgs2u',
+                 'ports': _nodriver_ports(_tx2_2u_copper(23) + ' ' + ' '.join(_TX2_2U_CAGES)),
+                 'bays': 'A-D', 'display': True},
+    'XGS 7500': {'family': 'octeontx2-98xx', 'switch': ('98DX8524', 2), 'platform': 'xgs2ub',
+                 'ports': _nodriver_ports(_tx2_2u_copper(35) + ' ' + ' '.join(_TX2_2U_CAGES) +
+                                          ' F13:QSFP28:40G:-:s20 F14:QSFP28:40G:-:s16'),
+                 'bays': 'A-D', 'display': True},
+    'XGS 8500': {'family': 'octeontx2-98xx', 'switch': ('98DX8524', 2), 'platform': 'xgs2ub',
+                 'ports': _nodriver_ports(_tx2_2u_copper(35) + ' ' + ' '.join(_TX2_2U_CAGES) +
+                                          ' F13:QSFP28:100G:-:s20 F14:QSFP28:100G:-:s16'),
+                 'bays': 'A-D', 'display': True},
+    'XGS 7580': {'family': 'octeontx2-98xx', 'switch': ('98DX8524', 2), 'platform': 'xgs2ub',
+                 'ports': _nodriver_ports(
+                     ' '.join('Port%d:RJ45:2.5G:AQR415:s%d' % (n, 55 + n) for n in range(1, 5)) +
+                     ' Port5:RJ45:10G:MVL3610:s54 Port6:RJ45:10G:MVL3610:s55 ' +
+                     ' '.join('F%d:SFP+:10G:-:s%d' % (n, p) for n, p in zip(range(1, 5), (25, 24, 27, 26))) + ' ' +
+                     ' '.join('F%d:SFP28:25G:-:s%d' % (n, p) for n, p in zip(range(5, 13), (13, 12, 15, 14, 9, 8, 11, 10))) +
+                     ' F13:QSFP28:100G:-:s4 F14:QSFP28:100G:-:s0'),
+                 'wan': 'Port2', 'bays': 'A-D', 'display': True},
+}
+
+# The panels, as the vendor's port grid has them, and its picture where it shows the rest: the TOPAZ
+# desktops' ports on the back, their console, USB and power not placed (the grid has the ports only);
+# the GR models' front the XGS 3300's, port for port; the larger 1U boards' cages two by two before the
+# copper; the 2U boards in two bands, the upper with the management port and the high-density bays,
+# the lower with the cages, the copper and bays A and B. Where the display, the console and the USB
+# ports sit on a 2U panel is not in the grid, and they are not drawn there.
+_GR_PANEL = 'lcd | com usb mgmt | led:F2/F1 F1 F2 led:F4/F3 F3 F4 | Port2/Port1 Port4/Port3 Port6/Port5 Port8/Port7 | bay:A'
+_1UL_PANEL = 'lcd | com usb mgmt | F2/F1 F4/F3 | Port2/Port1 Port4/Port3 | Port6/Port5 Port8/Port7 | bay:A | bay:B'
+_2U_COPPER = 'Port2/Port1 Port4/Port3 Port6/Port5 Port8/Port7 | bay:A | bay:B'
+NODRIVER_PANELS = {
+    'XGS 88': ('back', 'Port1/Port2 Port3/Port4'),
+    'XGS 108': ('back', '-/F1 | Port1/Port2 Port3/Port4 | Port5/Port6'),
+    'XGS 118': ('back', 'Port1/Port2 | Port3/Port4 | Port5/Port6 | Port7/Port8 | -/Port9 | -/F1'),
+    'XGS 128': ('back', 'Port1/Port2 | Port3/Port4 | Port5/Port6 | Port7/Port8 | -/Port9 | -/F1'),
+    'XGS 2180': ('front', _GR_PANEL), 'XGS 2380': ('front', _GR_PANEL),
+    'XGS 3180': ('front', _GR_PANEL), 'XGS 3380': ('front', _GR_PANEL),
+    'XGS 4300': ('front', _1UL_PANEL), 'XGS 4500': ('front', _1UL_PANEL), 'XGS 5580': ('front', _1UL_PANEL),
+    'XGS 5500': ('front', 'empty:5 mgmt bay:C // F2/F1 F4/F3 F6/F5 F8/F7 empty:5 ' + _2U_COPPER),
+    'XGS 6500': ('front', 'empty:4 mgmt | bay:C | bay:D // F2/F1 F4/F3 F6/F5 F8/F7 F10/F9 F12/F11 empty:3 ' + _2U_COPPER),
+    'XGS 7500': ('front', 'empty:4 mgmt | bay:C | bay:D // F2/F1 F4/F3 F6/F5 F8/F7 F10/F9 F12/F11 | F14/F13 | ' + _2U_COPPER),
+    'XGS 8500': ('front', 'empty:4 mgmt | bay:C | bay:D // F2/F1 F4/F3 F6/F5 F8/F7 F10/F9 F12/F11 | F14/F13 | ' + _2U_COPPER),
+    # the grid draws eight copper ports, a copy of the XGS 7500's; the board file and the vendor's
+    # picture have six, two of them 10G
+    'XGS 7580': ('front', 'empty:5 mgmt bay:C // F2/F1 F4/F3 F6/F5 F8/F7 F10/F9 F12/F11 F14/F13 empty:2 '
+                          'Port2/Port1 Port4/Port3 Port6/Port5 empty:1 | bay:A | bay:B'),
+}
+
+# The coprocessor families' PCI ids, as the vendor's family probe knows them, and the platforms of
+# their boards.
+LINK.update({'octeontx2': 'PCIe 177d:b200', 'octeontx2-98xx': 'PCIe 177d:b100'})
+PLATFORM.update({'AMDA0203': 'xgs1ul', 'AMDA0228': 'xgs1ul_4x80', 'AMDA0204': 'xgs2u', 'AMDA0205': 'xgs2ub',
+                 'AMDA0226': 'xgs2ub'})
+
+# The host as the vendor's installer sets each model up: its processor threads and its memory; and the
+# processor where a board file names it (the GR boards), or the vendor's family probe does (TOPAZ: an
+# Intel Atom with "C11" in its name).
+_HOST_INSTALLER = {
+    'XGS 88': ('Intel Atom C11..', 2, '4 GB'), 'XGS 108': ('Intel Atom C11..', 2, '6 GB'),
+    'XGS 118': ('Intel Atom C11..', 4, '8 GB'), 'XGS 128': ('Intel Atom C11..', 4, '8 GB'),
+    'XGS 2180': ('P6842', 16, '16 GB'), 'XGS 2380': ('P6852', 20, '16 GB'), 'XGS 3180': ('P6852', 20, '32 GB'),
+    'XGS 3380': ('P6862', 24, '32 GB'),
+    'XGS 4300': (None, 12, '32 GB'), 'XGS 4500': (None, 16, '32 GB'), 'XGS 5580': (None, 24, '64 GB'),
+    'XGS 5500': (None, 32, '64 GB'), 'XGS 6500': (None, 48, '80 GB'),
+    'XGS 7500': (None, 64, '128 GB'), 'XGS 8500': (None, 128, '256 GB'), 'XGS 7580': (None, 64, '192 GB'),
+}
+for _m, (_cpu, _threads, _mem) in _HOST_INSTALLER.items():
+    HOSTS[_m] = {'cpu': ('%s, ' % _cpu if _cpu else '') + '%d threads' % _threads, 'memory': _mem,
+                 'link': LINK.get(NODRIVER[_m]['family']), 'source': 'installer'}
+
+SOURCES.update({
+    'installer': {'kind': 'installer', 'title': "the vendor's installer (vendor versions 22 and 23): its model table, "
+                                                "each model's settings, and the port grid its setup pages draw the panel from"},
+    'picture': {'kind': 'installer', 'title': "the vendor's own picture of the appliance in its web console (vendor version 23)"},
+    'odm': {'kind': 'board', 'title': "xgs-bsp/odm, the vendor's class tools: which model each class letter of one assembly is "
+                                      "(GPL release, SDK 10.22.03)"},
+    'probe': {'kind': 'board', 'title': "xgs-host-startup.sh and xgs-pport-wait.sh, where the vendor's host tells the families "
+                                        "apart: by PCI id, and TOPAZ and GR by the processor and the assembly"},
+})
+
+VENDOR.update({
+    'XGS 88': [('br2026', _figures('9.9 Gbps', '6.5 Gbps', '-', '2 Gbps', '2 Gbps', '2 Gbps', '1,600,000',
+                                   '40,500', '6 Gbps', '500', '500', '600 Mbps', '8,192'))],
+    'XGS 108': [('br2026', _figures('12.5 Gbps', '8.1 Gbps', '-', '2.5 Gbps', '2.5 Gbps', '2.6 Gbps', '4,190,000',
+                                    '53,000', '8.25 Gbps', '1,000', '1,000', '800 Mbps', '12,288'))],
+    'XGS 118': [('br2026', _figures('15.5 Gbps', '11 Gbps', '-', '3.5 Gbps', '3.25 Gbps', '3.95 Gbps', '5,500,000',
+                                    '62,650', '13 Gbps', '1,500', '1,250', '1.1 Gbps', '18,432'))],
+    'XGS 128': [('br2026', _figures('19.1 Gbps', '14.5 Gbps', '-', '4.65 Gbps', '4 Gbps', '4.,35 Gbps', '6,000,000',
+                                    '72,250', '15.05 Gbps', '2,500', '1,500', '1.45 Gbps', '18,432'))],
+    'XGS 4300': [('br2026', _figures('75 Gbps', '33 Gbps', '-', '29.5 Gbps', '25.2 Gbps', '23 Gbps', '16,600,000',
+                                     '368,000', '62.5 Gbps', '8,500', '7,500', '8 Gbps', '276,480'))],
+    'XGS 4500': [('br2026', _figures('80 Gbps', '37 Gbps', '-', '36.5 Gbps', '31.85 Gbps', '30 Gbps', '17,200,000',
+                                     '450,000', '75.55 Gbps', '8,500', '10,000', '10.6 Gbps', '276,480'))],
+    'XGS 5500': [('br2026', _figures('100 Gbpss', '52 Gbps', '-', '40 Gbps', '46 Gbps', '38 Gbps', '32,400,000',
+                                     '468,000', '92.5 Gbps', '10,000', '15,000', '13.5 Gbps', '512,000'))],
+    'XGS 6500': [('br2026', _figures('120 Gbps', '60 Gbps', '-', '50.75 Gbps', '53.5 Gbps', '46.5 Gbps', '39,900,000',
+                                     '496,000', '109.8 Gbps', '10,000', '15,000', '16 Gbps', '768,000'))],
+    'XGS 7500': [('br2026', _figures('160 Gbps', '70.5 Gbps', '-', '71.5 Gbps', '70 Gbps', '58 Gbpss', '48,000,000',
+                                     '1,100,000', '117 Gbps', '12,500', '19,000', '19.5 Gbps', '1,280,000'))],
+    'XGS 8500': [('br2026', _figures('190 Gbps', '81 Gbps', '-', '93 Gbps', '92.5 Gbps', '76 Gbps', '58,000,000',
+                                     '1,700,000', '141 Gbps', '15,000', '24,000', '24 Gbps', '2,500,000'))],
+})
+
+# The brochure's physical sheet for the models it has (the GR models and the XGS 5580 and 7580 are not
+# in it): the TOPAZ desktops - the XGS 88 and 108 without a fan - and the larger boards' racks.
+_TWOU = {'mount': '2U', 'console': ['MGMT (RJ45)', 'COM (RJ45)', 'Micro-USB'], 'io': ['2 x USB 3.0'], 'display': 'LCD',
+         'bypass': '2 pairs', 'psu': ('internal', None), 'source': 'br2026'}
+_ONEUL = dict(_TWOU, mount='1U', size='438 x 44 x 510 mm', slots=2)
+_TOPAZ = dict(_DESK, io=['USB 2.0', 'USB 3.0'], source='br2026', wifi='Wi-Fi 6, 2x2')
+PHYSICAL.update({
+    'XGS 88': dict(_TOPAZ, storage='16 GB eMMC', slots=0, size='200 x 44 x 180 mm', weight='1.4 kg',
+                   psu=('external', '40 W'), power=[('12.5 W', '18 W'), ('14.5 W', '22 W')]),
+    'XGS 108': dict(_TOPAZ, storage='64 GB UFS', slots=0, size='260 x 44 x 180 mm', weight='1.8 kg',
+                    psu=('external', '60 W'), power=[('21.5 W', '27 W'), ('25.5 W', '30 W')]),
+    'XGS 118': dict(_TOPAZ, storage='64 GB UFS', slots=1, size='320 x 44 x 212 mm', weight='2.4 kg',
+                    psu=('external', '65 W'), power=[('25.5 W', '28 W'), ('29.5 W', '34 W')]),
+    'XGS 128': dict(_TOPAZ, storage='64 GB UFS', slots=1, size='320 x 44 x 212 mm', weight='2.4 kg',
+                    psu=('external', '65 W'), power=[('26.5 W', '30 W'), ('30 W', '35 W')]),
+    'XGS 4300': dict(_ONEUL, storage='240 GB SATA SSD or more', weight='8.7 kg', power=[('131 W', '268.35 W')]),
+    'XGS 4500': dict(_ONEUL, storage='2 x 240 GB SATA SSD or more, RAID 1', weight='9.7 kg', power=[('151 W', '268.35 W')]),
+    'XGS 5500': dict(_TWOU, storage='2 x 480 GB SATA SSD or more', slots=3, size='438 x 88 x 645 mm', weight='17.8 kg',
+                     power=[('168 W', '478.01 W')]),
+    'XGS 6500': dict(_TWOU, storage='2 x 480 GB SATA SSD or more', slots=4, size='438 x 88 x 645 mm', weight='17.8 kg',
+                     power=[('188 W', '497.09 W')]),
+    'XGS 7500': dict(_TWOU, storage='2 x 960 GB NVMe SSD or more', slots=4, size='438 x 88 x 645 mm', weight='18 kg',
+                     power=[('306 W', '635 W')]),
+    'XGS 8500': dict(_TWOU, storage='2 x 960 GB NVMe SSD or more', slots=4, size='438 x 88 x 645 mm', weight='18 kg',
+                     power=[('318 W', '645 W')]),
+})
+HOST_BAY.update({'XGS 118': ('br2026', ['5G']), 'XGS 128': ('br2026', ['5G'])})
+
+# The models with no page yet, and what is not known about each, which keeps it a row of the families
+# without a driver: the XGS 4380 and 4580 are drawn in the vendor's pictures with the XGS 5580's panel,
+# and no board file says which assembly they are; the XGS 5510's and 6510's settings and port grids
+# disagree, and no board file is theirs; the XGS 6580's board file gives four RJ45 ports and ten
+# cages, the vendor's picture of it and its settings six RJ45 ports, twelve cages and two QSFP28.
+# (family, model, assembly, coprocessor, front ports, module bays, display, what is not known)
+SUMMARY = [
+    ('octeontx2', 'XGS 4380', None, None, '8 RJ45, 4 SFP28', 'A, B', True, ['assembly', 'chip', 'path']),
+    ('octeontx2', 'XGS 4580', None, None, '8 RJ45, 4 SFP28', 'A, B', True, ['assembly', 'chip', 'path']),
+    ('octeontx2', 'XGS 5510', None, None, None, None, True, ['assembly', 'ports', 'path']),
+    ('octeontx2', 'XGS 6510', None, None, None, None, True, ['assembly', 'family', 'ports', 'path']),
+    ('octeontx2', 'XGS 6580', 'AMDA0225-0001', 'CN9670', None, 'A-D', True, ['ports']),
+]

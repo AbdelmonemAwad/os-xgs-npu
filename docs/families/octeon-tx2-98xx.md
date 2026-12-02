@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-09-28 -->
+<!-- reviewed: 2026-12-02 -->
 # OCTEON TX2 98XX - Marvell CN98XX
 
     PCI id     177d:b100
@@ -16,6 +16,29 @@ Everything in [octeon-tx2.md](octeon-tx2.md) about shared module builds, runtime
 mainline `octeon_ep` applies here as well - mainline's id table covers `0xB100` explicitly. The
 vendor's fast-path binary for 98XX differs from the TX2 one only in compiler-generated local symbol
 numbering, so even in user space the 98XX distinction is made at runtime rather than by separate code.
+
+## The models
+
+From the vendor's board files and class tools; each has [its page on the
+site](https://npuforge.org/devices/#others), from those files alone.
+
+| model | assembly, class | coprocessor | front ports |
+|---|---|---|---|
+| XGS 7500 | AMDA0205-0001, a | CN9880 | 8 x 1G RJ45, 12 SFP+, 2 QSFP28 at 40G |
+| XGS 8500 | AMDA0205-0001, b | CN9880 | the same, the QSFP28 at 100G |
+| XGS 7580 | AMDA0226-0001, b | CN9880 | 4 x 2.5G and 2 x 10G RJ45, 4 SFP+, 8 SFP28, 2 QSFP28 |
+
+The vendor's settings for the XGS 7580 name the OCTEON TX2 family; its board file's chip and its
+platform are this family's, and the board file is taken.
+
+## How an appliance of it is named (since 2026-12-02)
+
+`board.sh` and `scripts/xgs/models.py` name every model of the range, this family's too, by the host's
+SMBIOS system version - `<number>[W]r<revision>` under the system product `XGS`, the key the vendor's
+own installer picks a model by. On one of these `board.sh` prints `<system version> octeontx2-98xx nodriver`
+and exits 2, and the installer says which model it is and why, and installs nothing. Every script that
+touches the hardware acts only on the two families with a driver, so nothing runs on it.
+`models.py --json` gives its model, family, its coprocessor and `driver: null`, and no ports.
 
 ## What is held here
 
