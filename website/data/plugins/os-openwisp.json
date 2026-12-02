@@ -1,0 +1,271 @@
+{
+  "repo": "os-openwisp",
+  "title": "OpenWISP",
+  "icon": "access-point-network",
+  "group": "network",
+  "order": 68,
+  "menu": {
+    "xgs": "XGS: OpenWISP",
+    "own": "Services: OpenWISP"
+  },
+  "screenshot": null,
+  "first_release": null,
+  "text": {
+    "en": {
+      "summary": "The access points of an OpenWISP server run elsewhere - their health, their configuration's state and their Wi-Fi clients - shown in OPNsense.",
+      "body": [
+        "Once a minute the plugin reads the server's REST API with a token: the organizations, the access points with their health and their configuration's state, and the Wi-Fi clients on them. The page reads what was kept and never waits on the server; a server that does not answer leaves the last read on the page with its time, and the Server card says why in words.",
+        "Where asked, each access point is made a client of os-freeradius, so that the access points the server sets up for WPA-Enterprise can authenticate against this firewall. Nothing is written to the OpenWISP server. Off by default."
+      ],
+      "features": [
+        [
+          "Access points",
+          "Each with its organization, its health and the state of its configuration."
+        ],
+        [
+          "Clients",
+          "The Wi-Fi clients on each access point at the last read."
+        ],
+        [
+          "Test connection",
+          "Asks the server for one item of each list with the settings given, and says what came back."
+        ],
+        [
+          "RADIUS clients",
+          "Optional: the access points made clients of Services: FreeRADIUS with the secret in Settings."
+        ]
+      ],
+      "install": "It has no release yet. Until its first, it is installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "An access point with a radio: the devices read in the lab had nothing behind them.",
+        "RADIUS clients with os-freeradius on a firewall.",
+        "Thousands of access points: 300 were read.",
+        "A plain OPNsense, and the page in a browser."
+      ]
+    },
+    "ar": {
+      "summary": "نقاط الوصول في خادم OpenWISP يعمل في مكان آخر - صحتها وحالة إعدادها وعملاء Wi-Fi عليها - معروضةً في OPNsense.",
+      "body": [
+        "مرة في الدقيقة تقرأ الإضافة واجهة REST في الخادم برمز (token): المؤسسات، ونقاط الوصول مع صحتها وحالة إعدادها، وعملاء Wi-Fi عليها. وتقرأ الصفحة ما حُفظ، ولا تنتظر الخادم أبدًا؛ والخادم الذي لا يجيب يترك آخر قراءة على الصفحة مع وقتها، وتقول بطاقة Server السبب بالكلمات.",
+        "وحيث يُطلب، تصير كل نقطة وصول عميلًا لـ os-freeradius، لتستطيع نقاط الوصول التي يعدّها الخادم لـ WPA-Enterprise أن تصادق عبر هذا الجدار الناري. ولا يُكتب شيء إلى خادم OpenWISP. معطّلة افتراضيًّا."
+      ],
+      "features": [
+        [
+          "نقاط الوصول",
+          "لكلٍّ منها مؤسستها، وصحتها، وحالة إعدادها."
+        ],
+        [
+          "العملاء",
+          "عملاء Wi-Fi على كل نقطة وصول في آخر قراءة."
+        ],
+        [
+          "Test connection",
+          "يسأل الخادم عن عنصر واحد من كل قائمة بالإعدادات المعطاة، ويقول ما عاد."
+        ],
+        [
+          "عملاء RADIUS",
+          "اختياري: نقاط الوصول تصير عملاء لـ Services: FreeRADIUS بالسرّ المعطى في Settings."
+        ]
+      ],
+      "install": "لا إصدار لها بعد. وإلى أن يصدر أولها تُثبَّت يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "نقطة وصول فيها راديو: الأجهزة التي قُرئت في المختبر لم يكن وراءها شيء.",
+        "عملاء RADIUS مع os-freeradius على جدار ناري.",
+        "آلاف نقاط الوصول: قُرئت 300.",
+        "OPNsense عادي، والصفحة في المتصفح."
+      ]
+    },
+    "de": {
+      "summary": "Die Access Points eines anderswo betriebenen OpenWISP-Servers - ihr Zustand, der Stand ihrer Konfiguration und ihre WLAN-Clients - in OPNsense angezeigt.",
+      "body": [
+        "Einmal pro Minute liest das Plugin die REST-API des Servers mit einem Token: die Organisationen, die Access Points mit ihrem Zustand und dem Stand ihrer Konfiguration und die WLAN-Clients darauf. Die Seite liest, was gespeichert wurde, und wartet nie auf den Server; ein Server, der nicht antwortet, lässt den letzten Lesevorgang mit seiner Zeit auf der Seite, und die Karte Server sagt in Worten, warum.",
+        "Auf Wunsch wird jeder Access Point zum Client von os-freeradius, damit die Access Points, die der Server für WPA-Enterprise einrichtet, sich gegen diese Firewall authentifizieren können. Auf den OpenWISP-Server wird nichts geschrieben. Standardmäßig aus."
+      ],
+      "features": [
+        [
+          "Access Points",
+          "Jeder mit seiner Organisation, seinem Zustand und dem Stand seiner Konfiguration."
+        ],
+        [
+          "Clients",
+          "Die WLAN-Clients jedes Access Point beim letzten Lesen."
+        ],
+        [
+          "Test connection",
+          "Fragt den Server mit den angegebenen Einstellungen nach einem Eintrag jeder Liste und sagt, was zurückkam."
+        ],
+        [
+          "RADIUS-Clients",
+          "Optional: Die Access Points werden Clients von Services: FreeRADIUS, mit dem Geheimnis aus Settings."
+        ]
+      ],
+      "install": "Es hat noch kein Release. Bis zum ersten wird es von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Ein Access Point mit Funkteil: Hinter den im Labor gelesenen Geräten stand nichts.",
+        "RADIUS-Clients mit os-freeradius auf einer Firewall.",
+        "Tausende Access Points: 300 wurden gelesen.",
+        "Ein einfaches OPNsense und die Seite im Browser."
+      ]
+    },
+    "es": {
+      "summary": "Los puntos de acceso de un servidor OpenWISP que funciona en otro lugar - su salud, el estado de su configuración y sus clientes Wi-Fi - mostrados en OPNsense.",
+      "body": [
+        "Una vez por minuto el plugin lee la API REST del servidor con un token: las organizaciones, los puntos de acceso con su salud y el estado de su configuración, y los clientes Wi-Fi en ellos. La página lee lo guardado y nunca espera al servidor; un servidor que no responde deja la última lectura en la página con su hora, y la tarjeta Server dice por qué con palabras.",
+        "Si se pide, cada punto de acceso se convierte en cliente de os-freeradius, para que los puntos de acceso que el servidor prepara para WPA-Enterprise puedan autenticarse contra este cortafuegos. No se escribe nada en el servidor OpenWISP. Desactivado por defecto."
+      ],
+      "features": [
+        [
+          "Puntos de acceso",
+          "Cada uno con su organización, su salud y el estado de su configuración."
+        ],
+        [
+          "Clientes",
+          "Los clientes Wi-Fi de cada punto de acceso en la última lectura."
+        ],
+        [
+          "Test connection",
+          "Pide al servidor un elemento de cada lista con los ajustes dados y dice lo que volvió."
+        ],
+        [
+          "Clientes RADIUS",
+          "Opcional: los puntos de acceso pasan a ser clientes de Services: FreeRADIUS con el secreto de Settings."
+        ]
+      ],
+      "install": "Aún no tiene versión publicada. Hasta la primera se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "Un punto de acceso con radio: detrás de los dispositivos leídos en el laboratorio no había nada.",
+        "Clientes RADIUS con os-freeradius en un cortafuegos.",
+        "Miles de puntos de acceso: se leyeron 300.",
+        "Un OPNsense normal, y la página en un navegador."
+      ]
+    },
+    "fr": {
+      "summary": "Les points d'accès d'un serveur OpenWISP qui tourne ailleurs - leur santé, l'état de leur configuration et leurs clients Wi-Fi - affichés dans OPNsense.",
+      "body": [
+        "Une fois par minute, le plugin lit l'API REST du serveur avec un jeton : les organisations, les points d'accès avec leur santé et l'état de leur configuration, et les clients Wi-Fi qui y sont. La page lit ce qui a été gardé et n'attend jamais le serveur ; un serveur qui ne répond pas laisse la dernière lecture sur la page avec son heure, et la carte Server dit pourquoi en clair.",
+        "Si on le demande, chaque point d'accès devient client d'os-freeradius, pour que les points d'accès que le serveur prépare pour WPA-Enterprise puissent s'authentifier auprès de ce pare-feu. Rien n'est écrit sur le serveur OpenWISP. Désactivé par défaut."
+      ],
+      "features": [
+        [
+          "Points d'accès",
+          "Chacun avec son organisation, sa santé et l'état de sa configuration."
+        ],
+        [
+          "Clients",
+          "Les clients Wi-Fi de chaque point d'accès à la dernière lecture."
+        ],
+        [
+          "Test connection",
+          "Demande au serveur un élément de chaque liste avec les réglages donnés, et dit ce qui est revenu."
+        ],
+        [
+          "Clients RADIUS",
+          "Facultatif : les points d'accès deviennent clients de Services: FreeRADIUS avec le secret de Settings."
+        ]
+      ],
+      "install": "Il n'a pas encore de version publiée. Jusqu'à la première, il s'installe à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "Un point d'accès avec une radio : derrière les appareils lus au laboratoire, il n'y avait rien.",
+        "Des clients RADIUS avec os-freeradius sur un pare-feu.",
+        "Des milliers de points d'accès : 300 ont été lus.",
+        "Un OPNsense ordinaire, et la page dans un navigateur."
+      ]
+    },
+    "ja": {
+      "summary": "別の場所で動く OpenWISP サーバーのアクセスポイントを OPNsense に表示します。状態、設定の状況、Wi-Fi クライアントです。",
+      "body": [
+        "プラグインは 1 分ごとにトークンでサーバーの REST API を読みます。組織、アクセスポイントの状態と設定の状況、そこにつながる Wi-Fi クライアントです。ページは保存した内容を読み、サーバーを待つことはありません。サーバーが応答しないときは、最後の読み取りがその時刻とともにページに残り、Server カードが理由を言葉で示します。",
+        "必要なら、各アクセスポイントを os-freeradius のクライアントにします。これで、サーバーが WPA-Enterprise 用に設定するアクセスポイントが、このファイアウォールで認証できます。OpenWISP サーバーには何も書きません。既定ではオフです。"
+      ],
+      "features": [
+        [
+          "アクセスポイント",
+          "それぞれの組織、状態、設定の状況。"
+        ],
+        [
+          "クライアント",
+          "最後の読み取り時点での、各アクセスポイントの Wi-Fi クライアント。"
+        ],
+        [
+          "Test connection",
+          "指定した設定で各一覧の項目を 1 つずつサーバーに求め、返ってきた内容を示します。"
+        ],
+        [
+          "RADIUS クライアント",
+          "任意。アクセスポイントを、Settings のシークレットで Services: FreeRADIUS のクライアントにします。"
+        ]
+      ],
+      "install": "まだリリースはありません。最初のリリースまでは、XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールします。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "無線を持つアクセスポイント: 実験環境で読んだ機器の後ろには何もありませんでした。",
+        "ファイアウォール上の os-freeradius との RADIUS クライアント。",
+        "数千台のアクセスポイント: 読んだのは 300 台です。",
+        "通常の OPNsense と、ブラウザーでのページ。"
+      ]
+    },
+    "ru": {
+      "summary": "Точки доступа сервера OpenWISP, работающего в другом месте, - их состояние, состояние их конфигурации и их клиенты Wi-Fi - показанные в OPNsense.",
+      "body": [
+        "Раз в минуту плагин читает REST API сервера с токеном: организации, точки доступа с их состоянием и состоянием их конфигурации и клиентов Wi-Fi на них. Страница читает сохранённое и никогда не ждёт сервер; сервер, который не отвечает, оставляет на странице последнее чтение с его временем, а карточка Server словами говорит почему.",
+        "По желанию каждая точка доступа становится клиентом os-freeradius, чтобы точки доступа, которые сервер настраивает для WPA-Enterprise, могли проходить аутентификацию через этот межсетевой экран. На сервер OpenWISP ничего не пишется. По умолчанию выключен."
+      ],
+      "features": [
+        [
+          "Точки доступа",
+          "Каждая со своей организацией, своим состоянием и состоянием своей конфигурации."
+        ],
+        [
+          "Клиенты",
+          "Клиенты Wi-Fi на каждой точке доступа при последнем чтении."
+        ],
+        [
+          "Test connection",
+          "Запрашивает у сервера по одному элементу каждого списка с заданными настройками и говорит, что пришло."
+        ],
+        [
+          "Клиенты RADIUS",
+          "Необязательно: точки доступа становятся клиентами Services: FreeRADIUS с секретом из Settings."
+        ]
+      ],
+      "install": "Релиза у него ещё нет. До первого он устанавливается вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Точка доступа с радиомодулем: за устройствами, прочитанными в лаборатории, ничего не стояло.",
+        "Клиенты RADIUS с os-freeradius на межсетевом экране.",
+        "Тысячи точек доступа: прочитано 300.",
+        "Обычный OPNsense и страница в браузере."
+      ]
+    },
+    "tr": {
+      "summary": "Başka bir yerde çalışan bir OpenWISP sunucusunun erişim noktaları - sağlıkları, yapılandırmalarının durumu ve Wi-Fi istemcileri - OPNsense'te gösterilir.",
+      "body": [
+        "Eklenti dakikada bir, bir belirteçle sunucunun REST API'sini okur: kuruluşlar, sağlıkları ve yapılandırmalarının durumuyla erişim noktaları ve onlardaki Wi-Fi istemcileri. Sayfa saklananı okur ve asla sunucuyu beklemez; yanıt vermeyen bir sunucu son okumayı zamanıyla sayfada bırakır, Server kartı da nedenini sözcüklerle söyler.",
+        "İstenirse her erişim noktası os-freeradius'un bir istemcisi yapılır; böylece sunucunun WPA-Enterprise için hazırladığı erişim noktaları bu güvenlik duvarına karşı kimlik doğrulayabilir. OpenWISP sunucusuna hiçbir şey yazılmaz. Varsayılan olarak kapalıdır."
+      ],
+      "features": [
+        [
+          "Erişim noktaları",
+          "Her biri kuruluşu, sağlığı ve yapılandırmasının durumuyla."
+        ],
+        [
+          "İstemciler",
+          "Son okumada her erişim noktasındaki Wi-Fi istemcileri."
+        ],
+        [
+          "Test connection",
+          "Verilen ayarlarla sunucudan her listenin bir öğesini ister ve neyin döndüğünü söyler."
+        ],
+        [
+          "RADIUS istemcileri",
+          "İsteğe bağlı: erişim noktaları Settings'teki sırla Services: FreeRADIUS'un istemcileri yapılır."
+        ]
+      ],
+      "install": "Henüz bir sürümü yok. İlk sürümüne kadar elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Telsizi olan bir erişim noktası: laboratuvarda okunan cihazların arkasında hiçbir şey yoktu.",
+        "Bir güvenlik duvarında os-freeradius ile RADIUS istemcileri.",
+        "Binlerce erişim noktası: 300 tanesi okundu.",
+        "Sade bir OPNsense ve tarayıcıda sayfa."
+      ]
+    }
+  }
+}

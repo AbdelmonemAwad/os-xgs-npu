@@ -1,0 +1,303 @@
+{
+  "repo": "os-useridentity",
+  "title": "User Identity",
+  "icon": "badge-account-horizontal-outline",
+  "group": "access",
+  "order": 60,
+  "menu": {
+    "xgs": "XGS: User Identity",
+    "own": "Firewall: User Identity"
+  },
+  "screenshot": null,
+  "first_release": "2026-11-20",
+  "text": {
+    "en": {
+      "summary": "Who is behind an address: logons from the domain controllers, RADIUS accounting and the captive portal, kept as pf tables per group and per user.",
+      "body": [
+        "Three sources, each chosen in Settings: the logon events of the Active Directory domain controllers, sent by NXLog Community Edition with the configuration the page gives; the RADIUS accounting of os-freeradius; and the sessions of the captive portal's zones. The latest logon wins an address, whichever source it came from, and two sources that clash over one are shown.",
+        "The directory chosen in System: Access: Servers is asked which of the chosen groups each user is in, nested groups too where asked. Each group and each user named gets a pf table, an alias in Firewall: Aliases that rules, os-trafficpriority and os-quota can name. Where os-xgs-npu is installed, an address that joins a table has the connections it already had cut, in hardware first. Off by default."
+      ],
+      "features": [
+        [
+          "Users",
+          "The live map: each address with its user and the source that saw it, shared addresses and clashes marked."
+        ],
+        [
+          "Groups",
+          "The group rows, the addresses each table holds, and a Test that asks the directory about one user."
+        ],
+        [
+          "Sources",
+          "Each domain controller, RADIUS client and portal zone: when it was last heard, what it sent, and what was refused and why."
+        ],
+        [
+          "Alerts",
+          "A domain controller silent too long, the directory failing, an address newly shared - for os-netreport to send."
+        ],
+        [
+          "A gateway by user",
+          "The rules of Firewall: Rules that send a group's or a user's table by a gateway, with what pf holds of each; the plugin writes no rule."
+        ]
+      ],
+      "install": "Since os-xgs-npu 0.2.0-alpha.1, XGS: Updates lists it on its Plugins tab, where it is installed and updated from its signed releases, and an update of the project installs it on an appliance that never had it; nothing is updated on its own. By hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Firewall without it, and keeps the settings when run again; a copy installed this way is updated by its own self-update.py, and sh install/uninstall.sh takes it away. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "The page in a browser: the plugin ran on the second XGS 3300, the XGS 136 and a plain OPNsense, driven through the calls the page makes.",
+        "TLS from the domain controllers, and a domain controller sending over IPv6.",
+        "Several domains: users are known by their logon name alone.",
+        "The connections a device opens before its logon reaches the firewall are not in its user's table."
+      ]
+    },
+    "ar": {
+      "summary": "من وراء العنوان: تسجيلات الدخول من وحدات التحكم بالمجال، ومحاسبة RADIUS، والبوابة المقيّدة، محفوظةً في جداول pf لكل مجموعة ولكل مستخدم.",
+      "body": [
+        "ثلاثة مصادر يُختار كلٌّ منها في Settings: أحداث تسجيل الدخول في وحدات التحكم بمجال Active Directory، يرسلها NXLog Community Edition بالإعداد الذي تعطيه الصفحة؛ ومحاسبة RADIUS في os-freeradius؛ وجلسات مناطق البوابة المقيّدة. وآخر تسجيل دخول يفوز بالعنوان أيًّا كان مصدره، ويُعرض المصدران اللذان يتنازعان عنوانًا واحدًا.",
+        "ويُسأل الدليل المختار في System: Access: Servers عن المجموعات المختارة التي ينتمي إليها كل مستخدم، والمجموعات المتداخلة أيضًا حيث يُطلب ذلك. ولكل مجموعة ولكل مستخدم مسمّى جدول pf، وهو اسم مستعار في Firewall: Aliases يمكن أن تسمّيه القواعد وos-trafficpriority وos-quota. وحيث يكون os-xgs-npu مثبّتًا، فالعنوان الذي يدخل جدولًا تُقطع الاتصالات التي كانت له، في العتاد أولًا. معطّلة افتراضيًّا."
+      ],
+      "features": [
+        [
+          "المستخدمون",
+          "الخريطة الحيّة: كل عنوان مع مستخدمه والمصدر الذي رآه، مع تعليم العناوين المشتركة والتنازعات."
+        ],
+        [
+          "المجموعات",
+          "صفوف المجموعات، والعناوين التي يحملها كل جدول، وزر Test يسأل الدليل عن مستخدم واحد."
+        ],
+        [
+          "المصادر",
+          "كل وحدة تحكم بالمجال وكل عميل RADIUS وكل منطقة بوابة: متى سُمع آخر مرة، وماذا أرسل، وما رُفض ولماذا."
+        ],
+        [
+          "التنبيهات",
+          "وحدة تحكم بالمجال صامتة مدة أطول مما ينبغي، أو دليل يفشل، أو عنوان صار مشتركًا للتو - ليرسلها os-netreport."
+        ],
+        [
+          "بوابة بحسب المستخدم",
+          "قواعد Firewall: Rules التي ترسل جدول مجموعة أو مستخدم عبر بوابة، مع ما يحمله pf من كلٍّ منها؛ ولا تكتب الإضافة أيّ قاعدة."
+        ]
+      ],
+      "install": "منذ os-xgs-npu 0.2.0-alpha.1 تظهر الإضافة في تبويب Plugins في XGS: Updates، فتُثبَّت منه وتُحدَّث من إصداراتها الموقّعة، ويثبّتها تحديث المشروع على الجهاز الذي لم تكن عليه قط؛ ولا يُحدَّث شيء من تلقاء نفسه. أمّا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: فمن نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Firewall من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ والنسخة المثبّتة بهذه الطريقة تُحدَّث بسكربتها self-update.py، ويزيلها الأمر sh install/uninstall.sh. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136 وعلى OPNsense عادي، مُدارةً بالطلبات التي ترسلها الصفحة.",
+        "TLS من وحدات التحكم بالمجال، ووحدة تحكم بالمجال ترسل عبر IPv6.",
+        "عدة مجالات: لا يُعرف المستخدمون إلا باسم دخولهم.",
+        "الاتصالات التي يفتحها الجهاز قبل أن يصل تسجيل دخوله إلى الجدار الناري ليست في جدول مستخدمه."
+      ]
+    },
+    "de": {
+      "summary": "Wer hinter einer Adresse steht: Anmeldungen von den Domänencontrollern, RADIUS-Accounting und das Captive Portal, als pf-Tabellen je Gruppe und je Benutzer.",
+      "body": [
+        "Drei Quellen, jede in Settings gewählt: die Anmeldeereignisse der Active-Directory-Domänencontroller, gesendet von NXLog Community Edition mit der Konfiguration, die die Seite liefert; das RADIUS-Accounting von os-freeradius; und die Sitzungen der Zonen des Captive Portal. Die letzte Anmeldung gewinnt eine Adresse, gleich aus welcher Quelle, und zwei Quellen, die sich um eine streiten, werden angezeigt.",
+        "Das in System: Access: Servers gewählte Verzeichnis wird gefragt, in welchen der gewählten Gruppen jeder Benutzer ist, auf Wunsch auch über verschachtelte Gruppen. Jede Gruppe und jeder genannte Benutzer erhält eine pf-Tabelle, einen Alias in Firewall: Aliases, den Regeln, os-trafficpriority und os-quota nennen können. Wo os-xgs-npu installiert ist, werden einer Adresse, die einer Tabelle beitritt, die schon bestehenden Verbindungen getrennt, zuerst in Hardware. Standardmäßig aus."
+      ],
+      "features": [
+        [
+          "Benutzer",
+          "Die Live-Zuordnung: jede Adresse mit ihrem Benutzer und der Quelle, die ihn sah; geteilte Adressen und Konflikte markiert."
+        ],
+        [
+          "Gruppen",
+          "Die Gruppenzeilen, die Adressen jeder Tabelle und ein Test, der das Verzeichnis nach einem Benutzer fragt."
+        ],
+        [
+          "Quellen",
+          "Jeder Domänencontroller, RADIUS-Client und jede Portal-Zone: wann zuletzt gehört, was gesendet, was abgelehnt und warum."
+        ],
+        [
+          "Alarme",
+          "Ein zu lange stiller Domänencontroller, ein fehlerhaftes Verzeichnis, eine neu geteilte Adresse - zum Versand durch os-netreport."
+        ],
+        [
+          "Ein Gateway nach Benutzer",
+          "Die Regeln von Firewall: Rules, die die Tabelle einer Gruppe oder eines Benutzers über ein Gateway schicken, mit dem, was pf von jeder hält; das Plugin schreibt keine Regel."
+        ]
+      ],
+      "install": "Seit os-xgs-npu 0.2.0-alpha.1 steht es in XGS: Updates im Reiter Plugins, wo es aus seinen signierten Releases installiert und aktualisiert wird, und ein Update des Projekts installiert es auf einer Appliance, die es nie hatte; nichts wird von selbst aktualisiert. Von Hand, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Firewall einordnet und bei erneutem Lauf die Einstellungen behält; eine so installierte Kopie wird über ihr eigenes self-update.py aktualisiert, und sh install/uninstall.sh entfernt sie. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300, der XGS 136 und einem einfachen OPNsense, gesteuert über die Aufrufe, die die Seite macht.",
+        "TLS von den Domänencontrollern und ein Domänencontroller, der über IPv6 sendet.",
+        "Mehrere Domänen: Benutzer sind nur unter ihrem Anmeldenamen bekannt.",
+        "Die Verbindungen, die ein Gerät öffnet, bevor seine Anmeldung die Firewall erreicht, sind nicht in der Tabelle seines Benutzers."
+      ]
+    },
+    "es": {
+      "summary": "Quién está detrás de una dirección: inicios de sesión de los controladores de dominio, contabilidad RADIUS y el portal cautivo, guardados como tablas de pf por grupo y por usuario.",
+      "body": [
+        "Tres fuentes, cada una elegida en Settings: los eventos de inicio de sesión de los controladores de dominio de Active Directory, enviados por NXLog Community Edition con la configuración que da la página; la contabilidad RADIUS de os-freeradius; y las sesiones de las zonas del portal cautivo. El último inicio de sesión gana una dirección, venga de la fuente que venga, y se muestran dos fuentes que se disputan una.",
+        "Se pregunta al directorio elegido en System: Access: Servers en cuáles de los grupos elegidos está cada usuario, también a través de grupos anidados si se pide. Cada grupo y cada usuario nombrado recibe una tabla de pf, un alias de Firewall: Aliases que pueden nombrar las reglas, os-trafficpriority y os-quota. Donde está instalado os-xgs-npu, a una dirección que entra en una tabla se le cortan las conexiones que ya tenía, primero en hardware. Desactivado por defecto."
+      ],
+      "features": [
+        [
+          "Usuarios",
+          "El mapa en vivo: cada dirección con su usuario y la fuente que lo vio, con las direcciones compartidas y los conflictos marcados."
+        ],
+        [
+          "Grupos",
+          "Las filas de grupos, las direcciones de cada tabla y un Test que pregunta al directorio por un usuario."
+        ],
+        [
+          "Fuentes",
+          "Cada controlador de dominio, cliente RADIUS y zona del portal: cuándo se oyó por última vez, qué envió, y qué se rechazó y por qué."
+        ],
+        [
+          "Alertas",
+          "Un controlador de dominio callado demasiado tiempo, el directorio fallando, una dirección recién compartida - para que las envíe os-netreport."
+        ],
+        [
+          "Una pasarela por usuario",
+          "Las reglas de Firewall: Rules que envían la tabla de un grupo o un usuario por una pasarela, con lo que pf tiene de cada una; el plugin no escribe ninguna regla."
+        ]
+      ],
+      "install": "Desde os-xgs-npu 0.2.0-alpha.1, XGS: Updates lo muestra en su pestaña Plugins, donde se instala y se actualiza desde sus versiones firmadas, y una actualización del proyecto lo instala en un equipo que nunca lo tuvo; nada se actualiza por sí solo. A mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Firewall sin él, y conserva los ajustes si se vuelve a ejecutar; una copia instalada así se actualiza con su propio self-update.py, y sh install/uninstall.sh la quita. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "La página en un navegador: el plugin funcionó en el segundo XGS 3300, el XGS 136 y un OPNsense normal, dirigido por las llamadas que hace la página.",
+        "TLS desde los controladores de dominio, y un controlador de dominio que envía por IPv6.",
+        "Varios dominios: los usuarios se conocen solo por su nombre de inicio de sesión.",
+        "Las conexiones que abre un dispositivo antes de que su inicio de sesión llegue al cortafuegos no están en la tabla de su usuario."
+      ]
+    },
+    "fr": {
+      "summary": "Qui est derrière une adresse : ouvertures de session des contrôleurs de domaine, comptabilité RADIUS et portail captif, tenues en tables pf par groupe et par utilisateur.",
+      "body": [
+        "Trois sources, chacune choisie dans Settings : les événements d'ouverture de session des contrôleurs de domaine Active Directory, envoyés par NXLog Community Edition avec la configuration que donne la page ; la comptabilité RADIUS d'os-freeradius ; et les sessions des zones du portail captif. La dernière ouverture de session gagne une adresse, quelle que soit sa source, et deux sources qui se disputent une adresse sont montrées.",
+        "L'annuaire choisi dans System: Access: Servers est interrogé sur ceux des groupes choisis dont chaque utilisateur est membre, groupes imbriqués compris si demandé. Chaque groupe et chaque utilisateur nommé reçoit une table pf, un alias de Firewall: Aliases que les règles, os-trafficpriority et os-quota peuvent nommer. Là où os-xgs-npu est installé, une adresse qui entre dans une table voit couper les connexions qu'elle avait déjà, d'abord en matériel. Désactivé par défaut."
+      ],
+      "features": [
+        [
+          "Utilisateurs",
+          "La carte en direct : chaque adresse avec son utilisateur et la source qui l'a vu, adresses partagées et conflits signalés."
+        ],
+        [
+          "Groupes",
+          "Les lignes de groupes, les adresses de chaque table, et un Test qui interroge l'annuaire sur un utilisateur."
+        ],
+        [
+          "Sources",
+          "Chaque contrôleur de domaine, client RADIUS et zone du portail : quand il a été entendu pour la dernière fois, ce qu'il a envoyé, ce qui a été refusé et pourquoi."
+        ],
+        [
+          "Alertes",
+          "Un contrôleur de domaine muet trop longtemps, l'annuaire en échec, une adresse nouvellement partagée - pour qu'os-netreport les envoie."
+        ],
+        [
+          "Une passerelle par utilisateur",
+          "Les règles de Firewall: Rules qui envoient la table d'un groupe ou d'un utilisateur par une passerelle, avec ce que pf détient de chacune ; le plugin n'écrit aucune règle."
+        ]
+      ],
+      "install": "Depuis os-xgs-npu 0.2.0-alpha.1, XGS: Updates l'affiche dans son onglet Plugins, où il s'installe et se met à jour depuis ses versions signées, et une mise à jour du projet l'installe sur une appliance qui ne l'a jamais eu ; rien ne se met à jour tout seul. À la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Firewall sans lui, et garde les réglages s'il est relancé ; une copie installée ainsi se met à jour par son propre self-update.py, et sh install/uninstall.sh la retire. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "La page dans un navigateur : le plugin a tourné sur le second XGS 3300, le XGS 136 et un OPNsense ordinaire, piloté par les appels que fait la page.",
+        "TLS depuis les contrôleurs de domaine, et un contrôleur de domaine qui envoie en IPv6.",
+        "Plusieurs domaines : les utilisateurs ne sont connus que par leur nom de connexion.",
+        "Les connexions qu'un appareil ouvre avant que son ouverture de session n'atteigne le pare-feu ne sont pas dans la table de son utilisateur."
+      ]
+    },
+    "ja": {
+      "summary": "アドレスの向こうにいるのは誰か。ドメインコントローラーのログオン、RADIUS アカウンティング、キャプティブポータルから調べ、グループごと・ユーザーごとの pf テーブルに保持します。",
+      "body": [
+        "情報源は 3 つで、それぞれ Settings で選びます。Active Directory のドメインコントローラーのログオンイベント (ページが示す設定で NXLog Community Edition が送信)、os-freeradius の RADIUS アカウンティング、キャプティブポータルの各ゾーンのセッションです。アドレスはどの情報源からでも最新のログオンのものになり、1 つのアドレスを巡って 2 つの情報源が食い違うと表示されます。",
+        "System: Access: Servers で選んだディレクトリーに、各ユーザーが選んだグループのどれに属するかを問い合わせます。必要なら入れ子のグループもたどります。各グループと指定した各ユーザーに pf テーブルができます。これは Firewall: Aliases のエイリアスで、ルール、os-trafficpriority、os-quota から指定できます。os-xgs-npu があれば、テーブルに入ったアドレスの既存の接続は、まずハードウェアで切断されます。既定ではオフです。"
+      ],
+      "features": [
+        [
+          "ユーザー",
+          "リアルタイムの対応表。各アドレスとそのユーザー、それを見た情報源。共有アドレスと食い違いには印が付きます。"
+        ],
+        [
+          "グループ",
+          "グループの行、各テーブルのアドレス、1 人のユーザーについてディレクトリーに問い合わせる Test。"
+        ],
+        [
+          "情報源",
+          "各ドメインコントローラー、RADIUS クライアント、ポータルゾーン。最後に届いた時刻、送られた内容、拒否されたものとその理由。"
+        ],
+        [
+          "警告",
+          "長く沈黙しているドメインコントローラー、ディレクトリーの失敗、新たに共有されたアドレス。os-netreport が送信します。"
+        ],
+        [
+          "ユーザーごとのゲートウェイ",
+          "グループやユーザーのテーブルをゲートウェイ経由で送る Firewall: Rules のルールと、それぞれについて pf が保持する内容。プラグインはルールを書きません。"
+        ]
+      ],
+      "install": "os-xgs-npu 0.2.0-alpha.1 からは、XGS: Updates の Plugins タブにこのプラグインが表示され、署名済みのリリースからそこでインストールと更新ができます。プロジェクトの更新は、一度も入っていなかったアプライアンスにもこれをインストールします。何かが勝手に更新されることはありません。手動では、XGS アプライアンスでもほかの OPNsense でも、root で、リポジトリのチェックアウトから sh install/install.sh を実行します。ページは os-xgs-npu があれば XGS の下、なければ Firewall の下に置かれ、再実行しても設定は保たれます。この方法でインストールしたコピーは自身の self-update.py で更新し、sh install/uninstall.sh で削除します。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "ブラウザーでのページ: プラグインは 2 台目の XGS 3300、XGS 136、通常の OPNsense で、ページが行う呼び出しによって動かしました。",
+        "ドメインコントローラーからの TLS と、IPv6 で送信するドメインコントローラー。",
+        "複数のドメイン: ユーザーはログオン名だけで識別されます。",
+        "ログオンがファイアウォールに届く前に機器が開いた接続は、そのユーザーのテーブルに入りません。"
+      ]
+    },
+    "ru": {
+      "summary": "Кто стоит за адресом: входы с контроллеров домена, учёт RADIUS и captive portal, хранящиеся как таблицы pf для каждой группы и каждого пользователя.",
+      "body": [
+        "Три источника, каждый выбирается в Settings: события входа на контроллерах домена Active Directory, которые отправляет NXLog Community Edition с конфигурацией, выдаваемой страницей; учёт RADIUS из os-freeradius; и сеансы зон captive portal. Адрес достаётся последнему входу, из какого бы источника он ни пришёл, а два источника, спорящих об одном адресе, показываются.",
+        "Каталог, выбранный в System: Access: Servers, спрашивают, в каких из выбранных групп состоит каждый пользователь, при желании и через вложенные группы. Каждая группа и каждый названный пользователь получают таблицу pf - алиас в Firewall: Aliases, который могут назвать правила, os-trafficpriority и os-quota. Где установлен os-xgs-npu, у адреса, попавшего в таблицу, разрываются уже открытые соединения, сначала в аппаратуре. По умолчанию выключен."
+      ],
+      "features": [
+        [
+          "Пользователи",
+          "Живая карта: каждый адрес с его пользователем и источником, который его видел; общие адреса и конфликты отмечены."
+        ],
+        [
+          "Группы",
+          "Строки групп, адреса в каждой таблице и Test, который спрашивает каталог об одном пользователе."
+        ],
+        [
+          "Источники",
+          "Каждый контроллер домена, клиент RADIUS и зона портала: когда был слышен в последний раз, что прислал, что было отвергнуто и почему."
+        ],
+        [
+          "Оповещения",
+          "Слишком долго молчащий контроллер домена, сбой каталога, адрес, только что ставший общим, - для отправки через os-netreport."
+        ],
+        [
+          "Шлюз по пользователю",
+          "Правила Firewall: Rules, отправляющие таблицу группы или пользователя через шлюз, с тем, что держит pf из каждой; сам плагин правил не пишет."
+        ]
+      ],
+      "install": "Начиная с os-xgs-npu 0.2.0-alpha.1, XGS: Updates показывает его на вкладке Plugins, где он устанавливается и обновляется из своих подписанных релизов, а обновление проекта устанавливает его на устройство, где его никогда не было; ничего не обновляется само. Вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Firewall без него и при повторном запуске сохраняет настройки; установленная так копия обновляется своим self-update.py, а sh install/uninstall.sh удаляет её. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Страница в браузере: плагин работал на втором XGS 3300, на XGS 136 и на обычном OPNsense, управляемый теми вызовами, которые делает страница.",
+        "TLS от контроллеров домена и контроллер домена, отправляющий по IPv6.",
+        "Несколько доменов: пользователи известны только по имени входа.",
+        "Соединения, которые устройство открывает до того, как его вход дойдёт до межсетевого экрана, не попадают в таблицу его пользователя."
+      ]
+    },
+    "tr": {
+      "summary": "Bir adresin arkasında kim var: etki alanı denetleyicilerinden oturum açmalar, RADIUS hesap kayıtları ve captive portal; grup ve kullanıcı başına pf tabloları olarak tutulur.",
+      "body": [
+        "Her biri Settings'te seçilen üç kaynak: Active Directory etki alanı denetleyicilerinin oturum açma olayları, sayfanın verdiği yapılandırmayla NXLog Community Edition tarafından gönderilir; os-freeradius'un RADIUS hesap kayıtları; ve captive portal bölgelerinin oturumları. Bir adresi, hangi kaynaktan gelirse gelsin, son oturum açma kazanır; bir adres için çatışan iki kaynak gösterilir.",
+        "System: Access: Servers'ta seçilen dizine her kullanıcının seçilen gruplardan hangilerinde olduğu sorulur; istenirse iç içe gruplar üzerinden de. Her grup ve adı verilen her kullanıcı bir pf tablosu alır; bu, kuralların, os-trafficpriority'nin ve os-quota'nın adlandırabileceği Firewall: Aliases'taki bir takma addır. os-xgs-npu yüklüyse, bir tabloya giren adresin zaten açık bağlantıları kesilir, önce donanımda. Varsayılan olarak kapalıdır."
+      ],
+      "features": [
+        [
+          "Kullanıcılar",
+          "Canlı harita: her adres, kullanıcısı ve onu gören kaynakla; paylaşılan adresler ve çatışmalar işaretli."
+        ],
+        [
+          "Gruplar",
+          "Grup satırları, her tablonun tuttuğu adresler ve dizine bir kullanıcıyı soran bir Test."
+        ],
+        [
+          "Kaynaklar",
+          "Her etki alanı denetleyicisi, RADIUS istemcisi ve portal bölgesi: en son ne zaman duyulduğu, ne gönderdiği, neyin neden reddedildiği."
+        ],
+        [
+          "Uyarılar",
+          "Fazla uzun süre sessiz kalan bir etki alanı denetleyicisi, hata veren dizin, yeni paylaşılan bir adres - os-netreport'un göndermesi için."
+        ],
+        [
+          "Kullanıcıya göre ağ geçidi",
+          "Bir grubun ya da kullanıcının tablosunu bir ağ geçidinden gönderen Firewall: Rules kuralları, pf'nin her birinden tuttuklarıyla; eklenti kural yazmaz."
+        ]
+      ],
+      "install": "os-xgs-npu 0.2.0-alpha.1'den beri XGS: Updates onu Plugins sekmesinde listeler; orada imzalı sürümlerinden kurulur ve güncellenir, projenin güncellemesi de onu hiç bulunmadığı bir cihaza kurar; hiçbir şey kendi kendine güncellenmez. Elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Firewall altına koyar ve yeniden çalıştırıldığında ayarları korur. Bu yolla kurulan kopya kendi self-update.py'si ile güncellenir, sh install/uninstall.sh de onu kaldırır. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de, XGS 136'da ve sade bir OPNsense'te, sayfanın yaptığı çağrılarla sürülerek çalıştı.",
+        "Etki alanı denetleyicilerinden TLS ve IPv6 üzerinden gönderen bir etki alanı denetleyicisi.",
+        "Birden çok etki alanı: kullanıcılar yalnızca oturum açma adlarıyla bilinir.",
+        "Bir cihazın, oturum açması güvenlik duvarına ulaşmadan önce açtığı bağlantılar kullanıcısının tablosunda değildir."
+      ]
+    }
+  }
+}

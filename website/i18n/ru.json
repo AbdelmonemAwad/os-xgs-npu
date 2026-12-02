@@ -298,6 +298,71 @@
         "name": "os-fallbackcrypto",
         "text": "Выбирает, какой криптодрайвер ядра шифрует IPsec на хосте: AES-NI, драйвер OpenSSL или оба.",
         "link": "/ru/plugins/os-fallbackcrypto/"
+      },
+      {
+        "name": "os-trafficpriority",
+        "text": "Приоритет для выбранного трафика - голоса, игр, управления самим межсетевым экраном, - помеченного DSCP через pf, а на XGS 3300 - со своей очередью в коммутаторе.",
+        "link": "/ru/plugins/os-trafficpriority/"
+      },
+      {
+        "name": "os-appcontrol",
+        "text": "Определяет приложение каждого соединения с помощью nDPI и действует по нему: таблицы pf для правил и шлюзов, блокировка и правила Suricata.",
+        "link": "/ru/plugins/os-appcontrol/"
+      },
+      {
+        "name": "os-useridentity",
+        "text": "Кто стоит за адресом: входы с контроллеров домена, учёт RADIUS и captive portal, хранящиеся как таблицы pf для каждой группы и каждого пользователя.",
+        "link": "/ru/plugins/os-useridentity/"
+      },
+      {
+        "name": "os-quota",
+        "text": "Квоты времени и объёма для хоста, пользователя или группы, считаемые по pf вместе с тем, что пересылает сопроцессор, и блокировка на пределе.",
+        "link": "/ru/plugins/os-quota/"
+      },
+      {
+        "name": "os-modsecurity",
+        "text": "Межсетевой экран веб-приложений перед сайтами, опубликованными через межсетевой экран: Apache с ModSecurity и OWASP Core Rule Set.",
+        "link": "/ru/plugins/os-modsecurity/"
+      },
+      {
+        "name": "os-configaudit",
+        "text": "Контрольный список для конфигурации межсетевого экрана - правила, NAT, администрирование, пароли - с оценкой и ссылкой на страницу, где исправляется каждая находка.",
+        "link": "/ru/plugins/os-configaudit/"
+      },
+      {
+        "name": "os-whoisonline",
+        "text": "Одна таблица всех подключённых: сеансы captive portal, OpenVPN, IPsec и WireGuard рядом друг с другом.",
+        "link": "/ru/plugins/os-whoisonline/"
+      },
+      {
+        "name": "os-filetypes",
+        "text": "Политика для типов файлов - разрешённых, записываемых в журнал или блокируемых по типу, - записанная как правила Suricata для Intrusion Detection в OPNsense.",
+        "link": "/ru/plugins/os-filetypes/"
+      },
+      {
+        "name": "os-hotspotpolicy",
+        "text": "Одна политика для каждой зоны captive portal: куда могут ходить её вошедшие клиенты, с какой скоростью каждый может скачивать и отправлять и проверяет ли их Suricata.",
+        "link": "/ru/plugins/os-hotspotpolicy/"
+      },
+      {
+        "name": "os-pimd",
+        "text": "Страница для pimd, многоадресного маршрутизатора PIM-SM, для сетей, которым нужна многоадресная маршрутизация шире, чем прокси IGMP.",
+        "link": "/ru/plugins/os-pimd/"
+      },
+      {
+        "name": "os-sflow",
+        "text": "Счётчики интерфейсов, отправляемые максимум двум коллекторам как выборки счётчиков sFlow версии 5, вместе с тем, что пересылает сопроцессор.",
+        "link": "/ru/plugins/os-sflow/"
+      },
+      {
+        "name": "os-clientless",
+        "text": "Члены одной группы OPNsense входят в Apache Guacamole из браузера, ничего не устанавливая, через собственные серверы аутентификации межсетевого экрана.",
+        "link": "/ru/plugins/os-clientless/"
+      },
+      {
+        "name": "os-openwisp",
+        "text": "Точки доступа сервера OpenWISP, работающего в другом месте, - их состояние, состояние их конфигурации и их клиенты Wi-Fi - показанные в OPNsense.",
+        "link": "/ru/plugins/os-openwisp/"
       }
     ],
     "more": "Проект (на английском)",
@@ -311,6 +376,8 @@
       "appliance": "Оборудование устройства",
       "system": "Система",
       "protection": "Защита",
+      "access": "Пользователи и доступ",
+      "network": "Сеть",
       "reports": "Отчёты",
       "language": "Язык",
       "look": "Внешний вид"
@@ -328,6 +395,7 @@
     "not_tested": "Ограничения и то, что ещё не проверено",
     "repository": "Репозиторий",
     "first_release": "Первый выпуск",
+    "no_release": "пока нет",
     "releases": "Выпуски"
   },
   "story": {

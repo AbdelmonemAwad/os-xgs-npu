@@ -1,0 +1,263 @@
+{
+  "repo": "os-pimd",
+  "title": "PIM Multicast",
+  "icon": "broadcast",
+  "group": "network",
+  "order": 69,
+  "menu": {
+    "xgs": "XGS: PIM Multicast",
+    "own": "Services: PIM Multicast"
+  },
+  "screenshot": null,
+  "first_release": null,
+  "text": {
+    "en": {
+      "summary": "A page for pimd, the PIM-SM multicast router, for networks that need multicast routing beyond an IGMP proxy.",
+      "body": [
+        "pimd 3.4.0 comes from OPNsense's own package, which the installer adds when it is not there; IPv4 only. The Interfaces tab chooses the interfaces pimd runs on, each with its TTL threshold; Settings, the rendezvous point - a fixed address, the same on every PIM router of the networks, or this firewall offered as a candidate.",
+        "The plugin registers the rules that let PIM and IGMP through on each chosen interface, never among the owner's own. pimd is one of OPNsense's services, started, stopped and restarted through configd. Off by default: pimd runs once it is on with two interfaces and applied."
+      ],
+      "features": [
+        [
+          "Interfaces",
+          "Each interface pimd runs on, switched on or off, with its TTL threshold, VLANs among them."
+        ],
+        [
+          "Rendezvous point",
+          "A fixed address, or this firewall as a candidate for the bootstrap router's election."
+        ],
+        [
+          "Status",
+          "From pimctl: the PIM neighbours, the multicast routes, the rendezvous points and the groups joined on each interface."
+        ],
+        [
+          "Rules of its own",
+          "PIM and IGMP let through on the chosen interfaces by rules the plugin registers."
+        ]
+      ],
+      "install": "It has no release yet. Until its first, it is installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "A plain OPNsense: it ran on the second XGS 3300 and the XGS 136.",
+        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'.",
+        "An update from a release: there is no release yet."
+      ]
+    },
+    "ar": {
+      "summary": "صفحة لـ pimd، موجّه البث المتعدد PIM-SM، للشبكات التي تحتاج توجيه بث متعدد أبعد من وكيل IGMP.",
+      "body": [
+        "يأتي pimd 3.4.0 من حزمة OPNsense نفسها، التي يضيفها المثبّت إن لم تكن موجودة؛ وهو لـ IPv4 وحده. ويختار تبويب Interfaces الواجهات التي يعمل عليها pimd، لكلٍّ منها عتبة TTL؛ وتختار Settings نقطة الالتقاء (rendezvous point) - عنوانًا ثابتًا، هو نفسه على كل موجّهات PIM في الشبكات، أو هذا الجدار الناري مرشَّحًا.",
+        "وتسجّل الإضافة القواعد التي تمرّر PIM وIGMP على كل واجهة مختارة، ولا تكون أبدًا بين قواعد المالك نفسه. وpimd إحدى خدمات OPNsense، يُشغَّل ويُوقف ويُعاد تشغيله عبر configd. معطّلة افتراضيًّا: لا يعمل pimd حتى تُفعَّل الإضافة بواجهتين وتُطبَّق."
+      ],
+      "features": [
+        [
+          "الواجهات",
+          "كل واجهة يعمل عليها pimd، مفعّلة أو معطّلة، مع عتبة TTL، ومنها شبكات VLAN."
+        ],
+        [
+          "نقطة الالتقاء",
+          "عنوان ثابت، أو هذا الجدار الناري مرشَّحًا في انتخاب موجّه الإقلاع (bootstrap router)."
+        ],
+        [
+          "الحالة",
+          "من pimctl: جيران PIM، ومسارات البث المتعدد، ونقاط الالتقاء، والمجموعات المنضمّة على كل واجهة."
+        ],
+        [
+          "قواعد خاصة بها",
+          "PIM وIGMP يمرّان على الواجهات المختارة بقواعد تسجّلها الإضافة."
+        ]
+      ],
+      "install": "لا إصدار لها بعد. وإلى أن يصدر أولها تُثبَّت يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "OPNsense عادي: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136.",
+        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى.",
+        "التحديث من إصدار: لا إصدار بعد."
+      ]
+    },
+    "de": {
+      "summary": "Eine Seite für pimd, den PIM-SM-Multicast-Router, für Netze, die Multicast-Routing über einen IGMP-Proxy hinaus brauchen.",
+      "body": [
+        "pimd 3.4.0 stammt aus dem OPNsense-eigenen Paket, das der Installer hinzufügt, wenn es fehlt; nur IPv4. Der Reiter Interfaces wählt die Schnittstellen, auf denen pimd läuft, jede mit ihrem TTL-Schwellwert; Settings den Rendezvous Point - eine feste Adresse, auf jedem PIM-Router der Netze dieselbe, oder diese Firewall als Kandidat.",
+        "Das Plugin registriert die Regeln, die PIM und IGMP auf jeder gewählten Schnittstelle durchlassen, nie unter den eigenen Regeln des Besitzers. pimd ist einer der Dienste von OPNsense, über configd gestartet, gestoppt und neu gestartet. Standardmäßig aus: pimd läuft, sobald es mit zwei Schnittstellen an ist und angewendet wurde."
+      ],
+      "features": [
+        [
+          "Schnittstellen",
+          "Jede Schnittstelle, auf der pimd läuft, ein- oder ausgeschaltet, mit ihrem TTL-Schwellwert, VLANs eingeschlossen."
+        ],
+        [
+          "Rendezvous Point",
+          "Eine feste Adresse oder diese Firewall als Kandidat für die Wahl des Bootstrap-Routers."
+        ],
+        [
+          "Status",
+          "Aus pimctl: die PIM-Nachbarn, die Multicast-Routen, die Rendezvous Points und die Gruppen, denen auf jeder Schnittstelle beigetreten wurde."
+        ],
+        [
+          "Eigene Regeln",
+          "PIM und IGMP auf den gewählten Schnittstellen durchgelassen, durch Regeln, die das Plugin registriert."
+        ]
+      ],
+      "install": "Es hat noch kein Release. Bis zum ersten wird es von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Ein einfaches OPNsense: Es lief auf der zweiten XGS 3300 und der XGS 136.",
+        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht.",
+        "Ein Update aus einem Release: Es gibt noch keines."
+      ]
+    },
+    "es": {
+      "summary": "Una página para pimd, el router multicast PIM-SM, para redes que necesitan enrutamiento multicast más allá de un proxy IGMP.",
+      "body": [
+        "pimd 3.4.0 procede del paquete del propio OPNsense, que el instalador añade si falta; solo IPv4. La pestaña Interfaces elige las interfaces en las que funciona pimd, cada una con su umbral de TTL; Settings, el punto de encuentro (rendezvous point) - una dirección fija, la misma en cada router PIM de las redes, o este cortafuegos como candidato.",
+        "El plugin registra las reglas que dejan pasar PIM e IGMP en cada interfaz elegida, nunca entre las reglas del propietario. pimd es uno de los servicios de OPNsense, que configd arranca, detiene y reinicia. Desactivado por defecto: pimd funciona cuando se activa con dos interfaces y se aplica."
+      ],
+      "features": [
+        [
+          "Interfaces",
+          "Cada interfaz en la que funciona pimd, activada o no, con su umbral de TTL, VLAN incluidas."
+        ],
+        [
+          "Punto de encuentro",
+          "Una dirección fija, o este cortafuegos como candidato en la elección del router bootstrap."
+        ],
+        [
+          "Estado",
+          "Desde pimctl: los vecinos PIM, las rutas multicast, los puntos de encuentro y los grupos unidos en cada interfaz."
+        ],
+        [
+          "Reglas propias",
+          "PIM e IGMP pasan por las interfaces elegidas mediante reglas que registra el plugin."
+        ]
+      ],
+      "install": "Aún no tiene versión publicada. Hasta la primera se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "Un OPNsense normal: funcionó en el segundo XGS 3300 y el XGS 136.",
+        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas.",
+        "Una actualización desde una versión: aún no hay ninguna."
+      ]
+    },
+    "fr": {
+      "summary": "Une page pour pimd, le routeur multicast PIM-SM, pour les réseaux qui ont besoin d'un routage multicast au-delà d'un proxy IGMP.",
+      "body": [
+        "pimd 3.4.0 vient du paquet d'OPNsense lui-même, que l'installateur ajoute s'il manque ; IPv4 seulement. L'onglet Interfaces choisit les interfaces où pimd tourne, chacune avec son seuil de TTL ; Settings, le point de rendez-vous (rendezvous point) - une adresse fixe, la même sur chaque routeur PIM des réseaux, ou ce pare-feu comme candidat.",
+        "Le plugin enregistre les règles qui laissent passer PIM et IGMP sur chaque interface choisie, jamais parmi les règles du propriétaire. pimd est l'un des services d'OPNsense, démarré, arrêté et redémarré par configd. Désactivé par défaut : pimd tourne une fois activé avec deux interfaces et appliqué."
+      ],
+      "features": [
+        [
+          "Interfaces",
+          "Chaque interface où tourne pimd, activée ou non, avec son seuil de TTL, VLAN comprises."
+        ],
+        [
+          "Point de rendez-vous",
+          "Une adresse fixe, ou ce pare-feu comme candidat à l'élection du routeur bootstrap."
+        ],
+        [
+          "État",
+          "D'après pimctl : les voisins PIM, les routes multicast, les points de rendez-vous et les groupes rejoints sur chaque interface."
+        ],
+        [
+          "Ses propres règles",
+          "PIM et IGMP passent sur les interfaces choisies par des règles que le plugin enregistre."
+        ]
+      ],
+      "install": "Il n'a pas encore de version publiée. Jusqu'à la première, il s'installe à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "Un OPNsense ordinaire : il a tourné sur le second XGS 3300 et le XGS 136.",
+        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages.",
+        "Une mise à jour depuis une version : il n'y en a pas encore."
+      ]
+    },
+    "ja": {
+      "summary": "PIM-SM マルチキャストルーター pimd のページ。IGMP プロキシを超えるマルチキャストルーティングが必要なネットワーク向けです。",
+      "body": [
+        "pimd 3.4.0 は OPNsense 自身のパッケージのもので、なければインストーラーが追加します。IPv4 のみです。Interfaces タブで pimd を動かすインターフェイスとそれぞれの TTL しきい値を選び、Settings でランデブーポイント (rendezvous point) を選びます。ネットワーク上のすべての PIM ルーターで同じ固定アドレスか、候補としてのこのファイアウォールです。",
+        "プラグインは、選んだ各インターフェイスで PIM と IGMP を通すルールを登録します。所有者自身のルールには決して入りません。pimd は OPNsense のサービスの 1 つで、configd が起動、停止、再起動します。既定ではオフで、2 つのインターフェイスでオンにして適用すると pimd が動きます。"
+      ],
+      "features": [
+        [
+          "インターフェイス",
+          "pimd を動かす各インターフェイスのオンとオフ、TTL しきい値。VLAN も含みます。"
+        ],
+        [
+          "ランデブーポイント",
+          "固定アドレス、またはブートストラップルーターの選出に立候補するこのファイアウォール。"
+        ],
+        [
+          "状態",
+          "pimctl から、PIM の隣接ルーター、マルチキャスト経路、ランデブーポイント、各インターフェイスで参加しているグループ。"
+        ],
+        [
+          "専用のルール",
+          "選んだインターフェイスで PIM と IGMP を通すルールを、プラグインが登録します。"
+        ]
+      ],
+      "install": "まだリリースはありません。最初のリリースまでは、XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールします。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "通常の OPNsense: 2 台目の XGS 3300 と XGS 136 では動かしました。",
+        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。",
+        "リリースからの更新: まだリリースがありません。"
+      ]
+    },
+    "ru": {
+      "summary": "Страница для pimd, многоадресного маршрутизатора PIM-SM, для сетей, которым нужна многоадресная маршрутизация шире, чем прокси IGMP.",
+      "body": [
+        "pimd 3.4.0 берётся из собственного пакета OPNsense, который установщик добавляет, если его нет; только IPv4. Вкладка Interfaces выбирает интерфейсы, на которых работает pimd, каждый со своим порогом TTL; Settings - точку рандеву (rendezvous point): фиксированный адрес, одинаковый на всех маршрутизаторах PIM сетей, или этот межсетевой экран как кандидат.",
+        "Плагин регистрирует правила, пропускающие PIM и IGMP на каждом выбранном интерфейсе, никогда не среди собственных правил владельца. pimd - одна из служб OPNsense, её запускает, останавливает и перезапускает configd. По умолчанию выключен: pimd работает, когда он включён с двумя интерфейсами и применён."
+      ],
+      "features": [
+        [
+          "Интерфейсы",
+          "Каждый интерфейс, на котором работает pimd, включённый или выключенный, со своим порогом TTL, включая VLAN."
+        ],
+        [
+          "Точка рандеву",
+          "Фиксированный адрес или этот межсетевой экран как кандидат на выборах bootstrap-маршрутизатора."
+        ],
+        [
+          "Состояние",
+          "Из pimctl: соседи PIM, многоадресные маршруты, точки рандеву и группы, к которым присоединены на каждом интерфейсе."
+        ],
+        [
+          "Свои правила",
+          "PIM и IGMP проходят на выбранных интерфейсах по правилам, которые регистрирует плагин."
+        ]
+      ],
+      "install": "Релиза у него ещё нет. До первого он устанавливается вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Обычный OPNsense: он работал на втором XGS 3300 и на XGS 136.",
+        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц.",
+        "Обновление из релиза: релиза ещё нет."
+      ]
+    },
+    "tr": {
+      "summary": "PIM-SM çok noktaya yayın yönlendiricisi pimd için bir sayfa; bir IGMP vekilinin ötesinde çok noktaya yayın yönlendirmesi gereken ağlar için.",
+      "body": [
+        "pimd 3.4.0, OPNsense'in kendi paketinden gelir; yoksa kurucu ekler; yalnızca IPv4. Interfaces sekmesi pimd'nin çalıştığı arayüzleri, her birinin TTL eşiğiyle seçer; Settings buluşma noktasını (rendezvous point) - ağlardaki her PIM yönlendiricisinde aynı olan sabit bir adres ya da aday olarak bu güvenlik duvarı.",
+        "Eklenti, seçilen her arayüzde PIM ve IGMP'yi geçiren kuralları kaydeder; bunlar asla sahibin kendi kuralları arasında olmaz. pimd, OPNsense'in hizmetlerinden biridir; configd ile başlatılır, durdurulur ve yeniden başlatılır. Varsayılan olarak kapalıdır: pimd, iki arayüzle açılıp uygulandığında çalışır."
+      ],
+      "features": [
+        [
+          "Arayüzler",
+          "pimd'nin çalıştığı her arayüz, açık ya da kapalı, TTL eşiğiyle; VLAN'lar dahil."
+        ],
+        [
+          "Buluşma noktası",
+          "Sabit bir adres ya da bootstrap yönlendiricisi seçiminde aday olarak bu güvenlik duvarı."
+        ],
+        [
+          "Durum",
+          "pimctl'den: PIM komşuları, çok noktaya yayın yolları, buluşma noktaları ve her arayüzde katılınan gruplar."
+        ],
+        [
+          "Kendi kuralları",
+          "Seçilen arayüzlerde PIM ve IGMP, eklentinin kaydettiği kurallarla geçer."
+        ]
+      ],
+      "install": "Henüz bir sürümü yok. İlk sürümüne kadar elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Sade bir OPNsense: ikinci XGS 3300'de ve XGS 136'da çalıştı.",
+        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek.",
+        "Bir sürümden güncelleme: henüz sürüm yok."
+      ]
+    }
+  }
+}

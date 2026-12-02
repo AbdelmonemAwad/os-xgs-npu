@@ -1,0 +1,271 @@
+{
+  "repo": "os-whoisonline",
+  "title": "Who Is Online",
+  "icon": "account-group",
+  "group": "reports",
+  "order": 64,
+  "menu": {
+    "xgs": "XGS: Who Is Online",
+    "own": "Reporting: Who Is Online"
+  },
+  "screenshot": null,
+  "first_release": null,
+  "text": {
+    "en": {
+      "summary": "One table of everyone connected: captive portal, OpenVPN, IPsec and WireGuard sessions side by side.",
+      "body": [
+        "Each service is read as its own page reads it, through the same configd action, so a session here is the one that page shows: the service, what the session runs through, the user, the addresses, when it started and its traffic as the service counts it. A card for each service says how many are connected through it, or that it is not running.",
+        "A captive portal login and an OpenVPN client can be disconnected from the page, by the service's own action, asked first. The page has a privilege of its own, and each service's sessions go only to a user who may open that service's own page."
+      ],
+      "features": [
+        [
+          "Four services",
+          "Captive portal, OpenVPN, IPsec and WireGuard in one grid, with search, sort and paging."
+        ],
+        [
+          "Disconnect",
+          "A portal login or an OpenVPN client; on the second XGS 3300 the last frame through the coprocessor came 0.23 to 0.27 s after it."
+        ],
+        [
+          "Who sees what",
+          "A user sees a service's sessions only when he may open that service's page, and disconnects only where he may call its disconnect."
+        ],
+        [
+          "Read when asked",
+          "When the page opens, at Refresh and after a Disconnect; configd keeps a reading 5 s."
+        ]
+      ],
+      "install": "It has no release yet. Until its first, it is installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Reporting without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "The page in a browser: its data was read on the appliances through its own API.",
+        "A portal session on the XGS 136, and its Disconnect in hardware there.",
+        "OpenVPN's TCP and IPv6 clients: only a UDP IPv4 client was tried; and a plain OPNsense.",
+        "A WireGuard peer that has gone stays a row for up to five minutes."
+      ]
+    },
+    "ar": {
+      "summary": "جدول واحد لكل المتصلين: جلسات البوابة المقيّدة وOpenVPN وIPsec وWireGuard جنبًا إلى جنب.",
+      "body": [
+        "تُقرأ كل خدمة كما تقرؤها صفحتها، عبر إجراء configd نفسه، فالجلسة هنا هي التي تعرضها تلك الصفحة: الخدمة، وما تمرّ عبره الجلسة، والمستخدم، والعناوين، ومتى بدأت، وحركتها كما تعدّها الخدمة. وبطاقة لكل خدمة تقول كم متصلًا عبرها، أو إنها لا تعمل.",
+        "ويمكن قطع تسجيل دخول في البوابة المقيّدة وعميل OpenVPN من الصفحة، بإجراء الخدمة نفسها، بعد السؤال أولًا. وللصفحة صلاحية خاصة بها، ولا تذهب جلسات خدمة إلا إلى مستخدم يحقّ له فتح صفحة تلك الخدمة."
+      ],
+      "features": [
+        [
+          "أربع خدمات",
+          "البوابة المقيّدة وOpenVPN وIPsec وWireGuard في جدول واحد، مع البحث والترتيب والتصفح."
+        ],
+        [
+          "القطع",
+          "تسجيل دخول في البوابة أو عميل OpenVPN؛ وعلى XGS 3300 الثاني جاء آخر إطار عبر المعالج المساعد بعده بـ 0.23 إلى 0.27 ثانية."
+        ],
+        [
+          "من يرى ماذا",
+          "لا يرى المستخدم جلسات خدمة إلا إذا حقّ له فتح صفحتها، ولا يقطع إلا حيث يحقّ له استدعاء القطع فيها."
+        ],
+        [
+          "تُقرأ عند الطلب",
+          "عند فتح الصفحة، وعند Refresh، وبعد القطع؛ ويحتفظ configd بالقراءة 5 ثوانٍ."
+        ]
+      ],
+      "install": "لا إصدار لها بعد. وإلى أن يصدر أولها تُثبَّت يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Reporting من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "الصفحة في المتصفح: قُرئت بياناتها على الجهازين عبر واجهتها البرمجية.",
+        "جلسة بوابة على XGS 136، وقطعها في العتاد هناك.",
+        "عملاء OpenVPN عبر TCP وIPv6: لم يُجرَّب إلا عميل UDP على IPv4؛ وOPNsense عادي.",
+        "نظير WireGuard الذي غادر يبقى صفًّا حتى خمس دقائق."
+      ]
+    },
+    "de": {
+      "summary": "Eine Tabelle aller Verbundenen: Sitzungen von Captive Portal, OpenVPN, IPsec und WireGuard nebeneinander.",
+      "body": [
+        "Jeder Dienst wird so gelesen, wie seine eigene Seite ihn liest, über dieselbe configd-Aktion, sodass eine Sitzung hier die ist, die jene Seite zeigt: der Dienst, worüber die Sitzung läuft, der Benutzer, die Adressen, wann sie begann, und ihr Verkehr, wie der Dienst ihn zählt. Eine Karte je Dienst sagt, wie viele über ihn verbunden sind oder dass er nicht läuft.",
+        "Eine Anmeldung am Captive Portal und ein OpenVPN-Client lassen sich von der Seite aus trennen, mit der eigenen Aktion des Dienstes, nach einer Rückfrage. Die Seite hat ein eigenes Recht, und die Sitzungen eines Dienstes gehen nur an einen Benutzer, der die Seite dieses Dienstes öffnen darf."
+      ],
+      "features": [
+        [
+          "Vier Dienste",
+          "Captive Portal, OpenVPN, IPsec und WireGuard in einem Raster, mit Suche, Sortierung und Seiten."
+        ],
+        [
+          "Trennen",
+          "Eine Portal-Anmeldung oder ein OpenVPN-Client; auf der zweiten XGS 3300 kam der letzte Frame durch den Koprozessor 0,23 bis 0,27 s danach."
+        ],
+        [
+          "Wer was sieht",
+          "Ein Benutzer sieht die Sitzungen eines Dienstes nur, wenn er dessen Seite öffnen darf, und trennt nur, wo er dessen Trennen aufrufen darf."
+        ],
+        [
+          "Gelesen auf Anfrage",
+          "Beim Öffnen der Seite, bei Refresh und nach einem Trennen; configd hält einen Lesevorgang 5 s."
+        ]
+      ],
+      "install": "Es hat noch kein Release. Bis zum ersten wird es von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Reporting einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Die Seite im Browser: Ihre Daten wurden auf den Appliances über ihre eigene API gelesen.",
+        "Eine Portal-Sitzung auf der XGS 136 und ihr Trennen in Hardware dort.",
+        "OpenVPN-Clients über TCP und IPv6: Nur ein UDP-IPv4-Client wurde versucht; und ein einfaches OPNsense.",
+        "Ein gegangener WireGuard-Peer bleibt bis zu fünf Minuten eine Zeile."
+      ]
+    },
+    "es": {
+      "summary": "Una tabla de todos los conectados: sesiones del portal cautivo, OpenVPN, IPsec y WireGuard una junto a otra.",
+      "body": [
+        "Cada servicio se lee como lo lee su propia página, con la misma acción de configd, así que una sesión aquí es la que muestra esa página: el servicio, aquello por lo que pasa la sesión, el usuario, las direcciones, cuándo empezó y su tráfico tal como lo cuenta el servicio. Una tarjeta por servicio dice cuántos están conectados a través de él, o que no está en marcha.",
+        "Un inicio de sesión del portal cautivo y un cliente de OpenVPN pueden desconectarse desde la página, con la propia acción del servicio, tras preguntar. La página tiene un privilegio propio, y las sesiones de cada servicio solo llegan a un usuario que puede abrir la página de ese servicio."
+      ],
+      "features": [
+        [
+          "Cuatro servicios",
+          "Portal cautivo, OpenVPN, IPsec y WireGuard en una sola cuadrícula, con búsqueda, orden y paginación."
+        ],
+        [
+          "Desconectar",
+          "Un inicio de sesión del portal o un cliente de OpenVPN; en el segundo XGS 3300 la última trama por el coprocesador llegó de 0,23 a 0,27 s después."
+        ],
+        [
+          "Quién ve qué",
+          "Un usuario ve las sesiones de un servicio solo si puede abrir su página, y desconecta solo donde puede llamar a su desconexión."
+        ],
+        [
+          "Leído al pedirlo",
+          "Al abrir la página, con Refresh y tras una desconexión; configd guarda una lectura 5 s."
+        ]
+      ],
+      "install": "Aún no tiene versión publicada. Hasta la primera se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Reporting sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "La página en un navegador: sus datos se leyeron en los equipos a través de su propia API.",
+        "Una sesión del portal en el XGS 136, y su desconexión en hardware allí.",
+        "Los clientes de OpenVPN por TCP e IPv6: solo se probó un cliente UDP con IPv4; y un OPNsense normal.",
+        "Un par de WireGuard que se ha ido sigue siendo una fila hasta cinco minutos."
+      ]
+    },
+    "fr": {
+      "summary": "Une seule table de tous les connectés : sessions du portail captif, d'OpenVPN, d'IPsec et de WireGuard côte à côte.",
+      "body": [
+        "Chaque service est lu comme sa propre page le lit, par la même action configd, si bien qu'une session ici est celle que montre cette page : le service, ce par quoi passe la session, l'utilisateur, les adresses, son début et son trafic tel que le service le compte. Une carte par service dit combien sont connectés par lui, ou qu'il ne tourne pas.",
+        "Une session du portail captif et un client OpenVPN peuvent être déconnectés depuis la page, par l'action propre du service, après confirmation. La page a un privilège à elle, et les sessions de chaque service ne vont qu'à un utilisateur autorisé à ouvrir la page de ce service."
+      ],
+      "features": [
+        [
+          "Quatre services",
+          "Portail captif, OpenVPN, IPsec et WireGuard dans une seule grille, avec recherche, tri et pagination."
+        ],
+        [
+          "Déconnecter",
+          "Une session du portail ou un client OpenVPN ; sur le second XGS 3300, la dernière trame passée par le coprocesseur est arrivée 0,23 à 0,27 s après."
+        ],
+        [
+          "Qui voit quoi",
+          "Un utilisateur ne voit les sessions d'un service que s'il peut ouvrir sa page, et ne déconnecte que là où il peut appeler sa déconnexion."
+        ],
+        [
+          "Lu à la demande",
+          "À l'ouverture de la page, sur Refresh et après une déconnexion ; configd garde une lecture 5 s."
+        ]
+      ],
+      "install": "Il n'a pas encore de version publiée. Jusqu'à la première, il s'installe à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Reporting sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "La page dans un navigateur : ses données ont été lues sur les appliances par sa propre API.",
+        "Une session du portail sur le XGS 136, et sa déconnexion en matériel là-bas.",
+        "Les clients OpenVPN en TCP et en IPv6 : seul un client UDP en IPv4 a été essayé ; et un OPNsense ordinaire.",
+        "Un pair WireGuard parti reste une ligne jusqu'à cinq minutes."
+      ]
+    },
+    "ja": {
+      "summary": "接続中の全員を 1 つの表に。キャプティブポータル、OpenVPN、IPsec、WireGuard のセッションを並べて示します。",
+      "body": [
+        "各サービスは、そのサービス自身のページと同じ configd アクションで読みます。そのため、ここでのセッションはそのページに出るものと同じです。サービス、セッションが通るもの、ユーザー、アドレス、開始時刻、サービスが数えたトラフィック。サービスごとのカードに、そこから接続している人数、または動いていないことが出ます。",
+        "キャプティブポータルのログインと OpenVPN のクライアントは、確認の後、そのサービス自身のアクションでページから切断できます。ページには専用の権限があり、各サービスのセッションは、そのサービスのページを開けるユーザーにだけ表示されます。"
+      ],
+      "features": [
+        [
+          "4 つのサービス",
+          "キャプティブポータル、OpenVPN、IPsec、WireGuard を 1 つの表で。検索、並べ替え、ページ送り付き。"
+        ],
+        [
+          "切断",
+          "ポータルのログインまたは OpenVPN のクライアント。2 台目の XGS 3300 では、コプロセッサーを通った最後のフレームはその 0.23 から 0.27 秒後でした。"
+        ],
+        [
+          "誰が何を見るか",
+          "サービスのセッションは、そのページを開けるユーザーにだけ見え、切断はそのサービスの切断を呼べる場合だけです。"
+        ],
+        [
+          "必要なときに読む",
+          "ページを開いたとき、Refresh のとき、切断の後。configd は読み取り結果を 5 秒保持します。"
+        ]
+      ],
+      "install": "まだリリースはありません。最初のリリースまでは、XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールします。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Reporting の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "ブラウザーでのページ: データはアプライアンス上でページ自身の API から読みました。",
+        "XGS 136 でのポータルのセッションと、そこでのハードウェア上の切断。",
+        "OpenVPN の TCP と IPv6 のクライアント: 試したのは UDP の IPv4 クライアントだけです。通常の OPNsense も未実施です。",
+        "去った WireGuard ピアは最大 5 分間、行として残ります。"
+      ]
+    },
+    "ru": {
+      "summary": "Одна таблица всех подключённых: сеансы captive portal, OpenVPN, IPsec и WireGuard рядом друг с другом.",
+      "body": [
+        "Каждая служба читается так, как её читает её собственная страница, тем же действием configd, поэтому сеанс здесь - тот же, что показывает та страница: служба, через что идёт сеанс, пользователь, адреса, когда он начался и его трафик, как его считает служба. Карточка для каждой службы говорит, сколько подключено через неё, или что она не работает.",
+        "Вход в captive portal и клиента OpenVPN можно отключить со страницы собственным действием службы, после подтверждения. У страницы своя привилегия, и сеансы каждой службы видит только пользователь, которому можно открыть страницу этой службы."
+      ],
+      "features": [
+        [
+          "Четыре службы",
+          "Captive portal, OpenVPN, IPsec и WireGuard в одной таблице, с поиском, сортировкой и страницами."
+        ],
+        [
+          "Отключение",
+          "Вход в портал или клиент OpenVPN; на втором XGS 3300 последний кадр через сопроцессор прошёл через 0,23-0,27 с после него."
+        ],
+        [
+          "Кто что видит",
+          "Пользователь видит сеансы службы, только если ему можно открыть её страницу, и отключает только там, где ему можно вызвать её отключение."
+        ],
+        [
+          "Чтение по запросу",
+          "При открытии страницы, по Refresh и после отключения; configd хранит прочитанное 5 с."
+        ]
+      ],
+      "install": "Релиза у него ещё нет. До первого он устанавливается вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Reporting без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Страница в браузере: её данные читались на устройствах через её собственный API.",
+        "Сеанс портала на XGS 136 и его отключение в аппаратуре там.",
+        "Клиенты OpenVPN по TCP и IPv6: пробовался только клиент UDP по IPv4; и обычный OPNsense.",
+        "Ушедший пир WireGuard остаётся строкой до пяти минут."
+      ]
+    },
+    "tr": {
+      "summary": "Bağlı herkesin tek bir tablosu: captive portal, OpenVPN, IPsec ve WireGuard oturumları yan yana.",
+      "body": [
+        "Her hizmet, kendi sayfasının okuduğu gibi, aynı configd eylemiyle okunur; böylece buradaki bir oturum o sayfanın gösterdiğinin aynısıdır: hizmet, oturumun üzerinden geçtiği şey, kullanıcı, adresler, ne zaman başladığı ve hizmetin saydığı haliyle trafiği. Her hizmet için bir kart, onun üzerinden kaç kişinin bağlı olduğunu ya da hizmetin çalışmadığını söyler.",
+        "Bir captive portal oturumu ve bir OpenVPN istemcisi, hizmetin kendi eylemiyle, önce sorularak sayfadan bağlantısı kesilebilir. Sayfanın kendi yetkisi vardır ve her hizmetin oturumları yalnızca o hizmetin sayfasını açabilen kullanıcıya gider."
+      ],
+      "features": [
+        [
+          "Dört hizmet",
+          "Captive portal, OpenVPN, IPsec ve WireGuard tek bir tabloda; arama, sıralama ve sayfalama ile."
+        ],
+        [
+          "Bağlantıyı kes",
+          "Bir portal oturumu ya da bir OpenVPN istemcisi; ikinci XGS 3300'de yardımcı işlemciden geçen son çerçeve 0,23-0,27 s sonra geldi."
+        ],
+        [
+          "Kim neyi görür",
+          "Bir kullanıcı bir hizmetin oturumlarını yalnızca sayfasını açabiliyorsa görür ve yalnızca kesme eylemini çağırabildiği yerde keser."
+        ],
+        [
+          "İstenince okunur",
+          "Sayfa açıldığında, Refresh'te ve bir kesmeden sonra; configd bir okumayı 5 s tutar."
+        ]
+      ],
+      "install": "Henüz bir sürümü yok. İlk sürümüne kadar elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Reporting altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Tarayıcıda sayfa: verileri cihazlarda kendi API'si üzerinden okundu.",
+        "XGS 136'da bir portal oturumu ve oradaki donanımda kesilmesi.",
+        "OpenVPN'in TCP ve IPv6 istemcileri: yalnızca bir UDP IPv4 istemcisi denendi; ve sade bir OPNsense.",
+        "Ayrılmış bir WireGuard eşi beş dakikaya kadar bir satır olarak kalır."
+      ]
+    }
+  }
+}

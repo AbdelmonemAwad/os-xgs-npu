@@ -95,6 +95,97 @@ plugins beside it are each in a repository of their own, and each installs on it
     Which of the kernel's crypto drivers encrypts the IPsec tunnels the host carries itself:
     AES-NI, OpenSSL's, or both.
 
+-   :material-sort-variant: **[os-trafficpriority](/plugins/os-trafficpriority/)**
+
+    ---
+
+    Priority for chosen traffic - voice, games, the firewall's own management - marked with a DSCP
+    by pf and, on an XGS 3300, given a queue of its own in the switch.
+
+-   :material-shape-outline: **[os-appcontrol](/plugins/os-appcontrol/)**
+
+    ---
+
+    Names each connection's application with nDPI and acts on it: pf tables for rules and gateways,
+    blocking, and Suricata rules.
+
+-   :material-badge-account-horizontal-outline: **[os-useridentity](/plugins/os-useridentity/)**
+
+    ---
+
+    Who is behind an address: logons from the domain controllers, RADIUS accounting and the captive
+    portal, kept as pf tables per group and per user.
+
+-   :material-timer-sand: **[os-quota](/plugins/os-quota/)**
+
+    ---
+
+    Time and volume quotas per host, user or group, counted from pf with what the coprocessor
+    forwards, and a block at the limit.
+
+-   :material-wall-fire: **[os-modsecurity](/plugins/os-modsecurity/)**
+
+    ---
+
+    A web application firewall in front of the sites published through the firewall: Apache with
+    ModSecurity and the OWASP Core Rule Set.
+
+-   :material-clipboard-check-outline: **[os-configaudit](/plugins/os-configaudit/)**
+
+    ---
+
+    A checklist run against the firewall's configuration - rules, NAT, administration, passwords -
+    with a score and a link to the page that fixes each finding.
+
+-   :material-account-group: **[os-whoisonline](/plugins/os-whoisonline/)**
+
+    ---
+
+    One table of everyone connected: captive portal, OpenVPN, IPsec and WireGuard sessions side by
+    side.
+
+-   :material-file-cancel-outline: **[os-filetypes](/plugins/os-filetypes/)**
+
+    ---
+
+    A policy for file types - allowed, logged or blocked by type - written as Suricata rules for
+    OPNsense's Intrusion Detection.
+
+-   :material-wifi-cog: **[os-hotspotpolicy](/plugins/os-hotspotpolicy/)**
+
+    ---
+
+    One policy for each captive portal zone: where its logged-in clients may go, how fast each may
+    download and upload, and whether Suricata inspects them.
+
+-   :material-broadcast: **[os-pimd](/plugins/os-pimd/)**
+
+    ---
+
+    A page for pimd, the PIM-SM multicast router, for networks that need multicast routing beyond an
+    IGMP proxy.
+
+-   :material-chart-timeline-variant: **[os-sflow](/plugins/os-sflow/)**
+
+    ---
+
+    The interfaces' counters sent to up to two collectors as sFlow version 5 counter samples, with
+    what the coprocessor forwards counted in.
+
+-   :material-remote-desktop: **[os-clientless](/plugins/os-clientless/)**
+
+    ---
+
+    The members of one OPNsense group signed in to Apache Guacamole from a browser, with nothing to
+    install, by the firewall's own authentication servers.
+
+-   :material-access-point-network: **[os-openwisp](/plugins/os-openwisp/)**
+
+    ---
+
+    The access points of an OpenWISP server run elsewhere - their health, their configuration's
+    state and their Wi-Fi clients - shown in OPNsense.
+
 </div>
 
 ## How it is run

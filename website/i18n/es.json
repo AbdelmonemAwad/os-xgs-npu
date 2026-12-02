@@ -298,6 +298,71 @@
         "name": "os-fallbackcrypto",
         "text": "Elige qué controlador criptográfico del kernel cifra IPsec en el host: AES-NI, el de OpenSSL o ambos.",
         "link": "/es/plugins/os-fallbackcrypto/"
+      },
+      {
+        "name": "os-trafficpriority",
+        "text": "Prioridad para el tráfico elegido - voz, juegos, la gestión del propio cortafuegos -, marcado con un DSCP por pf y, en un XGS 3300, con una cola propia en el switch.",
+        "link": "/es/plugins/os-trafficpriority/"
+      },
+      {
+        "name": "os-appcontrol",
+        "text": "Nombra la aplicación de cada conexión con nDPI y actúa en consecuencia: tablas de pf para reglas y pasarelas, bloqueo y reglas de Suricata.",
+        "link": "/es/plugins/os-appcontrol/"
+      },
+      {
+        "name": "os-useridentity",
+        "text": "Quién está detrás de una dirección: inicios de sesión de los controladores de dominio, contabilidad RADIUS y el portal cautivo, guardados como tablas de pf por grupo y por usuario.",
+        "link": "/es/plugins/os-useridentity/"
+      },
+      {
+        "name": "os-quota",
+        "text": "Cuotas de tiempo y de volumen por host, usuario o grupo, contadas desde pf con lo que reenvía el coprocesador, y un bloqueo al llegar al límite.",
+        "link": "/es/plugins/os-quota/"
+      },
+      {
+        "name": "os-modsecurity",
+        "text": "Un cortafuegos de aplicaciones web delante de los sitios publicados a través del cortafuegos: Apache con ModSecurity y el OWASP Core Rule Set.",
+        "link": "/es/plugins/os-modsecurity/"
+      },
+      {
+        "name": "os-configaudit",
+        "text": "Una lista de comprobación de la configuración del cortafuegos - reglas, NAT, administración, contraseñas - con una puntuación y un enlace a la página que corrige cada hallazgo.",
+        "link": "/es/plugins/os-configaudit/"
+      },
+      {
+        "name": "os-whoisonline",
+        "text": "Una tabla de todos los conectados: sesiones del portal cautivo, OpenVPN, IPsec y WireGuard una junto a otra.",
+        "link": "/es/plugins/os-whoisonline/"
+      },
+      {
+        "name": "os-filetypes",
+        "text": "Una política para tipos de archivo - permitidos, registrados o bloqueados según el tipo - escrita como reglas de Suricata para la Intrusion Detection de OPNsense.",
+        "link": "/es/plugins/os-filetypes/"
+      },
+      {
+        "name": "os-hotspotpolicy",
+        "text": "Una política para cada zona del portal cautivo: adónde pueden ir sus clientes conectados, a qué velocidad puede descargar y subir cada uno, y si Suricata los inspecciona.",
+        "link": "/es/plugins/os-hotspotpolicy/"
+      },
+      {
+        "name": "os-pimd",
+        "text": "Una página para pimd, el router multicast PIM-SM, para redes que necesitan enrutamiento multicast más allá de un proxy IGMP.",
+        "link": "/es/plugins/os-pimd/"
+      },
+      {
+        "name": "os-sflow",
+        "text": "Los contadores de las interfaces, enviados a un máximo de dos colectores como muestras de contadores de sFlow versión 5, con lo que reenvía el coprocesador incluido.",
+        "link": "/es/plugins/os-sflow/"
+      },
+      {
+        "name": "os-clientless",
+        "text": "Los miembros de un grupo de OPNsense entran en Apache Guacamole desde un navegador, sin instalar nada, con los propios servidores de autenticación del cortafuegos.",
+        "link": "/es/plugins/os-clientless/"
+      },
+      {
+        "name": "os-openwisp",
+        "text": "Los puntos de acceso de un servidor OpenWISP que funciona en otro lugar - su salud, el estado de su configuración y sus clientes Wi-Fi - mostrados en OPNsense.",
+        "link": "/es/plugins/os-openwisp/"
       }
     ],
     "more": "Proyecto (en inglés)",
@@ -311,6 +376,8 @@
       "appliance": "Hardware del equipo",
       "system": "Sistema",
       "protection": "Protección",
+      "access": "Usuarios y acceso",
+      "network": "Red",
       "reports": "Informes",
       "language": "Idioma",
       "look": "Aspecto"
@@ -328,6 +395,7 @@
     "not_tested": "Límites, y lo que aún no se ha probado",
     "repository": "Repositorio",
     "first_release": "Primera versión",
+    "no_release": "ninguna aún",
     "releases": "Versiones"
   },
   "story": {

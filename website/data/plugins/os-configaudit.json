@@ -1,0 +1,271 @@
+{
+  "repo": "os-configaudit",
+  "title": "Configuration Audit",
+  "icon": "clipboard-check-outline",
+  "group": "system",
+  "order": 63,
+  "menu": {
+    "xgs": "XGS: Configuration Audit",
+    "own": "System: Configuration Audit"
+  },
+  "screenshot": null,
+  "first_release": null,
+  "text": {
+    "en": {
+      "summary": "A checklist run against the firewall's configuration - rules, NAT, administration, passwords - with a score and a link to the page that fixes each finding.",
+      "body": [
+        "The audit reads /conf/config.xml, never writing it, against 26 checks in five groups: rules, NAT, administration, users and passwords, and - where os-xgs-npu is installed - two of its settings. Each finding names its check, the object it is about and the OPNsense page that fixes it, with what it means and what to do.",
+        "It runs from the page and once a night at 03:30, so the page opens on a fresh result. A high finding the run before did not have is a notice in OPNsense's status until it is fixed or accepted. A finding made on purpose - SSH on a management network, say - can be accepted with a description, and leaves the score."
+      ],
+      "features": [
+        [
+          "Score",
+          "100 less 15 points for each high finding, 5 for each medium and 1 for each low, never under 0."
+        ],
+        [
+          "A link for each finding",
+          "To the OPNsense page that fixes it, shown only to a user who may open that page."
+        ],
+        [
+          "Accepted",
+          "Findings made on purpose, listed apart and out of the score; deleting the row counts one again."
+        ],
+        [
+          "Nightly run",
+          "At 03:30 by cron, turned off in Settings, where interfaces facing outside and a password's age are set too."
+        ]
+      ],
+      "install": "It has no release yet. Until its first, it is installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under System without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "The page in a browser: the plugin ran on the second XGS 3300 and the XGS 136, and its page's API was read there.",
+        "A plain OPNsense: not installed on one yet.",
+        "The services of other plugins, such as UPnP and SNMP.",
+        "Rules a plugin registers itself, and OPNsense's automatic rules, are not in config.xml and are not judged."
+      ]
+    },
+    "ar": {
+      "summary": "قائمة فحص تُشغَّل على إعدادات الجدار الناري - القواعد وNAT والإدارة وكلمات المرور - مع درجة، ورابط إلى الصفحة التي تصلح كل ملاحظة.",
+      "body": [
+        "يقرأ التدقيق الملف ‎/conf/config.xml دون أن يكتبه أبدًا، ويفحصه بـ 26 فحصًا في خمس مجموعات: القواعد، وNAT، والإدارة، والمستخدمون وكلمات المرور، و - حيث يكون os-xgs-npu مثبّتًا - اثنان من إعداداته. وكل ملاحظة تسمّي فحصها، والعنصر الذي تخصّه، وصفحة OPNsense التي تصلحها، مع معناها وما يُفعل.",
+        "ويعمل من الصفحة، ومرة كل ليلة في 03:30، فتُفتح الصفحة على نتيجة حديثة. والملاحظة العالية الخطورة التي لم تكن في التشغيل السابق تصير إشعارًا في حالة OPNsense حتى تُصلح أو تُقبل. والملاحظة المقصودة - SSH على شبكة إدارة مثلًا - يمكن قبولها مع وصف، فتخرج من الدرجة."
+      ],
+      "features": [
+        [
+          "الدرجة",
+          "100 ناقص 15 نقطة لكل ملاحظة عالية، و5 لكل متوسطة، و1 لكل منخفضة، ولا تنزل تحت 0."
+        ],
+        [
+          "رابط لكل ملاحظة",
+          "إلى صفحة OPNsense التي تصلحها، ولا يُعرض إلا لمستخدم يحقّ له فتح تلك الصفحة."
+        ],
+        [
+          "المقبولة",
+          "الملاحظات المقصودة، في قائمة منفصلة وخارج الدرجة؛ وحذف الصف يعيد عدّها."
+        ],
+        [
+          "التشغيل الليلي",
+          "في 03:30 عبر cron، ويُعطَّل في Settings، حيث تُضبط أيضًا الواجهات المواجهة للخارج وعمر كلمة المرور."
+        ]
+      ],
+      "install": "لا إصدار لها بعد. وإلى أن يصدر أولها تُثبَّت يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت System من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136، وقُرئت واجهة صفحتها البرمجية هناك.",
+        "OPNsense عادي: لم تُثبَّت عليه بعد.",
+        "خدمات الإضافات الأخرى، مثل UPnP وSNMP.",
+        "القواعد التي تسجّلها إضافة بنفسها، والقواعد التلقائية في OPNsense، ليست في config.xml ولا يُحكم عليها."
+      ]
+    },
+    "de": {
+      "summary": "Eine Checkliste für die Konfiguration der Firewall - Regeln, NAT, Verwaltung, Passwörter - mit einer Punktzahl und einem Link zur Seite, die jeden Befund behebt.",
+      "body": [
+        "Die Prüfung liest /conf/config.xml, ohne es je zu schreiben, gegen 26 Prüfungen in fünf Gruppen: Regeln, NAT, Verwaltung, Benutzer und Passwörter sowie - wo os-xgs-npu installiert ist - zwei seiner Einstellungen. Jeder Befund nennt seine Prüfung, das betroffene Objekt und die OPNsense-Seite, die ihn behebt, mit seiner Bedeutung und dem, was zu tun ist.",
+        "Sie läuft von der Seite aus und jede Nacht um 03:30, sodass die Seite mit einem frischen Ergebnis öffnet. Ein hoher Befund, den der vorige Lauf nicht hatte, wird zu einem Hinweis im Status von OPNsense, bis er behoben oder akzeptiert ist. Ein absichtlicher Befund - SSH in einem Verwaltungsnetz etwa - kann mit einer Beschreibung akzeptiert werden und zählt dann nicht mehr zur Punktzahl."
+      ],
+      "features": [
+        [
+          "Punktzahl",
+          "100 minus 15 Punkte je hohem, 5 je mittlerem und 1 je niedrigem Befund, nie unter 0."
+        ],
+        [
+          "Ein Link je Befund",
+          "Zur OPNsense-Seite, die ihn behebt, nur einem Benutzer gezeigt, der diese Seite öffnen darf."
+        ],
+        [
+          "Akzeptiert",
+          "Absichtliche Befunde, getrennt aufgeführt und außerhalb der Punktzahl; das Löschen der Zeile zählt einen wieder."
+        ],
+        [
+          "Nächtlicher Lauf",
+          "Um 03:30 per cron, abschaltbar in Settings, wo auch nach außen gerichtete Schnittstellen und das Alter eines Passworts eingestellt werden."
+        ]
+      ],
+      "install": "Es hat noch kein Release. Bis zum ersten wird es von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter System einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300 und der XGS 136, und die API seiner Seite wurde dort gelesen.",
+        "Ein einfaches OPNsense: noch auf keinem installiert.",
+        "Die Dienste anderer Plugins, etwa UPnP und SNMP.",
+        "Regeln, die ein Plugin selbst registriert, und die automatischen Regeln von OPNsense stehen nicht in config.xml und werden nicht beurteilt."
+      ]
+    },
+    "es": {
+      "summary": "Una lista de comprobación de la configuración del cortafuegos - reglas, NAT, administración, contraseñas - con una puntuación y un enlace a la página que corrige cada hallazgo.",
+      "body": [
+        "La auditoría lee /conf/config.xml, sin escribirlo nunca, con 26 comprobaciones en cinco grupos: reglas, NAT, administración, usuarios y contraseñas, y - donde está instalado os-xgs-npu - dos de sus ajustes. Cada hallazgo nombra su comprobación, el objeto al que se refiere y la página de OPNsense que lo corrige, con lo que significa y qué hacer.",
+        "Se ejecuta desde la página y cada noche a las 03:30, así que la página se abre con un resultado reciente. Un hallazgo alto que la ejecución anterior no tenía es un aviso en el estado de OPNsense hasta que se corrige o se acepta. Un hallazgo hecho a propósito - SSH en una red de gestión, por ejemplo - puede aceptarse con una descripción y deja de contar en la puntuación."
+      ],
+      "features": [
+        [
+          "Puntuación",
+          "100 menos 15 puntos por cada hallazgo alto, 5 por cada medio y 1 por cada bajo, nunca por debajo de 0."
+        ],
+        [
+          "Un enlace por hallazgo",
+          "A la página de OPNsense que lo corrige, mostrado solo a un usuario que puede abrir esa página."
+        ],
+        [
+          "Aceptados",
+          "Los hallazgos hechos a propósito, aparte y fuera de la puntuación; borrar la fila vuelve a contarlo."
+        ],
+        [
+          "Ejecución nocturna",
+          "A las 03:30 por cron, desactivable en Settings, donde también se ajustan las interfaces que dan al exterior y la edad de una contraseña."
+        ]
+      ],
+      "install": "Aún no tiene versión publicada. Hasta la primera se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo System sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "La página en un navegador: el plugin funcionó en el segundo XGS 3300 y el XGS 136, y allí se leyó la API de su página.",
+        "Un OPNsense normal: aún no instalado en ninguno.",
+        "Los servicios de otros plugins, como UPnP y SNMP.",
+        "Las reglas que registra un plugin por sí mismo, y las reglas automáticas de OPNsense, no están en config.xml y no se juzgan."
+      ]
+    },
+    "fr": {
+      "summary": "Une liste de contrôle passée sur la configuration du pare-feu - règles, NAT, administration, mots de passe - avec un score et un lien vers la page qui corrige chaque constat.",
+      "body": [
+        "L'audit lit /conf/config.xml, sans jamais l'écrire, avec 26 contrôles en cinq groupes : règles, NAT, administration, utilisateurs et mots de passe, et - là où os-xgs-npu est installé - deux de ses réglages. Chaque constat nomme son contrôle, l'objet qu'il concerne et la page d'OPNsense qui le corrige, avec ce qu'il signifie et ce qu'il faut faire.",
+        "Il tourne depuis la page et chaque nuit à 03:30, si bien que la page s'ouvre sur un résultat récent. Un constat élevé que le passage précédent n'avait pas devient une notification dans l'état d'OPNsense jusqu'à ce qu'il soit corrigé ou accepté. Un constat voulu - SSH sur un réseau d'administration, par exemple - peut être accepté avec une description, et sort du score."
+      ],
+      "features": [
+        [
+          "Score",
+          "100 moins 15 points par constat élevé, 5 par moyen et 1 par faible, jamais sous 0."
+        ],
+        [
+          "Un lien par constat",
+          "Vers la page d'OPNsense qui le corrige, montré seulement à un utilisateur autorisé à ouvrir cette page."
+        ],
+        [
+          "Acceptés",
+          "Les constats voulus, listés à part et hors du score ; supprimer la ligne le compte de nouveau."
+        ],
+        [
+          "Passage nocturne",
+          "À 03:30 par cron, désactivable dans Settings, où se règlent aussi les interfaces tournées vers l'extérieur et l'âge d'un mot de passe."
+        ]
+      ],
+      "install": "Il n'a pas encore de version publiée. Jusqu'à la première, il s'installe à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous System sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "La page dans un navigateur : le plugin a tourné sur le second XGS 3300 et le XGS 136, et l'API de sa page y a été lue.",
+        "Un OPNsense ordinaire : pas encore installé sur un.",
+        "Les services d'autres plugins, comme UPnP et SNMP.",
+        "Les règles qu'un plugin enregistre lui-même, et les règles automatiques d'OPNsense, ne sont pas dans config.xml et ne sont pas jugées."
+      ]
+    },
+    "ja": {
+      "summary": "ファイアウォールの設定 (ルール、NAT、管理、パスワード) に対するチェックリスト。スコアと、各指摘を直すページへのリンクを示します。",
+      "body": [
+        "監査は /conf/config.xml を読むだけで決して書かず、5 つのグループの 26 項目で確認します。ルール、NAT、管理、ユーザーとパスワード、そして os-xgs-npu があればその設定 2 つです。各指摘は、チェック項目、対象のオブジェクト、それを直す OPNsense のページを示し、意味と対処も添えます。",
+        "ページから実行でき、毎晩 03:30 にも実行されるので、ページを開くと新しい結果が見られます。前回なかった重大度の高い指摘は、直すか受け入れるまで OPNsense のステータスに通知として出ます。意図した設定 (たとえば管理用ネットワークでの SSH) の指摘は、説明を付けて受け入れることができ、スコアから外れます。"
+      ],
+      "features": [
+        [
+          "スコア",
+          "100 から、高の指摘ごとに 15 点、中ごとに 5 点、低ごとに 1 点を引きます。0 未満にはなりません。"
+        ],
+        [
+          "指摘ごとのリンク",
+          "それを直す OPNsense のページへのリンク。そのページを開けるユーザーにだけ表示します。"
+        ],
+        [
+          "受け入れ済み",
+          "意図した指摘は別に一覧され、スコアに含まれません。行を削除すると再び数えます。"
+        ],
+        [
+          "夜間の実行",
+          "cron で 03:30 に実行。Settings でオフにでき、外向きのインターフェイスやパスワードの経過日数もそこで設定します。"
+        ]
+      ],
+      "install": "まだリリースはありません。最初のリリースまでは、XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールします。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ System の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "ブラウザーでのページ: プラグインは 2 台目の XGS 3300 と XGS 136 で動かし、ページの API をそこで読みました。",
+        "通常の OPNsense: まだインストールしていません。",
+        "UPnP や SNMP など、ほかのプラグインのサービス。",
+        "プラグインが自分で登録するルールと OPNsense の自動ルールは config.xml にないため、判定しません。"
+      ]
+    },
+    "ru": {
+      "summary": "Контрольный список для конфигурации межсетевого экрана - правила, NAT, администрирование, пароли - с оценкой и ссылкой на страницу, где исправляется каждая находка.",
+      "body": [
+        "Аудит читает /conf/config.xml, никогда его не записывая, по 26 проверкам в пяти группах: правила, NAT, администрирование, пользователи и пароли и - где установлен os-xgs-npu - две его настройки. Каждая находка называет свою проверку, объект, к которому относится, и страницу OPNsense, где она исправляется, с тем, что она значит и что делать.",
+        "Он запускается со страницы и каждую ночь в 03:30, так что страница открывается со свежим результатом. Высокая находка, которой не было в предыдущем запуске, становится уведомлением в статусе OPNsense, пока её не исправят или не примут. Находку, сделанную намеренно - например SSH в сети управления, - можно принять с описанием, и она выходит из оценки."
+      ],
+      "features": [
+        [
+          "Оценка",
+          "100 минус 15 баллов за каждую высокую находку, 5 за среднюю и 1 за низкую, никогда не ниже 0."
+        ],
+        [
+          "Ссылка для каждой находки",
+          "На страницу OPNsense, где она исправляется; показывается только пользователю, которому можно открыть эту страницу."
+        ],
+        [
+          "Принятые",
+          "Намеренные находки - отдельным списком и вне оценки; удаление строки снова учитывает находку."
+        ],
+        [
+          "Ночной запуск",
+          "В 03:30 через cron, отключается в Settings, где также задаются внешние интерфейсы и возраст пароля."
+        ]
+      ],
+      "install": "Релиза у него ещё нет. До первого он устанавливается вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в System без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Страница в браузере: плагин работал на втором XGS 3300 и на XGS 136, и там читался API его страницы.",
+        "Обычный OPNsense: пока ни на один не устанавливался.",
+        "Службы других плагинов, например UPnP и SNMP.",
+        "Правила, которые плагин регистрирует сам, и автоматические правила OPNsense не входят в config.xml и не оцениваются."
+      ]
+    },
+    "tr": {
+      "summary": "Güvenlik duvarının yapılandırmasına uygulanan bir denetim listesi - kurallar, NAT, yönetim, parolalar -; bir puan ve her bulguyu düzelten sayfaya bir bağlantıyla.",
+      "body": [
+        "Denetim /conf/config.xml'i asla yazmadan okur ve beş gruptaki 26 denetimle sınar: kurallar, NAT, yönetim, kullanıcılar ve parolalar ve - os-xgs-npu yüklüyse - onun iki ayarı. Her bulgu denetimini, ilgili olduğu nesneyi ve onu düzelten OPNsense sayfasını; ne anlama geldiği ve ne yapılacağıyla birlikte söyler.",
+        "Sayfadan ve her gece 03:30'da çalışır; böylece sayfa taze bir sonuçla açılır. Önceki çalıştırmada olmayan yüksek bir bulgu, düzeltilene ya da kabul edilene kadar OPNsense'in durumunda bir bildirim olur. Bilerek yapılmış bir bulgu - örneğin bir yönetim ağında SSH - bir açıklamayla kabul edilebilir ve puanın dışında kalır."
+      ],
+      "features": [
+        [
+          "Puan",
+          "100 eksi her yüksek bulgu için 15, her orta için 5 ve her düşük için 1 puan; asla 0'ın altına inmez."
+        ],
+        [
+          "Her bulgu için bir bağlantı",
+          "Onu düzelten OPNsense sayfasına; yalnızca o sayfayı açabilen kullanıcıya gösterilir."
+        ],
+        [
+          "Kabul edilenler",
+          "Bilerek yapılmış bulgular, ayrı listelenir ve puanın dışındadır; satırı silmek onu yeniden saydırır."
+        ],
+        [
+          "Gece çalıştırması",
+          "cron ile 03:30'da; Settings'te kapatılır, dışa bakan arayüzler ve bir parolanın yaşı da orada ayarlanır."
+        ]
+      ],
+      "install": "Henüz bir sürümü yok. İlk sürümüne kadar elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken System altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de ve XGS 136'da çalıştı, sayfasının API'si orada okundu.",
+        "Sade bir OPNsense: henüz hiçbirine kurulmadı.",
+        "UPnP ve SNMP gibi diğer eklentilerin hizmetleri.",
+        "Bir eklentinin kendisinin kaydettiği kurallar ve OPNsense'in otomatik kuralları config.xml'de değildir ve değerlendirilmez."
+      ]
+    }
+  }
+}

@@ -99,6 +99,95 @@ ARMADA و`octep` لـ OCTEON TX، وإضافة OPNsense من حولهما. وا�
     اختيار مُشغِّل التشفير في النواة الذي يُشفِّر أنفاق IPsec التي يحملها المضيف بنفسه: AES-NI، أو
     مُشغِّل OpenSSL، أو الاثنين معاً.
 
+-   :material-sort-variant: **[os-trafficpriority](/ar/plugins/os-trafficpriority/)**
+
+    ---
+
+    أولوية لحركة مختارة - الصوت والألعاب وإدارة الجدار الناري نفسه - تُعلَّم بقيمة DSCP عبر pf،
+    وتُعطى على XGS 3300 طابورًا خاصًّا بها في المبدّل.
+
+-   :material-shape-outline: **[os-appcontrol](/ar/plugins/os-appcontrol/)**
+
+    ---
+
+    تسمّي تطبيق كل اتصال بمكتبة nDPI وتتصرّف بناءً عليه: جداول pf للقواعد والبوابات، والحظر، وقواعد
+    Suricata.
+
+-   :material-badge-account-horizontal-outline: **[os-useridentity](/ar/plugins/os-useridentity/)**
+
+    ---
+
+    من وراء العنوان: تسجيلات الدخول من وحدات التحكم بالمجال، ومحاسبة RADIUS، والبوابة المقيّدة،
+    محفوظةً في جداول pf لكل مجموعة ولكل مستخدم.
+
+-   :material-timer-sand: **[os-quota](/ar/plugins/os-quota/)**
+
+    ---
+
+    حصص وقت وحجم لكل مضيف أو مستخدم أو مجموعة، تُعدّ من pf مع ما يمرّره المعالج المساعد، وحظر عند
+    الحدّ.
+
+-   :material-wall-fire: **[os-modsecurity](/ar/plugins/os-modsecurity/)**
+
+    ---
+
+    جدار حماية لتطبيقات الويب أمام المواقع المنشورة عبر الجدار الناري: Apache مع ModSecurity ومجموعة
+    قواعد OWASP Core Rule Set.
+
+-   :material-clipboard-check-outline: **[os-configaudit](/ar/plugins/os-configaudit/)**
+
+    ---
+
+    قائمة فحص تُشغَّل على إعدادات الجدار الناري - القواعد وNAT والإدارة وكلمات المرور - مع درجة،
+    ورابط إلى الصفحة التي تصلح كل ملاحظة.
+
+-   :material-account-group: **[os-whoisonline](/ar/plugins/os-whoisonline/)**
+
+    ---
+
+    جدول واحد لكل المتصلين: جلسات البوابة المقيّدة وOpenVPN وIPsec وWireGuard جنبًا إلى جنب.
+
+-   :material-file-cancel-outline: **[os-filetypes](/ar/plugins/os-filetypes/)**
+
+    ---
+
+    سياسة لأنواع الملفات - مسموحة أو مسجّلة أو محظورة بحسب النوع - تُكتب قواعدَ Suricata لنظام كشف
+    التسلل في OPNsense.
+
+-   :material-wifi-cog: **[os-hotspotpolicy](/ar/plugins/os-hotspotpolicy/)**
+
+    ---
+
+    سياسة واحدة لكل منطقة في البوابة المقيّدة: إلى أين يذهب عملاؤها بعد الدخول، وبأيّ سرعة يُنزّل
+    كلٌّ منهم ويرفع، وهل يفحصهم Suricata.
+
+-   :material-broadcast: **[os-pimd](/ar/plugins/os-pimd/)**
+
+    ---
+
+    صفحة لـ pimd، موجّه البث المتعدد PIM-SM، للشبكات التي تحتاج توجيه بث متعدد أبعد من وكيل IGMP.
+
+-   :material-chart-timeline-variant: **[os-sflow](/ar/plugins/os-sflow/)**
+
+    ---
+
+    عدّادات الواجهات تُرسَل إلى جامعَين على الأكثر عيّناتِ عدّادات بصيغة sFlow الإصدار 5، ومعها ما
+    يمرّره المعالج المساعد.
+
+-   :material-remote-desktop: **[os-clientless](/ar/plugins/os-clientless/)**
+
+    ---
+
+    أعضاء مجموعة واحدة في OPNsense يدخلون Apache Guacamole من المتصفح، دون تثبيت شيء، عبر خوادم
+    المصادقة الخاصة بالجدار الناري.
+
+-   :material-access-point-network: **[os-openwisp](/ar/plugins/os-openwisp/)**
+
+    ---
+
+    نقاط الوصول في خادم OpenWISP يعمل في مكان آخر - صحتها وحالة إعدادها وعملاء Wi-Fi عليها - معروضةً
+    في OPNsense.
+
 </div>
 
 ## كيف يُدار

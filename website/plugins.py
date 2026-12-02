@@ -16,12 +16,14 @@ A file, checked here before anything is written (DataError names the file and th
     repo           the repository's name under AbdelmonemAwad, and the file's own name
     title          its name, as its page in the menu has it; no leading "The"
     icon           a Material Design Icons name without "material-", one of the theme's own
-    group          appliance, system, protection, reports, language or look - the list's sections
-    order          its place in the XGS menu (50-58), 90 and up for one with no page of its own
+    group          appliance, system, protection, access, network, reports, language or look - the
+                   list's sections
+    order          its place in the XGS menu (47-72), 90 and up for one with no page of its own
     menu           {"xgs": where its page is with os-xgs-npu, "own": where without}, or null
     screenshot     {"en": a path under docs/images/, and the other languages' own where there is
                    one}, or null; a picture not in the repository yet is left out, with a warning
-    first_release  the day of its first release, YYYY-MM-DD
+    first_release  the day of its first release, YYYY-MM-DD, or null while it has none: the page then
+                   says so, and links to the repository alone
     text           for each of en, ar, de, es, fr, ja, ru, tr: summary (a sentence), body (two to
                    four paragraphs), features ([title, text] pairs), install (a paragraph) and
                    not_tested (a list, empty when nothing is left); each language as many of each
@@ -41,7 +43,7 @@ GH = 'https://github.com/AbdelmonemAwad/os-xgs-npu'
 OWNER = 'https://github.com/AbdelmonemAwad/'
 LANGS = ('en', 'ar', 'de', 'es', 'fr', 'ja', 'ru', 'tr')
 # The list's sections, in its order.
-GROUPS = ('appliance', 'system', 'protection', 'reports', 'language', 'look')
+GROUPS = ('appliance', 'system', 'protection', 'access', 'network', 'reports', 'language', 'look')
 KEYS = ('repo', 'title', 'icon', 'group', 'order', 'menu', 'screenshot', 'first_release', 'text')
 TEXT = ('summary', 'body', 'features', 'install', 'not_tested')
 PICTURES = ('.png', '.jpg', '.jpeg', '.webp')
@@ -133,12 +135,13 @@ def validate(path, d):
             if (not isinstance(v, str) or not v.startswith('docs/images/') or '..' in v or '\\' in v
                     or not v.lower().endswith(PICTURES)):
                 fail('screenshot.' + k, 'a picture under docs/images/, not %r' % (v,))
-    try:
-        datetime.date.fromisoformat(d['first_release'])
-        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', d['first_release']):
-            raise ValueError
-    except (TypeError, ValueError):
-        fail('first_release', 'a day, YYYY-MM-DD, not %r' % (d['first_release'],))
+    if d['first_release'] is not None:
+        try:
+            datetime.date.fromisoformat(d['first_release'])
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', d['first_release']):
+                raise ValueError
+        except (TypeError, ValueError):
+            fail('first_release', 'a day, YYYY-MM-DD, or null while there is none, not %r' % (d['first_release'],))
     text = d['text']
     if not isinstance(text, dict):
         fail('text', 'an object, a key for each language')
@@ -318,9 +321,10 @@ def page_md(p, t, lang):
         md.append('')
 
     md.append('## %s\n' % w['repository'])
-    md.append('%s: %s\n' % (w['first_release'], b(p['first_release'])))
-    md.append('[:fontawesome-brands-github: %s](%s){ .md-button .md-button--primary } [%s](%s/releases){ .md-button }\n' % (
-        p['repo'], repo, w['releases'], repo))
+    # a plugin merged with no release yet: said so, and no button to an empty list of releases
+    md.append('%s: %s\n' % (w['first_release'], b(p['first_release']) if p['first_release'] else w['no_release']))
+    md.append('[:fontawesome-brands-github: %s](%s){ .md-button .md-button--primary }%s\n' % (
+        p['repo'], repo, ' [%s](%s/releases){ .md-button }' % (w['releases'], repo) if p['first_release'] else ''))
     return '\n'.join(md)
 
 

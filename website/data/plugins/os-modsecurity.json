@@ -1,0 +1,271 @@
+{
+  "repo": "os-modsecurity",
+  "title": "Web Application Firewall",
+  "icon": "wall-fire",
+  "group": "protection",
+  "order": 67,
+  "menu": {
+    "xgs": "XGS: Web Application Firewall",
+    "own": "Services: Web Application Firewall"
+  },
+  "screenshot": null,
+  "first_release": "2026-11-20",
+  "text": {
+    "en": {
+      "summary": "A web application firewall in front of the sites published through the firewall: Apache with ModSecurity and the OWASP Core Rule Set.",
+      "body": [
+        "Each request for a site is received on the firewall by an Apache of the plugin's own, inspected by ModSecurity with the OWASP Core Rule Set, and passed to the site's backend over HTTP or HTTPS. A new site starts in Detection only, which writes what the rules find and lets the request pass; Blocking refuses a request the Core Rule Set judges an attack. The installer adds OPNsense's packages apache24 and ap24-mod_security when they are not there.",
+        "The Core Rule Set is installed from this repository's own releases of it, each checked against the OWASP project's signature and signed again with the project's release key, and followed each day on its line, 4.25 by default. Apply has Apache test the configuration before it is put in force. No site is published until the plugin is on and a Core Rule Set installed."
+      ],
+      "features": [
+        [
+          "Sites",
+          "Each with its host names, its backend, its certificate of System: Trust or none, its mode and its paranoia level, 1 to 4."
+        ],
+        [
+          "Exclusions",
+          "Rules of the Core Rule Set taken away from one site's requests where they refuse what the site needs."
+        ],
+        [
+          "Incidents",
+          "What the rules found, newest first, read from the audit log: each request refused, and each one only detected."
+        ],
+        [
+          "TLS",
+          "A site with a certificate is served over HTTPS, its plain HTTP requests sent there; TLS 1.2 and 1.3."
+        ]
+      ],
+      "install": "Since os-xgs-npu 0.2.0-alpha.1, XGS: Updates lists it on its Plugins tab, where it is installed and updated from its signed releases, and an update of the project installs it on an appliance that never had it; nothing is updated on its own. By hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; a copy installed this way is updated by its own self-update.py, and sh install/uninstall.sh takes it away. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "The Core Rule Set's releases: none is published yet, so Install says the line has no release; the lab installed one by hand.",
+        "The second part on a plain OPNsense; it ran on the second XGS 3300 and the XGS 136.",
+        "An exclusion by tag, or by a parameter's pattern.",
+        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'."
+      ]
+    },
+    "ar": {
+      "summary": "جدار حماية لتطبيقات الويب أمام المواقع المنشورة عبر الجدار الناري: Apache مع ModSecurity ومجموعة قواعد OWASP Core Rule Set.",
+      "body": [
+        "كل طلب لموقع يستقبله على الجدار الناري Apache خاص بالإضافة، ويفحصه ModSecurity بمجموعة OWASP Core Rule Set، ثم يُمرَّر إلى خادم الموقع الخلفي عبر HTTP أو HTTPS. ويبدأ الموقع الجديد في وضع Detection only، الذي يكتب ما تجده القواعد ويمرّر الطلب؛ أمّا Blocking فيرفض الطلب الذي تعدّه Core Rule Set هجومًا. ويضيف المثبّت حزمتَي OPNsense ‏apache24 وap24-mod_security إن لم تكونا موجودتين.",
+        "وتُثبَّت Core Rule Set من إصدارات هذا المستودع الخاصة بها، كلٌّ منها متحقَّق منه بتوقيع مشروع OWASP وموقَّع مرة أخرى بمفتاح إصدارات المشروع، ويُتابَع خطّها كل يوم، وهو 4.25 افتراضيًّا. ويجعل Apply خادم Apache يختبر الإعداد قبل أن يُعمل به. ولا يُنشر أيّ موقع حتى تُفعَّل الإضافة وتُثبَّت Core Rule Set."
+      ],
+      "features": [
+        [
+          "المواقع",
+          "لكلٍّ منها أسماء مضيفيه، وخادمه الخلفي، وشهادته من System: Trust أو لا شيء، ووضعه، ومستوى الارتياب (paranoia) من 1 إلى 4."
+        ],
+        [
+          "الاستثناءات",
+          "قواعد من Core Rule Set تُرفع عن طلبات موقع واحد حيث ترفض ما يحتاجه الموقع."
+        ],
+        [
+          "الحوادث",
+          "ما وجدته القواعد، الأحدث أولًا، مقروءًا من سجل التدقيق: كل طلب رُفض، وكل طلب كُشف فقط."
+        ],
+        [
+          "TLS",
+          "الموقع الذي له شهادة يُقدَّم عبر HTTPS، وتُرسَل طلبات HTTP العادية إليه؛ بـ TLS 1.2 و1.3."
+        ]
+      ],
+      "install": "منذ os-xgs-npu 0.2.0-alpha.1 تظهر الإضافة في تبويب Plugins في XGS: Updates، فتُثبَّت منه وتُحدَّث من إصداراتها الموقّعة، ويثبّتها تحديث المشروع على الجهاز الذي لم تكن عليه قط؛ ولا يُحدَّث شيء من تلقاء نفسه. أمّا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: فمن نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ والنسخة المثبّتة بهذه الطريقة تُحدَّث بسكربتها self-update.py، ويزيلها الأمر sh install/uninstall.sh. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "إصدارات Core Rule Set: لم يُنشر أيٌّ منها بعد، فيقول Install إن الخط لا إصدار له؛ وثبّت المختبر واحدًا يدويًّا.",
+        "الجزء الثاني على OPNsense عادي؛ وقد عمل على XGS 3300 الثاني وعلى XGS 136.",
+        "استثناء بالوسم، أو بنمط اسم المعامل.",
+        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى."
+      ]
+    },
+    "de": {
+      "summary": "Eine Web Application Firewall vor den über die Firewall veröffentlichten Websites: Apache mit ModSecurity und dem OWASP Core Rule Set.",
+      "body": [
+        "Jede Anfrage an eine Website nimmt auf der Firewall ein eigener Apache des Plugins entgegen; ModSecurity prüft sie mit dem OWASP Core Rule Set und gibt sie über HTTP oder HTTPS an das Backend der Website weiter. Eine neue Website beginnt in Detection only, das festhält, was die Regeln finden, und die Anfrage durchlässt; Blocking weist eine Anfrage ab, die das Core Rule Set als Angriff bewertet. Der Installer fügt die OPNsense-Pakete apache24 und ap24-mod_security hinzu, wenn sie fehlen.",
+        "Das Core Rule Set wird aus den eigenen Releases dieses Repositorys installiert, jedes gegen die Signatur des OWASP-Projekts geprüft und mit dem Release-Schlüssel des Projekts neu signiert, und jeden Tag auf seiner Linie verfolgt, standardmäßig 4.25. Apply lässt Apache die Konfiguration prüfen, bevor sie gilt. Keine Website wird veröffentlicht, bevor das Plugin an und ein Core Rule Set installiert ist."
+      ],
+      "features": [
+        [
+          "Websites",
+          "Jede mit ihren Hostnamen, ihrem Backend, ihrem Zertifikat aus System: Trust oder keinem, ihrem Modus und ihrer Paranoia-Stufe, 1 bis 4."
+        ],
+        [
+          "Ausnahmen",
+          "Regeln des Core Rule Set, die für die Anfragen einer Website entfallen, wo sie ablehnen, was die Website braucht."
+        ],
+        [
+          "Vorfälle",
+          "Was die Regeln fanden, das Neueste zuerst, aus dem Audit-Log gelesen: jede abgewiesene und jede nur erkannte Anfrage."
+        ],
+        [
+          "TLS",
+          "Eine Website mit Zertifikat wird über HTTPS ausgeliefert, ihre einfachen HTTP-Anfragen dorthin geschickt; TLS 1.2 und 1.3."
+        ]
+      ],
+      "install": "Seit os-xgs-npu 0.2.0-alpha.1 steht es in XGS: Updates im Reiter Plugins, wo es aus seinen signierten Releases installiert und aktualisiert wird, und ein Update des Projekts installiert es auf einer Appliance, die es nie hatte; nichts wird von selbst aktualisiert. Von Hand, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; eine so installierte Kopie wird über ihr eigenes self-update.py aktualisiert, und sh install/uninstall.sh entfernt sie. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Die Releases des Core Rule Set: Noch keines ist veröffentlicht, daher meldet Install, dass die Linie kein Release hat; das Labor installierte eines von Hand.",
+        "Der zweite Teil auf einem einfachen OPNsense; er lief auf der zweiten XGS 3300 und der XGS 136.",
+        "Eine Ausnahme nach Tag oder nach dem Muster eines Parameters.",
+        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht."
+      ]
+    },
+    "es": {
+      "summary": "Un cortafuegos de aplicaciones web delante de los sitios publicados a través del cortafuegos: Apache con ModSecurity y el OWASP Core Rule Set.",
+      "body": [
+        "Cada petición a un sitio la recibe en el cortafuegos un Apache propio del plugin; ModSecurity la inspecciona con el OWASP Core Rule Set y la pasa al backend del sitio por HTTP o HTTPS. Un sitio nuevo empieza en Detection only, que anota lo que encuentran las reglas y deja pasar la petición; Blocking rechaza una petición que el Core Rule Set considera un ataque. El instalador añade los paquetes apache24 y ap24-mod_security de OPNsense si faltan.",
+        "El Core Rule Set se instala desde las versiones propias de este repositorio, cada una comprobada con la firma del proyecto OWASP y firmada de nuevo con la clave de versiones del proyecto, y se sigue cada día en su línea, la 4.25 por defecto. Apply hace que Apache pruebe la configuración antes de aplicarla. Ningún sitio se publica hasta que el plugin está activado y hay un Core Rule Set instalado."
+      ],
+      "features": [
+        [
+          "Sitios",
+          "Cada uno con sus nombres de host, su backend, su certificado de System: Trust o ninguno, su modo y su nivel de paranoia, de 1 a 4."
+        ],
+        [
+          "Exclusiones",
+          "Reglas del Core Rule Set retiradas de las peticiones de un sitio donde rechazan lo que el sitio necesita."
+        ],
+        [
+          "Incidentes",
+          "Lo que encontraron las reglas, lo más reciente primero, leído del registro de auditoría: cada petición rechazada y cada una solo detectada."
+        ],
+        [
+          "TLS",
+          "Un sitio con certificado se sirve por HTTPS, y sus peticiones HTTP simples se envían allí; TLS 1.2 y 1.3."
+        ]
+      ],
+      "install": "Desde os-xgs-npu 0.2.0-alpha.1, XGS: Updates lo muestra en su pestaña Plugins, donde se instala y se actualiza desde sus versiones firmadas, y una actualización del proyecto lo instala en un equipo que nunca lo tuvo; nada se actualiza por sí solo. A mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; una copia instalada así se actualiza con su propio self-update.py, y sh install/uninstall.sh la quita. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "Las versiones del Core Rule Set: aún no se ha publicado ninguna, así que Install dice que la línea no tiene versión; el laboratorio instaló una a mano.",
+        "La segunda parte en un OPNsense normal; funcionó en el segundo XGS 3300 y el XGS 136.",
+        "Una exclusión por etiqueta, o por el patrón de un parámetro.",
+        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas."
+      ]
+    },
+    "fr": {
+      "summary": "Un pare-feu applicatif web devant les sites publiés à travers le pare-feu : Apache avec ModSecurity et l'OWASP Core Rule Set.",
+      "body": [
+        "Chaque requête vers un site est reçue sur le pare-feu par un Apache propre au plugin, inspectée par ModSecurity avec l'OWASP Core Rule Set, puis transmise au backend du site en HTTP ou en HTTPS. Un nouveau site commence en Detection only, qui consigne ce que trouvent les règles et laisse passer la requête ; Blocking refuse une requête que le Core Rule Set juge être une attaque. L'installateur ajoute les paquets apache24 et ap24-mod_security d'OPNsense s'ils manquent.",
+        "Le Core Rule Set s'installe depuis les versions propres de ce dépôt, chacune vérifiée par la signature du projet OWASP et signée de nouveau avec la clé de versions du projet, et suivie chaque jour sur sa ligne, 4.25 par défaut. Apply fait tester la configuration par Apache avant de l'appliquer. Aucun site n'est publié tant que le plugin n'est pas activé et qu'un Core Rule Set n'est pas installé."
+      ],
+      "features": [
+        [
+          "Sites",
+          "Chacun avec ses noms d'hôte, son backend, son certificat de System: Trust ou aucun, son mode et son niveau de paranoïa, de 1 à 4."
+        ],
+        [
+          "Exclusions",
+          "Des règles du Core Rule Set retirées des requêtes d'un site là où elles refusent ce dont le site a besoin."
+        ],
+        [
+          "Incidents",
+          "Ce que les règles ont trouvé, le plus récent d'abord, lu dans le journal d'audit : chaque requête refusée et chacune seulement détectée."
+        ],
+        [
+          "TLS",
+          "Un site avec certificat est servi en HTTPS, ses requêtes HTTP simples y sont renvoyées ; TLS 1.2 et 1.3."
+        ]
+      ],
+      "install": "Depuis os-xgs-npu 0.2.0-alpha.1, XGS: Updates l'affiche dans son onglet Plugins, où il s'installe et se met à jour depuis ses versions signées, et une mise à jour du projet l'installe sur une appliance qui ne l'a jamais eu ; rien ne se met à jour tout seul. À la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; une copie installée ainsi se met à jour par son propre self-update.py, et sh install/uninstall.sh la retire. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "Les versions du Core Rule Set : aucune n'est encore publiée, donc Install dit que la ligne n'a pas de version ; le laboratoire en a installé une à la main.",
+        "La deuxième partie sur un OPNsense ordinaire ; elle a tourné sur le second XGS 3300 et le XGS 136.",
+        "Une exclusion par étiquette, ou par le motif d'un paramètre.",
+        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages."
+      ]
+    },
+    "ja": {
+      "summary": "ファイアウォール経由で公開するサイトの前に置く Web アプリケーションファイアウォール。ModSecurity と OWASP Core Rule Set を組み込んだ Apache です。",
+      "body": [
+        "サイトへの各リクエストは、ファイアウォール上のプラグイン専用の Apache が受け取り、ModSecurity が OWASP Core Rule Set で検査して、HTTP または HTTPS でサイトのバックエンドに渡します。新しいサイトは Detection only から始まり、ルールが見つけたものを記録してリクエストは通します。Blocking では、Core Rule Set が攻撃と判断したリクエストを拒否します。OPNsense の apache24 と ap24-mod_security のパッケージがなければ、インストーラーが追加します。",
+        "Core Rule Set は、このリポジトリ自身のリリースからインストールします。各リリースは OWASP プロジェクトの署名で確認し、プロジェクトのリリース鍵で署名し直したものです。系列 (既定は 4.25) は毎日追跡します。Apply は、設定を有効にする前に Apache に検査させます。プラグインがオンで Core Rule Set がインストールされるまで、サイトは公開されません。"
+      ],
+      "features": [
+        [
+          "サイト",
+          "それぞれホスト名、バックエンド、System: Trust の証明書 (またはなし)、モード、1 から 4 のパラノイアレベルを持ちます。"
+        ],
+        [
+          "除外",
+          "サイトに必要なものを拒否してしまう Core Rule Set のルールを、そのサイトのリクエストについて外します。"
+        ],
+        [
+          "インシデント",
+          "ルールが見つけたものを、新しい順に監査ログから読みます。拒否した各リクエストと、検出だけした各リクエスト。"
+        ],
+        [
+          "TLS",
+          "証明書のあるサイトは HTTPS で提供し、平文の HTTP リクエストはそちらへ送ります。TLS 1.2 と 1.3。"
+        ]
+      ],
+      "install": "os-xgs-npu 0.2.0-alpha.1 からは、XGS: Updates の Plugins タブにこのプラグインが表示され、署名済みのリリースからそこでインストールと更新ができます。プロジェクトの更新は、一度も入っていなかったアプライアンスにもこれをインストールします。何かが勝手に更新されることはありません。手動では、XGS アプライアンスでもほかの OPNsense でも、root で、リポジトリのチェックアウトから sh install/install.sh を実行します。ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。この方法でインストールしたコピーは自身の self-update.py で更新し、sh install/uninstall.sh で削除します。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "Core Rule Set のリリース: まだ 1 つも公開されていないため、Install は系列にリリースがないと表示します。実験環境では手動でインストールしました。",
+        "通常の OPNsense での第 2 部。2 台目の XGS 3300 と XGS 136 では動かしました。",
+        "タグやパラメーターのパターンによる除外。",
+        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。"
+      ]
+    },
+    "ru": {
+      "summary": "Межсетевой экран веб-приложений перед сайтами, опубликованными через межсетевой экран: Apache с ModSecurity и OWASP Core Rule Set.",
+      "body": [
+        "Каждый запрос к сайту принимает на межсетевом экране собственный Apache плагина, ModSecurity проверяет его с OWASP Core Rule Set и передаёт бэкенду сайта по HTTP или HTTPS. Новый сайт начинает в режиме Detection only, который записывает найденное правилами и пропускает запрос; Blocking отклоняет запрос, который Core Rule Set считает атакой. Установщик добавляет пакеты OPNsense apache24 и ap24-mod_security, если их нет.",
+        "Core Rule Set устанавливается из собственных релизов этого репозитория, каждый проверен подписью проекта OWASP и заново подписан ключом релизов проекта, и каждый день отслеживается по своей линии, по умолчанию 4.25. Apply заставляет Apache проверить конфигурацию, прежде чем она вступит в силу. Ни один сайт не публикуется, пока плагин не включён и не установлен Core Rule Set."
+      ],
+      "features": [
+        [
+          "Сайты",
+          "Каждый со своими именами хостов, бэкендом, сертификатом из System: Trust или без него, режимом и уровнем паранойи от 1 до 4."
+        ],
+        [
+          "Исключения",
+          "Правила Core Rule Set, снятые с запросов одного сайта там, где они отклоняют нужное сайту."
+        ],
+        [
+          "Инциденты",
+          "Найденное правилами, сначала новое, прочитанное из журнала аудита: каждый отклонённый запрос и каждый только обнаруженный."
+        ],
+        [
+          "TLS",
+          "Сайт с сертификатом отдаётся по HTTPS, его простые HTTP-запросы перенаправляются туда; TLS 1.2 и 1.3."
+        ]
+      ],
+      "install": "Начиная с os-xgs-npu 0.2.0-alpha.1, XGS: Updates показывает его на вкладке Plugins, где он устанавливается и обновляется из своих подписанных релизов, а обновление проекта устанавливает его на устройство, где его никогда не было; ничего не обновляется само. Вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; установленная так копия обновляется своим self-update.py, а sh install/uninstall.sh удаляет её. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Релизы Core Rule Set: ни один ещё не опубликован, поэтому Install сообщает, что у линии нет релиза; лаборатория установила его вручную.",
+        "Вторая часть на обычном OPNsense; она работала на втором XGS 3300 и на XGS 136.",
+        "Исключение по тегу или по шаблону параметра.",
+        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц."
+      ]
+    },
+    "tr": {
+      "summary": "Güvenlik duvarı üzerinden yayımlanan sitelerin önünde bir web uygulaması güvenlik duvarı: ModSecurity ve OWASP Core Rule Set ile Apache.",
+      "body": [
+        "Bir siteye gelen her isteği güvenlik duvarında eklentinin kendi Apache'si alır, ModSecurity onu OWASP Core Rule Set ile denetler ve HTTP ya da HTTPS üzerinden sitenin arka ucuna iletir. Yeni bir site Detection only modunda başlar; bu mod kuralların bulduğunu yazar ve isteği geçirir; Blocking ise Core Rule Set'in saldırı saydığı isteği reddeder. Kurucu, yoksa OPNsense'in apache24 ve ap24-mod_security paketlerini ekler.",
+        "Core Rule Set bu deponun kendi sürümlerinden kurulur; her biri OWASP projesinin imzasıyla doğrulanmış ve projenin sürüm anahtarıyla yeniden imzalanmıştır, ve her gün kendi çizgisinde, varsayılan olarak 4.25'te izlenir. Apply, yapılandırma yürürlüğe girmeden önce onu Apache'ye denetletir. Eklenti açılıp bir Core Rule Set kurulana kadar hiçbir site yayımlanmaz."
+      ],
+      "features": [
+        [
+          "Siteler",
+          "Her biri ana bilgisayar adları, arka ucu, System: Trust'tan sertifikası ya da sertifikasızlığı, modu ve 1'den 4'e paranoya düzeyiyle."
+        ],
+        [
+          "İstisnalar",
+          "Sitenin ihtiyaç duyduğunu reddettikleri yerde bir sitenin isteklerinden kaldırılan Core Rule Set kuralları."
+        ],
+        [
+          "Olaylar",
+          "Kuralların bulduğu, en yenisi önce, denetim günlüğünden okunur: reddedilen her istek ve yalnızca tespit edilen her istek."
+        ],
+        [
+          "TLS",
+          "Sertifikalı bir site HTTPS üzerinden sunulur, düz HTTP istekleri oraya gönderilir; TLS 1.2 ve 1.3."
+        ]
+      ],
+      "install": "os-xgs-npu 0.2.0-alpha.1'den beri XGS: Updates onu Plugins sekmesinde listeler; orada imzalı sürümlerinden kurulur ve güncellenir, projenin güncellemesi de onu hiç bulunmadığı bir cihaza kurar; hiçbir şey kendi kendine güncellenmez. Elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur. Bu yolla kurulan kopya kendi self-update.py'si ile güncellenir, sh install/uninstall.sh de onu kaldırır. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Core Rule Set sürümleri: henüz hiçbiri yayımlanmadı, bu yüzden Install çizginin sürümü olmadığını söyler; laboratuvar birini elle kurdu.",
+        "Sade bir OPNsense'te ikinci bölüm; ikinci XGS 3300'de ve XGS 136'da çalıştı.",
+        "Etikete ya da bir parametrenin desenine göre istisna.",
+        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek."
+      ]
+    }
+  }
+}

@@ -1,0 +1,271 @@
+{
+  "repo": "os-clientless",
+  "title": "Clientless Access",
+  "icon": "remote-desktop",
+  "group": "access",
+  "order": 72,
+  "menu": {
+    "xgs": "XGS: Clientless Access",
+    "own": "VPN: Clientless Access"
+  },
+  "screenshot": null,
+  "first_release": null,
+  "text": {
+    "en": {
+      "summary": "The members of one OPNsense group signed in to Apache Guacamole from a browser, with nothing to install, by the firewall's own authentication servers.",
+      "body": [
+        "Guacamole runs on a host of its own; the plugin publishes it under a name of the owner's through os-caddy, OPNsense's Caddy plugin, which the installer adds when it is not there. A small bridge of the plugin's checks each sign-in against OPNsense's own authentication servers first: only the members of the group Settings names, with a one-time password required by default.",
+        "Five failed sign-ins from one address in 15 minutes and the address is refused for 15 minutes, by default. Apply writes the site and has Caddy check the whole configuration before it is used. The page says what is not in place, and the Sign-ins tab lists the last 20 events and the addresses refused now. Off by default."
+      ],
+      "features": [
+        [
+          "One group",
+          "The members of the group Settings names, as System: Access: Groups keeps them."
+        ],
+        [
+          "A one-time password",
+          "Required by default: only the servers that ask for one are used."
+        ],
+        [
+          "Guessing slowed",
+          "An address refused for a while after too many failed sign-ins, with a line in the audit log."
+        ],
+        [
+          "Cards",
+          "Caddy, Guacamole and the site as the last Apply left it, with why where it is not in place."
+        ]
+      ],
+      "install": "It has no release yet. Until its first, it is installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under VPN without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "An RDP session: only an SSH session ran through the site.",
+        "A certificate by ACME, of either kind: no lab name is public.",
+        "Guacamole in a FreeBSD jail on the appliance, and a plain OPNsense.",
+        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'."
+      ]
+    },
+    "ar": {
+      "summary": "أعضاء مجموعة واحدة في OPNsense يدخلون Apache Guacamole من المتصفح، دون تثبيت شيء، عبر خوادم المصادقة الخاصة بالجدار الناري.",
+      "body": [
+        "يعمل Guacamole على مضيف خاص به؛ وتنشره الإضافة تحت اسم يملكه المالك عبر os-caddy، إضافة Caddy في OPNsense، التي يضيفها المثبّت إن لم تكن موجودة. ويتحقّق جسر صغير خاص بالإضافة من كل تسجيل دخول أولًا بخوادم المصادقة في OPNsense نفسه: أعضاء المجموعة التي تسمّيها Settings وحدهم، مع كلمة مرور لمرة واحدة مطلوبة افتراضيًّا.",
+        "وخمس محاولات دخول فاشلة من عنوان واحد في 15 دقيقة تجعل العنوان مرفوضًا 15 دقيقة، افتراضيًّا. ويكتب Apply الموقع ويجعل Caddy يتحقّق من الإعداد كله قبل استعماله. وتقول الصفحة ما ليس في مكانه، ويعرض تبويب Sign-ins آخر 20 حدثًا والعناوين المرفوضة الآن. معطّلة افتراضيًّا."
+      ],
+      "features": [
+        [
+          "مجموعة واحدة",
+          "أعضاء المجموعة التي تسمّيها Settings، كما يحفظهم System: Access: Groups."
+        ],
+        [
+          "كلمة مرور لمرة واحدة",
+          "مطلوبة افتراضيًّا: لا تُستعمل إلا الخوادم التي تطلبها."
+        ],
+        [
+          "إبطاء التخمين",
+          "يُرفض العنوان مدةً بعد محاولات دخول فاشلة كثيرة، مع سطر في سجل التدقيق."
+        ],
+        [
+          "البطاقات",
+          "Caddy وGuacamole والموقع كما تركه آخر Apply، مع السبب حيث لا يكون في مكانه."
+        ]
+      ],
+      "install": "لا إصدار لها بعد. وإلى أن يصدر أولها تُثبَّت يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت VPN من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "جلسة RDP: لم تمرّ عبر الموقع إلا جلسة SSH.",
+        "شهادة عبر ACME، بأيّ نوع من التحقّق: لا اسم عامًّا للمختبر.",
+        "Guacamole في سجن FreeBSD (jail) على الجهاز، وOPNsense عادي.",
+        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى."
+      ]
+    },
+    "de": {
+      "summary": "Die Mitglieder einer OPNsense-Gruppe melden sich aus dem Browser bei Apache Guacamole an, ohne etwas zu installieren, über die eigenen Authentifizierungsserver der Firewall.",
+      "body": [
+        "Guacamole läuft auf einem eigenen Host; das Plugin veröffentlicht es unter einem Namen des Besitzers über os-caddy, das Caddy-Plugin von OPNsense, das der Installer hinzufügt, wenn es fehlt. Eine kleine Brücke des Plugins prüft jede Anmeldung zuerst gegen die eigenen Authentifizierungsserver von OPNsense: nur die Mitglieder der in Settings genannten Gruppe, standardmäßig mit einem Einmalpasswort.",
+        "Fünf fehlgeschlagene Anmeldungen von einer Adresse in 15 Minuten, und die Adresse wird standardmäßig 15 Minuten abgewiesen. Apply schreibt die Website und lässt Caddy die ganze Konfiguration prüfen, bevor sie verwendet wird. Die Seite sagt, was nicht an seinem Platz ist, und der Reiter Sign-ins listet die letzten 20 Ereignisse und die jetzt abgewiesenen Adressen. Standardmäßig aus."
+      ],
+      "features": [
+        [
+          "Eine Gruppe",
+          "Die Mitglieder der in Settings genannten Gruppe, wie System: Access: Groups sie führt."
+        ],
+        [
+          "Ein Einmalpasswort",
+          "Standardmäßig verlangt: Nur die Server, die eines abfragen, werden verwendet."
+        ],
+        [
+          "Raten gebremst",
+          "Eine Adresse wird nach zu vielen fehlgeschlagenen Anmeldungen eine Weile abgewiesen, mit einer Zeile im Audit-Log."
+        ],
+        [
+          "Karten",
+          "Caddy, Guacamole und die Website, wie das letzte Apply sie hinterließ, mit dem Grund, wo etwas nicht an seinem Platz ist."
+        ]
+      ],
+      "install": "Es hat noch kein Release. Bis zum ersten wird es von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter VPN einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Eine RDP-Sitzung: Nur eine SSH-Sitzung lief über die Website.",
+        "Ein Zertifikat per ACME, gleich welcher Art: Kein Name des Labors ist öffentlich.",
+        "Guacamole in einem FreeBSD-Jail auf der Appliance, und ein einfaches OPNsense.",
+        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht."
+      ]
+    },
+    "es": {
+      "summary": "Los miembros de un grupo de OPNsense entran en Apache Guacamole desde un navegador, sin instalar nada, con los propios servidores de autenticación del cortafuegos.",
+      "body": [
+        "Guacamole funciona en un host propio; el plugin lo publica con un nombre del propietario a través de os-caddy, el plugin de Caddy de OPNsense, que el instalador añade si falta. Un pequeño puente del plugin comprueba primero cada inicio de sesión con los propios servidores de autenticación de OPNsense: solo los miembros del grupo que nombra Settings, con una contraseña de un solo uso exigida por defecto.",
+        "Cinco inicios de sesión fallidos desde una dirección en 15 minutos, y la dirección se rechaza 15 minutos, por defecto. Apply escribe el sitio y hace que Caddy compruebe toda la configuración antes de usarla. La página dice lo que no está en su sitio, y la pestaña Sign-ins enumera los últimos 20 eventos y las direcciones rechazadas ahora. Desactivado por defecto."
+      ],
+      "features": [
+        [
+          "Un grupo",
+          "Los miembros del grupo que nombra Settings, tal como los guarda System: Access: Groups."
+        ],
+        [
+          "Una contraseña de un solo uso",
+          "Exigida por defecto: solo se usan los servidores que piden una."
+        ],
+        [
+          "Adivinar, frenado",
+          "Una dirección rechazada un tiempo tras demasiados inicios de sesión fallidos, con una línea en el registro de auditoría."
+        ],
+        [
+          "Tarjetas",
+          "Caddy, Guacamole y el sitio tal como lo dejó el último Apply, con el porqué donde algo no está en su sitio."
+        ]
+      ],
+      "install": "Aún no tiene versión publicada. Hasta la primera se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo VPN sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "Una sesión RDP: solo una sesión SSH pasó por el sitio.",
+        "Un certificado por ACME, de cualquier tipo: ningún nombre del laboratorio es público.",
+        "Guacamole en una jaula (jail) de FreeBSD en el equipo, y un OPNsense normal.",
+        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas."
+      ]
+    },
+    "fr": {
+      "summary": "Les membres d'un groupe d'OPNsense se connectent à Apache Guacamole depuis un navigateur, sans rien installer, par les serveurs d'authentification du pare-feu lui-même.",
+      "body": [
+        "Guacamole tourne sur un hôte à lui ; le plugin le publie sous un nom du propriétaire par os-caddy, le plugin Caddy d'OPNsense, que l'installateur ajoute s'il manque. Un petit pont du plugin vérifie d'abord chaque connexion auprès des serveurs d'authentification d'OPNsense lui-même : seuls les membres du groupe que nomme Settings, avec un mot de passe à usage unique exigé par défaut.",
+        "Cinq connexions échouées depuis une adresse en 15 minutes, et l'adresse est refusée 15 minutes, par défaut. Apply écrit le site et fait vérifier toute la configuration par Caddy avant de l'utiliser. La page dit ce qui n'est pas en place, et l'onglet Sign-ins liste les 20 derniers événements et les adresses refusées en ce moment. Désactivé par défaut."
+      ],
+      "features": [
+        [
+          "Un groupe",
+          "Les membres du groupe que nomme Settings, tels que System: Access: Groups les tient."
+        ],
+        [
+          "Un mot de passe à usage unique",
+          "Exigé par défaut : seuls les serveurs qui en demandent un sont utilisés."
+        ],
+        [
+          "Deviner, freiné",
+          "Une adresse refusée un temps après trop de connexions échouées, avec une ligne dans le journal d'audit."
+        ],
+        [
+          "Cartes",
+          "Caddy, Guacamole et le site tels que le dernier Apply les a laissés, avec la raison là où quelque chose n'est pas en place."
+        ]
+      ],
+      "install": "Il n'a pas encore de version publiée. Jusqu'à la première, il s'installe à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous VPN sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "Une session RDP : seule une session SSH est passée par le site.",
+        "Un certificat par ACME, de l'un ou l'autre type : aucun nom du laboratoire n'est public.",
+        "Guacamole dans une prison (jail) FreeBSD sur l'appliance, et un OPNsense ordinaire.",
+        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages."
+      ]
+    },
+    "ja": {
+      "summary": "OPNsense の 1 つのグループのメンバーが、何もインストールせずにブラウザーから Apache Guacamole にサインインします。認証はファイアウォール自身の認証サーバーで行います。",
+      "body": [
+        "Guacamole は専用のホストで動きます。プラグインは OPNsense の Caddy プラグイン os-caddy を通じて、所有者の名前でそれを公開します。os-caddy がなければインストーラーが追加します。プラグインの小さなブリッジが、各サインインをまず OPNsense 自身の認証サーバーで確認します。対象は Settings で指定したグループのメンバーだけで、既定ではワンタイムパスワードが必須です。",
+        "1 つのアドレスから 15 分間に 5 回サインインに失敗すると、既定ではそのアドレスを 15 分間拒否します。Apply はサイトを書き、使う前に Caddy に設定全体を確認させます。ページは整っていないものを示し、Sign-ins タブには直近 20 件のイベントと現在拒否中のアドレスが表示されます。既定ではオフです。"
+      ],
+      "features": [
+        [
+          "1 つのグループ",
+          "Settings で指定したグループのメンバー。System: Access: Groups が管理するとおりです。"
+        ],
+        [
+          "ワンタイムパスワード",
+          "既定で必須。ワンタイムパスワードを求めるサーバーだけを使います。"
+        ],
+        [
+          "推測を遅らせる",
+          "サインインの失敗が多すぎるアドレスをしばらく拒否し、監査ログに 1 行残します。"
+        ],
+        [
+          "カード",
+          "Caddy、Guacamole、そして直前の Apply が残したサイトの状態。整っていない場合はその理由。"
+        ]
+      ],
+      "install": "まだリリースはありません。最初のリリースまでは、XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールします。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ VPN の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "RDP セッション: サイトを通ったのは SSH セッションだけです。",
+        "ACME による証明書 (どちらの方式も): 実験環境の名前は公開されていません。",
+        "アプライアンス上の FreeBSD の jail での Guacamole と、通常の OPNsense。",
+        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。"
+      ]
+    },
+    "ru": {
+      "summary": "Члены одной группы OPNsense входят в Apache Guacamole из браузера, ничего не устанавливая, через собственные серверы аутентификации межсетевого экрана.",
+      "body": [
+        "Guacamole работает на своём хосте; плагин публикует его под именем владельца через os-caddy, плагин Caddy для OPNsense, который установщик добавляет, если его нет. Небольшой мост плагина сначала проверяет каждый вход по собственным серверам аутентификации OPNsense: только члены группы, названной в Settings, по умолчанию с обязательным одноразовым паролем.",
+        "Пять неудачных входов с одного адреса за 15 минут - и адрес по умолчанию отвергается на 15 минут. Apply пишет сайт и заставляет Caddy проверить всю конфигурацию перед использованием. Страница говорит, что не на месте, а вкладка Sign-ins показывает последние 20 событий и адреса, отвергаемые сейчас. По умолчанию выключен."
+      ],
+      "features": [
+        [
+          "Одна группа",
+          "Члены группы, названной в Settings, как их хранит System: Access: Groups."
+        ],
+        [
+          "Одноразовый пароль",
+          "Обязателен по умолчанию: используются только серверы, которые его запрашивают."
+        ],
+        [
+          "Подбор замедлен",
+          "Адрес на время отвергается после слишком многих неудачных входов, со строкой в журнале аудита."
+        ],
+        [
+          "Карточки",
+          "Caddy, Guacamole и сайт, как их оставил последний Apply, с причиной там, где что-то не на месте."
+        ]
+      ],
+      "install": "Релиза у него ещё нет. До первого он устанавливается вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в VPN без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Сеанс RDP: через сайт прошёл только сеанс SSH.",
+        "Сертификат через ACME любого вида: ни одно имя лаборатории не публично.",
+        "Guacamole в клетке (jail) FreeBSD на устройстве и обычный OPNsense.",
+        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц."
+      ]
+    },
+    "tr": {
+      "summary": "Tek bir OPNsense grubunun üyeleri, hiçbir şey kurmadan, güvenlik duvarının kendi kimlik doğrulama sunucularıyla bir tarayıcıdan Apache Guacamole'e girer.",
+      "body": [
+        "Guacamole kendi ana bilgisayarında çalışır; eklenti onu sahibin bir adı altında, OPNsense'in Caddy eklentisi os-caddy üzerinden yayımlar; yoksa kurucu os-caddy'yi ekler. Eklentinin küçük bir köprüsü her girişi önce OPNsense'in kendi kimlik doğrulama sunucularıyla denetler: yalnızca Settings'in adlandırdığı grubun üyeleri, varsayılan olarak tek kullanımlık bir parola zorunlu.",
+        "Bir adresten 15 dakikada beş başarısız giriş olursa adres varsayılan olarak 15 dakika reddedilir. Apply siteyi yazar ve kullanmadan önce bütün yapılandırmayı Caddy'ye denetletir. Sayfa yerinde olmayanı söyler; Sign-ins sekmesi son 20 olayı ve şu an reddedilen adresleri listeler. Varsayılan olarak kapalıdır."
+      ],
+      "features": [
+        [
+          "Tek bir grup",
+          "Settings'in adlandırdığı grubun üyeleri, System: Access: Groups'un tuttuğu haliyle."
+        ],
+        [
+          "Tek kullanımlık parola",
+          "Varsayılan olarak zorunlu: yalnızca bunu isteyen sunucular kullanılır."
+        ],
+        [
+          "Tahmin yavaşlatılır",
+          "Çok fazla başarısız girişten sonra bir adres bir süre reddedilir; denetim günlüğüne bir satırla."
+        ],
+        [
+          "Kartlar",
+          "Caddy, Guacamole ve son Apply'ın bıraktığı haliyle site; bir şey yerinde değilse nedeniyle."
+        ]
+      ],
+      "install": "Henüz bir sürümü yok. İlk sürümüne kadar elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken VPN altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Bir RDP oturumu: site üzerinden yalnızca bir SSH oturumu geçti.",
+        "Herhangi bir türde ACME ile sertifika: laboratuvarın hiçbir adı herkese açık değil.",
+        "Cihazda bir FreeBSD hapsinde (jail) Guacamole ve sade bir OPNsense.",
+        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek."
+      ]
+    }
+  }
+}

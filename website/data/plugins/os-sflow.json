@@ -1,0 +1,263 @@
+{
+  "repo": "os-sflow",
+  "title": "sFlow",
+  "icon": "chart-timeline-variant",
+  "group": "reports",
+  "order": 71,
+  "menu": {
+    "xgs": "XGS: sFlow",
+    "own": "Reporting: sFlow"
+  },
+  "screenshot": null,
+  "first_release": null,
+  "text": {
+    "en": {
+      "summary": "The interfaces' counters sent to up to two collectors as sFlow version 5 counter samples, with what the coprocessor forwards counted in.",
+      "body": [
+        "Every 20 seconds by default, 5 to 120, an agent of the plugin's own sends a counter sample for each interface - every assigned interface, VLANs among them, or those chosen in Settings - to up to two collectors, IPv4 or IPv6, on UDP 6343 unless another port is given. os-xgs-npu's own links to the coprocessor are never sent.",
+        "On an XGS appliance a connection the coprocessor takes over no longer crosses the host; os-xgs-npu adds what it forwarded to the interfaces' counters, so the samples count it. The page shows the agent, the collectors with the datagrams sent and not sent, and the interfaces. Off by default."
+      ],
+      "features": [
+        [
+          "Counter samples",
+          "sFlow version 5: an interface's counters and its name, in datagrams of 1,400 bytes at most."
+        ],
+        [
+          "Two collectors",
+          "Each sent the same datagrams, IPv4 or IPv6, on the port it is given."
+        ],
+        [
+          "Agent's address",
+          "Automatic, or chosen, so that a collector keeps this firewall's interfaces under one address."
+        ],
+        [
+          "Traffic in hardware",
+          "Counted on a front port and on a VLAN on one, where os-xgs-npu's \"Count hardware traffic on the interfaces\" is on, its default."
+        ]
+      ],
+      "install": "It has no release yet. Until its first, it is installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Reporting without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "Packet samples: it sends counters only.",
+        "ifOutDiscards: sent as not available.",
+        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'."
+      ]
+    },
+    "ar": {
+      "summary": "عدّادات الواجهات تُرسَل إلى جامعَين على الأكثر عيّناتِ عدّادات بصيغة sFlow الإصدار 5، ومعها ما يمرّره المعالج المساعد.",
+      "body": [
+        "كل 20 ثانية افتراضيًّا، من 5 إلى 120، يرسل وكيل خاص بالإضافة عيّنة عدّادات لكل واجهة - كل واجهة مُسندة، ومنها شبكات VLAN، أو ما يُختار منها في Settings - إلى جامعَين على الأكثر، IPv4 أو IPv6، على UDP 6343 ما لم يُعطَ منفذ آخر. ولا تُرسَل أبدًا روابط os-xgs-npu الخاصة بالمعالج المساعد.",
+        "وعلى جهاز XGS لا يعود الاتصال الذي يتولّاه المعالج المساعد يعبر المضيف؛ فيضيف os-xgs-npu ما مرّره إلى عدّادات الواجهات، فتعدّه العيّنات. وتعرض الصفحة الوكيل، والجامعَين مع الحِزَم المرسلة وغير المرسلة، والواجهات. معطّلة افتراضيًّا."
+      ],
+      "features": [
+        [
+          "عيّنات العدّادات",
+          "sFlow الإصدار 5: عدّادات الواجهة واسمها، في رسائل حجمها 1,400 بايت على الأكثر."
+        ],
+        [
+          "جامعان",
+          "يُرسَل إلى كلٍّ منهما الرسائل نفسها، IPv4 أو IPv6، على المنفذ المعطى له."
+        ],
+        [
+          "عنوان الوكيل",
+          "تلقائي أو مختار، ليحفظ الجامع واجهات هذا الجدار الناري تحت عنوان واحد."
+        ],
+        [
+          "الحركة في العتاد",
+          "تُعدّ على المنفذ الأمامي وعلى VLAN فوقه، حيث يكون الإعداد \"Count hardware traffic on the interfaces\" في os-xgs-npu مفعّلًا، وهو الافتراضي."
+        ]
+      ],
+      "install": "لا إصدار لها بعد. وإلى أن يصدر أولها تُثبَّت يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Reporting من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "عيّنات الحِزَم: لا ترسل إلا العدّادات.",
+        "ifOutDiscards: يُرسَل على أنه غير متاح.",
+        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى."
+      ]
+    },
+    "de": {
+      "summary": "Die Zähler der Schnittstellen an bis zu zwei Collector gesendet, als Counter Samples von sFlow Version 5, samt dem, was der Koprozessor weiterleitet.",
+      "body": [
+        "Standardmäßig alle 20 Sekunden, 5 bis 120, sendet ein eigener Agent des Plugins ein Counter Sample für jede Schnittstelle - jede zugewiesene, VLANs eingeschlossen, oder die in Settings gewählten - an bis zu zwei Collector, IPv4 oder IPv6, auf UDP 6343, sofern kein anderer Port angegeben ist. Die eigenen Verbindungen von os-xgs-npu zum Koprozessor werden nie gesendet.",
+        "Auf einer XGS-Appliance kreuzt eine Verbindung, die der Koprozessor übernimmt, den Host nicht mehr; os-xgs-npu addiert, was er weiterleitete, zu den Zählern der Schnittstellen, sodass die Samples es zählen. Die Seite zeigt den Agent, die Collector mit gesendeten und nicht gesendeten Datagrammen und die Schnittstellen. Standardmäßig aus."
+      ],
+      "features": [
+        [
+          "Counter Samples",
+          "sFlow Version 5: die Zähler einer Schnittstelle und ihr Name, in Datagrammen von höchstens 1.400 Byte."
+        ],
+        [
+          "Zwei Collector",
+          "Jeder erhält dieselben Datagramme, IPv4 oder IPv6, auf dem ihm gegebenen Port."
+        ],
+        [
+          "Adresse des Agent",
+          "Automatisch oder gewählt, damit ein Collector die Schnittstellen dieser Firewall unter einer Adresse führt."
+        ],
+        [
+          "Verkehr in Hardware",
+          "Gezählt auf einem Frontport und einem VLAN darauf, wo \"Count hardware traffic on the interfaces\" von os-xgs-npu an ist, sein Standard."
+        ]
+      ],
+      "install": "Es hat noch kein Release. Bis zum ersten wird es von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Reporting einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Packet Samples: Es sendet nur Zähler.",
+        "ifOutDiscards: als nicht verfügbar gesendet.",
+        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht."
+      ]
+    },
+    "es": {
+      "summary": "Los contadores de las interfaces, enviados a un máximo de dos colectores como muestras de contadores de sFlow versión 5, con lo que reenvía el coprocesador incluido.",
+      "body": [
+        "Cada 20 segundos por defecto, de 5 a 120, un agente propio del plugin envía una muestra de contadores por interfaz - cada interfaz asignada, VLAN incluidas, o las elegidas en Settings - a un máximo de dos colectores, IPv4 o IPv6, por UDP 6343 salvo que se indique otro puerto. Los enlaces propios de os-xgs-npu con el coprocesador nunca se envían.",
+        "En un equipo XGS, una conexión que toma el coprocesador ya no cruza el host; os-xgs-npu suma lo que reenvió a los contadores de las interfaces, así que las muestras lo cuentan. La página muestra el agente, los colectores con los datagramas enviados y no enviados, y las interfaces. Desactivado por defecto."
+      ],
+      "features": [
+        [
+          "Muestras de contadores",
+          "sFlow versión 5: los contadores de una interfaz y su nombre, en datagramas de 1.400 bytes como máximo."
+        ],
+        [
+          "Dos colectores",
+          "Cada uno recibe los mismos datagramas, IPv4 o IPv6, en el puerto que se le da."
+        ],
+        [
+          "Dirección del agente",
+          "Automática o elegida, para que un colector guarde las interfaces de este cortafuegos bajo una sola dirección."
+        ],
+        [
+          "Tráfico en hardware",
+          "Contado en un puerto frontal y en una VLAN sobre él, donde \"Count hardware traffic on the interfaces\" de os-xgs-npu está activado, su valor por defecto."
+        ]
+      ],
+      "install": "Aún no tiene versión publicada. Hasta la primera se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Reporting sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "Muestras de paquetes: solo envía contadores.",
+        "ifOutDiscards: enviado como no disponible.",
+        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas."
+      ]
+    },
+    "fr": {
+      "summary": "Les compteurs des interfaces envoyés à deux collecteurs au plus, en échantillons de compteurs sFlow version 5, ce que transmet le coprocesseur compris.",
+      "body": [
+        "Toutes les 20 secondes par défaut, de 5 à 120, un agent propre au plugin envoie un échantillon de compteurs pour chaque interface - chaque interface assignée, VLAN comprises, ou celles choisies dans Settings - à deux collecteurs au plus, en IPv4 ou en IPv6, sur UDP 6343 sauf autre port indiqué. Les liens d'os-xgs-npu vers le coprocesseur ne sont jamais envoyés.",
+        "Sur une appliance XGS, une connexion que le coprocesseur prend en charge ne traverse plus l'hôte ; os-xgs-npu ajoute ce qu'il a transmis aux compteurs des interfaces, si bien que les échantillons le comptent. La page montre l'agent, les collecteurs avec les datagrammes envoyés et non envoyés, et les interfaces. Désactivé par défaut."
+      ],
+      "features": [
+        [
+          "Échantillons de compteurs",
+          "sFlow version 5 : les compteurs d'une interface et son nom, en datagrammes de 1 400 octets au plus."
+        ],
+        [
+          "Deux collecteurs",
+          "Chacun reçoit les mêmes datagrammes, en IPv4 ou en IPv6, sur le port qui lui est donné."
+        ],
+        [
+          "Adresse de l'agent",
+          "Automatique ou choisie, pour qu'un collecteur range les interfaces de ce pare-feu sous une seule adresse."
+        ],
+        [
+          "Trafic en matériel",
+          "Compté sur un port frontal et sur un VLAN qu'il porte, là où « Count hardware traffic on the interfaces » d'os-xgs-npu est activé, son réglage par défaut."
+        ]
+      ],
+      "install": "Il n'a pas encore de version publiée. Jusqu'à la première, il s'installe à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Reporting sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "Des échantillons de paquets : il n'envoie que des compteurs.",
+        "ifOutDiscards : envoyé comme non disponible.",
+        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages."
+      ]
+    },
+    "ja": {
+      "summary": "インターフェイスのカウンターを、sFlow バージョン 5 のカウンターサンプルとして最大 2 台のコレクターへ送ります。コプロセッサーが転送した分も数えます。",
+      "body": [
+        "既定では 20 秒ごと (5 から 120 秒) に、プラグイン専用のエージェントがインターフェイスごとにカウンターサンプルを送ります。対象は割り当て済みのすべてのインターフェイス (VLAN を含む) か、Settings で選んだものです。送り先は最大 2 台のコレクターで、IPv4 でも IPv6 でもよく、ほかのポートを指定しなければ UDP 6343 です。os-xgs-npu 自身のコプロセッサーとのリンクは決して送りません。",
+        "XGS アプライアンスでは、コプロセッサーが引き受けた接続はもうホストを通りません。os-xgs-npu が転送分をインターフェイスのカウンターに加えるので、サンプルにはそれも含まれます。ページには、エージェント、送信できたデータグラムとできなかったデータグラムを含むコレクター、インターフェイスが表示されます。既定ではオフです。"
+      ],
+      "features": [
+        [
+          "カウンターサンプル",
+          "sFlow バージョン 5。インターフェイスのカウンターと名前を、最大 1,400 バイトのデータグラムで送ります。"
+        ],
+        [
+          "2 台のコレクター",
+          "それぞれに同じデータグラムを、IPv4 または IPv6 で、指定したポートへ送ります。"
+        ],
+        [
+          "エージェントのアドレス",
+          "自動または指定。コレクターがこのファイアウォールのインターフェイスを 1 つのアドレスの下にまとめられるようにします。"
+        ],
+        [
+          "ハードウェアのトラフィック",
+          "フロントポートとその上の VLAN で数えます。os-xgs-npu の \"Count hardware traffic on the interfaces\" がオン (既定) の場合です。"
+        ]
+      ],
+      "install": "まだリリースはありません。最初のリリースまでは、XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールします。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Reporting の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "パケットサンプル: 送るのはカウンターだけです。",
+        "ifOutDiscards: 利用不可として送ります。",
+        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。"
+      ]
+    },
+    "ru": {
+      "summary": "Счётчики интерфейсов, отправляемые максимум двум коллекторам как выборки счётчиков sFlow версии 5, вместе с тем, что пересылает сопроцессор.",
+      "body": [
+        "По умолчанию каждые 20 секунд, от 5 до 120, собственный агент плагина отправляет выборку счётчиков для каждого интерфейса - каждого назначенного, включая VLAN, или выбранных в Settings - максимум двум коллекторам, IPv4 или IPv6, по UDP 6343, если не указан другой порт. Собственные связи os-xgs-npu с сопроцессором никогда не отправляются.",
+        "На устройстве XGS соединение, которое взял сопроцессор, больше не проходит через хост; os-xgs-npu добавляет пересланное им к счётчикам интерфейсов, так что выборки это учитывают. Страница показывает агента, коллекторы с отправленными и неотправленными датаграммами и интерфейсы. По умолчанию выключен."
+      ],
+      "features": [
+        [
+          "Выборки счётчиков",
+          "sFlow версии 5: счётчики интерфейса и его имя, в датаграммах не больше 1400 байт."
+        ],
+        [
+          "Два коллектора",
+          "Каждый получает одни и те же датаграммы, IPv4 или IPv6, на заданный ему порт."
+        ],
+        [
+          "Адрес агента",
+          "Автоматический или выбранный, чтобы коллектор хранил интерфейсы этого межсетевого экрана под одним адресом."
+        ],
+        [
+          "Трафик в аппаратуре",
+          "Учитывается на переднем порту и на VLAN поверх него, где в os-xgs-npu включено «Count hardware traffic on the interfaces» - так по умолчанию."
+        ]
+      ],
+      "install": "Релиза у него ещё нет. До первого он устанавливается вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Reporting без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Выборки пакетов: отправляются только счётчики.",
+        "ifOutDiscards: отправляется как недоступный.",
+        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц."
+      ]
+    },
+    "tr": {
+      "summary": "Arayüzlerin sayaçları en çok iki toplayıcıya sFlow sürüm 5 sayaç örnekleri olarak gönderilir; yardımcı işlemcinin ilettikleri de sayılır.",
+      "body": [
+        "Varsayılan olarak her 20 saniyede, 5 ile 120 arası, eklentinin kendi ajanı her arayüz için bir sayaç örneği gönderir - VLAN'lar dahil atanmış her arayüz ya da Settings'te seçilenler - en çok iki toplayıcıya, IPv4 ya da IPv6, başka bir port verilmedikçe UDP 6343 üzerinden. os-xgs-npu'nun yardımcı işlemciye giden kendi bağlantıları asla gönderilmez.",
+        "Bir XGS cihazında yardımcı işlemcinin devraldığı bir bağlantı artık ana sistemden geçmez; os-xgs-npu ilettiklerini arayüzlerin sayaçlarına ekler, böylece örnekler bunu sayar. Sayfa ajanı, gönderilen ve gönderilemeyen datagramlarıyla toplayıcıları ve arayüzleri gösterir. Varsayılan olarak kapalıdır."
+      ],
+      "features": [
+        [
+          "Sayaç örnekleri",
+          "sFlow sürüm 5: bir arayüzün sayaçları ve adı, en çok 1.400 baytlık datagramlarda."
+        ],
+        [
+          "İki toplayıcı",
+          "Her biri aynı datagramları alır, IPv4 ya da IPv6, kendisine verilen portta."
+        ],
+        [
+          "Ajanın adresi",
+          "Otomatik ya da seçilmiş; böylece bir toplayıcı bu güvenlik duvarının arayüzlerini tek bir adres altında tutar."
+        ],
+        [
+          "Donanımdaki trafik",
+          "Bir ön portta ve onun üzerindeki bir VLAN'da sayılır; os-xgs-npu'nun varsayılanı olan \"Count hardware traffic on the interfaces\" açıksa."
+        ]
+      ],
+      "install": "Henüz bir sürümü yok. İlk sürümüne kadar elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Reporting altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "Paket örnekleri: yalnızca sayaçlar gönderilir.",
+        "ifOutDiscards: kullanılamaz olarak gönderilir.",
+        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek."
+      ]
+    }
+  }
+}

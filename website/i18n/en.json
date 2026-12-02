@@ -298,6 +298,71 @@
         "name": "os-fallbackcrypto",
         "text": "Chooses which of the kernel's crypto drivers encrypts IPsec on the host: AES-NI, OpenSSL's, or both.",
         "link": "/plugins/os-fallbackcrypto/"
+      },
+      {
+        "name": "os-trafficpriority",
+        "text": "Priority for chosen traffic - voice, games, the firewall's own management - marked with a DSCP by pf and, on an XGS 3300, given a queue of its own in the switch.",
+        "link": "/plugins/os-trafficpriority/"
+      },
+      {
+        "name": "os-appcontrol",
+        "text": "Names each connection's application with nDPI and acts on it: pf tables for rules and gateways, blocking, and Suricata rules.",
+        "link": "/plugins/os-appcontrol/"
+      },
+      {
+        "name": "os-useridentity",
+        "text": "Who is behind an address: logons from the domain controllers, RADIUS accounting and the captive portal, kept as pf tables per group and per user.",
+        "link": "/plugins/os-useridentity/"
+      },
+      {
+        "name": "os-quota",
+        "text": "Time and volume quotas per host, user or group, counted from pf with what the coprocessor forwards, and a block at the limit.",
+        "link": "/plugins/os-quota/"
+      },
+      {
+        "name": "os-modsecurity",
+        "text": "A web application firewall in front of the sites published through the firewall: Apache with ModSecurity and the OWASP Core Rule Set.",
+        "link": "/plugins/os-modsecurity/"
+      },
+      {
+        "name": "os-configaudit",
+        "text": "A checklist run against the firewall's configuration - rules, NAT, administration, passwords - with a score and a link to the page that fixes each finding.",
+        "link": "/plugins/os-configaudit/"
+      },
+      {
+        "name": "os-whoisonline",
+        "text": "One table of everyone connected: captive portal, OpenVPN, IPsec and WireGuard sessions side by side.",
+        "link": "/plugins/os-whoisonline/"
+      },
+      {
+        "name": "os-filetypes",
+        "text": "A policy for file types - allowed, logged or blocked by type - written as Suricata rules for OPNsense's Intrusion Detection.",
+        "link": "/plugins/os-filetypes/"
+      },
+      {
+        "name": "os-hotspotpolicy",
+        "text": "One policy for each captive portal zone: where its logged-in clients may go, how fast each may download and upload, and whether Suricata inspects them.",
+        "link": "/plugins/os-hotspotpolicy/"
+      },
+      {
+        "name": "os-pimd",
+        "text": "A page for pimd, the PIM-SM multicast router, for networks that need multicast routing beyond an IGMP proxy.",
+        "link": "/plugins/os-pimd/"
+      },
+      {
+        "name": "os-sflow",
+        "text": "The interfaces' counters sent to up to two collectors as sFlow version 5 counter samples, with what the coprocessor forwards counted in.",
+        "link": "/plugins/os-sflow/"
+      },
+      {
+        "name": "os-clientless",
+        "text": "The members of one OPNsense group signed in to Apache Guacamole from a browser, with nothing to install, by the firewall's own authentication servers.",
+        "link": "/plugins/os-clientless/"
+      },
+      {
+        "name": "os-openwisp",
+        "text": "The access points of an OpenWISP server run elsewhere - their health, their configuration's state and their Wi-Fi clients - shown in OPNsense.",
+        "link": "/plugins/os-openwisp/"
       }
     ],
     "more": "Project",
@@ -311,6 +376,8 @@
       "appliance": "Appliance hardware",
       "system": "System",
       "protection": "Protection",
+      "access": "Users and access",
+      "network": "Network",
       "reports": "Reports",
       "language": "Language",
       "look": "Look"
@@ -328,6 +395,7 @@
     "not_tested": "Limits, and what is not tested yet",
     "repository": "Repository",
     "first_release": "First release",
+    "no_release": "none yet",
     "releases": "Releases"
   },
   "story": {

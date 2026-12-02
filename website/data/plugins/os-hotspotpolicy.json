@@ -1,0 +1,271 @@
+{
+  "repo": "os-hotspotpolicy",
+  "title": "Hotspot Policy",
+  "icon": "wifi-cog",
+  "group": "access",
+  "order": 66,
+  "menu": {
+    "xgs": "XGS: Hotspot Policy",
+    "own": "Services: Captive Portal: Zone Policy"
+  },
+  "screenshot": null,
+  "first_release": null,
+  "text": {
+    "en": {
+      "summary": "One policy for each captive portal zone: where its logged-in clients may go, how fast each may download and upload, and whether Suricata inspects them.",
+      "body": [
+        "For each zone: the destinations its clients may reach past this firewall - addresses, networks, interfaces' networks, aliases or any; a download and an upload limit for each client, from 0.1 to 4000 Mbit/s, each client a queue of its own; and Inspect with Suricata, off by default, which hands what they send, and the replies, to the Intrusion Detection in IPS mode. What they reach on the firewall itself - its web GUI, DNS, the portal's own pages - is never decided by a policy.",
+        "On an XGS appliance a limit holds only for connections that stay with the host: the plugin's passes carry a pf tag, and the page asks for it to be named in XGS: Settings, Never offloaded by a rule's tag, and says whether it is. With it named, a 20 Mbit/s download measured 19.4 Mbit/s on the second XGS 3300."
+      ],
+      "features": [
+        [
+          "Where clients may go",
+          "Each zone's destinations past this firewall, as passes the plugin registers."
+        ],
+        [
+          "How fast",
+          "A download and an upload limit for each client of a zone, empty for none."
+        ],
+        [
+          "Inspection",
+          "What a zone's clients send handed to Suricata in IPS mode, zone by zone."
+        ],
+        [
+          "On an XGS appliance",
+          "A card and a line say whether the tag is named in XGS: Settings."
+        ]
+      ],
+      "install": "It has no release yet. Until its first, it is installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "not_tested": [
+        "Through the XGS 136's ports: the limits and the inspection there are not run.",
+        "IPv6 inspection: the plugin does not divert an IPv6 pass yet.",
+        "Many clients behind one pipe, and a plain OPNsense.",
+        "A connection made before a filter reload ran below its limit after it on the second XGS 3300; not explained yet."
+      ]
+    },
+    "ar": {
+      "summary": "سياسة واحدة لكل منطقة في البوابة المقيّدة: إلى أين يذهب عملاؤها بعد الدخول، وبأيّ سرعة يُنزّل كلٌّ منهم ويرفع، وهل يفحصهم Suricata.",
+      "body": [
+        "لكل منطقة: الوجهات التي يبلغها عملاؤها وراء هذا الجدار الناري - عناوين، أو شبكات، أو شبكات واجهات، أو أسماء مستعارة، أو any؛ وحدّ للتنزيل وحدّ للرفع لكل عميل، من 0.1 إلى 4000 Mbit/s، لكل عميل طابوره؛ وInspect with Suricata، معطّل افتراضيًّا، الذي يسلّم ما يرسلونه والردود عليه إلى نظام كشف التسلل في وضع IPS. أمّا ما يبلغونه على الجدار الناري نفسه - واجهة الويب، وDNS، وصفحات البوابة نفسها - فلا تقرّره سياسة أبدًا.",
+        "وعلى جهاز XGS لا يثبت الحدّ إلا للاتصالات التي تبقى مع المضيف: تحمل قواعد المرور الخاصة بالإضافة وسم pf، وتطلب الصفحة أن يُسمّى في XGS: Settings، ‏Never offloaded by a rule's tag، وتقول هل سُمّي. ومع تسميته قيس تنزيل حدّه 20 Mbit/s بـ 19.4 Mbit/s على XGS 3300 الثاني."
+      ],
+      "features": [
+        [
+          "إلى أين يذهب العملاء",
+          "وجهات كل منطقة وراء هذا الجدار الناري، قواعدَ مرور تسجّلها الإضافة."
+        ],
+        [
+          "بأيّ سرعة",
+          "حدّ للتنزيل وحدّ للرفع لكل عميل في المنطقة، وفارغ بلا حدّ."
+        ],
+        [
+          "الفحص",
+          "ما يرسله عملاء المنطقة يُسلَّم إلى Suricata في وضع IPS، منطقةً منطقة."
+        ],
+        [
+          "على جهاز XGS",
+          "بطاقة وسطر يقولان هل سُمّي الوسم في XGS: Settings."
+        ]
+      ],
+      "install": "لا إصدار لها بعد. وإلى أن يصدر أولها تُثبَّت يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "not_tested": [
+        "عبر منافذ XGS 136: لم تُشغَّل الحدود والفحص هناك.",
+        "فحص IPv6: لا تحوّل الإضافة قاعدة مرور IPv6 بعد.",
+        "عملاء كثيرون خلف أنبوب واحد، وOPNsense عادي.",
+        "اتصال أُنشئ قبل إعادة تحميل المرشِّح جرى دون حدّه بعدها على XGS 3300 الثاني؛ ولم يُفسَّر بعد."
+      ]
+    },
+    "de": {
+      "summary": "Eine Richtlinie je Zone des Captive Portal: wohin ihre angemeldeten Clients dürfen, wie schnell jeder herunter- und hochladen darf und ob Suricata sie prüft.",
+      "body": [
+        "Für jede Zone: die Ziele, die ihre Clients hinter dieser Firewall erreichen dürfen - Adressen, Netze, Netze von Schnittstellen, Aliase oder any; eine Download- und eine Upload-Grenze je Client, von 0,1 bis 4000 Mbit/s, jeder Client eine eigene Warteschlange; und Inspect with Suricata, standardmäßig aus, das ihre gesendeten Daten und die Antworten der Intrusion Detection im IPS-Modus übergibt. Was sie auf der Firewall selbst erreichen - ihre Web-GUI, DNS, die eigenen Seiten des Portals - entscheidet nie eine Richtlinie.",
+        "Auf einer XGS-Appliance gilt eine Grenze nur für Verbindungen, die beim Host bleiben: Die Pass-Regeln des Plugins tragen ein pf-Tag, und die Seite bittet, es in XGS: Settings unter Never offloaded by a rule's tag einzutragen, und sagt, ob es eingetragen ist. Damit maß ein Download mit 20 Mbit/s Grenze auf der zweiten XGS 3300 19,4 Mbit/s."
+      ],
+      "features": [
+        [
+          "Wohin Clients dürfen",
+          "Die Ziele jeder Zone hinter dieser Firewall, als Pass-Regeln, die das Plugin registriert."
+        ],
+        [
+          "Wie schnell",
+          "Eine Download- und eine Upload-Grenze je Client einer Zone, leer für keine."
+        ],
+        [
+          "Prüfung",
+          "Was die Clients einer Zone senden, an Suricata im IPS-Modus übergeben, Zone für Zone."
+        ],
+        [
+          "Auf einer XGS-Appliance",
+          "Eine Karte und eine Zeile sagen, ob das Tag in XGS: Settings eingetragen ist."
+        ]
+      ],
+      "install": "Es hat noch kein Release. Bis zum ersten wird es von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "not_tested": [
+        "Über die Ports der XGS 136: Die Grenzen und die Prüfung sind dort nicht gelaufen.",
+        "IPv6-Prüfung: Das Plugin leitet eine IPv6-Pass-Regel noch nicht um.",
+        "Viele Clients hinter einer Pipe, und ein einfaches OPNsense.",
+        "Eine vor einem Neuladen des Filters aufgebaute Verbindung lief danach auf der zweiten XGS 3300 unter ihrer Grenze; noch nicht erklärt."
+      ]
+    },
+    "es": {
+      "summary": "Una política para cada zona del portal cautivo: adónde pueden ir sus clientes conectados, a qué velocidad puede descargar y subir cada uno, y si Suricata los inspecciona.",
+      "body": [
+        "Para cada zona: los destinos que sus clientes pueden alcanzar más allá de este cortafuegos - direcciones, redes, redes de interfaces, alias o any; un límite de descarga y uno de subida por cliente, de 0,1 a 4000 Mbit/s, cada cliente con su propia cola; e Inspect with Suricata, desactivado por defecto, que entrega lo que envían, y las respuestas, a la Intrusion Detection en modo IPS. Lo que alcanzan en el propio cortafuegos - su interfaz web, DNS, las páginas del propio portal - nunca lo decide una política.",
+        "En un equipo XGS un límite solo se cumple para las conexiones que se quedan en el host: las reglas de paso del plugin llevan una etiqueta de pf, y la página pide nombrarla en XGS: Settings, Never offloaded by a rule's tag, y dice si lo está. Con ella nombrada, una descarga limitada a 20 Mbit/s midió 19,4 Mbit/s en el segundo XGS 3300."
+      ],
+      "features": [
+        [
+          "Adónde pueden ir",
+          "Los destinos de cada zona más allá de este cortafuegos, como reglas de paso que registra el plugin."
+        ],
+        [
+          "A qué velocidad",
+          "Un límite de descarga y uno de subida por cliente de una zona, vacío para ninguno."
+        ],
+        [
+          "Inspección",
+          "Lo que envían los clientes de una zona, entregado a Suricata en modo IPS, zona por zona."
+        ],
+        [
+          "En un equipo XGS",
+          "Una tarjeta y una línea dicen si la etiqueta está nombrada en XGS: Settings."
+        ]
+      ],
+      "install": "Aún no tiene versión publicada. Hasta la primera se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "not_tested": [
+        "A través de los puertos del XGS 136: allí no se han probado los límites ni la inspección.",
+        "Inspección de IPv6: el plugin aún no desvía una regla de paso de IPv6.",
+        "Muchos clientes detrás de una sola tubería, y un OPNsense normal.",
+        "Una conexión hecha antes de una recarga del filtro fue por debajo de su límite después, en el segundo XGS 3300; aún sin explicar."
+      ]
+    },
+    "fr": {
+      "summary": "Une politique pour chaque zone du portail captif : où ses clients connectés peuvent aller, à quelle vitesse chacun peut télécharger et envoyer, et si Suricata les inspecte.",
+      "body": [
+        "Pour chaque zone : les destinations que ses clients peuvent atteindre au-delà de ce pare-feu - adresses, réseaux, réseaux d'interfaces, alias ou any ; une limite de téléchargement et une d'envoi par client, de 0,1 à 4000 Mbit/s, chaque client avec sa propre file ; et Inspect with Suricata, désactivé par défaut, qui confie ce qu'ils envoient, et les réponses, à l'Intrusion Detection en mode IPS. Ce qu'ils atteignent sur le pare-feu lui-même - son interface web, le DNS, les pages du portail - n'est jamais décidé par une politique.",
+        "Sur une appliance XGS, une limite ne tient que pour les connexions qui restent sur l'hôte : les règles de passage du plugin portent une étiquette pf, et la page demande de la nommer dans XGS: Settings, Never offloaded by a rule's tag, et dit si c'est fait. Une fois nommée, un téléchargement limité à 20 Mbit/s a mesuré 19,4 Mbit/s sur le second XGS 3300."
+      ],
+      "features": [
+        [
+          "Où les clients peuvent aller",
+          "Les destinations de chaque zone au-delà de ce pare-feu, en règles de passage que le plugin enregistre."
+        ],
+        [
+          "À quelle vitesse",
+          "Une limite de téléchargement et une d'envoi par client d'une zone, vide pour aucune."
+        ],
+        [
+          "Inspection",
+          "Ce qu'envoient les clients d'une zone, confié à Suricata en mode IPS, zone par zone."
+        ],
+        [
+          "Sur une appliance XGS",
+          "Une carte et une ligne disent si l'étiquette est nommée dans XGS: Settings."
+        ]
+      ],
+      "install": "Il n'a pas encore de version publiée. Jusqu'à la première, il s'installe à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "not_tested": [
+        "À travers les ports du XGS 136 : les limites et l'inspection n'y ont pas tourné.",
+        "L'inspection d'IPv6 : le plugin ne détourne pas encore une règle de passage IPv6.",
+        "Beaucoup de clients derrière un même tuyau, et un OPNsense ordinaire.",
+        "Une connexion ouverte avant un rechargement du filtre est restée sous sa limite ensuite, sur le second XGS 3300 ; pas encore expliqué."
+      ]
+    },
+    "ja": {
+      "summary": "キャプティブポータルのゾーンごとのポリシー。ログイン済みのクライアントがどこへ行けるか、各自のダウンロードとアップロードの速度、Suricata で検査するかを決めます。",
+      "body": [
+        "ゾーンごとに、クライアントがこのファイアウォールの先で到達できる宛先 (アドレス、ネットワーク、インターフェイスのネットワーク、エイリアス、any)、クライアントごとのダウンロードとアップロードの上限 (0.1 から 4000 Mbit/s、クライアントごとに専用のキュー)、そして Inspect with Suricata (既定はオフ) を設定します。最後のものは、送信内容とその応答を IPS モードの Intrusion Detection に渡します。ファイアウォール自身で到達するもの (Web GUI、DNS、ポータル自身のページ) は、ポリシーでは決して決めません。",
+        "XGS アプライアンスでは、上限が効くのはホストに残る接続だけです。プラグインの通過ルールには pf のタグが付き、ページはそのタグを XGS: Settings の Never offloaded by a rule's tag に登録するよう求め、登録済みかを表示します。登録すると、2 台目の XGS 3300 で 20 Mbit/s 上限のダウンロードは 19.4 Mbit/s を測りました。"
+      ],
+      "features": [
+        [
+          "クライアントの行き先",
+          "各ゾーンの、このファイアウォールの先の宛先。プラグインが登録する通過ルールとして。"
+        ],
+        [
+          "速度",
+          "ゾーンのクライアントごとのダウンロードとアップロードの上限。空なら上限なし。"
+        ],
+        [
+          "検査",
+          "ゾーンのクライアントが送るものを IPS モードの Suricata に渡します。ゾーンごとに。"
+        ],
+        [
+          "XGS アプライアンスで",
+          "タグが XGS: Settings に登録済みかを、カードと 1 行で示します。"
+        ]
+      ],
+      "install": "まだリリースはありません。最初のリリースまでは、XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールします。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "not_tested": [
+        "XGS 136 のポート経由: そこでの上限と検査は動かしていません。",
+        "IPv6 の検査: プラグインはまだ IPv6 の通過ルールを転送しません。",
+        "1 本のパイプの後ろの多数のクライアントと、通常の OPNsense。",
+        "フィルターの再読み込み前に作られた接続が、2 台目の XGS 3300 で再読み込み後に上限より低い速度で流れました。原因はまだ分かっていません。"
+      ]
+    },
+    "ru": {
+      "summary": "Одна политика для каждой зоны captive portal: куда могут ходить её вошедшие клиенты, с какой скоростью каждый может скачивать и отправлять и проверяет ли их Suricata.",
+      "body": [
+        "Для каждой зоны: назначения, которых её клиенты могут достигать за этим межсетевым экраном, - адреса, сети, сети интерфейсов, алиасы или any; предел скачивания и предел отправки для каждого клиента, от 0,1 до 4000 Мбит/с, у каждого клиента своя очередь; и Inspect with Suricata, по умолчанию выключенный, который передаёт отправляемое ими и ответы в Intrusion Detection в режиме IPS. То, что они достигают на самом межсетевом экране, - его веб-интерфейс, DNS, страницы самого портала - никогда не решается политикой.",
+        "На устройстве XGS предел соблюдается только для соединений, которые остаются на хосте: разрешающие правила плагина несут тег pf, и страница просит назвать его в XGS: Settings, Never offloaded by a rule's tag, и говорит, назван ли он. С названным тегом скачивание с пределом 20 Мбит/с дало 19,4 Мбит/с на втором XGS 3300."
+      ],
+      "features": [
+        [
+          "Куда могут ходить клиенты",
+          "Назначения каждой зоны за этим межсетевым экраном - как разрешающие правила, которые регистрирует плагин."
+        ],
+        [
+          "С какой скоростью",
+          "Предел скачивания и предел отправки для каждого клиента зоны; пусто - без предела."
+        ],
+        [
+          "Проверка",
+          "То, что отправляют клиенты зоны, передаётся Suricata в режиме IPS, зона за зоной."
+        ],
+        [
+          "На устройстве XGS",
+          "Карточка и строка говорят, назван ли тег в XGS: Settings."
+        ]
+      ],
+      "install": "Релиза у него ещё нет. До первого он устанавливается вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "not_tested": [
+        "Через порты XGS 136: пределы и проверка там не запускались.",
+        "Проверка IPv6: плагин пока не перенаправляет разрешающее правило IPv6.",
+        "Много клиентов за одной трубой и обычный OPNsense.",
+        "Соединение, открытое до перезагрузки фильтра, после неё шло ниже своего предела на втором XGS 3300; пока не объяснено."
+      ]
+    },
+    "tr": {
+      "summary": "Her captive portal bölgesi için tek bir ilke: oturum açmış istemcilerinin nereye gidebileceği, her birinin hangi hızla indirip yükleyebileceği ve Suricata'nın onları denetleyip denetlemeyeceği.",
+      "body": [
+        "Her bölge için: istemcilerinin bu güvenlik duvarının ötesinde ulaşabileceği hedefler - adresler, ağlar, arayüzlerin ağları, takma adlar ya da any; her istemci için bir indirme ve bir yükleme sınırı, 0,1 ile 4000 Mbit/s arası, her istemci kendi kuyruğuyla; ve varsayılan olarak kapalı Inspect with Suricata; bu, gönderdiklerini ve yanıtları IPS modundaki Intrusion Detection'a verir. Güvenlik duvarının kendisinde ulaştıkları - web arayüzü, DNS, portalın kendi sayfaları - asla bir ilkeyle belirlenmez.",
+        "Bir XGS cihazında sınır yalnızca ana sistemde kalan bağlantılar için geçerlidir: eklentinin geçiş kuralları bir pf etiketi taşır, sayfa bunun XGS: Settings'te Never offloaded by a rule's tag altında adlandırılmasını ister ve adlandırılıp adlandırılmadığını söyler. Etiket adlandırılınca, ikinci XGS 3300'de 20 Mbit/s sınırlı bir indirme 19,4 Mbit/s ölçüldü."
+      ],
+      "features": [
+        [
+          "İstemciler nereye gidebilir",
+          "Her bölgenin bu güvenlik duvarının ötesindeki hedefleri; eklentinin kaydettiği geçiş kuralları olarak."
+        ],
+        [
+          "Hangi hızla",
+          "Bir bölgenin her istemcisi için bir indirme ve bir yükleme sınırı; boşsa sınır yok."
+        ],
+        [
+          "Denetim",
+          "Bir bölgenin istemcilerinin gönderdikleri IPS modunda Suricata'ya verilir, bölge bölge."
+        ],
+        [
+          "Bir XGS cihazında",
+          "Bir kart ve bir satır, etiketin XGS: Settings'te adlandırılıp adlandırılmadığını söyler."
+        ]
+      ],
+      "install": "Henüz bir sürümü yok. İlk sürümüne kadar elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "not_tested": [
+        "XGS 136'nın portları üzerinden: sınırlar ve denetim orada çalıştırılmadı.",
+        "IPv6 denetimi: eklenti bir IPv6 geçiş kuralını henüz yönlendirmiyor.",
+        "Tek bir borunun arkasında çok sayıda istemci ve sade bir OPNsense.",
+        "Bir filtre yeniden yüklemesinden önce kurulan bir bağlantı, sonrasında ikinci XGS 3300'de sınırının altında aktı; henüz açıklanmadı."
+      ]
+    }
+  }
+}
