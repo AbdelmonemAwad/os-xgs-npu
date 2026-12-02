@@ -76,7 +76,7 @@ WIDTH = 100
 REPO_NAME = re.compile(r'^[A-Za-z0-9._-]+$')
 # a comment's leader at the start of a line, and its closing at the end, in every style kind() knows
 LEADER = re.compile(r'^\s*(?:/\*+-?|\*+|//+|#+-?|\{#-?|<!--)?')
-CLOSER = re.compile(r'(?:\*+/|-?#\}|-->)\s*$')
+CLOSER = re.compile(r'(?:\*+/|-?#\}|--!?>)\s*$')
 
 
 def load_add_copyright():
@@ -136,7 +136,7 @@ def add_origin(text, repo):
         if not match:
             continue
         lead, rest = lines[i][:match.start()], lines[i][match.end():]
-        if re.search(r'/\*|<!--|\{#|["\']', lead) or re.search(r'\*/|#\}|-->', rest):
+        if re.search(r'/\*|<!--|\{#|["\']', lead) or re.search(r'\*/|#\}|--!?>', rest):
             return None, 'its copyright line opens or closes a comment of its own'
         end = '\r' if lines[i].endswith('\r') else ''
         pieces, piece = [], ''
