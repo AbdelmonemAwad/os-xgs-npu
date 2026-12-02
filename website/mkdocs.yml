@@ -124,6 +124,7 @@ plugins:
 not_in_nav: |
   /privacy.md
   /legal.md
+  /notice.md
   /stats.md
   /compare.md
 

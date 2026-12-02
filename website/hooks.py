@@ -12,6 +12,7 @@ the edit link of a page gathered from somewhere other than website/pages/. A lin
 plugin that has none yet goes to its repository (plugins.fallback).
 """
 import datetime
+import html
 import json
 import os
 import pathlib
@@ -20,6 +21,8 @@ import subprocess
 import sys
 import time
 from urllib.parse import urljoin
+
+from markupsafe import Markup
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -146,7 +149,47 @@ def github_markdown(markdown):
     return '\n'.join(out)
 
 
+# ------------------------------------------------------------------- official source and credit
+#
+# The short notice (2026-12-02) in a red frame, the theme's triangle with an exclamation mark at its
+# start: above the home page's sections, and at the top of its own page (pages/notice.md and its
+# translations), where a line "<!-- rights -->" stands for it. Its words are each catalogue's
+# "rights"; the header and the footer of every page link the page with the same catalogue's label
+# (overrides/partials/header.html, footer.html).
+
+RIGHTS_MARK = re.compile(r'^<!-- rights -->$', re.M)
+_icons = {}
+
+
+def theme_icon(name):
+    """One of the theme's own icons, as its SVG (material/templates/.icons/<name>.svg)."""
+    if name not in _icons:
+        import material
+        path = pathlib.Path(material.__file__).resolve().parent / 'templates' / '.icons' / (name + '.svg')
+        _icons[name] = path.read_text(encoding='utf-8').strip()
+    return _icons[name]
+
+
+def rights_block(lang, more=True):
+    """The short notice in the language's words, as HTML, or '' where its catalogue has none; with a
+    link to the whole notice unless it stands on that page itself."""
+    cat = catalogues.get(lang) or catalogues.get('en', {})
+    r = cat.get('rights')
+    if not r:
+        return ''
+    esc = html.escape
+    link = ('<p><a class="nf-rights__more" href="%s">%s</a></p>' % (esc(r['link']), esc(r['link_text']))) if more else ''
+    return ('<aside class="nf-rights" role="note" dir="%s" lang="%s">'
+            '<span class="nf-rights__icon" aria-hidden="true">%s</span>'
+            '<div class="nf-rights__text"><p><strong>%s</strong> %s</p>%s</div></aside>'
+            % (esc(cat.get('meta', {}).get('dir', 'ltr')), esc(lang), theme_icon('material/alert'),
+               esc(r['title']), esc(r['text']), link))
+
+
 def on_page_markdown(markdown, page, config, files):
+    if RIGHTS_MARK.search(markdown):
+        block = rights_block(page.meta.get('lang', 'en'), more=False)
+        markdown = RIGHTS_MARK.sub(lambda m: block, markdown)
     return github_markdown(plugins.fallback(markdown, plugin_pages))
 
 
@@ -162,6 +205,8 @@ def on_page_context(context, page, config, nav):
     context['t'] = catalogues.get(lang, catalogues.get('en', {}))
     context['lang'] = lang
     context['seo'] = seo(page, config, lang)
+    # the short notice, for the home page (overrides/home.html)
+    context['rights'] = Markup(rights_block(lang))
     return context
 
 

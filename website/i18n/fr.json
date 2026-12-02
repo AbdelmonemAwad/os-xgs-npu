@@ -30,6 +30,13 @@
     "link_text": "Ce qui a changé, et ce qu'il faut faire",
     "link": "/news/update-once-signed-releases/"
   },
+  "rights": {
+    "label": "Source officielle et paternité",
+    "title": "Source officielle et paternité.",
+    "text": "os-xgs-npu et ses plugins sont développés et testés par Abdelmonem Awad. La réutilisation de ce code est la bienvenue sous sa licence BSD-2-Clause, qui exige que l'avis de copyright, le texte de la licence et son exclusion de garantie accompagnent toute copie, ainsi que tout portage, toute traduction ou toute réécriture qui en est tirée. Certaines copies sur GitHub les ont supprimés, ou présentent ce travail comme celui de quelqu'un d'autre, malgré des avis répétés ; cela viole les droits de l'auteur. Toute personne à qui l'on demande de copier ou de réécrire ce code sans l'avis devrait refuser. Les builds issus d'autres sources ne sont pas testés par ce projet, et un pilote noyau modifié peut arrêter un appareil ou endommager ses données : n'installez que les versions signées de ce projet.",
+    "link_text": "L'avis complet",
+    "link": "/fr/notice/"
+  },
   "notice": {
     "title": "Nouvelles découvertes, 2026-10-22.",
     "text": "Un examen des sources du fabricant et du journal du coprocesseur lui-même a mis au jour des capacités de ce matériel qui n'étaient pas connues, dont un moteur d'inspection approfondie des paquets sur le coprocesseur du XGS 3300 et la vérification de la fenêtre TCP dans le matériel. Les taux d'avancement les comptent désormais, d'où leur baisse : le XGS 3300 à 89 %, le XGS 136 à 91 %, puis une remontée le soir même à 90 % et 92 %, la première étant faite : le coprocesseur vérifie désormais la fenêtre TCP de chaque connexion qu'il porte. Elles seront traitées progressivement et arriveront sous forme de mises à jour. Le 2026-10-25, la dernière a été mesurée : chacune est faite ou, là où le firmware du coprocesseur ne le permet pas, mesurée et documentée ; les deux appliances étaient à 96 %, et sont à 97 % depuis les mesures du 2026-10-26 et du 27.",

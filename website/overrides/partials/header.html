@@ -7,7 +7,8 @@
   in website/overrides/LICENSE.material. What is changed here is under BSD-2-Clause.
 
   The theme's header, the site's name in it in two colours: "npu" in the data path's teal, "forge" in
-  the copper of what you act on (site.css, .nf-brand).
+  the copper of what you act on (site.css, .nf-brand); and, since 2026-12-02, a link to the official
+  source and credit page in red (.nf-rights-button).
 -#}
 {% set class = "md-header" %}
 {% if "navigation.tabs.sticky" in features %}
@@ -46,6 +47,15 @@
         </div>
       </div>
     </div>
+    {#- Official source and credit (2026-12-02): its page, on every page, in the page's language - the
+        theme's triangle with an exclamation mark, and the words beside it where the bar has room
+        (site.css). The English catalogue's where a page has none (the 404 page). #}
+    {%- set rt = t if t else config.extra.t %}
+    {%- if rt and rt.rights %}
+    <a href="{{ rt.rights.link }}" class="nf-rights-button" title="{{ rt.rights.label }}" aria-label="{{ rt.rights.label }}">
+      {% include ".icons/material/alert.svg" %}<span class="nf-rights-button__text">{{ rt.rights.label }}</span>
+    </a>
+    {%- endif %}
     {% if config.theme.palette %}
       {% if not config.theme.palette is mapping %}
         {% include "partials/palette.html" %}

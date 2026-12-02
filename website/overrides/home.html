@@ -70,6 +70,10 @@
 {% block content %}
 <div class="nf-home" dir="{{ t.meta.dir }}" lang="{{ page.meta.lang or "en" }}">
 
+  {#- official source and credit (2026-12-02), above everything else: the short notice hooks.py makes
+      from the catalogue's "rights", with a link to the whole notice #}
+  {{ rights or "" }}
+
   {#- what every owner has to do now - a security alert, PHP2Shell (2026-10-25) - above everything else #}
   {%- if t.alert %}
   <aside class="nf-alert" role="alert">
