@@ -13,7 +13,7 @@ release on an appliance you can reach before you trust it with a network you dep
 
 Nothing yet.
 
-## 0.2.0-alpha.2 - 2026-12-02
+## 0.2.0-alpha.2 - 2026-12-03
 
 A gathered release of what was merged since 0.2.0-alpha.1.3, with the first part of a plan to keep updates of
 OPNsense and FreeBSD from breaking the drivers and the plugins unnoticed. On the ARMADA family (XGS 87, 107,
