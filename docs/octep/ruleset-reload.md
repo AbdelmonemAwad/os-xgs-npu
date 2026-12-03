@@ -158,14 +158,14 @@ Three cases, all of which this hook will meet in normal operation:
 
 1. **No device.** Three of the ten callers are in `rc.bootup`, and the first is before interface
    setup. `octep` may not be loaded, may have failed its kernel-stamp check (the `MODULE`
-   against its `.kernel` file, `src/opnsense/scripts/octep/bringup.sh:114`), or may be loaded with no coprocessor handshake
+   against its `.kernel` file, `src/opnsense/scripts/octep/bringup.sh:117`), or may be loaded with no coprocessor handshake
    yet. The hook must do nothing, quietly, and must not log once per reload forever - the same
    reasoning `octep_dp_filter_one()` records for a silent failure
-   (`contrib/octep/octep_dp.c:13404`).
+   (`contrib/octep/octep_dp.c:13407`).
 2. **Offload not enabled.** If `FW_CFG_OFFLOAD` is clear there are no flows, so there is nothing to
    invalidate and the bump is pure cost. `fw_cfg` has no read command, so the only thing available
    is what the host last asked for - stated plainly where it is surfaced today
-   (`src/opnsense/scripts/xgs/status.py:316`).
+   (`src/opnsense/scripts/xgs/status.py:319`).
 3. **Reloads in bursts.** `rc.newwanip`, `rc.routing_configure` and the GUI can land within seconds
    of each other, and three of them happen during one boot. Each bump throws away the whole table
    (`docs/families/octeon-tx-crypto-path.md:330`), so a burst is a burst of full flushes. That is
@@ -173,19 +173,19 @@ Three cases, all of which this hook will meet in normal operation:
 
 ## E. The real problem is not the hook. It is the write gate.
 
-`FW_STATE_REV_SET` is command 0, at `#define OCTEP_RPC_CMD_FW_STATE_REV_SET` (`contrib/octep/octep.h:2760`), a two-byte request carrying the
-revision at `le16enc(p + 0, (uint16_t)sc->rpc_fw_rev)` (`contrib/octep/octep_rpc.c:389`). The
+`FW_STATE_REV_SET` is command 0, at `#define OCTEP_RPC_CMD_FW_STATE_REV_SET` (`contrib/octep/octep.h:2763`), a two-byte request carrying the
+revision at `le16enc(p + 0, (uint16_t)sc->rpc_fw_rev)` (`contrib/octep/octep_rpc.c:392`). The
 driver's own comment says what it does: *"it calls mflow_fpop_invalidate_issue over the whole
 table. Bumping this revision THROWS AWAY every offloaded flow, which is exactly what a ruleset
-reload has to do, and is the reason the field exists"* (`contrib/octep/octep_rpc.c:385`).
+reload has to do, and is the reason the field exists"* (`contrib/octep/octep_rpc.c:388`).
 
 But it is a write, and writes are gated. `octep_rpc_post()` refuses one unless the gate is open, at
 `if (!octep_rpc_cmd_is_read(sc->rpc_cmd_num) && sc->rpc_allow_write == 0)`
-(`contrib/octep/octep_rpc.c:306`). And the bring-up shuts that gate on the way out, at
-`sc ${S}.rpc.allow_write=0` (`src/opnsense/scripts/octep/bringup.sh:788`), with its reason beside
+(`contrib/octep/octep_rpc.c:309`). And the bring-up shuts that gate on the way out, at
+`sc ${S}.rpc.allow_write=0` (`src/opnsense/scripts/octep/bringup.sh:791`), with its reason beside
 it: *"the gate exists so that nobody writes the coprocessor's forwarding state by accident, and a
 gate left open after the one job that needed it is not a gate"*
-(`src/opnsense/scripts/octep/bringup.sh:302`).
+(`src/opnsense/scripts/octep/bringup.sh:305`).
 
 So a PHP hook cannot simply post the command. It would have to:
 
@@ -239,10 +239,10 @@ should start somewhere unpredictable rather than at zero and the wrap should be 
 than discovered.
 
 **`FW_L3_FWD_STATE_REV_SET` is a different command and does not invalidate.** It is command 1
-(`contrib/octep/octep.h:1263`), stored at `strh w1,[x0,#6]` with *"no invalidate"*
+(`contrib/octep/octep.h:1266`), stored at `strh w1,[x0,#6]` with *"no invalidate"*
 (`docs/families/octeon-tx-crypto-path.md:335`). Bumping that one on a ruleset reload would change a
 number and discard nothing. The two are one off from each other in the enumeration and one letter
-apart in the driver's sysctls - `fw_rev` at `contrib/octep/octep_rpc.c:3367` and `fw_l3_rev` at
+apart in the driver's sysctls - `fw_rev` at `contrib/octep/octep_rpc.c:3372` and `fw_l3_rev` at
 `:1709`.
 
 ## F. The patch sketch
@@ -269,13 +269,13 @@ Design, not code, and not built. Three files, and the second two are the ones th
 **`contrib/octep/octep_rpc.c`** - a `fw_rev_bump` sysctl handler that increments
 `sc->rpc_fw_rev`, posts command 0 on the driver's own taskqueue rather than inline, and records the
 reply. It must not take `sc->mtx` and then busy-wait in the caller's context: the two-second
-`OCTEP_RPC_CMD_WAIT_MS` (`contrib/octep/octep.h:3158`) would be charged to a PHP process holding a
+`OCTEP_RPC_CMD_WAIT_MS` (`contrib/octep/octep.h:3161`) would be charged to a PHP process holding a
 file lock on `/tmp/rules.debug` (`src/etc/inc/filter.inc:172`), stalling every other reload behind
 it.
 
 **`docs/`** - this page, and a line in the status output so the revision the host believes in is
 visible, beside the `fw_cfg` note that already says it is write-only
-(`src/opnsense/scripts/xgs/status.py:316`).
+(`src/opnsense/scripts/xgs/status.py:319`).
 
 ## What is not here
 

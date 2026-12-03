@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """scripts/xgs/failclose.py's choice of the inspector's knob (dp.ips_loop, ips.loop): 0 - drop while
 nothing reads oxips0 - only with "Drop when the inspection stops" and "Inspect, then hardware" on and
 the Intrusion Detection on in IPS mode (Netmap); 1 - the drivers' own, pass - any other time, so a new

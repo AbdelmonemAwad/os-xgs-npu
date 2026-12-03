@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 #
 # The coprocessor's clock, set from this host's (2026-10-27). Nothing else sets it under OPNsense:
 # a few minutes into a boot both XGS 3300s' coprocessors read 1970 and the XGS 136's read 2097, so

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """scripts/xgs/apply.php's "Keep IPsec's software sessions off ccp" (ipsec_soft_crypto, XGS 136), with PHP
 and no OPNsense: what net.inet.ipsec.crypto_support is written to now, from what it reads and from a row
 of System: Settings: Tunables that names it. On holds the sessions to software (33554432). Off gives back

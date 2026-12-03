@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 #
 """bridge-pathcost.sh away from the appliance: which path costs it sets, run after run. ifconfig is a
 stand-in holding a made-up kernel's bridges - it prints them as FreeBSD's `ifconfig -a` does, and

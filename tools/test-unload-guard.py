@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """The two drivers that interpose the kernel's ESP transform keep their module loaded once they have:
 an IPsec association's transform then points into the module, and not every such association can be
 found again to be put back. octep has refused kldunload since #830; npuep did not, and a reload on the

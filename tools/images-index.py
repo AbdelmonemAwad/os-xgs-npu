@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 # SPDX-License-Identifier: BSD-2-Clause
 """Write docs/images/README.md: every image in docs/images, by folder, with what it shows and the
 pages that use it.

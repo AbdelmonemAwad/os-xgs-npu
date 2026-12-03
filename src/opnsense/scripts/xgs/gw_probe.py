@@ -1,6 +1,9 @@
 #!/usr/local/bin/python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """Gateway quality alerts (plan 01, package 3.8; XGS: Settings, "Gateway jitter alert" and "TCP probe"):
 an alert, never a decision. OPNsense's own gateway monitoring (dpinger, System: Gateways) keeps deciding
 whether a gateway is up and which one carries the traffic; a second monitor taking gateways down as well

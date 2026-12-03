@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """scripts/xgs/subnets.py against the ifconfig and netstat outputs of the cases issue 911 met: two
 interfaces in one subnet with the route on either, a narrower subnet inside a wider one, three in one
 group, and the addresses that must not count - loopback, a /32 and a point-to-point link. And MGMT

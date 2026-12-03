@@ -69,7 +69,7 @@ second XGS 3300 and on the XGS 136, read only.
 
 Rows 1 to 3 and 8 to 10 act only on a connection in hardware, and a connection is put there only
 when XGS: Settings **Hardware offloading** and **Accelerate connections automatically** are both on -
-both off by default (`offload` and `flow_auto`, `src/opnsense/mvc/app/models/OPNsense/XGS/XGS.xml:46-52`).
+both off by default (`offload` and `flow_auto`, `src/opnsense/mvc/app/models/OPNsense/XGS/XGS.xml:49-55`).
 
 ## The fast path
 
@@ -181,7 +181,7 @@ number - set by `CONN_MODIFY_FP`, whose handler is present. It is the hook for p
 fast path takes the words and holds them, read back exactly, but two connections sharing a congested
 port kept their shares with the bit on one; what it would decide is not reachable with this firmware
 ([measured](../measurements/port-qos-2026-10-24.md)). The instrument is octep's alone, `dp.conn_qos`
-(`contrib/octep/octep_dp.c:10196`); npuep has the words' layout (`contrib/npuep/npuep.h:283-285`)
+(`contrib/octep/octep_dp.c:10199`); npuep has the words' layout (`contrib/npuep/npuep.h:286-288`)
 and nothing that writes them.
 
 ### The QoS commands
@@ -245,7 +245,7 @@ Fast path line, and - ~~when the owner chooses so -~~ the appliance restarted af
 without an answer ([measured](../measurements/heartbeat-2026-10-22.md#what-is-done-when-it-stops)),
 **then the owner's choice. Since 2026-10-26 the default takes the coprocessor up again in place, the
 host running, and restarts the appliance only if that fails (corrected 2026-11-11;
-`src/opnsense/scripts/xgs/fastpath.py:22-27`).** As it was written that morning:
+`src/opnsense/scripts/xgs/fastpath.py:25-30`).** As it was written that morning:
 
 **source.** The vendor's host module sends a heartbeat message to the fast path every five seconds
 and expects it echoed; with none for 60 seconds it warns, at 120 it declares the fast path dead. os-xgs-npu
@@ -278,8 +278,8 @@ numbers are the version's - 46 to 48 on vendor version 21, which has no direct-f
 22, 48 to 51 on 23 - and showed that vendor version 21 and 22 number every command from 46 on differently,
 which the drivers now follow ([measured](../measurements/counters-clear-2026-10-25.md)). Since the
 same day XGS: Overview's Datapath counters tab has a Clear button that does the same
-(`src/opnsense/mvc/app/views/OPNsense/XGS/status.volt:938`;
-`src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/OffloadController.php:64-69`).
+(`src/opnsense/mvc/app/views/OPNsense/XGS/status.volt:941`;
+`src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/OffloadController.php:67-72`).
 
 ### IPsec state kept in step
 
@@ -294,8 +294,8 @@ refused every association - its `SA_ADD` is 200 bytes (#759, fixed in #760) - an
 `SA_GET_STATS` reads 0, as the XGS 136's does (#761)
 ([measured](../measurements/ipsec-step-2026-10-25.md)). They are sent by hand only, as they were for
 that measurement: octep's RPC probe builds all three as `rpc.cmd` 33 to 35, behind `rpc.allow_write`
-(`contrib/octep/octep_rpc.c:989-1012`, from `SA_REPLAY_UPDATE` on), and npuep's `rpc_channel.command`
-sends any command by its number (`contrib/npuep/npurpc.c:1770`).
+(`contrib/octep/octep_rpc.c:992-1015`, from `SA_REPLAY_UPDATE` on), and npuep's `rpc_channel.command`
+sends any command by its number (`contrib/npuep/npurpc.c:1773`).
 
 ### Ciphers nobody has tried
 
@@ -310,10 +310,10 @@ none was tried ([measured](../measurements/cipher-2026-10-25.md)). GCM with an 8
 are settled ([gcm-12-and-transport-are-not-ours](gcm-12-and-transport-are-not-ours.md)).
 
 **Corrected 2026-11-11: neither driver offloads ChaCha20.** Both take GCM-16, and AES-CBC with an
-HMAC - SHA-1, SHA-256, SHA-384 or SHA-512 - and no other cipher (`contrib/octep/octep_ipsec.c:476-517`;
-`contrib/npuep/npuipsec.c:210-236`). SHA-512 was measured before on both families
+HMAC - SHA-1, SHA-256, SHA-384 or SHA-512 - and no other cipher (`contrib/octep/octep_ipsec.c:479-520`;
+`contrib/npuep/npuipsec.c:213-239`). SHA-512 was measured before on both families
 ([the XGS 3300, 2026-10-12](a-block-cipher-at-two-thirds.md); [the XGS 136, 2026-10-14](a-block-cipher-on-the-armada.md)).
-ChaCha20 is left only as a value of octep's raw RPC probe, `rpc.sa_cipher` (`contrib/octep/octep_rpc.c:3366`).
+ChaCha20 is left only as a value of octep's raw RPC probe, `rpc.sa_cipher` (`contrib/octep/octep_rpc.c:3369`).
 
 ### Public-key operations
 
@@ -421,7 +421,7 @@ broadcasts and counted sent, and none reached the host's interfaces or rings, th
 interfaces, the other board or the PC: where they go was not found. And a port with it on loses the
 traffic of a tunnel that arrives there - decrypted, through Dragonfly, then nothing - while plain
 traffic passes. So it stays off, as the vendor's own software leaves it; the XGS 136's vendor version 21 has none.
-Only a lab sysctl of octep's sets the bit, `rpc.lif_df` (`contrib/octep/octep_rpc.c:3228`), sent with
+Only a lab sysctl of octep's sets the bit, `rpc.lif_df` (`contrib/octep/octep_rpc.c:3231`), sent with
 a `LIF_ADD_UPDATE` that `rpc.allow_write` must let through; the plugin never sets it.
 
 ![The XGS 3300's coprocessor log: Dragonfly starting with nDPI and its rules, its settings directory, its flow settings, and the transmit rate limit set for each front port](../images/measurements/discoveries-2026-10-22/02-xgs3300-coprocessor-log.png)
@@ -456,11 +456,11 @@ alike. A host that freezes there is a fault of its own
 
 **Used since then, on both families.** XGS: Overview shows the coprocessor's watchdog, what feeds it
 and how often, and its EDAC counts since 2026-10-25
-(`src/opnsense/scripts/xgs/coprocessor.py:121-129`, `src/opnsense/mvc/app/views/OPNsense/XGS/status.volt:662-670`).
+(`src/opnsense/scripts/xgs/coprocessor.py:124-132`, `src/opnsense/mvc/app/views/OPNsense/XGS/status.volt:665-673`).
 And since 2026-10-27 the host looks after the feeder from every boot: every 20 s it asks the
 coprocessor whether its feeder runs, and puts it right when it has stopped, before the watchdog
 resets the coprocessor (`src/etc/rc.syshook.d/start/69-xgs-feeder`;
-`src/opnsense/scripts/xgs/feeder.py:7-25`; `install/install.sh:429-438`).
+`src/opnsense/scripts/xgs/feeder.py:10-28`; `install/install.sh:432-441`).
 
 ## The vendor's stack and board package
 
@@ -485,7 +485,7 @@ sent~~ **were never sent before 2026-11-10**.
 
 **Measured 2026-11-10, on the second XGS 3300 (vendor version 22)**: `VLAN_DELETE` (op 0x07) of VLAN
 4094, which nothing uses, and `BRIDGE_DELETE` (op 0x11) of bridge 0 were sent to its network agent
-by hand, through octep's raw request sysctls, `nwa.op` to `nwa.request` (`contrib/octep/octep_nwa.c:1318-1344`).
+by hand, through octep's raw request sysctls, `nwa.op` to `nwa.request` (`contrib/octep/octep_nwa.c:1321-1347`).
 Each was answered with status 1 and no payload - what every operation with no handler answers
 ([netagent.md](../npuep/netagent.md)) - and the ports went on as before ([measured](../measurements/switch-3300-2026-11-10.md)).
 So this agent does not act on them; 21 switched two ports through the chip's own registers instead,
@@ -504,7 +504,7 @@ it, under the console's lock and standing aside for `npu-run.sh`; the support bu
 kept the coprocessor's port messages nothing else on the host had, and through a coprocessor reset
 that freezes the XGS 3300's host it kept the start of the coprocessor's boot in two runs of five.
 Since the same day it has a page of its own, XGS: Coprocessor Console
-(`src/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml:44`).
+(`src/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml:47`).
 
 ### The XGS 3300's management link, built and not used
 
