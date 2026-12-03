@@ -111,6 +111,54 @@ the checks workflow refuses a file without one.
 - **Do not sweep unknown message sub-codes at a live service.** A cleanly rejected input is
   evidence about that input and nothing else; a sweep here took a service down permanently.
 
+## House style
+
+The code is written the same way in every file, and that is kept on purpose: it makes the code
+easier to read here, and it marks every copy as this project's work, whoever made the copy. These
+are the rules the tree already follows. Old code is not rewritten to them; new code follows them. A
+CI check that holds new code to them follows in a later release; until then the review reads for
+them.
+
+- **New names carry the project's prefix.** Every function another file can call starts with its
+  driver's name: `octep_` in contrib/octep (`octep_nwa_port_link()`), `npu` and its part in
+  contrib/npuep (`npugiu_port_link()`, `npuflow_tcp_seg()`), `fchemmc_` in contrib/fchemmc. The
+  plugin's hooks start with `xgs_` (`xgs_configure()` in `src/etc/inc/plugins.inc.d/xgs.inc`), its
+  pages, models and API live under `OPNsense\XGS`, and every file it puts under `src/etc` carries
+  `xgs` or the name of its part in its own (`rc.syshook.d/early/31-xgs-mgmt-link`, `08-octep`). A
+  plugin does the same with its own name: os-fanctl's `scripts/fanctl/` and `OPNsense\FanCtl`. A
+  static helper that never leaves its file is not held to it.
+- **A log line starts with the component's name.** In a driver `device_printf()` does it
+  (`octep0: barmap not written yet (version all ones)`), and a line with no device behind it writes
+  the name itself (`printf("npuep: assembly '%s' is not in the table; ...")`). A script or hook
+  logs under its own tag (`/usr/bin/logger -t xgs-carp ...` in `rc.syshook.d/carp/20-xgs-flows`),
+  and the plugin's PHP starts its line with `xgs: ` (`syslog(LOG_ERR, 'xgs: ...')` in `xgs.inc`).
+  So one grep for the name finds every line a part of the project wrote.
+- **A comment says why, and a number says where it came from.** The code says what it does; a
+  comment says why it is so, and what it replaced. A value chosen from a measurement names the page
+  under `docs/measurements/` that took it, with the date and the figure: the comment above
+  `npugiu_rx_msix` in contrib/npuep/npugiu.c follows its default back to
+  docs/measurements/rx-msix-136-2026-10-20.md - 948 Mbit/s into the host on the doorbells against
+  270 on a 10 ms poll alone. The page goes in with the change. A number nobody can trace is one
+  nobody can change safely.
+- **Every source file keeps its header**: its SPDX line, its copyright line and its origin lines, in
+  the file's own comment style. In C, from contrib/octep/octep.c:
+
+      /*-
+       * SPDX-License-Identifier: BSD-2-Clause
+       * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+       * Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+       * rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+       * text; removing them infringes the author's copyright.
+
+  Once a new file is added to git, `python3 tools/check-headers.py . --origin --write` writes all
+  three into it, and without `--write` checks every file. CI asks for the first two on every change
+  now, and for the origin lines too once every repository of the family carries them.
+- **What is never removed**, by a change here or from a copy anywhere: a file's header lines;
+  LICENSE, NOTICE and AUTHORS; the notice at the top of README.md; and the credit line at the foot
+  of every page the plugin adds (`views/OPNsense/XGS/credit.volt`). The licence asks for the notice,
+  its two conditions and its disclaimer to stay with every copy, port, translation or rewrite, and
+  NOTICE says why. A pull request that drops any of them is not merged.
+
 ## What CI does and does not do
 
 It parses Python and shell, refuses Arabic written straight into code, refuses a real MAC or
