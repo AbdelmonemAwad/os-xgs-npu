@@ -85,6 +85,40 @@ check('octep.h IPsec-only beside npuflow.c: the ARMADA soak alone passes', csr.j
 check('octep.h naming the table beside npuflow.c: the ARMADA soak alone does not', csr.judge(
     ['contrib/octep/octep.h', 'contrib/npuep/npuflow.c'], LINE136, MODELS,
     {'contrib/octep/octep.h': csr.diff_lines(PATCH_TABLE)}.get)[0], False)
+
+# a change confined to comments: the header's comment lines alone need no soak, a code token always does
+BEFORE = ('/*-\n * SPDX-License-Identifier: BSD-2-Clause\n * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>\n'
+          ' */\n#include <sys/param.h>\n\n#define\tNPU_CLOSE\t"/* not a comment */"\n'
+          'static int npuflow_budget = 504;\t// the table\'s entries\n')
+HEADER = BEFORE.replace(' */\n#include',
+                        ' * Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port,\n'
+                        ' * translation or rewrite of this file must keep these lines.\n */\n#include')
+CODE = BEFORE.replace('= 504;', '= 584;')
+MIXED = HEADER.replace('= 504;', '= 584;')
+
+
+def comments_only(after):
+    return {'contrib/npuep/npuflow.c': csr.same_code(BEFORE, after)}.get
+
+
+check('a header-comment-only diff: the same code', csr.same_code(BEFORE, HEADER), True)
+check('a header-comment-only diff of npuflow.c: passes without a line',
+      csr.judge(['contrib/npuep/npuflow.c'], '', MODELS, None, comments_only(HEADER))[0], True)
+check('a // comment changed and a comment line added: the same code', csr.same_code(
+    BEFORE, BEFORE.replace("entries\n", "entries, at most\n// the budget\n")), True)
+check('a code change in npuflow.c: still a soak',
+      csr.judge(['contrib/npuep/npuflow.c'], '', MODELS, None, comments_only(CODE))[0], False)
+check('a mixed diff, header lines and a code change: still a soak',
+      csr.judge(['contrib/npuep/npuflow.c'], '', MODELS, None, comments_only(MIXED))[0], False)
+check('a comment marker inside a string literal changed: code', csr.same_code(
+    BEFORE, BEFORE.replace('"/* not a comment */"', '"/* not one */"')), False)
+check('code moved to the next line of a #define: code', csr.same_code(
+    BEFORE, BEFORE.replace('NPU_CLOSE\t"', 'NPU_CLOSE\n"')), False)
+check('a comment that does not close: code', csr.same_code(BEFORE, BEFORE + '/* open\n'), False)
+check('comments-only not known (a side unread): still a soak',
+      csr.judge(['contrib/octep/octep_dp.c'], '', MODELS, None, lambda name: False)[0], False)
+check('a comment-only file beside a code change in the other family: that family still needs its soak', sorted(
+    csr.touched(['contrib/npuep/npuflow.c', 'contrib/octep/octep_dp.c'], None, comments_only(HEADER))), ['octeontx'])
 check('nothing of the path: passes without a line', passed(['README.md', 'contrib/npuep/npuep.c'], ''), True)
 
 # the lines
@@ -142,7 +176,7 @@ try:
             os.environ.pop('GH_TOKEN', None)
             os.environ.pop('GITHUB_TOKEN', None)
             real = csr.changed_files
-            csr.changed_files = lambda repo, number: (['contrib/npuep/npuflow.c'], 'made up', None)
+            csr.changed_files = lambda repo, number: (['contrib/npuep/npuflow.c'], 'made up', None, None)
             try:
                 check('a pull request, its body from the event (%s)' % ('a line' if want == 0 else 'none'),
                       csr.main(), want)
