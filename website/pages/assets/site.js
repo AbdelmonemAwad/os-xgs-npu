@@ -1,6 +1,9 @@
 /*-
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+ * rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+ * text; removing them infringes the author's copyright.
  *
  * npuforge.org's two live parts, both answered by the site's Worker (website/worker/index.js):
  * the newest release on the home page, and the contact form. A page works without either - the

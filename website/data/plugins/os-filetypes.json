@@ -9,7 +9,7 @@
     "own": "Services: Intrusion Detection: File Types"
   },
   "screenshot": null,
-  "first_release": null,
+  "first_release": "2026-12-02",
   "text": {
     "en": {
       "summary": "A policy for file types - allowed, logged or blocked by type - written as Suricata rules for OPNsense's Intrusion Detection.",
@@ -35,7 +35,7 @@
           "The newest 500 files the rules matched, one row a file."
         ]
       ],
-      "install": "It has no release yet. Until its first, it is installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "install": "Its first release is v1.0.0, of 2026-12-02. It is also installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
       "not_tested": [
         "The page in a browser: the plugin ran on the second XGS 3300 and the XGS 136, and its page's API was read there; and a plain OPNsense.",
         "Blocking on the XGS 136: measured on the second XGS 3300 only.",
@@ -68,7 +68,7 @@
           "أحدث 500 ملف طابقتها القواعد، صف لكل ملف."
         ]
       ],
-      "install": "لا إصدار لها بعد. وإلى أن يصدر أولها تُثبَّت يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "install": "أول إصدار لها v1.0.0، بتاريخ 2026-12-02. وتُثبَّت أيضًا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
       "not_tested": [
         "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136، وقُرئت واجهة صفحتها البرمجية هناك؛ وOPNsense عادي.",
         "الحظر على XGS 136: لم يُقَس إلا على XGS 3300 الثاني.",
@@ -101,7 +101,7 @@
           "Die neuesten 500 Dateien, die die Regeln trafen, eine Zeile je Datei."
         ]
       ],
-      "install": "Es hat noch kein Release. Bis zum ersten wird es von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "install": "Sein erstes Release ist v1.0.0 vom 2026-12-02. Es wird auch von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
       "not_tested": [
         "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300 und der XGS 136, und die API seiner Seite wurde dort gelesen; und ein einfaches OPNsense.",
         "Sperren auf der XGS 136: nur auf der zweiten XGS 3300 gemessen.",
@@ -134,7 +134,7 @@
           "Los 500 archivos más recientes que encontraron las reglas, una fila por archivo."
         ]
       ],
-      "install": "Aún no tiene versión publicada. Hasta la primera se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "install": "Su primera versión publicada es la v1.0.0, del 2026-12-02. También se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
       "not_tested": [
         "La página en un navegador: el plugin funcionó en el segundo XGS 3300 y el XGS 136, y allí se leyó la API de su página; y un OPNsense normal.",
         "El bloqueo en el XGS 136: medido solo en el segundo XGS 3300.",
@@ -167,7 +167,7 @@
           "Les 500 fichiers les plus récents reconnus par les règles, une ligne par fichier."
         ]
       ],
-      "install": "Il n'a pas encore de version publiée. Jusqu'à la première, il s'installe à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "install": "Sa première version publiée est la v1.0.0, du 2026-12-02. Il s'installe aussi à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
       "not_tested": [
         "La page dans un navigateur : le plugin a tourné sur le second XGS 3300 et le XGS 136, et l'API de sa page y a été lue ; et un OPNsense ordinaire.",
         "Le blocage sur le XGS 136 : mesuré seulement sur le second XGS 3300.",
@@ -200,7 +200,7 @@
           "ルールが一致した最新 500 ファイル。1 ファイル 1 行。"
         ]
       ],
-      "install": "まだリリースはありません。最初のリリースまでは、XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールします。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "install": "最初のリリースは 2026-12-02 の v1.0.0 です。XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールすることもできます。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
       "not_tested": [
         "ブラウザーでのページ: プラグインは 2 台目の XGS 3300 と XGS 136 で動かし、ページの API をそこで読みました。通常の OPNsense も未実施です。",
         "XGS 136 でのブロック: 測定したのは 2 台目の XGS 3300 だけです。",
@@ -233,7 +233,7 @@
           "Последние 500 файлов, которые распознали правила, по строке на файл."
         ]
       ],
-      "install": "Релиза у него ещё нет. До первого он устанавливается вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "install": "Его первый релиз — v1.0.0 от 2026-12-02. Он устанавливается и вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
       "not_tested": [
         "Страница в браузере: плагин работал на втором XGS 3300 и на XGS 136, и там читался API его страницы; и обычный OPNsense.",
         "Блокировка на XGS 136: измерена только на втором XGS 3300.",
@@ -266,7 +266,7 @@
           "Kuralların eşleştiği en yeni 500 dosya, dosya başına bir satır."
         ]
       ],
-      "install": "Henüz bir sürümü yok. İlk sürümüne kadar elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "install": "İlk sürümü 2026-12-02 tarihli v1.0.0'dır. Ayrıca elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
       "not_tested": [
         "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de ve XGS 136'da çalıştı, sayfasının API'si orada okundu; ve sade bir OPNsense.",
         "XGS 136'da engelleme: yalnızca ikinci XGS 3300'de ölçüldü.",

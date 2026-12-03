@@ -32,14 +32,14 @@ measurement is at the end of this page.
 `bringup.sh` installs a LIF and a port binding for every front port. Twice, in two loops.
 
 For the two SFP cages, at `sc ${S}.rpc.cmd=3; sc ${S}.rpc.post=1`
-(`src/opnsense/scripts/octep/bringup.sh:482`) followed by `cmd=5` on the next line. For the ten
+(`src/opnsense/scripts/octep/bringup.sh:485`) followed by `cmd=5` on the next line. For the ten
 ports behind the switch, the same pair at
-`sc ${S}.rpc.cmd=3; sc ${S}.rpc.post=1` (`src/opnsense/scripts/octep/bringup.sh:544`).
+`sc ${S}.rpc.cmd=3; sc ${S}.rpc.post=1` (`src/opnsense/scripts/octep/bringup.sh:547`).
 
 Command 3 is `LIF_ADD_UPDATE` and command 5 is `PPORT_UPDATE`
-(`contrib/octep/octep.h:2763`, `contrib/octep/octep.h:2990`). The flags are set once before both loops, at
+(`contrib/octep/octep.h:2766`, `contrib/octep/octep.h:2993`). The flags are set once before both loops, at
 `sc ${S}.rpc.lif_mtu=1500 ${S}.rpc.lif_fwd=2 ${S}.rpc.lif_mask=255`
-(`src/opnsense/scripts/octep/bringup.sh:310`).
+(`src/opnsense/scripts/octep/bringup.sh:313`).
 
 That work landed on 2026-10-01 in `e4871f7`, *Bring the front ports up at boot, and give them a link
 state so they are configured* (#160). **The "one populated entry" reading was written on 2026-10-03,
@@ -50,13 +50,13 @@ bring-up had been installing twelve for two days.
 
 The LIF table is addressed `(iface_id << 12) | vlan`, which the driver writes at
 `le32enc(p + 0, ((uint32_t)(sc->rpc_lif_iface & 0x7f) << 12) |`
-(`contrib/octep/octep_rpc.c:425`), and which
+(`contrib/octep/octep_rpc.c:428`), and which
 `docs/families/octeon-tx-rpc.md:540` confirms four independent ways.
 
 Interface units were handed out in `dp.if_add` order, at `if_initname(ifp, "oxp", sc->dp_nif)`,
 until 2026-11-06. Since then the bring-up gives each port its unit, `dp.if_unit` before its
 `dp.if_add` - its place on the model's panel, which is the same order - at
-`if_initname(ifp, "oxp", (int)unit)` - `contrib/octep/octep_dp.c:12749` - so that a port whose
+`if_initname(ifp, "oxp", (int)unit)` - `contrib/octep/octep_dp.c:12752` - so that a port whose
 interface is not made leaves its unit empty rather than renaming the ports after it (the review's
 O3). The bring-up script adds the two cages first and then the ten switch ports, so:
 
@@ -93,14 +93,14 @@ entry in that range is what a correctly provisioned table looks like when you re
 
 ### The table cannot be swept contiguously, which is why this is easy to get wrong
 
-A read's answer is bounded by `OCTEP_RPC_DATA_MAX_SIZE` (`contrib/octep/octep.h:2712`), which is
+A read's answer is bounded by `OCTEP_RPC_DATA_MAX_SIZE` (`contrib/octep/octep.h:2715`), which is
 4096 bytes, less the eight-byte response header and the four-byte done magic. At twelve to sixteen
 bytes per entry that is a few hundred entries at most, against a span of 0 to 45056. **There is no
 range that contains all twelve.** They have to be probed at the twelve computed indices, one read
 each, or in twelve small ranges.
 
 `rpc.s_index` and `rpc.num_entries` are plain sysctls - `"first index wanted"`
-(`contrib/octep/octep_rpc.c:1053`) and `"how many entries"` (`:1057`) - so the range is whatever the
+(`contrib/octep/octep_rpc.c:1056`) and `"how many entries"` (`:1057`) - so the range is whatever the
 reader types, and nothing in the driver or the request computes an index from an interface number.
 
 ### This project has already made this exact mistake once, on the other family
@@ -161,11 +161,11 @@ resolves to an interface; that interface has no LIF behind it. Which is a precis
 Three things are missing, and they compound:
 
 1. **The result is never read.** `bringup.sh` posts and moves on - `rpc.post=1` at
-   `src/opnsense/scripts/octep/bringup.sh:482` and `:544`, with no read of `rpc.last` after either.
+   `src/opnsense/scripts/octep/bringup.sh:485` and `:544`, with no read of `rpc.last` after either.
    Every other far-side call in that script checks its status; these two do not. The script's own
    cage loop says why that matters, at
    `# THE STATUS IS PART OF THE ANSWER. nwa.last is the driver's one last-reply buffer`
-   (`src/opnsense/scripts/octep/bringup.sh:431`) - the same reasoning, applied to NetAgent and not
+   (`src/opnsense/scripts/octep/bringup.sh:434`) - the same reasoning, applied to NetAgent and not
    to RPC.
 2. **There is no read-back.** `LIF_ADD_UPDATE` in `octep` is reachable only from the sysctl path; the
    driver has no LIF programming thread and nothing re-checks the table.
@@ -174,8 +174,8 @@ Three things are missing, and they compound:
 
 Whether the single install wins the race depends on how long the coprocessor's fast path took that
 boot. the bring-up waits for `reconfig_done 1` with
-`: ${FASTPATH_WAIT:=140}` (`src/opnsense/scripts/octep/bringup.sh:40`) and then for NetAgent with
-`: ${NWA_WAIT:=40}` (`src/opnsense/scripts/octep/bringup.sh:49`), so the LIF loops run some tens of
+`: ${FASTPATH_WAIT:=140}` (`src/opnsense/scripts/octep/bringup.sh:43`) and then for NetAgent with
+`: ${NWA_WAIT:=40}` (`src/opnsense/scripts/octep/bringup.sh:52`), so the LIF loops run some tens of
 seconds after the handshake - sometimes after the
 thirteen-second clear and sometimes not. **That is a race whose outcome varies by boot**, which is
 the worst shape for a thing nobody reads back.
@@ -195,7 +195,7 @@ the worst shape for a thing nobody reads back.
 right and says why: *"The logical interface first, then the tag that resolves to it - the vendor's
 order, from `usfp_netdev_mv.c`, which adds the LIF and only then updates the port tables. Posting
 the tag first leaves a window in which a frame off the wire resolves to an interface that has no
-usable logical interface behind it yet"* (`src/opnsense/scripts/octep/bringup.sh:477`).
+usable logical interface behind it yet"* (`src/opnsense/scripts/octep/bringup.sh:480`).
 
 ### Creating is not idempotent
 
@@ -205,8 +205,8 @@ usable logical interface behind it yet"* (`src/opnsense/scripts/octep/bringup.sh
 
 `octep` carries the same rule in its own header, measured rather than quoted: a new entry needs the
 full mask and an existing one a partial mask, with `OCTEP_LIF_M_ALL` as 0xff
-(`contrib/octep/octep.h:1368`), and `bringup.sh` passes `lif_mask=255` unconditionally
-(`src/opnsense/scripts/octep/bringup.sh:310`). So **a second run of `bringup.sh` against a surviving
+(`contrib/octep/octep.h:1371`), and `bringup.sh` passes `lif_mask=255` unconditionally
+(`src/opnsense/scripts/octep/bringup.sh:313`). So **a second run of `bringup.sh` against a surviving
 table is refused `rc 1` on every port** - and nothing notices, because nothing reads the result.
 That is not a defect today only because the first run's entries are usually gone.
 
@@ -229,13 +229,13 @@ out: nothing in this repository establishes that the fast path clears the table 
 clears it *as part of its startup*, and the fast path can restart. A loop that re-reads and
 re-installs costs two reads per interface per period when nothing is wrong, which is the same trade
 the receive-filter reconcile already makes in this driver
-(`contrib/octep/octep_dp.c:2607`).
+(`contrib/octep/octep_dp.c:2610`).
 
 ### Where it should run
 
 Not from `bringup.sh`. A shell loop cannot read a reply and branch on it without parsing
 `rpc.last`, and the write gate is deliberately shut at the end of the script, at
-`sc ${S}.rpc.allow_write=0` (`src/opnsense/scripts/octep/bringup.sh:788`) - so a reconciler driven
+`sc ${S}.rpc.allow_write=0` (`src/opnsense/scripts/octep/bringup.sh:791`) - so a reconciler driven
 from outside would need that gate held open for the life of the machine, which defeats it.
 
 That argues for the driver, on its own taskqueue, for the same reason `npuep` put it on a thread:
@@ -250,7 +250,7 @@ forwarding state from outside the code that owns it.
 
 | | `npuep` | `octep` |
 |---|---|---|
-| `fwd_mode` | 1, L2 | 2, L3 - `lif_fwd=2` at `src/opnsense/scripts/octep/bringup.sh:310` |
+| `fwd_mode` | 1, L2 | 2, L3 - `lif_fwd=2` at `src/opnsense/scripts/octep/bringup.sh:313` |
 | `offload_disabled` | 1 | 0 (left at the driver default) |
 
 `npuep`'s reason is explicit: *"setting it hands every frame to this end rather than letting the
@@ -268,12 +268,12 @@ destination-MAC check runs; in L2 it does not (`docs/npuep/rpc.md:133`). `octep`
 is that port's hardware filter - which is exactly the failure the cage loop was fixed for on
 2026-10-03: a LIF installed with `rpc.lif_mac` still at zero *"held a logical interface whose
 address was 00:00:00:00:00:00 and matched nothing"*
-(`src/opnsense/scripts/octep/bringup.sh:425`).
+(`src/opnsense/scripts/octep/bringup.sh:428`).
 
 ### And an MTU hazard this page will not assert
 
 `bringup.sh` installs every LIF with `lif_mtu=1500`
-(`src/opnsense/scripts/octep/bringup.sh:310`), while the NetAgent port table reports an MTU of
+(`src/opnsense/scripts/octep/bringup.sh:313`), while the NetAgent port table reports an MTU of
 **9182** for every port (`docs/npuep/netagent.md:312`).
 
 `docs/npuep/rpc.md` lists, for ARMADA: *"Silent killers, all of them DROP rather than punt: `fwd_mode == 0`,
@@ -365,7 +365,7 @@ done
 ```
 
 Twelve reads, each one entry. `LO_LIF_READ` is a read command, so `rpc.allow_write` is not needed
-(`contrib/octep/octep_rpc.c:3122`).
+(`contrib/octep/octep_rpc.c:3127`).
 
 Three outcomes were possible, and the first is the one that happened.
 

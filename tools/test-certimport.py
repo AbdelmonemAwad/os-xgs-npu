@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """XGS: Certificate Import's reading of a certificate file (scripts/xgs/certimport.inc), with PHP and the
 openssl command and no OPNsense: an authority and a certificate it signed, made here, written as DER, as
 PKCS#7 in DER and in PEM, as PKCS#12 with a password - in today's encryption and in the old one OpenSSL 3

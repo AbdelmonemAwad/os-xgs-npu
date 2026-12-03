@@ -3,6 +3,9 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+ * rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+ * text; removing them infringes the author's copyright.
  *
  * A scheduled PPPoE reconnect (plan 01, package 3.7; XGS: Settings, "PPPoE: reconnect every day at"):
  * every enabled PPPoE interface configured again - OPNsense's own rc.configure_interface, which stops

@@ -21,10 +21,10 @@ The four changes of section D are built, in two pull requests:
 | 4. `nwa_last_*` stays as the operator's record and nothing else reads it | #283 | built on the appliance, not yet installed |
 
 After #283 the one function is `octep_nwa_request()`
-(`contrib/octep/octep_nwa.c:630`): op, sub, port and the two payload words are arguments, and the
-reply is copied into the caller's `struct octep_nwa_reply` (`contrib/octep/octep.h:4745`) before the
+(`contrib/octep/octep_nwa.c:633`): op, sub, port and the two payload words are arguments, and the
+reply is copied into the caller's `struct octep_nwa_reply` (`contrib/octep/octep.h:4748`) before the
 mutex is dropped. The five port functions call it with a local reply. The `nwa.request` sysctl is
-served by `octep_nwa_do_request()` (`contrib/octep/octep_nwa.c:850`), which reads the staged `nwa.*`
+served by `octep_nwa_do_request()` (`contrib/octep/octep_nwa.c:853`), which reads the staged `nwa.*`
 fields under the lock and passes them on, so the staging block exists for the operator alone. The
 table in section B is kept as it stood when this was written, with the citations moved to where the
 functions are now.
@@ -59,39 +59,39 @@ race and leaves the window race open. The shape below closes both and adds no se
 
 ### The request block
 
-    uint32_t		 nwa_req_op;           contrib/octep/octep.h:1682
+    uint32_t		 nwa_req_op;           contrib/octep/octep.h:1685
     uint32_t		 nwa_req_sub;
     uint32_t		 nwa_req_port;
     uint32_t		 nwa_req_param;
-    uint32_t		 nwa_req_param2;       contrib/octep/octep.h:1686
+    uint32_t		 nwa_req_param2;       contrib/octep/octep.h:1689
 
 Filled by each caller before the call, with no lock. `octep_nwa_do_request()` reads four of them
-under the mutex at `op = sc->nwa_req_op;` (`contrib/octep/octep_nwa.c:412`) and the fifth later, at
-`rq[OCTEP_NWA_RQ_PAYLOAD / 4 + 1] = sc->nwa_req_param2;` (`contrib/octep/octep_nwa.c:522`) - still
+under the mutex at `op = sc->nwa_req_op;` (`contrib/octep/octep_nwa.c:415`) and the fifth later, at
+`rq[OCTEP_NWA_RQ_PAYLOAD / 4 + 1] = sc->nwa_req_param2;` (`contrib/octep/octep_nwa.c:525`) - still
 under the mutex, but the *writes* that put them there were not.
 
 ### The result block
 
-    uint32_t		 nwa_last_op;          contrib/octep/octep.h:1671
+    uint32_t		 nwa_last_op;          contrib/octep/octep.h:1674
     ...
-    uint32_t		 nwa_last_status;      contrib/octep/octep.h:1678
+    uint32_t		 nwa_last_status;      contrib/octep/octep.h:1681
 
-Written under the mutex at `sc->nwa_last_op = op;` (`contrib/octep/octep_nwa.c:524`) and by
+Written under the mutex at `sc->nwa_last_op = op;` (`contrib/octep/octep_nwa.c:527`) and by
 `octep_nwa_xfer()` (`:528`), and then read by every caller *after* the mutex has been dropped at
-`mtx_unlock(&sc->mtx);` (`contrib/octep/octep_nwa.c:532`).
+`mtx_unlock(&sc->mtx);` (`contrib/octep/octep_nwa.c:535`).
 
 The bring-up script already found what that costs in practice, for a different reason:
 *"nwa.last is the driver's one last-reply buffer, so a request the firmware answered with an error
 leaves in it whatever was there before - and two payload words being present says only that some
-transaction once put them there"* (`src/opnsense/scripts/octep/bringup.sh:431`). One buffer, and
+transaction once put them there"* (`src/opnsense/scripts/octep/bringup.sh:434`). One buffer, and
 nothing ties a reading of it to the request that produced it.
 
 ### And the window itself, which the issue does not name
 
-`octep_nwa_wait()` (`contrib/octep/octep_nwa.c:191`) drops and retakes the mutex around each tick:
+`octep_nwa_wait()` (`contrib/octep/octep_nwa.c:196`) drops and retakes the mutex around each tick:
 
 ```c
-mtx_unlock(&sc->mtx);                 /* contrib/octep/octep_nwa.c:194 */
+mtx_unlock(&sc->mtx);                 /* contrib/octep/octep_nwa.c:197 */
 pause("octepnwa", hz / 100);
 mtx_lock(&sc->mtx);
 ```
@@ -112,12 +112,12 @@ by calling `octep_nwa_request` with arguments (the sysctl still goes through the
 
 | caller, at its definition | issues at line | context |
 |---|---|---|
-| `octep_nwa_port_mac` - `contrib/octep/octep_nwa.c:916` | 665 | the bring-up path |
-| `octep_nwa_port_speed` - `contrib/octep/octep_nwa.c:961` | 710 | the link poll |
-| `octep_nwa_port_filter` - `contrib/octep/octep_nwa.c:1011` | 740 | the link poll |
-| `octep_nwa_port_promisc` - `contrib/octep/octep_nwa.c:1037` | 766 | the link poll |
-| `octep_nwa_port_link` - `contrib/octep/octep_nwa.c:1052` | 781 | the link poll, `taskqueue_thread` |
-| `octep_sysctl_nwa_request` - `contrib/octep/octep_nwa.c:866` | 645 | a user process, via `nwa.request` |
+| `octep_nwa_port_mac` - `contrib/octep/octep_nwa.c:919` | 665 | the bring-up path |
+| `octep_nwa_port_speed` - `contrib/octep/octep_nwa.c:964` | 710 | the link poll |
+| `octep_nwa_port_filter` - `contrib/octep/octep_nwa.c:1014` | 740 | the link poll |
+| `octep_nwa_port_promisc` - `contrib/octep/octep_nwa.c:1040` | 766 | the link poll |
+| `octep_nwa_port_link` - `contrib/octep/octep_nwa.c:1055` | 781 | the link poll, `taskqueue_thread` |
+| `octep_sysctl_nwa_request` - `contrib/octep/octep_nwa.c:869` | 645 | a user process, via `nwa.request` |
 
 The poll's four cannot overlap each other: one task, one thread, issued in sequence. So reaching
 this needs a second thread, which in practice means writing `dev.octep.0.nwa.request` while the poll
@@ -133,7 +133,7 @@ requests in a loop for twelve ports while the link poll is running.
 ### One field, and the wait that makes it work
 
     int			 busy;		/* a transaction is in the window */
-    - contrib/npuep/npunwa.c:165
+    - contrib/npuep/npunwa.c:168
 
 Used as a gate around the whole transaction:
 
@@ -141,7 +141,7 @@ Used as a gate around the whole transaction:
 static int
 npunwa_command_n(struct npunwa_softc *sc, uint32_t op, uint32_t sub, uint32_t port,
     const uint32_t *pl, int npl, uint32_t *reply, int nreply)
-{                                        /* contrib/npuep/npunwa.c:413 */
+{                                        /* contrib/npuep/npunwa.c:416 */
 	mtx_assert(&sc->mtx, MA_OWNED);  /* :416 */
 
 	while (sc->busy) {               /* :418 */
@@ -165,7 +165,7 @@ and its own comment says why it exists before it was ever needed:
 > is a gap in which a second caller could start one. There is only one caller today - the task
 > below - but a mailbox that is single-writer by luck rather than by construction is not worth the
 > next person's afternoon."*
-> - `contrib/npuep/npunwa.c:405`
+> - `contrib/npuep/npunwa.c:408`
 
 `npuep` wrote that with **one** caller. `octep` has six.
 
@@ -177,60 +177,60 @@ This is the part that is not merely tidier, and `npuep` paid for it:
 > the whole of "panic: sleeping thread holds npunwa": any other thread that then blocks on this
 > mutex walks into propagate_priority(), finds the owner asleep, and takes the machine down. It took
 > an unload racing the link poll to show it, which is to say it took four hours of not showing."*
-> - `contrib/npuep/npunwa.c:235`
+> - `contrib/npuep/npunwa.c:238`
 
 `octep` does not have that panic: it unlocks by hand before `pause` at
-`mtx_unlock(&sc->mtx);` (`contrib/octep/octep_nwa.c:194`). But the two are not equivalent in the
+`mtx_unlock(&sc->mtx);` (`contrib/octep/octep_nwa.c:197`). But the two are not equivalent in the
 other direction. `msleep` drops and reacquires **atomically and on a wait channel**; unlock-pause-lock
 drops, sleeps unconditionally for the full tick, and reacquires. Three consequences:
 
 1. **The gap is a real window** that nothing can be gated on, which is section A's third race.
 2. **Nothing can wake it early.** `npuep`'s teardown does
-   `wakeup(&sc->busy);` (`contrib/npuep/npunwa.c:1450`), commented *"whatever is mid-wait gives up
+   `wakeup(&sc->busy);` (`contrib/npuep/npunwa.c:1453`), commented *"whatever is mid-wait gives up
    now"*, and the mid-wait caller returns at once. `octep` sleeps out its tick regardless, so a
    detach waits for the full remaining timeout - up to four seconds
    per outstanding request on a path whose cost is already recorded as *"about 12 ms when the far
    side is healthy and up to four seconds when it is not"* (`docs/npuep/netagent.md:166`).
 3. **It cannot notice that it should stop.** `npuep`'s wait checks two things each tick that `octep`'s
-   does not: `if (v == 0xFFFFFFFFU)` (`contrib/npuep/npunwa.c:227`), the endpoint having
+   does not: `if (v == 0xFFFFFFFFU)` (`contrib/npuep/npunwa.c:230`), the endpoint having
    stopped decoding, and `if (!sc->running)` (`:231`) - *"detach is waiting; do not make it wait"*.
 
 ### And the other half: pass the arguments
 
 `npuep`'s transaction takes everything as parameters -
 `npunwa_transact(struct npunwa_softc *sc, uint32_t op, uint32_t sub, uint32_t port,`
-(`contrib/npuep/npunwa.c:388`), with the payload as `const uint32_t *pl, int npl` and the reply as
+(`contrib/npuep/npunwa.c:391`), with the payload as `const uint32_t *pl, int npl` and the reply as
 `uint32_t *reply, int nreply`. There is no request block in its softc and no result block either.
 **The staging race cannot be written.**
 
 This is exactly what #224's own lesson asks for - *"Either the lock belongs to the caller or the
 arguments do"* - and `npuep` does both: the arguments are arguments **and**
-`mtx_assert(&sc->mtx, MA_OWNED)` (`contrib/npuep/npunwa.c:416`) puts the lock in the caller.
+`mtx_assert(&sc->mtx, MA_OWNED)` (`contrib/npuep/npunwa.c:419`) puts the lock in the caller.
 
 ## D. The patch sketch
 
 Design. Not built, not compiled, not measured. Four changes, in dependency order.
 
 **1. `octep_nwa_wait()` sleeps on a channel instead of unlocking by hand.**
-`contrib/octep/octep_nwa.c:187`. Replace the three lines at `:194` with
+`contrib/octep/octep_nwa.c:190`. Replace the three lines at `:194` with
 `msleep(&sc->nwa_busy, &sc->mtx, 0, "octepnwa", hz / 100)`, and add the two early exits `npuep`
 has: the `0xFFFFFFFF` endpoint check and a `!sc->nwa_running` check so detach is not made to wait.
 This change alone is a strict improvement and depends on nothing else.
 
 **2. Add the one field** - `int nwa_busy;` beside the existing NetAgent state in
-`contrib/octep/octep.h:1665` - and gate the transaction on it, in the shape at
-`contrib/npuep/npunwa.c:425`. `wakeup(&sc->nwa_busy)` on teardown, as at
-`contrib/npuep/npunwa.c:1450`.
+`contrib/octep/octep.h:1668` - and gate the transaction on it, in the shape at
+`contrib/npuep/npunwa.c:428`. `wakeup(&sc->nwa_busy)` on teardown, as at
+`contrib/npuep/npunwa.c:1453`.
 
 **3. Turn the request block into arguments.** `octep_nwa_do_request(sc)` becomes
 `octep_nwa_xact(sc, op, sub, port, param, param2, reply, nreply, &status)` or similar, and
-`contrib/octep/octep.h:1682` through `:1672` are deleted. The five internal callers pass what they
+`contrib/octep/octep.h:1685` through `:1672` are deleted. The five internal callers pass what they
 already set; each of them currently writes five fields and then calls, so each becomes one call.
 
 **4. Keep `nwa_last_*` as a diagnostic, and only that.** The `nwa.request` sysctl and `nwa.last`
 exist to send a request by hand and read what came back, and that is worth keeping - it is how
 `bringup.sh` reads a port's MAC, and the repository names it as the way to find out whether a
-firmware refuses an attribute (`nwa.request`, `contrib/octep/octep_dp.c:13428`). So the sysctl path keeps writing the
+firmware refuses an attribute (`nwa.request`, `contrib/octep/octep_dp.c:13431`). So the sysctl path keeps writing the
 `nwa_last_*` block under the lock, as *the last transaction*, which is what it is called and what it
 honestly is. The five internal callers stop reading it and take their results through arguments. The
 race disappears not because the block is locked but because **nothing that matters reads it any
@@ -251,7 +251,7 @@ The reasoning against the alternatives:
   a sleepable mutex held across a sleep, and it introduces a lock order (`nwa_lock` before
   `sc->mtx`) that every future caller has to get right.
 - **An `sx`** can be held across a sleep, and it still only covers callers that take it. The window
-  is also touched by `octep_nwa_probe()` and `octep_nwa_release()`, the latter defined at `contrib/octep/octep_nwa.c:409`,
+  is also touched by `octep_nwa_probe()` and `octep_nwa_release()`, the latter defined at `contrib/octep/octep_nwa.c:414`,
   which are reached from inside `octep_nwa_do_request()` and would need the same discipline. A flag
   checked by everything that touches the window is narrower and harder to get wrong.
 
@@ -262,7 +262,7 @@ The reasoning against the alternatives:
   writes the window during a transaction. That was not verified line by line, and it is the
   assumption the `busy` flag's placement rests on.
 - **Nothing about `octep_nwa_release()`.** It is called at `(void)octep_nwa_release(sc, 1);`
-  (`contrib/octep/octep_nwa.c:409`) before every request, and #227 is open about how long it waits.
+  (`contrib/octep/octep_nwa.c:414`) before every request, and #227 is open about how long it waits.
   **That issue needs a measurement on a healthy mailbox and is deliberately not answered here.**
   (It has one now: [the-second-acknowledge.md](the-second-acknowledge.md) - tens of microseconds,
   and the wait moved inside the transaction.)
