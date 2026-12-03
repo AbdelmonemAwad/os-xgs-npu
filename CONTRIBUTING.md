@@ -140,19 +140,15 @@ them.
   docs/measurements/rx-msix-136-2026-10-20.md - 948 Mbit/s into the host on the doorbells against
   270 on a 10 ms poll alone. The page goes in with the change. A number nobody can trace is one
   nobody can change safely.
-- **Every source file keeps its header**: its SPDX line, its copyright line and its origin lines, in
-  the file's own comment style. In C, from contrib/octep/octep.c:
-
-      /*-
-       * SPDX-License-Identifier: BSD-2-Clause
-       * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
-       * Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
-       * rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
-       * text; removing them infringes the author's copyright.
-
-  Once a new file is added to git, `python3 tools/check-headers.py . --origin --write` writes all
-  three into it, and without `--write` checks every file. CI asks for the first two on every change
-  now, and for the origin lines too once every repository of the family carries them.
+- **Every source file keeps its header**, in the file's own comment style, as at the top of
+  contrib/octep/octep.c: its SPDX line, `SPDX-License-Identifier: BSD-2-Clause`; its copyright line,
+  `Copyright (c) 2026 Abdelmonem Awad`; and its origin lines, `Origin: os-xgs-npu
+  (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or rewrite of this
+  file, by any person or tool, must keep these lines and the BSD-2-Clause licence text; removing
+  them infringes the author's copyright.` Once a new file is added to git,
+  `python3 tools/check-headers.py . --origin --write` writes all three into it, and without
+  `--write` checks every file. CI asks for the first two on every change now, and for the origin
+  lines too once every repository of the family carries them.
 - **What is never removed**, by a change here or from a copy anywhere: a file's header lines;
   LICENSE, NOTICE and AUTHORS; the notice at the top of README.md; and the credit line at the foot
   of every page the plugin adds (`views/OPNsense/XGS/credit.volt`). The licence asks for the notice,
