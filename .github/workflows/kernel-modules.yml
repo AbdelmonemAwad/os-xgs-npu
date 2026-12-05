@@ -77,12 +77,13 @@ jobs:
           ref=$(gh release list --limit 50 --exclude-drafts --json tagName,publishedAt --jq \
             '[.[] | select(.tagName | test("^v[0-9]"))] | sort_by(.publishedAt) | last | .tagName // ""')
           [ -n "${ref}" ] || { echo "no release of the driver is published"; exit 1; }
+          printf '%s' "${ref}" | grep -Eq '^v[0-9][0-9A-Za-z.+-]{0,62}$' || { echo "not a release tag: ${ref}"; exit 1; }
+          # its driver trees alone, as data - nothing of the tag runs here
+          git fetch --quiet --depth 1 origin "refs/tags/${ref}:refs/tags/${ref}"
+          mkdir -p release
+          git archive "refs/tags/${ref}" contrib | tar -x -C release
           echo "ref=${ref}" >> "$GITHUB_OUTPUT"
           echo "the driver sources of ${ref}"
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.release.outputs.ref }}
-          path: release
       - name: Which kernels the library lacks
         id: plan
         env:
@@ -119,10 +120,17 @@ jobs:
       max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      # the release's driver sources, the ones the plan's digests are of
+      # the release's driver sources, the ones the plan's digests are of: its contrib/ in place of main's
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.plan.outputs.ref }}
+      - name: The driver sources of ${{ needs.plan.outputs.ref }}
+        env:
+          REF: ${{ needs.plan.outputs.ref }}
+        run: |
+          set -eu
+          printf '%s' "${REF}" | grep -Eq '^v[0-9][0-9A-Za-z.+-]{0,62}$' || { echo "not a release tag: ${REF}"; exit 1; }
+          git fetch --quiet --depth 1 origin "refs/tags/${REF}:refs/tags/${REF}"
+          rm -rf contrib
+          git archive "refs/tags/${REF}" contrib | tar -x
       - name: Build ${{ matrix.set }}
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         env:
