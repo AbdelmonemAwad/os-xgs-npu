@@ -11,11 +11,12 @@ name: kernel-modules
 # window, so an appliance takes the module for its new kernel ready and signed instead of fetching
 # 350 MB of kernel sources over a WAN that the module itself may be what brings up (issue 881).
 #
-#   - plan (tools/kernel-modules.py): the kernel sets of the current series and the newest of the one
-#     before it, each set's kernel version line read from its kernel, as install/kernel-follow.sh reads
-#     it on the appliance; a kernel is built when the library has no set for it, or has one built from
-#     other driver sources than the newest published release's - the sources appliances install, not
-#     main's - and a release published starts a run at once;
+#   - plan (tools/kernel-modules.py): the kernel sets of the current series alone - the drivers build
+#     only against FreeBSD 15's pf, so 26.1 (FreeBSD 14) is left out, as tools/kernel-modules.py does
+#     when PREVIOUS is unset - each set's kernel version line read from its kernel, as
+#     install/kernel-follow.sh reads it on the appliance; a kernel is built when the library has no
+#     set for it, or has one built from other driver sources than the newest published release's -
+#     the sources appliances install, not main's - and a release published starts a run at once;
 #   - build, a kernel a job, on FreeBSD: OPNsense's sys/ at the kernel's own commit, each driver built
 #     from what install.sh would lay down and stamped with the version line - read again here with
 #     FreeBSD's own strings, and the job fails if it differs from the plan's;
@@ -50,10 +51,7 @@ concurrency:
 env:
   MIRROR: https://pkg.opnsense.org/FreeBSD:15:amd64
   SERIES: '26.7'
-  PREVIOUS: '26.1'
-  PREVIOUS_MIRROR: https://pkg.opnsense.org/FreeBSD:14:amd64
   FREEBSD: '15.1'
-  PREVIOUS_FREEBSD: '14.3'
 
 jobs:
   plan:
