@@ -26,7 +26,8 @@ signature with a key in scripts/xgs/release-keys, the archive's size and SHA-256
 gives them, nothing in it outside its three modules and their stamps, and every stamp the kernel asked
 for, word for word. Any other outcome prints one line saying why and exits 1, and the follower builds
 from the sources as before; nothing here installs anything. NONET=1 reads a library carried onto the
-appliance (LIBRARY_DIR) and never the network.
+appliance (LIBRARY_DIR) and never the network; without it a carried library is read first, and the release when the carried one
+has nothing for this kernel.
 """
 import glob
 import hashlib
@@ -80,9 +81,12 @@ def digest(tree):
     return total.hexdigest()
 
 
+CARRIED = [os.environ.get('NONET') == '1']
+
+
 def read(name, limit):
-    """name from the library, at most limit bytes: the carried copy under NONET=1, else the release."""
-    if os.environ.get('NONET') == '1':
+    """name from the library, at most limit bytes: the carried copy, or the release."""
+    if CARRIED[0]:
         path = os.path.join(LIBRARY_DIR, name)
         if not os.path.isfile(path):
             raise Refused('no carried library here (%s)' % path)
@@ -181,7 +185,8 @@ def main(argv):
     if len(argv) == 3 and argv[1] == '--digest':
         print(digest(argv[2]))
         return 0
-    if len(argv) < 4 or not argv[1] or not argv[2].startswith('/') or             not all('=' in a for a in argv[3:]):
+    if len(argv) < 4 or not argv[1] or not argv[2].startswith('/') or \
+            not all('=' in a for a in argv[3:]):
         print('usage: fetch-prebuilt.py <kernel version line> </absolute/directory> '
               '<module>=<source tree> ...', file=sys.stderr)
         return 2
@@ -190,13 +195,20 @@ def main(argv):
     for pair in argv[3:]:
         name, tree = pair.split('=', 1)
         wanted[name] = digest(tree)
-    try:
-        modules = unpack(entry_for(kernel), kernel, where, wanted)
-    except Refused as why:
-        print('no prebuilt modules: %s' % why)
-        return 1
-    except (OSError, tarfile.TarError, subprocess.SubprocessError) as error:
-        print('no prebuilt modules: %s' % error)
+    # The copy an image carries first, then - unless NONET=1 - the release, for a kernel newer than it.
+    tries = [True] if os.environ.get('NONET') == '1' else (
+        [True, False] if os.path.isfile(os.path.join(LIBRARY_DIR, LIST)) else [False])
+    for carried in tries:
+        CARRIED[0] = carried
+        try:
+            modules = unpack(entry_for(kernel), kernel, where, wanted)
+            break
+        except Refused as why:
+            said = why
+        except (OSError, tarfile.TarError, subprocess.SubprocessError) as error:
+            said = error
+    else:
+        print('no prebuilt modules: %s' % said)
         return 1
     print('verified: %s' % ' '.join(modules))
     print('PREBUILT=%s' % where)
