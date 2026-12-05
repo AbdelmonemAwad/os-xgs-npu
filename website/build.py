@@ -1121,9 +1121,13 @@ def shown_repositories():
     out = {}
     for name in SHOWN_REPOS:
         try:
-            repo, releases = get(name), get(name + '/releases?per_page=1')
+            repo, releases = get(name), get(name + '/releases?per_page=20')
         except (OSError, ValueError):
             continue
+        # Not a module library (modules-*) nor a release's images again with a newer kernel
+        # (images-<tag>-kernel-<set>): pre-releases, not the project's release.
+        releases = [r for r in releases if not r.get('draft') and not r['tag_name'].startswith('modules-')
+                    and '-kernel-' not in r['tag_name']]
         newest = releases[0] if releases else None
         out[name] = {'stars': repo.get('stargazers_count'), 'forks': repo.get('forks_count'),
                      'release': newest['tag_name'] if newest else None, 'release_url': newest['html_url'] if newest else None}

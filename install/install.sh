@@ -303,7 +303,7 @@ echo "== OPNsense integration =="
 REV=; RDATE=; RSRC=unknown; REL=
 if REV=$(git -C "${SRC}" rev-parse HEAD 2>/dev/null); then
     RDATE=$(git -C "${SRC}" log -1 --format=%cI 2>/dev/null); RSRC=git
-    REL=$(git -C "${SRC}" describe --tags --exact-match HEAD 2>/dev/null)
+    REL=$(git -C "${SRC}" describe --tags --exact-match --match 'v[0-9]*' HEAD 2>/dev/null)
 elif [ -s "${SRC}/.update-commit" ]; then
     REV=$(awk '{print $1}' "${SRC}/.update-commit"); RDATE=$(awk '{print $2}' "${SRC}/.update-commit"); RSRC=update
     REL=$(awk '{print $3}' "${SRC}/.update-commit")

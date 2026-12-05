@@ -332,7 +332,8 @@ with open(os.path.join(HERE, '..', 'install', 'kernel-follow.sh'), encoding='utf
 
 
 def where(start):
-    return next((n for n, line in enumerate(follower) if line.startswith(start)), -1)
+    # lstrip: the build is the else of the library's prebuilt module, one tab in
+    return next((n for n, line in enumerate(follower) if line.lstrip().startswith(start)), -1)
 
 
 copied, compiling, made_it = (where('/bin/cp "${SRCTREE}"'), where('echo "compiling '),
