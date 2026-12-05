@@ -130,7 +130,7 @@ def plan(args):
     names = set(i['set'] for i in window)
     gone = sorted(set(e['archive'] for s, e in library.items() if s not in names and e.get('archive')))
     current = [i['set'] for i in window if i['series'] == os.environ['SERIES'] and i.get('archive')]
-    result = {'sources': sources, 'build': build, 'keep': keep, 'gone': gone,
+    result = {'release': args.release, 'sources': sources, 'build': build, 'keep': keep, 'gone': gone,
               'newest': current[-1] if current else ''}
     with open(args.out, 'w') as handle:
         json.dump(result, handle, indent=1)
@@ -157,11 +157,15 @@ def assemble(args):
             continue
         with open(path, 'rb') as handle:
             data = handle.read()
+        # the ref of the run that built it, whose build provenance the signer checks (sign.sh); an entry
+        # kept into a later library keeps it
         kernels.append({'set': item['set'], 'series': item['series'], 'kernel': item['kernel'],
                         'archive': item['archive'], 'size': len(data),
-                        'sha256': hashlib.sha256(data).hexdigest(), 'sources': planned['sources']})
+                        'sha256': hashlib.sha256(data).hexdigest(), 'sources': planned['sources'],
+                        'ref': os.environ.get('GITHUB_REF', '')})
     with open(args.out, 'w') as handle:
-        json.dump({'repository': REPO, 'tag': args.tag, 'kernels': kernels}, handle, indent=1, sort_keys=True)
+        json.dump({'repository': REPO, 'tag': args.tag, 'release': planned.get('release', ''), 'kernels': kernels},
+                  handle, indent=1, sort_keys=True)
         handle.write('\n')
     print('%d kernel(s) in the library' % len(kernels))
 
@@ -175,6 +179,8 @@ def main():
     p.add_argument('--rebuild', action='store_true')
     # the tree of the release the appliances install (kernel-modules.yml checks it out), not this one
     p.add_argument('--sources', default=os.path.join(HERE, '..'))
+    # that release's tag, named in the library: the signer reads its sources to check the digests
+    p.add_argument('--release', default='')
     a = sub.add_parser('assemble')
     a.add_argument('--plan', required=True)
     a.add_argument('--tag', required=True)
