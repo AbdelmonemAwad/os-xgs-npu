@@ -14,7 +14,8 @@ name: kernel-modules
 #   - plan (tools/kernel-modules.py): the kernel sets of the current series and the newest of the one
 #     before it, each set's kernel version line read from its kernel, as install/kernel-follow.sh reads
 #     it on the appliance; a kernel is built when the library has no set for it, or has one built from
-#     other driver sources than this commit's;
+#     other driver sources than the newest published release's - the sources appliances install, not
+#     main's - and a release published starts a run at once;
 #   - build, a kernel a job, on FreeBSD: OPNsense's sys/ at the kernel's own commit, each driver built
 #     from what install.sh would lay down and stamped with the version line - read again here with
 #     FreeBSD's own strings, and the job fails if it differs from the plan's;
@@ -30,6 +31,8 @@ name: kernel-modules
 on:
   schedule:
     - cron: '23 */6 * * *'
+  release:
+    types: [ published ]
   workflow_dispatch:
     inputs:
       rebuild:
@@ -49,6 +52,8 @@ env:
   SERIES: '26.7'
   PREVIOUS: '26.1'
   PREVIOUS_MIRROR: https://pkg.opnsense.org/FreeBSD:14:amd64
+  FREEBSD: '15.1'
+  PREVIOUS_FREEBSD: '14.3'
 
 jobs:
   plan:
@@ -58,8 +63,26 @@ jobs:
       any: ${{ steps.plan.outputs.any }}
       previous: ${{ steps.plan.outputs.previous }}
       tag: ${{ steps.plan.outputs.tag }}
+      ref: ${{ steps.release.outputs.ref }}
+    # a release of the driver (a v-tag); the libraries' own releases start nothing
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     steps:
       - uses: actions/checkout@v7
+      - name: The newest published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ref=$(gh release list --limit 50 --exclude-drafts --json tagName,publishedAt --jq \
+            '[.[] | select(.tagName | test("^v[0-9]"))] | sort_by(.publishedAt) | last | .tagName // ""')
+          [ -n "${ref}" ] || { echo "no release of the driver is published"; exit 1; }
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+          echo "the driver sources of ${ref}"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.release.outputs.ref }}
+          path: release
       - name: Which kernels the library lacks
         id: plan
         env:
@@ -74,7 +97,8 @@ jobs:
           [ -z "${prev}" ] || gh release download "${prev}" -p modules.json -D library
           echo "previous=${prev}" >> "$GITHUB_OUTPUT"
           echo "tag=modules-$(date -u +%Y%m%dT%H%M%SZ)" >> "$GITHUB_OUTPUT"
-          python3 tools/kernel-modules.py plan --library library/modules.json --out plan.json ${REBUILD}
+          python3 tools/kernel-modules.py plan --library library/modules.json --out plan.json \
+            --sources release ${REBUILD}
       - uses: actions/upload-artifact@v4
         with:
           name: plan
@@ -89,7 +113,10 @@ jobs:
       max-parallel: 4
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
+      # the release's driver sources, the ones the plan's digests are of
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
       - name: Build ${{ matrix.set }}
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         env:
@@ -98,7 +125,7 @@ jobs:
           COMMIT: ${{ matrix.commit }}
           ARCHIVE: ${{ matrix.archive }}
         with:
-          release: '15.1'
+          release: ${{ matrix.freebsd }}
           envs: 'SET_URL KERNEL COMMIT ARCHIVE'
           usesh: true
           run: |
@@ -110,6 +137,10 @@ jobs:
             if [ "${line}" != "${KERNEL}" ]; then
               echo "the set's kernel says '${line}', the plan '${KERNEL}'"; exit 1
             fi
+            case "${line}" in
+            "FreeBSD $(uname -r | cut -d. -f1)."*) ;;
+            *) echo "'${line}' is not a kernel of this FreeBSD, $(uname -r)"; exit 1 ;;
+            esac
             fetch -q -o /tmp/src.tgz "https://codeload.github.com/opnsense/src/tar.gz/${COMMIT}"
             mkdir -p /tmp/src
             tar -xzf /tmp/src.tgz -C /tmp/src --strip-components=1 '*/sys/*'
@@ -154,6 +185,7 @@ jobs:
         with:
           path: artifacts
       - name: Write the list and put the new library up, a draft
+        id: put
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS: ${{ needs.plan.outputs.previous }}
@@ -162,6 +194,12 @@ jobs:
           set -eu
           mkdir -p built
           find artifacts -name 'modules-*.tar.gz' -exec cp {} built/ \;
+          # every build failed: the library before stays the newest, no copy of it is put up
+          if [ -z "$(ls built)" ]; then
+            echo "::warning::no kernel was built; ${PREVIOUS:-no library} stays the newest"
+            echo "none=yes" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # the kept kernels' archives, carried over from the library before
           for a in $(python3 -c "import json;print(' '.join(e['archive'] for e in json.load(open('artifacts/plan/plan.json'))['keep']))"); do
             gh release download "${PREVIOUS}" -p "${a}" -D built --clobber
@@ -178,6 +216,7 @@ jobs:
             --notes "Prebuilt driver modules for each OPNsense kernel in the support window, signed with the release key. The appliance's kernel follower takes them; this is not a release to install."
       # Signed where every release is, with the release key, and nowhere else; published there once signed.
       - name: Start the signing of the library
+        if: steps.put.outputs.none != 'yes'
         env:
           GH_TOKEN: ${{ secrets.SIGNING_DISPATCH_TOKEN }}
           TAG: ${{ needs.plan.outputs.tag }}

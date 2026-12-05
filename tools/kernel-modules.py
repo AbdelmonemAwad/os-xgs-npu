@@ -87,8 +87,8 @@ def commit_of(line):
     return ''
 
 
-def digests():
-    return {name: fetch_prebuilt.digest(os.path.join(HERE, '..', tree)) for name, tree in DRIVERS.items()}
+def digests(root):
+    return {name: fetch_prebuilt.digest(os.path.join(root, tree)) for name, tree in DRIVERS.items()}
 
 
 def read_library(path):
@@ -106,7 +106,7 @@ def plan(args):
         previous = sets_at(os.environ.get('PREVIOUS_MIRROR') or os.environ['MIRROR'], os.environ['PREVIOUS'])
         window = previous[-1:] + window
     library = {e.get('set'): e for e in read_library(args.library) if isinstance(e, dict)}
-    sources = digests()
+    sources = digests(args.sources)
     build, keep = [], []
     for item in window:
         known = library.get(item['set'])
@@ -116,6 +116,13 @@ def plan(args):
             print('::warning::no OPNsense kernel version line in %s; skipped' % item['set'])
             continue
         item['archive'] = 'modules-%s-%s.tar.gz' % (item['series'], item['commit'][:12])
+        # Two sets of one kernel commit (a point release that left the kernel as it was): one archive,
+        # one build - an appliance looks its kernel up by the version line, not by the set.
+        if item['archive'] in set(e.get('archive') for e in keep + build):
+            continue
+        # The FreeBSD the series is built on: its make files and compiler, not the newer one's.
+        item['freebsd'] = os.environ.get('PREVIOUS_FREEBSD', '14.3') if item['series'] != os.environ['SERIES'] \
+            else os.environ.get('FREEBSD', '15.1')
         if known and not args.rebuild and known.get('sources') == sources:
             keep.append(known)
         else:
@@ -166,6 +173,8 @@ def main():
     p.add_argument('--library', required=True)
     p.add_argument('--out', required=True)
     p.add_argument('--rebuild', action='store_true')
+    # the tree of the release the appliances install (kernel-modules.yml checks it out), not this one
+    p.add_argument('--sources', default=os.path.join(HERE, '..'))
     a = sub.add_parser('assemble')
     a.add_argument('--plan', required=True)
     a.add_argument('--tag', required=True)
