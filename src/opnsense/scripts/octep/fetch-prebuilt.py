@@ -66,8 +66,11 @@ def digest(tree):
     its name, its length and its bytes. '' when tree holds no Makefile."""
     if not os.path.isfile(os.path.join(tree, 'Makefile')):
         return ''
-    names = sorted(os.path.basename(p) for p in
-                   glob.glob(os.path.join(tree, '*.c')) + glob.glob(os.path.join(tree, '*.h')))
+    # what install.sh's copy_driver lays down: the generated headers a stale checkout may hold are not
+    # sources, and an installed tree never has them
+    names = sorted(n for n in (os.path.basename(p) for p in
+                               glob.glob(os.path.join(tree, '*.c')) + glob.glob(os.path.join(tree, '*.h')))
+                   if n not in ('bus_if.h', 'device_if.h', 'pci_if.h') and not n.startswith('opt_'))
     total = hashlib.sha256()
     for name in ['Makefile'] + names:
         with open(os.path.join(tree, name), 'rb') as handle:

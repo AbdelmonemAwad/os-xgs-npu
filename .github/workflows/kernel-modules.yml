@@ -1,0 +1,191 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
+#
+name: kernel-modules
+
+# The module library: npuep.ko, octep.ko and fchemmc.ko built for every OPNsense kernel in the support
+# window, so an appliance takes the module for its new kernel ready and signed instead of fetching
+# 350 MB of kernel sources over a WAN that the module itself may be what brings up (issue 881).
+#
+#   - plan (tools/kernel-modules.py): the kernel sets of the current series and the newest of the one
+#     before it, each set's kernel version line read from its kernel, as install/kernel-follow.sh reads
+#     it on the appliance; a kernel is built when the library has no set for it, or has one built from
+#     other driver sources than this commit's;
+#   - build, a kernel a job, on FreeBSD: OPNsense's sys/ at the kernel's own commit, each driver built
+#     from what install.sh would lay down and stamped with the version line - read again here with
+#     FreeBSD's own strings, and the job fails if it differs from the plan's;
+#   - publish: modules.json (each kernel: its version line, archive, size, SHA-256 and the digest of the
+#     driver sources it was built from) and the archives to the release kernel-modules, a pre-release
+#     so that it is never the project's newest release; archives out of the window are deleted. Then
+#     the signing repository is asked to sign modules.json (modules.json.sig, the release key) and the
+#     image builder to build an image with the newest kernel. Until modules.json.sig is the new list's,
+#     an appliance refuses the list and builds from the sources as before: nothing unsigned is taken.
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Build every kernel in the window again
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-modules
+  cancel-in-progress: false
+
+env:
+  MIRROR: https://pkg.opnsense.org/FreeBSD:15:amd64
+  SERIES: '26.7'
+  PREVIOUS: '26.1'
+  PREVIOUS_MIRROR: https://pkg.opnsense.org/FreeBSD:14:amd64
+  LIBRARY: kernel-modules
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      any: ${{ steps.plan.outputs.any }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Which kernels the library lacks
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REBUILD: ${{ inputs.rebuild && '--rebuild' || '' }}
+        run: |
+          set -eu
+          gh release download "${LIBRARY}" -p modules.json -D library 2>/dev/null || mkdir -p library
+          python3 tools/kernel-modules.py plan --library library/modules.json --out plan.json ${REBUILD}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: plan.json
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.any == 'yes'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build ${{ matrix.set }}
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        env:
+          SET_URL: ${{ matrix.url }}
+          KERNEL: ${{ matrix.kernel }}
+          COMMIT: ${{ matrix.commit }}
+          ARCHIVE: ${{ matrix.archive }}
+        with:
+          release: '15.1'
+          envs: 'SET_URL KERNEL COMMIT ARCHIVE'
+          usesh: true
+          run: |
+            set -eu
+            top=$(pwd)
+            fetch -q -o /tmp/kernel.txz "${SET_URL}"
+            tar -xf /tmp/kernel.txz -C /tmp ./boot/kernel/kernel
+            line=$(strings -a /tmp/boot/kernel/kernel | grep -m1 -E '^FreeBSD [0-9].*stable/[^ ]+')
+            if [ "${line}" != "${KERNEL}" ]; then
+              echo "the set's kernel says '${line}', the plan '${KERNEL}'"; exit 1
+            fi
+            fetch -q -o /tmp/src.tgz "https://codeload.github.com/opnsense/src/tar.gz/${COMMIT}"
+            mkdir -p /tmp/src
+            tar -xzf /tmp/src.tgz -C /tmp/src --strip-components=1 '*/sys/*'
+            sys=/tmp/src/sys
+            test -f "${sys}/sys/param.h"
+            rm -rf /tmp/set && mkdir -p /tmp/set
+            for d in octep npuep fchemmc; do
+              b=/tmp/build-${d}
+              rm -rf "${b}" && mkdir -p "${b}"
+              cp "contrib/${d}/Makefile" "${b}/"
+              for f in contrib/${d}/*.c contrib/${d}/*.h; do
+                [ -f "${f}" ] || continue
+                case ${f##*/} in bus_if.h|device_if.h|pci_if.h|opt_*.h) continue ;; esac
+                cp "${f}" "${b}/"
+              done
+              if [ "${d}" = fchemmc ]; then
+                (cd "${b}" && make SYSDIR="${sys}" FCHEMMC_KERNEL="${line}")
+              else
+                (cd "${b}" && make SYSDIR="${sys}")
+              fi
+              case $(readlink "${b}/machine") in "${sys}"/*) ;; *) echo "${d}: machine headers not from ${sys}"; exit 1 ;; esac
+              nsrc=$(ls "${b}"/*.c | wc -l); nobj=$(ls "${b}"/*.o | wc -l)
+              [ "${nobj}" -ge "${nsrc}" ] || { echo "${d}: only ${nobj} of ${nsrc} sources compiled"; exit 1; }
+              cp "${b}/${d}.ko" /tmp/set/
+              printf '%s\n' "${line}" > "/tmp/set/${d}.ko.kernel"
+            done
+            tar -czf "${top}/${ARCHIVE}" -C /tmp/set .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archive }}
+          path: ${{ matrix.archive }}
+
+  publish:
+    needs: [ plan, build ]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.any == 'yes'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Write the list and put the library up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir -p built library
+          find artifacts -name 'modules-*.tar.gz' -exec cp {} built/ \;
+          gh release download "${LIBRARY}" -p modules.json -D library 2>/dev/null || true
+          python3 tools/kernel-modules.py assemble --library library/modules.json \
+            --plan artifacts/plan/plan.json --built built --out modules.json
+          if ! gh release view "${LIBRARY}" > /dev/null 2>&1; then
+            gh release create "${LIBRARY}" --prerelease --latest=false --title "Kernel module library" \
+              --notes "Prebuilt, signed driver modules for each OPNsense kernel in the support window. Taken by the appliance's kernel follower; not a release to install."
+          fi
+          set -- built/*.tar.gz
+          [ -f "$1" ] && gh release upload "${LIBRARY}" "$@" --clobber
+          gh release upload "${LIBRARY}" modules.json --clobber
+          for a in $(python3 -c "import json;print(' '.join(json.load(open('artifacts/plan/plan.json'))['gone']))"); do
+            gh release delete-asset "${LIBRARY}" "${a}" --yes || true
+          done
+      # The list is signed where every release is, with the release key, and nowhere else.
+      - name: Start the signing of the list
+        env:
+          GH_TOKEN: ${{ secrets.SIGNING_DISPATCH_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::warning::no SIGNING_DISPATCH_TOKEN: modules.json stays unsigned, and appliances build from the sources, until it is signed"
+            exit 0
+          fi
+          gh workflow run sign.yml -R AbdelmonemAwad/os-xgs-npu-release-signing --ref main \
+            -f repository=os-xgs-npu -f tag="${LIBRARY}" -f asset=modules.json
+      - name: Ask the image builder for an image with the newest kernel
+        env:
+          GH_TOKEN: ${{ secrets.IMAGE_BUILDER_DISPATCH_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::warning::no IMAGE_BUILDER_DISPATCH_TOKEN: the image builder is not asked"
+            exit 0
+          fi
+          newest=$(python3 -c "import json;print(json.load(open('artifacts/plan/plan.json'))['newest'])")
+          [ -n "${newest}" ] || exit 0
+          gh api repos/AbdelmonemAwad/xgs-image-builder/dispatches -f event_type=kernel-modules \
+            -f "client_payload[set]=${newest}" -f "client_payload[library]=${LIBRARY}"
