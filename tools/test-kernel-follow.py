@@ -727,6 +727,29 @@ class LetGo(StandIns):
         self.assertEqual(self.standing(), self.LET_GO)
         self.assertEqual(self.read('nextboot.args').splitlines(), ['-D'])
 
+    def test_the_fall_back_alone_takes_the_module_kept_for_kernel_old(self):
+        """A module stamped for no kernel (an install cut off part-way), the one it replaced kept as .prev
+        for kernel.old: the bring-up loads .prev on kernel.old, so the fall-back is armed (2026-12-05: the
+        lab boot that refused such a module stayed up without its front ports)."""
+        self.module('none: kernel-follow.sh was moving a module into place')
+        with open(self.path('modules/octep.ko.prev'), 'w') as f:
+            f.write('ELF')
+        with open(self.path('modules/octep.ko.prev.kernel'), 'w') as f:
+            f.write(OLD + '\n')
+        done = self.follow(sources=False, PINONLY='1')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.read('nextboot.conf'), 'kernel="kernel.old"\n')
+
+    def test_the_fall_back_alone_refuses_where_neither_module_is_for_kernel_old(self):
+        self.module(OLDER)
+        with open(self.path('modules/octep.ko.prev'), 'w') as f:
+            f.write('ELF')
+        with open(self.path('modules/octep.ko.prev.kernel'), 'w') as f:
+            f.write(OLDEST + '\n')
+        done = self.follow(sources=False, PINONLY='1')
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(self.read('nextboot.conf'), '')
+
     def test_the_fall_back_alone_leaves_one_somebody_else_armed(self):
         self.module(KERNEL)
         self.armed_earlier(mark=False)

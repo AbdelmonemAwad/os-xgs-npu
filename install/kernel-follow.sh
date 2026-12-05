@@ -283,10 +283,16 @@ pin_old_kernel() {
 		${say} "no usable /boot/kernel.old, so there is nothing to fall back to"
 		return 1
 	fi
-	if [ "${OLDV}" != "${STAMP}" ]; then
+	# The module, or the one kept beside it: the bring-up loads .prev on the kernel its stamp names, so a
+	# module an interrupted install left stamped for no kernel (VOID, below), with the one it replaced kept
+	# for kernel.old, still has a boot to fall back to (pin_for_emmc() takes either one too). Until
+	# 2026-12-05 only the module itself counted here.
+	PREVV=$(/bin/cat "${MODULE}.prev.kernel" 2>/dev/null || true)
+	if [ "${OLDV}" != "${STAMP}" ] && { [ ! -f "${MODULE}.prev" ] || [ "${PREVV}" != "${OLDV}" ]; }; then
 		${say} "the module does not match /boot/kernel.old either, so falling back would not help"
 		${say} "  kernel.old : ${OLDV}"
 		${say} "  module     : ${STAMP:-<none>}"
+		${say} "  kept .prev : ${PREVV:-<none>}"
 		return 1
 	fi
 	across_major /boot/kernel.old "${OLDV}" "$(version_of_kernel_file "${KERNEL}" || true)" \
