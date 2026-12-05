@@ -1128,9 +1128,19 @@ SYSDIR=$(echo "${FETCHLOG}" |
 if [ -z "${SYSDIR}" ] || [ ! -f "${SYSDIR}/sys/param.h" ]; then
 	warn "could not get kernel sources for ${TARGET}"
 	echo "${FETCHLOG}" | /usr/bin/tail -8 | while read -r l; do warn "  ${l}"; done
+	# Why, in words XGS: Updates can show beside the driver's line: issue 881's appliance said only
+	# that the sources could not be had, and the cause was in the fetch's own lines (its DNS).
+	case "${FETCHLOG}" in
+	*"resolver failure"*|*"No address record"*|*"Name does not resolve"*|*"servname"*)
+		why="the appliance could not resolve the source host's name (DNS)" ;;
+	*"timed out"*|*"No route to host"*|*"Network is unreachable"*|*"Connection refused"*)
+		why="the appliance could not reach the source host" ;;
+	*)	why= ;;
+	esac
+	[ -n "${why}" ] && warn "  why: ${why}"
 	warn "the module cannot be built for ${TARGET} here"
 	no_fallback "the next boot will refuse the module and the front ports will not come up"
-	record failed "could not get kernel sources for ${TARGET}"
+	record failed "could not get kernel sources for ${TARGET}${why:+: ${why}}"
 	exit 1
 fi
 log "building against ${SYSDIR}"
