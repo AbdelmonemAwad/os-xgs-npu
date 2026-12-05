@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
+#
+"""Tests of scripts/octep/fetch-prebuilt.py against a carried library (NONET=1), signed with a key made
+for the test: it takes a set only when the list's signature, the archive's digest, the sources' digest
+and every stamp check, and refuses each of them wrong. Needs openssl with Ed25519 (FreeBSD, Linux, WSL)."""
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'octep', 'fetch-prebuilt.py')
+KERNEL = 'FreeBSD 15.1-RELEASE-p7 stable/26.7-n281234-0123456789ab SMP'
+OPENSSL = os.environ.get('OPENSSL', 'openssl')
+
+failures = []
+
+
+def check(name, ok, detail=''):
+    print('%s %s%s' % ('ok  ' if ok else 'FAIL', name, (' - ' + detail) if detail and not ok else ''))
+    if not ok:
+        failures.append(name)
+
+
+def archive(members):
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode='w:gz') as tar:
+        for name, content in members.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            tar.addfile(info, io.BytesIO(content))
+    return data.getvalue()
+
+
+def run(work, args, env=None):
+    full = dict(os.environ, NONET='1', XGS_MODULE_LIBRARY_DIR=os.path.join(work, 'lib'),
+                XGS_RELEASE_KEYS=os.path.join(work, 'keys'), OPENSSL=OPENSSL)
+    full.update(env or {})
+    done = subprocess.run([sys.executable, SCRIPT] + args, env=full, capture_output=True, text=True)
+    return done.returncode, done.stdout + done.stderr
+
+
+def main():
+    with tempfile.TemporaryDirectory() as work:
+        keys, lib, src = (os.path.join(work, d) for d in ('keys', 'lib', 'src'))
+        for d in (keys, lib, src):
+            os.makedirs(d)
+        private = os.path.join(work, 'private.pem')
+        subprocess.run([OPENSSL, 'genpkey', '-algorithm', 'ed25519', '-out', private], check=True,
+                       capture_output=True)
+        subprocess.run([OPENSSL, 'pkey', '-in', private, '-pubout', '-out',
+                        os.path.join(keys, 'test.pub')], check=True, capture_output=True)
+        for name, text in (('Makefile', 'KMOD=octep\n'), ('octep.c', 'int x;\n'), ('octep.h', '#define Y 1\n')):
+            with open(os.path.join(src, name), 'w') as handle:
+                handle.write(text)
+        code, digest = run(work, ['--digest', src])
+        digest = digest.strip()
+        check('--digest prints a SHA-256', code == 0 and len(digest) == 64, digest)
+
+        def publish(members, sources=None, size=None, sha=None, sign=True, kernel=KERNEL,
+                    tag='modules-20261205T080000Z', before=()):
+            blob = archive(members)
+            with open(os.path.join(lib, 'modules-test.tar.gz'), 'wb') as handle:
+                handle.write(blob)
+            listing = json.dumps({'repository': 'AbdelmonemAwad/os-xgs-npu', 'tag': tag, 'kernels': list(before) + [{
+                'kernel': kernel, 'archive': 'modules-test.tar.gz',
+                'size': size if size is not None else len(blob),
+                'sha256': sha or hashlib.sha256(blob).hexdigest(),
+                'sources': sources if sources is not None else {'octep.ko': digest}}]}).encode()
+            path = os.path.join(lib, 'modules.json')
+            with open(path, 'wb') as handle:
+                handle.write(listing)
+            signer = private if sign else os.path.join(work, 'other.pem')
+            if not sign and not os.path.exists(signer):
+                subprocess.run([OPENSSL, 'genpkey', '-algorithm', 'ed25519', '-out', signer], check=True,
+                               capture_output=True)
+            subprocess.run([OPENSSL, 'pkeyutl', '-sign', '-inkey', signer, '-rawin', '-in', path,
+                            '-out', path + '.sig'], check=True, capture_output=True)
+
+        good = {'octep.ko': b'\x7fELF module', 'octep.ko.kernel': (KERNEL + '\n').encode()}
+        out = os.path.join(work, 'out')
+        args = [KERNEL, out, 'octep.ko=' + src]
+
+        publish(good)
+        code, text = run(work, args)
+        check('a good set is taken', code == 0 and 'PREBUILT=' + out in text and
+              open(os.path.join(out, 'octep.ko'), 'rb').read() == good['octep.ko'], text)
+
+        publish(good, sign=False)
+        code, text = run(work, args)
+        check('a list signed by another key is refused', code == 1 and 'signature' in text, text)
+
+        publish(good, sha='0' * 64)
+        code, text = run(work, args)
+        check('an archive that is not the one listed is refused', code == 1 and 'not the archive' in text, text)
+
+        publish(dict(good, **{'octep.ko.kernel': b'FreeBSD 15.1-RELEASE-p6 other\n'}))
+        code, text = run(work, args)
+        check('a module stamped for another kernel is refused', code == 1 and 'stamped' in text, text)
+
+        publish(good, sources={'octep.ko': 'f' * 64})
+        code, text = run(work, args)
+        check('a module from other driver sources is refused', code == 1 and 'other driver sources' in text, text)
+
+        older = {'kernel': KERNEL, 'archive': 'modules-older.tar.gz', 'size': 10, 'sha256': '0' * 64,
+                 'sources': {'octep.ko': 'f' * 64}}
+        publish(good, before=[older])
+        code, text = run(work, args)
+        check('of two entries for the kernel, the one of the sources installed here is taken',
+              code == 0 and 'PREBUILT=' + out in text, text)
+
+        publish(dict(good, **{'../evil': b'x'}))
+        code, text = run(work, args)
+        check('an archive holding anything else is refused', code == 1 and 'holds' in text, text)
+
+        publish(good, kernel='FreeBSD 15.1-RELEASE-p8 another')
+        code, text = run(work, args)
+        check('a kernel the library does not have is said', code == 1 and 'no modules for this kernel' in text, text)
+
+        publish(good, tag='kernel-modules')
+        code, text = run(work, args)
+        check('a list naming no library tag is refused', code == 1 and 'does not name' in text, text)
+
+        code, text = run(work, args, {'XGS_MODULE_LIBRARY_DIR': os.path.join(work, 'none')})
+        check('no carried library is said', code == 1 and 'no carried library' in text, text)
+
+    print('%d failure(s)' % len(failures))
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

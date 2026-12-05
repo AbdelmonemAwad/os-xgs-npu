@@ -1,0 +1,272 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
+#
+name: kernel-modules
+
+# The module library: npuep.ko, octep.ko and fchemmc.ko built for every OPNsense kernel in the support
+# window, so an appliance takes the module for its new kernel ready and signed instead of fetching
+# 350 MB of kernel sources over a WAN that the module itself may be what brings up (issue 881).
+#
+#   - plan (tools/kernel-modules.py): the kernel sets of the current series and the newest of the one
+#     before it, each set's kernel version line read from its kernel, as install/kernel-follow.sh reads
+#     it on the appliance; a kernel is built when the library has no set for it, or has one built from
+#     other driver sources than the newest published release's - the sources appliances install, not
+#     main's - and a release published starts a run at once;
+#   - build, a kernel a job, on FreeBSD: OPNsense's sys/ at the kernel's own commit, each driver built
+#     from what install.sh would lay down and stamped with the version line - read again here with
+#     FreeBSD's own strings, and the job fails if it differs from the plan's;
+#   - publish: a new library, a draft pre-release tagged modules-<UTC time> - the project's releases
+#     are immutable, a published one takes no file more, so a library is never changed, only followed
+#     by the next - holding modules.json (its tag; each kernel: its version line, archive, size,
+#     SHA-256 and the digest of the driver sources it was built from) and every archive it names,
+#     the ones kept from the library before carried over. The signing repository signs it as it signs
+#     a release (sign.sh: modules.json.sig, the release key) and publishes it, never the latest; an
+#     appliance reads the newest published one, and the libraries before the last two are deleted.
+#     The image builder looks for a new kernel in it by itself (release-images.yml).
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Build every kernel in the window again
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-modules
+  cancel-in-progress: false
+
+env:
+  MIRROR: https://pkg.opnsense.org/FreeBSD:15:amd64
+  SERIES: '26.7'
+  PREVIOUS: '26.1'
+  PREVIOUS_MIRROR: https://pkg.opnsense.org/FreeBSD:14:amd64
+  FREEBSD: '15.1'
+  PREVIOUS_FREEBSD: '14.3'
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      any: ${{ steps.plan.outputs.any }}
+      previous: ${{ steps.plan.outputs.previous }}
+      tag: ${{ steps.plan.outputs.tag }}
+      ref: ${{ steps.release.outputs.ref }}
+    # a release of the driver (a v-tag); the libraries' own releases start nothing
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    steps:
+      - uses: actions/checkout@v7
+      - name: The newest published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ref=$(gh release list --limit 50 --exclude-drafts --json tagName,publishedAt --jq \
+            '[.[] | select(.tagName | test("^v[0-9]"))] | sort_by(.publishedAt) | last | .tagName // ""')
+          [ -n "${ref}" ] || { echo "no release of the driver is published"; exit 1; }
+          printf '%s' "${ref}" | grep -Eq '^v[0-9][0-9A-Za-z.+-]{0,62}$' || { echo "not a release tag: ${ref}"; exit 1; }
+          # its driver trees alone, as data - nothing of the tag runs here
+          git fetch --quiet --depth 1 origin "refs/tags/${ref}:refs/tags/${ref}"
+          mkdir -p release
+          git archive "refs/tags/${ref}" contrib | tar -x -C release
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+          echo "the driver sources of ${ref}"
+      - name: Which kernels the library lacks
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REBUILD: ${{ inputs.rebuild && '--rebuild' || '' }}
+          RELEASE: ${{ steps.release.outputs.ref }}
+        run: |
+          set -eu
+          mkdir -p library
+          # the newest library published - a draft is one still being signed, or one that failed
+          prev=$(gh release list --limit 100 --json tagName,isDraft --jq \
+            '[.[] | select(.isDraft | not) | .tagName | select(test("^modules-[0-9]{8}T[0-9]{6}Z$"))] | sort | last // ""')
+          [ -z "${prev}" ] || gh release download "${prev}" -p modules.json -D library
+          echo "previous=${prev}" >> "$GITHUB_OUTPUT"
+          echo "tag=modules-$(date -u +%Y%m%dT%H%M%SZ)" >> "$GITHUB_OUTPUT"
+          python3 tools/kernel-modules.py plan --library library/modules.json --out plan.json \
+            --sources release --release "${RELEASE}" ${REBUILD}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: plan.json
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.any == 'yes'
+    runs-on: ubuntu-latest
+    # the build provenance of each archive, which the signer checks before it signs the library
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      # the release's driver sources, the ones the plan's digests are of: its contrib/ in place of main's
+      - uses: actions/checkout@v7
+      - name: The driver sources of ${{ needs.plan.outputs.ref }}
+        env:
+          REF: ${{ needs.plan.outputs.ref }}
+        run: |
+          set -eu
+          printf '%s' "${REF}" | grep -Eq '^v[0-9][0-9A-Za-z.+-]{0,62}$' || { echo "not a release tag: ${REF}"; exit 1; }
+          git fetch --quiet --depth 1 origin "refs/tags/${REF}:refs/tags/${REF}"
+          rm -rf contrib
+          git archive "refs/tags/${REF}" contrib | tar -x
+      - name: Build ${{ matrix.set }}
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        env:
+          SET_URL: ${{ matrix.url }}
+          KERNEL: ${{ matrix.kernel }}
+          COMMIT: ${{ matrix.commit }}
+          ARCHIVE: ${{ matrix.archive }}
+        with:
+          release: ${{ matrix.freebsd }}
+          envs: 'SET_URL KERNEL COMMIT ARCHIVE'
+          usesh: true
+          run: |
+            set -eu
+            top=$(pwd)
+            fetch -q -o /tmp/kernel.txz "${SET_URL}"
+            tar -xf /tmp/kernel.txz -C /tmp ./boot/kernel/kernel
+            line=$(strings -a /tmp/boot/kernel/kernel | grep -m1 -E '^FreeBSD [0-9].*stable/[^ ]+')
+            if [ "${line}" != "${KERNEL}" ]; then
+              echo "the set's kernel says '${line}', the plan '${KERNEL}'"; exit 1
+            fi
+            case "${line}" in
+            "FreeBSD $(uname -r | cut -d. -f1)."*) ;;
+            *) echo "'${line}' is not a kernel of this FreeBSD, $(uname -r)"; exit 1 ;;
+            esac
+            fetch -q -o /tmp/src.tgz "https://codeload.github.com/opnsense/src/tar.gz/${COMMIT}"
+            mkdir -p /tmp/src
+            tar -xzf /tmp/src.tgz -C /tmp/src --strip-components=1 '*/sys/*'
+            sys=/tmp/src/sys
+            test -f "${sys}/sys/param.h"
+            rm -rf /tmp/set && mkdir -p /tmp/set
+            for d in octep npuep fchemmc; do
+              b=/tmp/build-${d}
+              rm -rf "${b}" && mkdir -p "${b}"
+              cp "contrib/${d}/Makefile" "${b}/"
+              for f in contrib/${d}/*.c contrib/${d}/*.h; do
+                [ -f "${f}" ] || continue
+                case ${f##*/} in bus_if.h|device_if.h|pci_if.h|opt_*.h) continue ;; esac
+                cp "${f}" "${b}/"
+              done
+              if [ "${d}" = fchemmc ]; then
+                (cd "${b}" && make SYSDIR="${sys}" FCHEMMC_KERNEL="${line}")
+              else
+                (cd "${b}" && make SYSDIR="${sys}")
+              fi
+              case $(readlink "${b}/machine") in "${sys}"/*) ;; *) echo "${d}: machine headers not from ${sys}"; exit 1 ;; esac
+              nsrc=$(ls "${b}"/*.c | wc -l); nobj=$(ls "${b}"/*.o | wc -l)
+              [ "${nobj}" -ge "${nsrc}" ] || { echo "${d}: only ${nobj} of ${nsrc} sources compiled"; exit 1; }
+              cp "${b}/${d}.ko" /tmp/set/
+              printf '%s\n' "${line}" > "/tmp/set/${d}.ko.kernel"
+            done
+            tar -czf "${top}/${ARCHIVE}" -C /tmp/set .
+      # GitHub's build provenance: this workflow, this repository, this ref, GitHub's runner - what
+      # sign.sh asks `gh attestation verify` before the release key signs a list naming the archive.
+      - name: Attest ${{ matrix.archive }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ matrix.archive }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archive }}
+          path: ${{ matrix.archive }}
+
+  publish:
+    needs: [ plan, build ]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.any == 'yes'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Write the list and put the new library up, a draft
+        id: put
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -eu
+          mkdir -p built
+          find artifacts -name 'modules-*.tar.gz' -exec cp {} built/ \;
+          # every build failed: the library before stays the newest, no copy of it is put up
+          if [ -z "$(ls built)" ]; then
+            echo "::warning::no kernel was built; ${PREVIOUS:-no library} stays the newest"
+            echo "none=yes" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # the kept kernels' archives, carried over from the library before
+          for a in $(python3 -c "import json;print(' '.join(e['archive'] for e in json.load(open('artifacts/plan/plan.json'))['keep']))"); do
+            gh release download "${PREVIOUS}" -p "${a}" -D built --clobber
+          done
+          python3 tools/kernel-modules.py assemble --plan artifacts/plan/plan.json --built built \
+            --tag "${TAG}" --out modules.json
+          set --
+          for a in $(python3 -c "import json;print(' '.join(e['archive'] for e in json.load(open('modules.json'))['kernels']))"); do
+            set -- "$@" "built/${a}"
+          done
+          [ "$#" -gt 0 ] || { echo "no kernel in the new library: nothing put up"; exit 1; }
+          # A library left a draft by a run before - its signing refused, or never started - goes: the
+          # signer takes the newest draft, and an old one would only wait there. One made in the last
+          # hour may be being signed now, and stays.
+          gh release list --limit 100 --json tagName,isDraft,createdAt --jq \
+            '.[] | select(.isDraft and (.tagName | test("^modules-[0-9]{8}T[0-9]{6}Z$")) and
+                         ((.createdAt | fromdateiso8601) < (now - 3600))) | .tagName' |
+          while read -r old; do
+            gh release delete "${old}" --yes && echo "an old draft library gone: ${old}" ||
+              echo "::warning::${old}, an old draft library, could not be deleted"
+          done
+          gh release create "${TAG}" "$@" modules.json --draft --prerelease --latest=false \
+            --target "${GITHUB_SHA}" --title "Kernel module library ${TAG#modules-}" \
+            --notes "Prebuilt driver modules for each OPNsense kernel in the support window, signed with the release key. The appliance's kernel follower takes them; this is not a release to install."
+      # Signed where every release is, with the release key, and nowhere else; published there once signed.
+      - name: Start the signing of the library
+        if: steps.put.outputs.none != 'yes'
+        env:
+          GH_TOKEN: ${{ secrets.SIGNING_DISPATCH_TOKEN }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -eu
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::warning::no SIGNING_DISPATCH_TOKEN: os-xgs-npu-release-signing signs and publishes ${TAG} at its next look, within six hours"
+            exit 0
+          fi
+          gh workflow run sign.yml -R AbdelmonemAwad/os-xgs-npu-release-signing --ref main \
+            -f repository=os-xgs-npu -f tag="${TAG}"
+      # The two newest published libraries stay: an appliance that read the one before a moment ago
+      # still finds its files. Deleting a release leaves its tag, which immutability keeps.
+      - name: Delete the libraries before the last two
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release list --limit 100 --json tagName,isDraft --jq \
+            '[.[] | select(.isDraft | not) | .tagName | select(test("^modules-[0-9]{8}T[0-9]{6}Z$"))] | sort | .[:-2] | .[]' |
+          while read -r old; do
+            gh release delete "${old}" --yes || echo "::warning::${old} could not be deleted"
+          done

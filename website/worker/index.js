@@ -82,14 +82,18 @@ async function github(path, env, repo = REPO) {
    token is per address, and Cloudflare's addresses are shared, so it often does - the repository's
    own Atom feed of releases, which is not that API. Until this the hourly notice asked the API alone:
    0.1.0-alpha.2.3 came out at 06:29 on 2026-10-20, and at 07:17 no notice went, the API refusing. */
+/* A release of the driver is a v-tag: the module libraries (modules-*, kernel-modules.yml) are
+   pre-releases of the same repository and are no news to a subscriber. */
+const DRIVER_TAG = /^v[0-9]/;
 async function latestRelease(env) {
   try {
-    const [r] = await github("/releases?per_page=1", env);
-    return r || null;
+    const list = await github("/releases?per_page=20", env);
+    return (list || []).filter((r) => !r.draft && DRIVER_TAG.test(r.tag_name || ""))[0] || null;
   } catch (e) {
     const res = await fetch(`https://github.com/${REPO}/releases.atom`, { headers: { "user-agent": "npuforge.org", accept: "application/atom+xml" } });
     if (!res.ok) throw new Error(`${String(e)}; and the releases feed answered ${res.status}`);
-    const entry = (await res.text()).split("<entry>")[1];
+    const entry = (await res.text()).split("<entry>").slice(1)
+      .filter((e) => /\/releases\/tag\/v[0-9]/.test(e))[0];
     if (!entry) return null;
     const pick = (re) => (entry.match(re) || [])[1] || "";
     const url = pick(/<link[^>]*rel="alternate"[^>]*href="([^"]+)"/);

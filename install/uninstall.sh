@@ -104,6 +104,7 @@ else
     rm -f "${PREFIX}/etc/rc.syshook.d/early/04-fchemmc-guard" "${PREFIX}/etc/rc.syshook.d/stop/79-fchemmc-guard"
 fi
 rm -rf /var/db/os-xgs-npu/build-fchemmc
+rm -rf /var/db/os-xgs-npu/prebuilt
 rm -f /var/db/os-xgs-npu/build-fchemmc.log /var/db/os-xgs-npu/fchemmc-follow.said
 
 # And the fall-back to kernel.old the follower armed for them, taken back: with the modules gone nothing
@@ -135,6 +136,8 @@ rm -f "${PREFIX}/opnsense/scripts/npuctl/mgmt-link.sh" "${PREFIX}/opnsense/scrip
 rmdir "${PREFIX}/opnsense/scripts/npuctl" 2>/dev/null || true
 rm -f "${PREFIX}/opnsense/scripts/octep/bringup.sh"
 rm -f "${PREFIX}/opnsense/scripts/octep/npu-platform.sh"
+rm -f "${PREFIX}/opnsense/scripts/octep/boot-fallback.sh" /var/db/os-xgs-npu/boot-fallback
+rm -f "${PREFIX}/opnsense/scripts/octep/fetch-prebuilt.py"
 rm -f "${PREFIX}/opnsense/scripts/octep/ports.py"
 rm -f /var/db/os-xgs-npu/npu-platform.txt /var/db/os-xgs-npu/ports.json /var/db/os-xgs-npu/coprocessor.json
 rm -f "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"

@@ -645,7 +645,11 @@
     nfbGithub(NFB_REPO + "/releases?per_page=10").then(function (list) {
       /* The newest by when it was published: GitHub lists these by when they were created, and the
          images releases share one creation date, the commit they were made from. */
-      var r = (list || []).filter(function (x) { return !x.draft && /^images-/.test(x.tag_name); })
+      /* Not a release's images again with a newer kernel (images-<tag>-kernel-<set>): a pre-release
+         of its own, not yet tried on an appliance. */
+      var r = (list || []).filter(function (x) {
+        return !x.draft && /^images-/.test(x.tag_name) && !/-kernel-/.test(x.tag_name);
+      })
         .sort(function (a, b) { return (b.published_at || "").localeCompare(a.published_at || ""); })[0];
       if (!r) throw new Error("none");
       images = r;
@@ -667,7 +671,8 @@
     var ref = one('[data-nfb-field="project_ref"]');
     nfbRead(["/api/github/repos/AbdelmonemAwad/os-xgs-npu/releases?per_page=12",
              "https://api.github.com/repos/AbdelmonemAwad/os-xgs-npu/releases?per_page=12"]).then(function (list) {
-      var tags = (list || []).filter(function (x) { return !x.draft; }).map(function (x) { return x.tag_name; });
+      var tags = (list || []).filter(function (x) { return !x.draft && /^v[0-9]/.test(x.tag_name); })
+        .map(function (x) { return x.tag_name; });
       if (!tags.length) return;
       ref.innerHTML = "";
       var first = document.createElement("option");

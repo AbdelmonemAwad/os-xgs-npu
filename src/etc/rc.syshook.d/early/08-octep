@@ -73,7 +73,7 @@ if ! /usr/sbin/pciconf -l 2>/dev/null |
 fi
 
 START=$(/bin/date +%s)
-if "${SCRIPT}"; then
+if BOOTING=1 "${SCRIPT}"; then
 	log "front ports ready after $(( $(/bin/date +%s) - START ))s - OPNsense can configure them"
 else
 	log "bring-up did not finish after $(( $(/bin/date +%s) - START ))s; carrying on so the firewall still boots - see the octep messages in dmesg and in this log for why"

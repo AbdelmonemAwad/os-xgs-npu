@@ -303,7 +303,7 @@ echo "== OPNsense integration =="
 REV=; RDATE=; RSRC=unknown; REL=
 if REV=$(git -C "${SRC}" rev-parse HEAD 2>/dev/null); then
     RDATE=$(git -C "${SRC}" log -1 --format=%cI 2>/dev/null); RSRC=git
-    REL=$(git -C "${SRC}" describe --tags --exact-match HEAD 2>/dev/null)
+    REL=$(git -C "${SRC}" describe --tags --exact-match --match 'v[0-9]*' HEAD 2>/dev/null)
 elif [ -s "${SRC}/.update-commit" ]; then
     REV=$(awk '{print $1}' "${SRC}/.update-commit"); RDATE=$(awk '{print $2}' "${SRC}/.update-commit"); RSRC=update
     REL=$(awk '{print $3}' "${SRC}/.update-commit")
@@ -730,6 +730,8 @@ install -m 0755 "${SRC}/src/opnsense/scripts/octep/bringup.sh" "${PREFIX}/opnsen
 # What bringup.sh asks about an expansion module: the coprocessor's own platform database, read
 # through its console, and the ports beyond the panel's twelve joined to it by address.
 install -m 0755 "${SRC}/src/opnsense/scripts/octep/npu-platform.sh" "${PREFIX}/opnsense/scripts/octep/npu-platform.sh"
+install -m 0755 "${SRC}/src/opnsense/scripts/octep/boot-fallback.sh" "${PREFIX}/opnsense/scripts/octep/boot-fallback.sh"
+install -m 0755 "${SRC}/src/opnsense/scripts/octep/fetch-prebuilt.py" "${PREFIX}/opnsense/scripts/octep/fetch-prebuilt.py"
 install -m 0755 "${SRC}/src/opnsense/scripts/octep/ports.py" "${PREFIX}/opnsense/scripts/octep/ports.py"
 
 # The kernel follower, and the sources fetcher it drives.

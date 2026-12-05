@@ -583,7 +583,8 @@ def release_list(have_rel):
             pass
     releases, seen = [], set()
     for r in found:
-        if r.get('draft') or r.get('tag_name') in seen:
+        # A release of the driver is a v-tag; the module libraries (modules-*) are not releases to take.
+        if r.get('draft') or r.get('tag_name') in seen or not re.match(r'v[0-9]', r.get('tag_name') or ''):
             continue
         seen.add(r.get('tag_name'))
         releases.append(r)

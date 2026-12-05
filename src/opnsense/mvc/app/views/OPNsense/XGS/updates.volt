@@ -232,6 +232,12 @@
                 if (last.result === 'failed' && last.message) {
                     $follower.append(document.createTextNode(' - ' + plain(last.message)));
                 }
+                /* where the module came from: the library's signed build for this kernel, or a build here */
+                if (last.result === 'built') {
+                    $follower.append(document.createTextNode(' - ' + (String(last.message || '').indexOf('prebuilt') !== -1 ?
+                        "{{ lang._('the signed prebuilt module from the library') }}" :
+                        "{{ lang._('built on this appliance') }}")));
+                }
             } else {
                 $follower.append(document.createTextNode("{{ lang._('no run recorded yet') }}"));
             }
