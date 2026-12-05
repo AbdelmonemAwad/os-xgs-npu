@@ -134,6 +134,8 @@ fi
 : ${ARMED:=/var/run/octep-follow.armed}
 # Set below when the kernel to follow is a staged set, not yet in /boot; pin_old_kernel() reads it.
 STAGED=
+# The directory of the signed prebuilt modules this run takes, once "the library first" found them.
+PREBUILT=
 
 # Everything goes to syslog as well as to stdout. An update runs unattended, so the only account of
 # what happened is the log, and a hook that fails quietly is the thing this whole file is against.
@@ -890,56 +892,64 @@ build_fchemmc() {
 		log "DRY=1 - would build fchemmc.ko for ${TARGET}"
 		return 0
 	fi
-	if [ "${FORCE}" != "1" ] &&
-	    [ "$(/bin/cat "${FCHEMMC_SAID}" 2>/dev/null)" = "${TARGET}|failed" ] && ! fchemmc_retry; then
-		return 0
-	fi
-	fsys=${1:-}
-	if [ -z "${fsys}" ]; then
-		# On the eMMC system disk this run may be the only one that builds it, so it may fetch.
-		if emmc_root && [ "${NOFETCH}" != "1" ]; then
-			fsys=$(/bin/sh "${FETCH}" "${TARGET}" 2>/dev/null |
-			    /usr/bin/sed -n 's/^[[:space:]]*SYSDIR=\([^[:space:]]*\).*/\1/p' | /usr/bin/tail -1)
-		else
-			fsys=$(NONET=1 /bin/sh "${FETCH}" "${TARGET}" 2>/dev/null |
-			    /usr/bin/sed -n 's/^[[:space:]]*SYSDIR=\([^[:space:]]*\).*/\1/p' | /usr/bin/tail -1)
+	if [ -n "${PREBUILT}" ] && [ -f "${PREBUILT}/fchemmc.ko" ]; then
+		/bin/rm -rf "${FCHEMMC_BUILDROOT}"
+		if ! /bin/mkdir -p "${FCHEMMC_BUILDROOT}" || ! /bin/cp "${PREBUILT}/fchemmc.ko" "${FCHEMMC_BUILDROOT}/"; then
+			warn "fchemmc: could not copy the prebuilt module into ${FCHEMMC_BUILDROOT}; ${FCHEMMC_MODULE} is untouched"
+			return 0
 		fi
+	else
+		if [ "${FORCE}" != "1" ] &&
+		    [ "$(/bin/cat "${FCHEMMC_SAID}" 2>/dev/null)" = "${TARGET}|failed" ] && ! fchemmc_retry; then
+			return 0
+		fi
+		fsys=${1:-}
+		if [ -z "${fsys}" ]; then
+			# On the eMMC system disk this run may be the only one that builds it, so it may fetch.
+			if emmc_root && [ "${NOFETCH}" != "1" ]; then
+				fsys=$(/bin/sh "${FETCH}" "${TARGET}" 2>/dev/null |
+				    /usr/bin/sed -n 's/^[[:space:]]*SYSDIR=\([^[:space:]]*\).*/\1/p' | /usr/bin/tail -1)
+			else
+				fsys=$(NONET=1 /bin/sh "${FETCH}" "${TARGET}" 2>/dev/null |
+				    /usr/bin/sed -n 's/^[[:space:]]*SYSDIR=\([^[:space:]]*\).*/\1/p' | /usr/bin/tail -1)
+			fi
+		fi
+		if [ -z "${fsys}" ] || [ ! -f "${fsys}/sys/param.h" ]; then
+			fchemmc_said nosources ||
+			    warn "fchemmc: no kernel sources for ${TARGET} here; the eMMC driver is not rebuilt, and a boot of that kernel leaves the eMMC to the built-in driver"
+			return 0
+		fi
+		case "${TARGET}" in
+		*'"'*|*'\'*)
+			fchemmc_said badversion || warn "fchemmc: the kernel's version line holds a quote or a backslash; not built"
+			return 0
+			;;
+		esac
+		/bin/rm -rf "${FCHEMMC_BUILDROOT}"
+		if ! /bin/mkdir -p "${FCHEMMC_BUILDROOT}"; then
+			warn "fchemmc: cannot create ${FCHEMMC_BUILDROOT}; ${FCHEMMC_MODULE} is untouched"
+			return 0
+		fi
+		for f in "${FCHEMMC_SRCTREE}"/Makefile "${FCHEMMC_SRCTREE}"/*.c "${FCHEMMC_SRCTREE}"/*.h; do
+			[ -f "${f}" ] && /bin/cp "${f}" "${FCHEMMC_BUILDROOT}/"
+		done
+		if ! ( cd "${FCHEMMC_BUILDROOT}" &&
+		    /usr/bin/make SYSDIR="${fsys}" FCHEMMC_KERNEL="${TARGET}" ) > "${FCHEMMC_BUILDLOG}" 2>&1 ||
+		    [ ! -f "${FCHEMMC_BUILDROOT}/fchemmc.ko" ]; then
+			fchemmc_said failed ||
+			    warn "fchemmc: the build failed; ${FCHEMMC_MODULE} is untouched (the whole log is ${FCHEMMC_BUILDLOG})"
+			return 0
+		fi
+		fmlink=$(/usr/bin/readlink "${FCHEMMC_BUILDROOT}/machine" 2>/dev/null || true)
+		case "${fmlink}" in
+		"${fsys}"/*) ;;
+		*)
+			fchemmc_said failed ||
+			    warn "fchemmc: the machine headers came from ${fmlink:-nowhere}, not from ${fsys}; not installed"
+			return 0
+			;;
+		esac
 	fi
-	if [ -z "${fsys}" ] || [ ! -f "${fsys}/sys/param.h" ]; then
-		fchemmc_said nosources ||
-		    warn "fchemmc: no kernel sources for ${TARGET} here; the eMMC driver is not rebuilt, and a boot of that kernel leaves the eMMC to the built-in driver"
-		return 0
-	fi
-	case "${TARGET}" in
-	*'"'*|*'\'*)
-		fchemmc_said badversion || warn "fchemmc: the kernel's version line holds a quote or a backslash; not built"
-		return 0
-		;;
-	esac
-	/bin/rm -rf "${FCHEMMC_BUILDROOT}"
-	if ! /bin/mkdir -p "${FCHEMMC_BUILDROOT}"; then
-		warn "fchemmc: cannot create ${FCHEMMC_BUILDROOT}; ${FCHEMMC_MODULE} is untouched"
-		return 0
-	fi
-	for f in "${FCHEMMC_SRCTREE}"/Makefile "${FCHEMMC_SRCTREE}"/*.c "${FCHEMMC_SRCTREE}"/*.h; do
-		[ -f "${f}" ] && /bin/cp "${f}" "${FCHEMMC_BUILDROOT}/"
-	done
-	if ! ( cd "${FCHEMMC_BUILDROOT}" &&
-	    /usr/bin/make SYSDIR="${fsys}" FCHEMMC_KERNEL="${TARGET}" ) > "${FCHEMMC_BUILDLOG}" 2>&1 ||
-	    [ ! -f "${FCHEMMC_BUILDROOT}/fchemmc.ko" ]; then
-		fchemmc_said failed ||
-		    warn "fchemmc: the build failed; ${FCHEMMC_MODULE} is untouched (the whole log is ${FCHEMMC_BUILDLOG})"
-		return 0
-	fi
-	fmlink=$(/usr/bin/readlink "${FCHEMMC_BUILDROOT}/machine" 2>/dev/null || true)
-	case "${fmlink}" in
-	"${fsys}"/*) ;;
-	*)
-		fchemmc_said failed ||
-		    warn "fchemmc: the machine headers came from ${fmlink:-nowhere}, not from ${fsys}; not installed"
-		return 0
-		;;
-	esac
 	/bin/mkdir -p "${MODDIR}"
 	# On the eMMC system disk the build being replaced is the one a boot of its kernel needs; it is kept
 	# in that kernel's directory first, or the new one does not go in ("the eMMC as the system disk").
@@ -1089,138 +1099,175 @@ if [ "${WHERE}" = "${KERNEL}" ] && [ "${STAMP}" != "${TARGET}" ] && [ ! -f "${PI
 	: > "${PINNED}" 2>/dev/null || true
 fi
 
+# ---------------------------------------------------------------- the library first
+
+# The signed module set built on GitHub for this very kernel and these very driver sources
+# (scripts/octep/fetch-prebuilt.py), when the project's module library has one: no 350 MB of kernel
+# sources and no build here, and so no need for the WAN that this module may be what brings up (issue
+# 881). It is taken only when the list's signature, the archive's digest, the sources' digest and every
+# stamp in it checked; anything else and the module is built here, as it always was. NOFETCH=1 reads
+# only a library carried onto the appliance; NOPREBUILT=1 builds here always.
+: ${PREBUILT_FETCH:=${SRCDIR}/fetch-prebuilt.py}
+: ${PREBUILT_DIR:=/var/db/os-xgs-npu/prebuilt}
+: ${PYTHON:=/usr/local/bin/python3}
+PREBUILT=
+if [ "${NOPREBUILT:-0}" != "1" ] && [ "${DRY}" != "1" ] && [ -f "${PREBUILT_FETCH}" ] && [ -x "${PYTHON}" ]; then
+	pbnet=0
+	[ "${NOFETCH}" = "1" ] && pbnet=1
+	PBLOG=$(NONET=${pbnet} /usr/bin/timeout -k 5 300 "${PYTHON}" "${PREBUILT_FETCH}" "${TARGET}" \
+	    "${PREBUILT_DIR}" "${DRIVER}.ko=${SRCTREE}" "fchemmc.ko=${FCHEMMC_SRCTREE}" 2>&1)
+	PREBUILT=$(echo "${PBLOG}" | /usr/bin/sed -n 's/^PREBUILT=//p' | /usr/bin/tail -1)
+	if [ -n "${PREBUILT}" ] && [ -f "${PREBUILT}/${DRIVER}.ko" ]; then
+		log "taking the signed prebuilt ${DRIVER}.ko for ${TARGET} from the module library"
+	else
+		echo "${PBLOG}" | /usr/bin/grep -v '^PREBUILT=' | /usr/bin/tail -2 | while read -r l; do log "  ${l}"; done
+		log "building ${DRIVER}.ko here from the kernel's sources"
+		PREBUILT=
+	fi
+fi
+
 # ---------------------------------------------------------------- the sources
 
-if [ ! -x "${FETCH}" ]; then
-	warn "no ${FETCH} - cannot fetch kernel sources, so the module cannot follow"
-	no_fallback "the next boot will refuse it and the front ports will not come up"
-	record failed "no ${FETCH}, so no kernel sources"
-	exit 1
-fi
-
-# fetch-sources.sh takes the version to pin to, prints a SYSDIR= line, and is a no-op when the tree
-# is already there - so running this script twice costs nothing the second time.
-#
-# NOFETCH=1 is for the installer, which should not start a 350 MB download nobody asked for. It is
-# NOT "use nothing": it is "use nothing that comes over the wire". An extracted tree counts, and so
-# does an archive carried onto the appliance beside the plugin - unpacking one is a local copy, and
-# on an appliance whose WAN is downstream of the module being built it is the only way an install
-# can work at all. This used to compute the extracted path itself and look only there, so the
-# carried archive the installer had just put in place was ignored and a first install on a machine
-# with no internet built nothing. Deciding it here also meant a second, shorter copy of what
-# fetch-sources.sh already does; now there is one.
-if [ "${NOFETCH}" = "1" ]; then
-	FETCHLOG=$(NONET=1 /bin/sh "${FETCH}" "${TARGET}" 2>&1)
+if [ -n "${PREBUILT}" ]; then
+	SYSDIR=
+	/bin/rm -rf "${BUILDROOT}"
+	if ! /bin/mkdir -p "${BUILDROOT}" || ! /bin/cp "${PREBUILT}/${DRIVER}.ko" "${BUILDROOT}/"; then
+		warn "could not copy the prebuilt ${DRIVER}.ko into ${BUILDROOT}; ${MODULE} is untouched"
+		record failed "could not copy the prebuilt ${DRIVER}.ko into ${BUILDROOT}"
+		exit 1
+	fi
 else
-	FETCHLOG=$(/bin/sh "${FETCH}" "${TARGET}" 2>&1)
-fi
-# Leading space tolerated, and everything after the path dropped.
-#
-# This used to be anchored hard at `^SYSDIR=`, and fetch-sources.sh prints that line bare on the
-# path where the tree is already there and - until it was fixed beside this - only inside an
-# indented "  SYSDIR=... sh build.sh" hint on the path where it had just fetched one. So the
-# follower worked in testing, where the tree was always already present, and failed on the one
-# case it exists for: a kernel this appliance has never built for. It fetched 341 MB, verified the
-# tree, reported "could not get kernel sources" and left the module unbuilt. Both ends are fixed;
-# this end is the one that also covers an older fetch-sources.sh left behind by a previous install.
-SYSDIR=$(echo "${FETCHLOG}" |
-    /usr/bin/sed -n 's/^[[:space:]]*SYSDIR=\([^[:space:]]*\).*/\1/p' | /usr/bin/tail -1)
-if [ -z "${SYSDIR}" ] || [ ! -f "${SYSDIR}/sys/param.h" ]; then
-	warn "could not get kernel sources for ${TARGET}"
-	echo "${FETCHLOG}" | /usr/bin/tail -8 | while read -r l; do warn "  ${l}"; done
-	# Why, in words XGS: Updates can show beside the driver's line: issue 881's appliance said only
-	# that the sources could not be had, and the cause was in the fetch's own lines (its DNS).
-	case "${FETCHLOG}" in
-	*"resolver failure"*|*"No address record"*|*"Name does not resolve"*|*"servname"*)
-		why="the appliance could not resolve the source host's name (DNS)" ;;
-	*"timed out"*|*"No route to host"*|*"Network is unreachable"*|*"Connection refused"*)
-		why="the appliance could not reach the source host" ;;
-	*)	why= ;;
+	if [ ! -x "${FETCH}" ]; then
+		warn "no ${FETCH} - cannot fetch kernel sources, so the module cannot follow"
+		no_fallback "the next boot will refuse it and the front ports will not come up"
+		record failed "no ${FETCH}, so no kernel sources"
+		exit 1
+	fi
+
+	# fetch-sources.sh takes the version to pin to, prints a SYSDIR= line, and is a no-op when the tree
+	# is already there - so running this script twice costs nothing the second time.
+	#
+	# NOFETCH=1 is for the installer, which should not start a 350 MB download nobody asked for. It is
+	# NOT "use nothing": it is "use nothing that comes over the wire". An extracted tree counts, and so
+	# does an archive carried onto the appliance beside the plugin - unpacking one is a local copy, and
+	# on an appliance whose WAN is downstream of the module being built it is the only way an install
+	# can work at all. This used to compute the extracted path itself and look only there, so the
+	# carried archive the installer had just put in place was ignored and a first install on a machine
+	# with no internet built nothing. Deciding it here also meant a second, shorter copy of what
+	# fetch-sources.sh already does; now there is one.
+	if [ "${NOFETCH}" = "1" ]; then
+		FETCHLOG=$(NONET=1 /bin/sh "${FETCH}" "${TARGET}" 2>&1)
+	else
+		FETCHLOG=$(/bin/sh "${FETCH}" "${TARGET}" 2>&1)
+	fi
+	# Leading space tolerated, and everything after the path dropped.
+	#
+	# This used to be anchored hard at `^SYSDIR=`, and fetch-sources.sh prints that line bare on the
+	# path where the tree is already there and - until it was fixed beside this - only inside an
+	# indented "  SYSDIR=... sh build.sh" hint on the path where it had just fetched one. So the
+	# follower worked in testing, where the tree was always already present, and failed on the one
+	# case it exists for: a kernel this appliance has never built for. It fetched 341 MB, verified the
+	# tree, reported "could not get kernel sources" and left the module unbuilt. Both ends are fixed;
+	# this end is the one that also covers an older fetch-sources.sh left behind by a previous install.
+	SYSDIR=$(echo "${FETCHLOG}" |
+	    /usr/bin/sed -n 's/^[[:space:]]*SYSDIR=\([^[:space:]]*\).*/\1/p' | /usr/bin/tail -1)
+	if [ -z "${SYSDIR}" ] || [ ! -f "${SYSDIR}/sys/param.h" ]; then
+		warn "could not get kernel sources for ${TARGET}"
+		echo "${FETCHLOG}" | /usr/bin/tail -8 | while read -r l; do warn "  ${l}"; done
+		# Why, in words XGS: Updates can show beside the driver's line: issue 881's appliance said only
+		# that the sources could not be had, and the cause was in the fetch's own lines (its DNS).
+		case "${FETCHLOG}" in
+		*"resolver failure"*|*"No address record"*|*"Name does not resolve"*|*"servname"*)
+			why="the appliance could not resolve the source host's name (DNS)" ;;
+		*"timed out"*|*"No route to host"*|*"Network is unreachable"*|*"Connection refused"*)
+			why="the appliance could not reach the source host" ;;
+		*)	why= ;;
+		esac
+		[ -n "${why}" ] && warn "  why: ${why}"
+		warn "the module cannot be built for ${TARGET} here"
+		no_fallback "the next boot will refuse the module and the front ports will not come up"
+		record failed "could not get kernel sources for ${TARGET}${why:+: ${why}}"
+		exit 1
+	fi
+	log "building against ${SYSDIR}"
+
+	# ---------------------------------------------------------------- the build
+
+	# FROM NOTHING, EVERY TIME, and this is the most important paragraph in the file.
+	#
+	# The first version built in a directory that persisted between builds and ran `make clean` first.
+	# That clean never ran. It was given no SYSDIR, so the Makefile fell back to /usr/src/sys, which does
+	# not exist on an OPNsense appliance; bsd.sysdir.mk stopped with `.error Unable to locate the kernel
+	# source tree`, and the error went to /dev/null. Nothing said so. And kmod.mk only creates the machine,
+	# x86 and i386 include links when they are missing - it never re-points one - while the generated
+	# bus_if.h, device_if.h and pci_if.h are remade only when their .m file is newer.
+	#
+	# So every build after the first compiled the new kernel's sys/ headers against the FIRST kernel's
+	# machine headers, and stamped the result for the new kernel. It was found by review, on the appliance:
+	# a module stamped p3 whose machine link pointed into the p1 tree. It was correct only because those
+	# two include trees happen to be byte-identical. And when the objects were newer than everything make
+	# could see, make rebuilt nothing at all, and the old module went out under the new kernel's stamp -
+	# which is the silent wrong-offset load the stamp exists to prevent.
+	#
+	# A directory emptied and refilled from the pristine sources cannot carry anything from one build to
+	# the next, so there is nothing for a clean to forget. And the build is checked to have compiled every
+	# source file, because "make exited 0" is what the old version trusted.
+	if [ ! -f "${SRCTREE}/Makefile" ]; then
+		warn "no driver sources at ${SRCTREE} - run install.sh from os-xgs-npu to lay them down"
+		record failed "no driver sources at ${SRCTREE}"
+		exit 1
+	fi
+
+	/bin/rm -rf "${BUILDROOT}"
+	if ! /bin/mkdir -p "${BUILDROOT}"; then
+		warn "cannot create ${BUILDROOT}; ${MODULE} is untouched"
+		record failed "cannot create ${BUILDROOT}"
+		exit 1
+	fi
+	/bin/cp "${SRCTREE}"/Makefile "${SRCTREE}"/*.c "${SRCTREE}"/*.h "${BUILDROOT}/"
+	# Said once this run's copy is in place, to this run's output alone - syslog has "building against"
+	# already: XGS: Updates counts the objects in ${BUILDROOT} as its update's build from this line on,
+	# while it is the last line of the update's account (update.py, progress). Until 2026-11-06 it counted
+	# them from "building against" above, when the directory still held the build before - whichever run
+	# of this script had made it - so the page could show that build, finished, for a moment as its
+	# update's.
+	echo "compiling $(/bin/ls "${BUILDROOT}"/*.c | /usr/bin/wc -l | /usr/bin/tr -d ' ') sources in ${BUILDROOT}"
+
+	BUILDLOG=/var/db/os-xgs-npu/build.log
+	if ! ( cd "${BUILDROOT}" && /usr/bin/make SYSDIR="${SYSDIR}" ) > "${BUILDLOG}" 2>&1; then
+		warn "the build failed; ${MODULE} is untouched and still matches ${STAMP:-<nothing>}"
+		/usr/bin/grep -E ' error:|Error [0-9]' "${BUILDLOG}" | /usr/bin/head -10 |
+		    while read -r l; do warn "  ${l}"; done
+		warn "the whole log is ${BUILDLOG}"
+		pin_old_kernel || true
+		record failed "the build failed; the whole log is ${BUILDLOG}"
+		exit 1
+	fi
+	if [ ! -f "${BUILDROOT}/${DRIVER}.ko" ]; then
+		warn "the build reported success but produced no ${DRIVER}.ko; ${MODULE} is untouched"
+		record failed "the build reported success but produced no ${DRIVER}.ko"
+		exit 1
+	fi
+	NSRC=$(/bin/ls "${BUILDROOT}"/*.c | /usr/bin/wc -l | /usr/bin/tr -d ' ')
+	NOBJ=$(/bin/ls "${BUILDROOT}"/*.o 2>/dev/null | /usr/bin/wc -l | /usr/bin/tr -d ' ')
+	if [ "${NOBJ}" -lt "${NSRC}" ]; then
+		warn "only ${NOBJ} of ${NSRC} sources were compiled; refusing to install a partial build"
+		pin_old_kernel || true
+		record failed "only ${NOBJ} of ${NSRC} sources were compiled"
+		exit 1
+	fi
+	MLINK=$(/usr/bin/readlink "${BUILDROOT}/machine" 2>/dev/null || true)
+	case "${MLINK}" in
+	"${SYSDIR}"/*) ;;
+	*)
+		warn "the machine headers came from ${MLINK:-nowhere}, not from ${SYSDIR}; refusing to install"
+		pin_old_kernel || true
+		record failed "the machine headers came from ${MLINK:-nowhere}, not from ${SYSDIR}"
+		exit 1
+		;;
 	esac
-	[ -n "${why}" ] && warn "  why: ${why}"
-	warn "the module cannot be built for ${TARGET} here"
-	no_fallback "the next boot will refuse the module and the front ports will not come up"
-	record failed "could not get kernel sources for ${TARGET}${why:+: ${why}}"
-	exit 1
+	log "built $(/usr/bin/stat -f%z "${BUILDROOT}/${DRIVER}.ko") bytes from ${NSRC} sources, machine headers from ${MLINK}"
 fi
-log "building against ${SYSDIR}"
-
-# ---------------------------------------------------------------- the build
-
-# FROM NOTHING, EVERY TIME, and this is the most important paragraph in the file.
-#
-# The first version built in a directory that persisted between builds and ran `make clean` first.
-# That clean never ran. It was given no SYSDIR, so the Makefile fell back to /usr/src/sys, which does
-# not exist on an OPNsense appliance; bsd.sysdir.mk stopped with `.error Unable to locate the kernel
-# source tree`, and the error went to /dev/null. Nothing said so. And kmod.mk only creates the machine,
-# x86 and i386 include links when they are missing - it never re-points one - while the generated
-# bus_if.h, device_if.h and pci_if.h are remade only when their .m file is newer.
-#
-# So every build after the first compiled the new kernel's sys/ headers against the FIRST kernel's
-# machine headers, and stamped the result for the new kernel. It was found by review, on the appliance:
-# a module stamped p3 whose machine link pointed into the p1 tree. It was correct only because those
-# two include trees happen to be byte-identical. And when the objects were newer than everything make
-# could see, make rebuilt nothing at all, and the old module went out under the new kernel's stamp -
-# which is the silent wrong-offset load the stamp exists to prevent.
-#
-# A directory emptied and refilled from the pristine sources cannot carry anything from one build to
-# the next, so there is nothing for a clean to forget. And the build is checked to have compiled every
-# source file, because "make exited 0" is what the old version trusted.
-if [ ! -f "${SRCTREE}/Makefile" ]; then
-	warn "no driver sources at ${SRCTREE} - run install.sh from os-xgs-npu to lay them down"
-	record failed "no driver sources at ${SRCTREE}"
-	exit 1
-fi
-
-/bin/rm -rf "${BUILDROOT}"
-if ! /bin/mkdir -p "${BUILDROOT}"; then
-	warn "cannot create ${BUILDROOT}; ${MODULE} is untouched"
-	record failed "cannot create ${BUILDROOT}"
-	exit 1
-fi
-/bin/cp "${SRCTREE}"/Makefile "${SRCTREE}"/*.c "${SRCTREE}"/*.h "${BUILDROOT}/"
-# Said once this run's copy is in place, to this run's output alone - syslog has "building against"
-# already: XGS: Updates counts the objects in ${BUILDROOT} as its update's build from this line on,
-# while it is the last line of the update's account (update.py, progress). Until 2026-11-06 it counted
-# them from "building against" above, when the directory still held the build before - whichever run
-# of this script had made it - so the page could show that build, finished, for a moment as its
-# update's.
-echo "compiling $(/bin/ls "${BUILDROOT}"/*.c | /usr/bin/wc -l | /usr/bin/tr -d ' ') sources in ${BUILDROOT}"
-
-BUILDLOG=/var/db/os-xgs-npu/build.log
-if ! ( cd "${BUILDROOT}" && /usr/bin/make SYSDIR="${SYSDIR}" ) > "${BUILDLOG}" 2>&1; then
-	warn "the build failed; ${MODULE} is untouched and still matches ${STAMP:-<nothing>}"
-	/usr/bin/grep -E ' error:|Error [0-9]' "${BUILDLOG}" | /usr/bin/head -10 |
-	    while read -r l; do warn "  ${l}"; done
-	warn "the whole log is ${BUILDLOG}"
-	pin_old_kernel || true
-	record failed "the build failed; the whole log is ${BUILDLOG}"
-	exit 1
-fi
-if [ ! -f "${BUILDROOT}/${DRIVER}.ko" ]; then
-	warn "the build reported success but produced no ${DRIVER}.ko; ${MODULE} is untouched"
-	record failed "the build reported success but produced no ${DRIVER}.ko"
-	exit 1
-fi
-NSRC=$(/bin/ls "${BUILDROOT}"/*.c | /usr/bin/wc -l | /usr/bin/tr -d ' ')
-NOBJ=$(/bin/ls "${BUILDROOT}"/*.o 2>/dev/null | /usr/bin/wc -l | /usr/bin/tr -d ' ')
-if [ "${NOBJ}" -lt "${NSRC}" ]; then
-	warn "only ${NOBJ} of ${NSRC} sources were compiled; refusing to install a partial build"
-	pin_old_kernel || true
-	record failed "only ${NOBJ} of ${NSRC} sources were compiled"
-	exit 1
-fi
-MLINK=$(/usr/bin/readlink "${BUILDROOT}/machine" 2>/dev/null || true)
-case "${MLINK}" in
-"${SYSDIR}"/*) ;;
-*)
-	warn "the machine headers came from ${MLINK:-nowhere}, not from ${SYSDIR}; refusing to install"
-	pin_old_kernel || true
-	record failed "the machine headers came from ${MLINK:-nowhere}, not from ${SYSDIR}"
-	exit 1
-	;;
-esac
-log "built $(/usr/bin/stat -f%z "${BUILDROOT}/${DRIVER}.ko") bytes from ${NSRC} sources, machine headers from ${MLINK}"
 
 # ---------------------------------------------------------------- install, keeping the old one
 
@@ -1303,7 +1350,11 @@ fi
 
 log "installed ${MODULE}, stamped for the kernel the next boot will use"
 log "the front ports will come up on that boot without anything else being done"
-record built "rebuilt for the kernel to follow"
+if [ -n "${PREBUILT}" ]; then
+	record built "took the signed prebuilt module for the kernel to follow"
+else
+	record built "rebuilt for the kernel to follow"
+fi
 
 # And if an earlier failure had sent the next boot to kernel.old, it no longer has to - with the kernel
 # still staged too, where this follower armed it (unpin_old_kernel, 2026-11-17).

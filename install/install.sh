@@ -731,6 +731,7 @@ install -m 0755 "${SRC}/src/opnsense/scripts/octep/bringup.sh" "${PREFIX}/opnsen
 # through its console, and the ports beyond the panel's twelve joined to it by address.
 install -m 0755 "${SRC}/src/opnsense/scripts/octep/npu-platform.sh" "${PREFIX}/opnsense/scripts/octep/npu-platform.sh"
 install -m 0755 "${SRC}/src/opnsense/scripts/octep/boot-fallback.sh" "${PREFIX}/opnsense/scripts/octep/boot-fallback.sh"
+install -m 0755 "${SRC}/src/opnsense/scripts/octep/fetch-prebuilt.py" "${PREFIX}/opnsense/scripts/octep/fetch-prebuilt.py"
 install -m 0755 "${SRC}/src/opnsense/scripts/octep/ports.py" "${PREFIX}/opnsense/scripts/octep/ports.py"
 
 # The kernel follower, and the sources fetcher it drives.
