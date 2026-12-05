@@ -41,6 +41,11 @@ log() {
 }
 
 [ -f "${FOLLOW}" ] || { log "no kernel follower at ${FOLLOW}, so no fall-back to take"; exit 0; }
+# Only at boot (the early syshooks set BOOTING=1): a bring-up run by hand reboots nothing.
+if [ "${BOOTING:-0}" != "1" ]; then
+	log "not at boot, so no fall-back to kernel.old from here; XGS: Updates says what the driver needs"
+	exit 0
+fi
 NOW=$(${UNAME} -v)
 TIME=$(/bin/date +%s)
 
@@ -63,15 +68,24 @@ fi
 
 PINONLY=1 /usr/bin/timeout -k 5 60 /bin/sh "${FOLLOW}" > /dev/null 2>&1
 rc=$?
-if [ "${rc}" -ne 0 ]; then
+case "${rc}" in
+0)
+	say1="the next boot is sent to kernel.old, which the module is built for; rebooting once to bring the"
+	say2="  front ports and the WAN back - the follower rebuilds for the new kernel from there" ;;
+2)
+	# The module is built for /boot/kernel and this boot took another kernel (the boot menu, a
+	# nextboot): a plain reboot takes /boot/kernel.
+	say1="the module is built for /boot/kernel, not the kernel this boot took; rebooting once into"
+	say2="  /boot/kernel to bring the front ports and the WAN back" ;;
+*)
 	log "the follower did not send the next boot to kernel.old (exit ${rc}): the module is not built for"
 	log "  kernel.old either, or kernel.old is missing; staying up without the front ports"
-	exit 0
-fi
+	exit 0 ;;
+esac
 
 /bin/mkdir -p "${MARK%/*}" 2>/dev/null
 printf '%s\n%s\n' "${NOW}" "${TIME}" > "${MARK}" 2>/dev/null || true
-log "the next boot is sent to kernel.old, which the module is built for; rebooting once to bring the"
-log "  front ports and the WAN back - the follower rebuilds for the new kernel from there"
+log "${say1}"
+log "${say2}"
 ${SHUTDOWN} -r now "os-xgs-npu: back to the kernel the driver is built for" > /dev/null 2>&1 &
 exit 0

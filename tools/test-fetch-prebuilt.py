@@ -68,11 +68,11 @@ def main():
         check('--digest prints a SHA-256', code == 0 and len(digest) == 64, digest)
 
         def publish(members, sources=None, size=None, sha=None, sign=True, kernel=KERNEL,
-                    tag='modules-20261205T080000Z'):
+                    tag='modules-20261205T080000Z', before=()):
             blob = archive(members)
             with open(os.path.join(lib, 'modules-test.tar.gz'), 'wb') as handle:
                 handle.write(blob)
-            listing = json.dumps({'repository': 'AbdelmonemAwad/os-xgs-npu', 'tag': tag, 'kernels': [{
+            listing = json.dumps({'repository': 'AbdelmonemAwad/os-xgs-npu', 'tag': tag, 'kernels': list(before) + [{
                 'kernel': kernel, 'archive': 'modules-test.tar.gz',
                 'size': size if size is not None else len(blob),
                 'sha256': sha or hashlib.sha256(blob).hexdigest(),
@@ -111,6 +111,13 @@ def main():
         publish(good, sources={'octep.ko': 'f' * 64})
         code, text = run(work, args)
         check('a module from other driver sources is refused', code == 1 and 'other driver sources' in text, text)
+
+        older = {'kernel': KERNEL, 'archive': 'modules-older.tar.gz', 'size': 10, 'sha256': '0' * 64,
+                 'sources': {'octep.ko': 'f' * 64}}
+        publish(good, before=[older])
+        code, text = run(work, args)
+        check('of two entries for the kernel, the one of the sources installed here is taken',
+              code == 0 and 'PREBUILT=' + out in text, text)
 
         publish(dict(good, **{'../evil': b'x'}))
         code, text = run(work, args)

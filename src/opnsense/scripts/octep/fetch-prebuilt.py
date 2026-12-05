@@ -37,6 +37,7 @@ list only when the list names that same tag: a list signed for one library is ne
 """
 import glob
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -115,7 +116,8 @@ def library():
             for base in ([MIRROR] if MIRROR else []) + [GITHUB_API]:
                 try:
                     found = json.loads(fetch(base + path, 4 << 20).decode('utf-8'))
-                except (urllib.error.URLError, OSError, ValueError, RecursionError) as error:
+                except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError,
+                        RecursionError) as error:
                     said = getattr(error, 'reason', error)
                     continue
                 tags = sorted(r['tag_name'] for r in (found if isinstance(found, list) else [])
@@ -144,7 +146,7 @@ def read(name, limit):
             data = fetch(library()[0] + name, limit)
         except urllib.error.HTTPError as error:
             raise Refused('the library has no %s (HTTP %d)' % (name, error.code))
-        except (urllib.error.URLError, OSError) as error:
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
             raise Refused('the library could not be reached: %s' % getattr(error, 'reason', error))
     if len(data) > limit:
         raise Refused('%s is larger than a file of its kind can be' % name)
@@ -171,7 +173,7 @@ def verified(data, signature):
     return False
 
 
-def entry_for(kernel):
+def entry_for(kernel, wanted):
     data = read(LIST, LIST_MAX)
     if not verified(data, read(LIST + '.sig', 64)):
         raise Refused('the signature of %s does not verify with a release key of this appliance' % LIST)
@@ -186,18 +188,29 @@ def entry_for(kernel):
     if not isinstance(tag, str) or not LIBRARY_TAG.match(tag) or (
             not CARRIED[0] and library()[1] and tag != library()[1]):
         raise Refused('%s does not name the library it was signed for' % LIST)
+    # A kernel can have more than one entry - modules of one release's driver sources each; the one
+    # built from the sources installed here, and of those the one with the most modules.
+    best, seen = None, False
     for entry in kernels:
         if isinstance(entry, dict) and entry.get('kernel') == kernel:
+            seen = True
             if not (isinstance(entry.get('archive'), str) and ARCHIVE_NAME.match(entry['archive']) and
                     isinstance(entry.get('sha256'), str) and SHA256.match(entry['sha256']) and
                     isinstance(entry.get('size'), int) and 0 < entry['size'] <= ARCHIVE_MAX and
                     isinstance(entry.get('sources'), dict)):
                 raise Refused('the library\'s entry for this kernel is malformed')
-            return entry
+            count = sum(1 for n in NAMES if wanted.get(n) and entry['sources'].get(n) == wanted[n])
+            if count and (best is None or count > best[0]):
+                best = (count, entry)
+    if best:
+        return best[1]
+    if seen:
+        raise Refused("the library's modules for this kernel are built from other driver sources "
+                      'than the ones installed here')
     raise Refused('the library has no modules for this kernel yet')
 
 
-def unpack(entry, kernel, where, wanted):
+def unpack(entry, kernel, wanted):
     data = read(entry['archive'], ARCHIVE_MAX)
     if len(data) != entry['size'] or hashlib.sha256(data).hexdigest() != entry['sha256']:
         raise Refused('%s is not the archive the signed list names' % entry['archive'])
@@ -220,6 +233,10 @@ def unpack(entry, kernel, where, wanted):
         stamp = got.get(name + '.kernel', b'').decode('utf-8', 'replace').rstrip('\n')
         if stamp != kernel:
             raise Refused('%s in %s is stamped for another kernel' % (name, entry['archive']))
+    return modules, got
+
+
+def write(where, modules, got):
     if os.path.isdir(where):
         shutil.rmtree(where)
     os.makedirs(where)
@@ -227,7 +244,6 @@ def unpack(entry, kernel, where, wanted):
         for file in (name, name + '.kernel'):
             with open(os.path.join(where, file), 'wb') as handle:
                 handle.write(got[file])
-    return modules
 
 
 def main(argv):
@@ -244,21 +260,31 @@ def main(argv):
     for pair in argv[3:]:
         name, tree = pair.split('=', 1)
         wanted[name] = digest(tree)
-    # The copy an image carries first, then - unless NONET=1 - the release, for a kernel newer than it.
+    # The copy an image carries first, then - unless NONET=1 - the release, for a kernel newer than it
+    # or for a module the carried copy lacks.
     tries = [True] if os.environ.get('NONET') == '1' else (
         [True, False] if os.path.isfile(os.path.join(LIBRARY_DIR, LIST)) else [False])
+    every = set(n for n in NAMES if wanted.get(n))
+    best = None
     for carried in tries:
         CARRIED[0] = carried
         try:
-            modules = unpack(entry_for(kernel), kernel, where, wanted)
-            break
+            found = unpack(entry_for(kernel, wanted), kernel, wanted)
         except Refused as why:
             said = why
-        except (OSError, tarfile.TarError, subprocess.SubprocessError) as error:
+            continue
+        except (OSError, tarfile.TarError, subprocess.SubprocessError, http.client.HTTPException) as error:
             said = error
-    else:
+            continue
+        if best is None or len(found[0]) > len(best[0]):
+            best = found
+        if set(best[0]) >= every:
+            break
+    if best is None:
         print('no prebuilt modules: %s' % said)
         return 1
+    modules = best[0]
+    write(where, *best)
     print('verified: %s' % ' '.join(modules))
     print('PREBUILT=%s' % where)
     return 0

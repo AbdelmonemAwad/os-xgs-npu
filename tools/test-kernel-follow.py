@@ -102,6 +102,7 @@ class StandIns(unittest.TestCase):
         env = dict(os.environ)
         for name in ('OCTEP_FOLLOW_LOCKED', 'PINONLY'):
             env.pop(name, None)
+        env['NOPREBUILT'] = '1'
         env.update(MODDIR=self.path('modules'), KERNEL=self.path('kernel'),
                    KERNEL_OLD=self.path('kernel.old'), NEXTBOOT=self.path('nextboot'),
                    PENDINGDIR=self.path('pending'), PENDING_KERNEL=self.path('kernel.pending'),

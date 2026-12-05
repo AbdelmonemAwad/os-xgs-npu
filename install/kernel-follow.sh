@@ -879,6 +879,34 @@ follow_fchemmc() {
 	[ "${DRY}" = "1" ] || fchemmc_loader
 	return 0
 }
+# ---- the library (scripts/octep/fetch-prebuilt.py), once a run: on the eMMC system disk fchemmc's build
+# asks first, before the driver's.
+PREBUILT=
+PBDRV=0
+PBDONE=0
+: ${PREBUILT_FETCH:=${SRCDIR}/fetch-prebuilt.py}
+: ${PREBUILT_DIR:=/var/db/os-xgs-npu/prebuilt}
+: ${PYTHON:=/usr/local/bin/python3}
+library_fetch() {
+	[ "${PBDONE}" = 1 ] && return 0
+	PBDONE=1
+	if [ "${NOPREBUILT:-0}" != "1" ] && [ "${DRY}" != "1" ] && [ -f "${PREBUILT_FETCH}" ] && [ -x "${PYTHON}" ]; then
+		pbnet=0
+		[ "${NOFETCH}" = "1" ] && pbnet=1
+		PBLOG=$(NONET=${pbnet} /usr/bin/timeout -k 5 300 "${PYTHON}" "${PREBUILT_FETCH}" "${TARGET}" \
+		    "${PREBUILT_DIR}" "${DRIVER}.ko=${SRCTREE}" "fchemmc.ko=${FCHEMMC_SRCTREE}" 2>&1)
+		PREBUILT=$(echo "${PBLOG}" | /usr/bin/sed -n 's/^PREBUILT=//p' | /usr/bin/tail -1)
+		if [ -n "${PREBUILT}" ] && [ -f "${PREBUILT}/${DRIVER}.ko" ]; then
+			PBDRV=1
+			log "taking the signed prebuilt ${DRIVER}.ko for ${TARGET} from the module library"
+		else
+			echo "${PBLOG}" | /usr/bin/grep -v '^PREBUILT=' | /usr/bin/tail -2 | while read -r l; do log "  ${l}"; done
+			log "building ${DRIVER}.ko here from the kernel's sources"
+		fi
+	fi
+	return 0
+}
+
 # True, once a run, where a build that failed before is to be tried again.
 FCHEMMC_RETRIED=0
 fchemmc_retry() {
@@ -898,6 +926,7 @@ build_fchemmc() {
 		log "DRY=1 - would build fchemmc.ko for ${TARGET}"
 		return 0
 	fi
+	library_fetch
 	if [ -n "${PREBUILT}" ] && [ -f "${PREBUILT}/fchemmc.ko" ]; then
 		/bin/rm -rf "${FCHEMMC_BUILDROOT}"
 		if ! /bin/mkdir -p "${FCHEMMC_BUILDROOT}" || ! /bin/cp "${PREBUILT}/fchemmc.ko" "${FCHEMMC_BUILDROOT}/"; then
@@ -1113,28 +1142,11 @@ fi
 # 881). It is taken only when the list's signature, the archive's digest, the sources' digest and every
 # stamp in it checked; anything else and the module is built here, as it always was. NOFETCH=1 reads
 # only a library carried onto the appliance; NOPREBUILT=1 builds here always.
-: ${PREBUILT_FETCH:=${SRCDIR}/fetch-prebuilt.py}
-: ${PREBUILT_DIR:=/var/db/os-xgs-npu/prebuilt}
-: ${PYTHON:=/usr/local/bin/python3}
-PREBUILT=
-if [ "${NOPREBUILT:-0}" != "1" ] && [ "${DRY}" != "1" ] && [ -f "${PREBUILT_FETCH}" ] && [ -x "${PYTHON}" ]; then
-	pbnet=0
-	[ "${NOFETCH}" = "1" ] && pbnet=1
-	PBLOG=$(NONET=${pbnet} /usr/bin/timeout -k 5 300 "${PYTHON}" "${PREBUILT_FETCH}" "${TARGET}" \
-	    "${PREBUILT_DIR}" "${DRIVER}.ko=${SRCTREE}" "fchemmc.ko=${FCHEMMC_SRCTREE}" 2>&1)
-	PREBUILT=$(echo "${PBLOG}" | /usr/bin/sed -n 's/^PREBUILT=//p' | /usr/bin/tail -1)
-	if [ -n "${PREBUILT}" ] && [ -f "${PREBUILT}/${DRIVER}.ko" ]; then
-		log "taking the signed prebuilt ${DRIVER}.ko for ${TARGET} from the module library"
-	else
-		echo "${PBLOG}" | /usr/bin/grep -v '^PREBUILT=' | /usr/bin/tail -2 | while read -r l; do log "  ${l}"; done
-		log "building ${DRIVER}.ko here from the kernel's sources"
-		PREBUILT=
-	fi
-fi
+library_fetch
 
 # ---------------------------------------------------------------- the sources
 
-if [ -n "${PREBUILT}" ]; then
+if [ "${PBDRV}" = 1 ]; then
 	SYSDIR=
 	/bin/rm -rf "${BUILDROOT}"
 	if ! /bin/mkdir -p "${BUILDROOT}" || ! /bin/cp "${PREBUILT}/${DRIVER}.ko" "${BUILDROOT}/"; then
@@ -1356,7 +1368,7 @@ fi
 
 log "installed ${MODULE}, stamped for the kernel the next boot will use"
 log "the front ports will come up on that boot without anything else being done"
-if [ -n "${PREBUILT}" ]; then
+if [ "${PBDRV}" = 1 ]; then
 	record built "took the signed prebuilt module for the kernel to follow"
 else
 	record built "rebuilt for the kernel to follow"

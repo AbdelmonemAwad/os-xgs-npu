@@ -143,7 +143,7 @@ if [ -f "${MODULE}" ]; then
 		else
 			# A refusal here leaves no front ports and no WAN. boot-fallback.sh sends the next
 			# boot to kernel.old, which the module is built for, and reboots once (issue 881).
-			/bin/sh "${0%/*}/boot-fallback.sh" || true
+			[ "${CHECK:-0}" = "1" ] || /bin/sh "${0%/*}/boot-fallback.sh" || true
 			fail "refusing to load it; run install/kernel-follow.sh while a kernel this module matches is still running, or set FORCE=1 if you know the layouts did not change"
 		fi
 	fi

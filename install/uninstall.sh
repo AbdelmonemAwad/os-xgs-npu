@@ -136,7 +136,7 @@ rm -f "${PREFIX}/opnsense/scripts/npuctl/mgmt-link.sh" "${PREFIX}/opnsense/scrip
 rmdir "${PREFIX}/opnsense/scripts/npuctl" 2>/dev/null || true
 rm -f "${PREFIX}/opnsense/scripts/octep/bringup.sh"
 rm -f "${PREFIX}/opnsense/scripts/octep/npu-platform.sh"
-rm -f "${PREFIX}/opnsense/scripts/octep/boot-fallback.sh"
+rm -f "${PREFIX}/opnsense/scripts/octep/boot-fallback.sh" /var/db/os-xgs-npu/boot-fallback
 rm -f "${PREFIX}/opnsense/scripts/octep/fetch-prebuilt.py"
 rm -f "${PREFIX}/opnsense/scripts/octep/ports.py"
 rm -f /var/db/os-xgs-npu/npu-platform.txt /var/db/os-xgs-npu/ports.json /var/db/os-xgs-npu/coprocessor.json
