@@ -18,12 +18,14 @@ name: kernel-modules
 #   - build, a kernel a job, on FreeBSD: OPNsense's sys/ at the kernel's own commit, each driver built
 #     from what install.sh would lay down and stamped with the version line - read again here with
 #     FreeBSD's own strings, and the job fails if it differs from the plan's;
-#   - publish: modules.json (each kernel: its version line, archive, size, SHA-256 and the digest of the
-#     driver sources it was built from) and the archives to the release kernel-modules, a pre-release
-#     so that it is never the project's newest release; archives out of the window are deleted. Then
-#     the signing repository is asked to sign modules.json (modules.json.sig, the release key) and the
-#     image builder to build an image with the newest kernel. Until modules.json.sig is the new list's,
-#     an appliance refuses the list and builds from the sources as before: nothing unsigned is taken.
+#   - publish: a new library, a draft pre-release tagged modules-<UTC time> - the project's releases
+#     are immutable, a published one takes no file more, so a library is never changed, only followed
+#     by the next - holding modules.json (its tag; each kernel: its version line, archive, size,
+#     SHA-256 and the digest of the driver sources it was built from) and every archive it names,
+#     the ones kept from the library before carried over. The signing repository signs it as it signs
+#     a release (sign.sh: modules.json.sig, the release key) and publishes it, never the latest; an
+#     appliance reads the newest published one, and the libraries before the last two are deleted.
+#     The image builder looks for a new kernel in it by itself (release-images.yml).
 
 on:
   schedule:
@@ -47,7 +49,6 @@ env:
   SERIES: '26.7'
   PREVIOUS: '26.1'
   PREVIOUS_MIRROR: https://pkg.opnsense.org/FreeBSD:14:amd64
-  LIBRARY: kernel-modules
 
 jobs:
   plan:
@@ -55,6 +56,8 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       any: ${{ steps.plan.outputs.any }}
+      previous: ${{ steps.plan.outputs.previous }}
+      tag: ${{ steps.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
       - name: Which kernels the library lacks
@@ -64,7 +67,13 @@ jobs:
           REBUILD: ${{ inputs.rebuild && '--rebuild' || '' }}
         run: |
           set -eu
-          gh release download "${LIBRARY}" -p modules.json -D library 2>/dev/null || mkdir -p library
+          mkdir -p library
+          # the newest library published - a draft is one still being signed, or one that failed
+          prev=$(gh release list --limit 100 --json tagName,isDraft --jq \
+            '[.[] | select(.isDraft | not) | .tagName | select(test("^modules-[0-9]{8}T[0-9]{6}Z$"))] | sort | last // ""')
+          [ -z "${prev}" ] || gh release download "${prev}" -p modules.json -D library
+          echo "previous=${prev}" >> "$GITHUB_OUTPUT"
+          echo "tag=modules-$(date -u +%Y%m%dT%H%M%SZ)" >> "$GITHUB_OUTPUT"
           python3 tools/kernel-modules.py plan --library library/modules.json --out plan.json ${REBUILD}
       - uses: actions/upload-artifact@v4
         with:
@@ -144,48 +153,51 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Write the list and put the library up
+      - name: Write the list and put the new library up, a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -eu
+          mkdir -p built
+          find artifacts -name 'modules-*.tar.gz' -exec cp {} built/ \;
+          # the kept kernels' archives, carried over from the library before
+          for a in $(python3 -c "import json;print(' '.join(e['archive'] for e in json.load(open('artifacts/plan/plan.json'))['keep']))"); do
+            gh release download "${PREVIOUS}" -p "${a}" -D built --clobber
+          done
+          python3 tools/kernel-modules.py assemble --plan artifacts/plan/plan.json --built built \
+            --tag "${TAG}" --out modules.json
+          set --
+          for a in $(python3 -c "import json;print(' '.join(e['archive'] for e in json.load(open('modules.json'))['kernels']))"); do
+            set -- "$@" "built/${a}"
+          done
+          [ "$#" -gt 0 ] || { echo "no kernel in the new library: nothing put up"; exit 1; }
+          gh release create "${TAG}" "$@" modules.json --draft --prerelease --latest=false \
+            --target "${GITHUB_SHA}" --title "Kernel module library ${TAG#modules-}" \
+            --notes "Prebuilt driver modules for each OPNsense kernel in the support window, signed with the release key. The appliance's kernel follower takes them; this is not a release to install."
+      # Signed where every release is, with the release key, and nowhere else; published there once signed.
+      - name: Start the signing of the library
+        env:
+          GH_TOKEN: ${{ secrets.SIGNING_DISPATCH_TOKEN }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -eu
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::warning::no SIGNING_DISPATCH_TOKEN: os-xgs-npu-release-signing signs and publishes ${TAG} at its next look, within six hours"
+            exit 0
+          fi
+          gh workflow run sign.yml -R AbdelmonemAwad/os-xgs-npu-release-signing --ref main \
+            -f repository=os-xgs-npu -f tag="${TAG}"
+      # The two newest published libraries stay: an appliance that read the one before a moment ago
+      # still finds its files. Deleting a release leaves its tag, which immutability keeps.
+      - name: Delete the libraries before the last two
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          mkdir -p built library
-          find artifacts -name 'modules-*.tar.gz' -exec cp {} built/ \;
-          gh release download "${LIBRARY}" -p modules.json -D library 2>/dev/null || true
-          python3 tools/kernel-modules.py assemble --library library/modules.json \
-            --plan artifacts/plan/plan.json --built built --out modules.json
-          if ! gh release view "${LIBRARY}" > /dev/null 2>&1; then
-            gh release create "${LIBRARY}" --prerelease --latest=false --title "Kernel module library" \
-              --notes "Prebuilt, signed driver modules for each OPNsense kernel in the support window. Taken by the appliance's kernel follower; not a release to install."
-          fi
-          set -- built/*.tar.gz
-          [ -f "$1" ] && gh release upload "${LIBRARY}" "$@" --clobber
-          gh release upload "${LIBRARY}" modules.json --clobber
-          for a in $(python3 -c "import json;print(' '.join(json.load(open('artifacts/plan/plan.json'))['gone']))"); do
-            gh release delete-asset "${LIBRARY}" "${a}" --yes || true
+          gh release list --limit 100 --json tagName,isDraft --jq \
+            '[.[] | select(.isDraft | not) | .tagName | select(test("^modules-[0-9]{8}T[0-9]{6}Z$"))] | sort | .[:-2] | .[]' |
+          while read -r old; do
+            gh release delete "${old}" --yes || echo "::warning::${old} could not be deleted"
           done
-      # The list is signed where every release is, with the release key, and nowhere else.
-      - name: Start the signing of the list
-        env:
-          GH_TOKEN: ${{ secrets.SIGNING_DISPATCH_TOKEN }}
-        run: |
-          set -eu
-          if [ -z "${GH_TOKEN}" ]; then
-            echo "::warning::no SIGNING_DISPATCH_TOKEN: modules.json stays unsigned, and appliances build from the sources, until it is signed"
-            exit 0
-          fi
-          gh workflow run sign.yml -R AbdelmonemAwad/os-xgs-npu-release-signing --ref main \
-            -f repository=os-xgs-npu -f tag="${LIBRARY}" -f asset=modules.json
-      - name: Ask the image builder for an image with the newest kernel
-        env:
-          GH_TOKEN: ${{ secrets.IMAGE_BUILDER_DISPATCH_TOKEN }}
-        run: |
-          set -eu
-          if [ -z "${GH_TOKEN}" ]; then
-            echo "::warning::no IMAGE_BUILDER_DISPATCH_TOKEN: the image builder is not asked"
-            exit 0
-          fi
-          newest=$(python3 -c "import json;print(json.load(open('artifacts/plan/plan.json'))['newest'])")
-          [ -n "${newest}" ] || exit 0
-          gh api repos/AbdelmonemAwad/xgs-image-builder/dispatches -f event_type=kernel-modules \
-            -f "client_payload[set]=${newest}" -f "client_payload[library]=${LIBRARY}"

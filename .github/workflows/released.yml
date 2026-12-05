@@ -22,8 +22,8 @@ permissions:
 jobs:
   released:
     name: what follows a release
-    # Not the module library (kernel-modules.yml): it is a store of prebuilt modules, not a release.
-    if: github.event.release.tag_name != 'kernel-modules'
+    # Not a module library (kernel-modules.yml): a store of prebuilt modules, not a release.
+    if: ${{ !startsWith(github.event.release.tag_name, 'modules-') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

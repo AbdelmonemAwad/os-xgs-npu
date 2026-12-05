@@ -67,11 +67,12 @@ def main():
         digest = digest.strip()
         check('--digest prints a SHA-256', code == 0 and len(digest) == 64, digest)
 
-        def publish(members, sources=None, size=None, sha=None, sign=True, kernel=KERNEL):
+        def publish(members, sources=None, size=None, sha=None, sign=True, kernel=KERNEL,
+                    tag='modules-20261205T080000Z'):
             blob = archive(members)
             with open(os.path.join(lib, 'modules-test.tar.gz'), 'wb') as handle:
                 handle.write(blob)
-            listing = json.dumps({'repository': 'AbdelmonemAwad/os-xgs-npu', 'kernels': [{
+            listing = json.dumps({'repository': 'AbdelmonemAwad/os-xgs-npu', 'tag': tag, 'kernels': [{
                 'kernel': kernel, 'archive': 'modules-test.tar.gz',
                 'size': size if size is not None else len(blob),
                 'sha256': sha or hashlib.sha256(blob).hexdigest(),
@@ -118,6 +119,10 @@ def main():
         publish(good, kernel='FreeBSD 15.1-RELEASE-p8 another')
         code, text = run(work, args)
         check('a kernel the library does not have is said', code == 1 and 'no modules for this kernel' in text, text)
+
+        publish(good, tag='kernel-modules')
+        code, text = run(work, args)
+        check('a list naming no library tag is refused', code == 1 and 'does not name' in text, text)
 
         code, text = run(work, args, {'XGS_MODULE_LIBRARY_DIR': os.path.join(work, 'none')})
         check('no carried library is said', code == 1 and 'no carried library' in text, text)

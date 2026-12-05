@@ -9,15 +9,17 @@
 """The module library's bookkeeping, for .github/workflows/kernel-modules.yml.
 
     kernel-modules.py plan --library modules.json --out plan.json [--rebuild]
-    kernel-modules.py assemble --library modules.json --plan plan.json --built <dir> --out modules.json
+    kernel-modules.py assemble --plan plan.json --built <dir> --tag <modules-...> --out modules.json
 
 plan reads the OPNsense kernel sets in the support window - every set of the current series (SERIES,
 at MIRROR) and the newest of the series before it (PREVIOUS, at PREVIOUS_MIRROR) - reads the version
 line of each set the library does not know yet from its kernel (the line kernel-follow.sh reads from
 /boot/kernel/kernel), and lists for building each kernel whose set is missing from the library or was
-built from other driver sources than the ones in this checkout. assemble writes the new list: the
-library's entries still in the window and still from these sources, and the sets just built; plan.json
-also says which archives fall out of the window, for the workflow to delete.
+built from other driver sources than the ones in this checkout. assemble writes the new library's list,
+naming its tag: the entries of the library before it still in the window and still from these sources,
+whose archives the workflow carries over, and the sets just built. A library is a release of its own,
+never changed once published (the project's releases are immutable), so every archive the list names is
+put up with it.
 """
 import argparse
 import hashlib
@@ -136,7 +138,11 @@ def plan(args):
 def assemble(args):
     with open(args.plan) as handle:
         planned = json.load(handle)
-    kernels = list(planned['keep'])
+    kernels = []
+    for entry in planned['keep']:
+        if not os.path.isfile(os.path.join(args.built, entry['archive'])):
+            raise SystemExit('%s, kept from the library before, is not here to carry over' % entry['archive'])
+        kernels.append(entry)
     for item in planned['build']:
         path = os.path.join(args.built, item['archive'])
         if not os.path.isfile(path):
@@ -148,7 +154,7 @@ def assemble(args):
                         'archive': item['archive'], 'size': len(data),
                         'sha256': hashlib.sha256(data).hexdigest(), 'sources': planned['sources']})
     with open(args.out, 'w') as handle:
-        json.dump({'repository': REPO, 'kernels': kernels}, handle, indent=1, sort_keys=True)
+        json.dump({'repository': REPO, 'tag': args.tag, 'kernels': kernels}, handle, indent=1, sort_keys=True)
         handle.write('\n')
     print('%d kernel(s) in the library' % len(kernels))
 
@@ -161,8 +167,8 @@ def main():
     p.add_argument('--out', required=True)
     p.add_argument('--rebuild', action='store_true')
     a = sub.add_parser('assemble')
-    a.add_argument('--library', required=True)
     a.add_argument('--plan', required=True)
+    a.add_argument('--tag', required=True)
     a.add_argument('--built', required=True)
     a.add_argument('--out', required=True)
     args = parser.parse_args()

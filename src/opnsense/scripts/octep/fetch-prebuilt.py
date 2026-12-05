@@ -26,8 +26,14 @@ signature with a key in scripts/xgs/release-keys, the archive's size and SHA-256
 gives them, nothing in it outside its three modules and their stamps, and every stamp the kernel asked
 for, word for word. Any other outcome prints one line saying why and exits 1, and the follower builds
 from the sources as before; nothing here installs anything. NONET=1 reads a library carried onto the
-appliance (LIBRARY_DIR) and never the network; without it a carried library is read first, and the release when the carried one
-has nothing for this kernel.
+appliance (LIBRARY_DIR) and never the network; without it a carried library is read first, and the
+library on GitHub when the carried one has nothing for this kernel.
+
+The project's releases are immutable - a published one takes no file more - so the library is not one
+release kept up to date but a new one each time it changes: a pre-release tagged modules-<UTC time>,
+signed as the project's releases are and published once signed. This reads the newest one published
+(the release list, through the update mirror as update.py reads it, then GitHub itself), and takes its
+list only when the list names that same tag: a list signed for one library is never read as another's.
 """
 import glob
 import hashlib
@@ -44,8 +50,11 @@ import urllib.error
 import urllib.request
 
 REPO = 'AbdelmonemAwad/os-xgs-npu'
-LIBRARY = os.environ.get('XGS_MODULE_LIBRARY',
-                         'https://github.com/' + REPO + '/releases/download/kernel-modules/')
+# A library's base URL given outright (tests, or a copy elsewhere); the newest published one otherwise.
+LIBRARY = os.environ.get('XGS_MODULE_LIBRARY', '')
+GITHUB_API = 'https://api.github.com'
+MIRROR = os.environ.get('XGS_UPDATE_MIRROR', 'https://npuforge.org/api/github')
+LIBRARY_TAG = re.compile(r'modules-[0-9]{8}T[0-9]{6}Z\Z')
 LIBRARY_DIR = os.environ.get('XGS_MODULE_LIBRARY_DIR', '/usr/local/share/os-xgs-npu/kernel-modules')
 HERE = os.path.dirname(os.path.abspath(__file__))
 RELEASE_KEYS = os.environ.get('XGS_RELEASE_KEYS', os.path.join(HERE, '..', 'xgs', 'release-keys'))
@@ -82,6 +91,44 @@ def digest(tree):
 
 
 CARRIED = [os.environ.get('NONET') == '1']
+# The library read from the network: its base URL and its tag, found once a run.
+FOUND = {}
+
+
+def fetch(url, limit):
+    request = urllib.request.Request(url, headers={'User-Agent': 'os-xgs-npu'})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise Refused('%s is larger than a file of its kind can be' % url)
+    return data
+
+
+def library():
+    """The base URL of the newest published library and its tag ('' when given outright)."""
+    if not FOUND:
+        if LIBRARY:
+            FOUND.update(url=LIBRARY, tag='')
+        else:
+            path = '/repos/' + REPO + '/releases?per_page=50'
+            said = 'no answer'
+            for base in ([MIRROR] if MIRROR else []) + [GITHUB_API]:
+                try:
+                    found = json.loads(fetch(base + path, 4 << 20).decode('utf-8'))
+                except (urllib.error.URLError, OSError, ValueError, RecursionError) as error:
+                    said = getattr(error, 'reason', error)
+                    continue
+                tags = sorted(r['tag_name'] for r in (found if isinstance(found, list) else [])
+                              if isinstance(r, dict) and not r.get('draft') and
+                              isinstance(r.get('tag_name'), str) and LIBRARY_TAG.match(r['tag_name']))
+                if not tags:
+                    raise Refused('no module library is published yet')
+                FOUND.update(url='https://github.com/%s/releases/download/%s/' % (REPO, tags[-1]),
+                             tag=tags[-1])
+                break
+            else:
+                raise Refused('the release list could not be read: %s' % said)
+    return FOUND['url'], FOUND['tag']
 
 
 def read(name, limit):
@@ -93,10 +140,8 @@ def read(name, limit):
         with open(path, 'rb') as handle:
             data = handle.read(limit + 1)
     else:
-        request = urllib.request.Request(LIBRARY + name, headers={'User-Agent': 'os-xgs-npu'})
         try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                data = response.read(limit + 1)
+            data = fetch(library()[0] + name, limit)
         except urllib.error.HTTPError as error:
             raise Refused('the library has no %s (HTTP %d)' % (name, error.code))
         except (urllib.error.URLError, OSError) as error:
@@ -137,6 +182,10 @@ def entry_for(kernel):
     kernels = found.get('kernels') if isinstance(found, dict) else None
     if not isinstance(kernels, list) or found.get('repository') != REPO:
         raise Refused('%s is not the module library of %s' % (LIST, REPO))
+    tag = found.get('tag')
+    if not isinstance(tag, str) or not LIBRARY_TAG.match(tag) or (
+            not CARRIED[0] and library()[1] and tag != library()[1]):
+        raise Refused('%s does not name the library it was signed for' % LIST)
     for entry in kernels:
         if isinstance(entry, dict) and entry.get('kernel') == kernel:
             if not (isinstance(entry.get('archive'), str) and ARCHIVE_NAME.match(entry['archive']) and
