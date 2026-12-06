@@ -174,6 +174,13 @@ Two of the six coprocessor families answer now, on silicon that shares nothing.
   ([problem-reports.md](docs/problem-reports.md#the-owner-decides)).
 - **IPsec in the coprocessor's engine.** An association strongSwan installs through OPNsense lands on
   the engine with nothing typed: AES-GCM, AES-CBC with an HMAC, NAT traversal, IPv6 inside and out.
+- **An OPNsense update keeps the front ports.** When an update brings a new kernel, the driver module
+  follows it before the reboot. Since 0.2.0-alpha.3 the module is first taken from a signed library of
+  prebuilt modules, built on GitHub for every kernel of 26.7, and only when the signature, the archive
+  and the digest of the driver sources on the appliance all check; otherwise it is built on the
+  appliance as before. An appliance that restarted on its own onto a kernel that refuses its module
+  goes back to kernel.old once, its front ports up, and builds the module for the new kernel
+  ([what changed](CHANGELOG.md), [measured on the second XGS 3300](docs/measurements/xgs3300.md#a-kernel-update-must-not-cost-the-front-ports)).
 - **It installs like part of OPNsense.** One section of the menu, every page in Arabic and English, the
   front ports assigned at the first boot, updates from this repository, and
   [xgs-image-builder](https://github.com/AbdelmonemAwad/xgs-image-builder) for an image with all of it
