@@ -186,7 +186,7 @@ drops, sleeps unconditionally for the full tick, and reacquires. Three consequen
 
 1. **The gap is a real window** that nothing can be gated on, which is section A's third race.
 2. **Nothing can wake it early.** `npuep`'s teardown does
-   `wakeup(&sc->busy);` (`contrib/npuep/npunwa.c:1453`), commented *"whatever is mid-wait gives up
+   `wakeup(&sc->busy);` (`contrib/npuep/npunwa.c:1461`), commented *"whatever is mid-wait gives up
    now"*, and the mid-wait caller returns at once. `octep` sleeps out its tick regardless, so a
    detach waits for the full remaining timeout - up to four seconds
    per outstanding request on a path whose cost is already recorded as *"about 12 ms when the far
@@ -220,7 +220,7 @@ This change alone is a strict improvement and depends on nothing else.
 **2. Add the one field** - `int nwa_busy;` beside the existing NetAgent state in
 `contrib/octep/octep.h:1668` - and gate the transaction on it, in the shape at
 `contrib/npuep/npunwa.c:428`. `wakeup(&sc->nwa_busy)` on teardown, as at
-`contrib/npuep/npunwa.c:1453`.
+`contrib/npuep/npunwa.c:1461`.
 
 **3. Turn the request block into arguments.** `octep_nwa_do_request(sc)` becomes
 `octep_nwa_xact(sc, op, sub, port, param, param2, reply, nreply, &status)` or similar, and

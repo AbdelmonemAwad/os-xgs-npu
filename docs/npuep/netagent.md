@@ -150,6 +150,19 @@ Two of them reach the switch rather than the port, and that is the part worth kn
 been told belongs to that port, so until the address is sent the port receives broadcast and
 nothing else - which looks like a working port until something tries to talk to it directly.
 
+**And it is named again whenever the port's carrier comes up**
+([#1165](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1165)): a port the agent takes down and
+up can come back with its own-address entry closed, and naming the same address again opens it. Since
+[#1238](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1238) - a boot of the XGS 136 in which F1
+answered ARP and nothing else for 12 h 43 min, pf seeing none of the frames sent to it, until a
+reboot - that holds for a port that already answers up when it is brought up too: it is read as down
+there (`npunwa_bring_up`), so that the link poll's first look says it came up, the stack is told its
+link and its address is named again. Before, such a port was taken as known to be up: its first look
+saw no change, the stack was never told - which `ifconfig` shows as `no carrier` - and its address was
+told once, a moment after the port was commanded up. Whether F1 went that way in the boot of #1238 is
+not known yet: what was read of that boot's log stops at its 51st second, a second after its ports
+were brought up. Not run on an XGS 136 yet.
+
 **`0x45` is what a bridge needs.** A bridge's function is to receive frames addressed to other
 machines and forward them, so a bridged front port that accepts only its own address forwards
 broadcast and nothing else. Measured on a loopback between two front ports, with frames addressed

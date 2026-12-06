@@ -737,8 +737,16 @@ npunwa_bring_up(struct npunwa_softc *sc)
 			(void)npugiu_front_mac(n, p->told_mac);
 		}
 
+		/*
+		 * Read as down whatever it answers, so that the link poll's first look at a port
+		 * with its carrier says it came up. Until issue 1238 a port that answered up here was
+		 * taken as known to be up: its first look saw no change, so the stack was never told
+		 * its link (ifconfig's "no carrier", by npugiu_media_status) and its address was not
+		 * named again at carrier up as every other port's is - told once, a moment after the
+		 * port was commanded up.
+		 */
 		if (npunwa_port_get(sc, n, NWA_SUB_STATE, &v) == 0) {
-			p->link = (int)v;
+			p->link = 0;
 			if (v != 0)
 				linked++;
 		}
