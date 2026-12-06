@@ -280,5 +280,13 @@ check('the profile: a child of both, the peer decides', prof[0]['verdict'], 'som
 check('the profile: transport mode, kernel whatever its cipher', prof[1]['verdict'], 'none')
 check('the profile: IKE proposals and DPD', (prof[0]['ike'], prof[0]['dpd']), ('aes256-sha256-modp2048', '10s'))
 
+# The XGS 3300's "Not taken" card (2026-12-07): a driver with sa_other_port counts the offers made to
+# ports the tunnel does not use there, so sa_refused is the association's own port only; an older
+# driver counts them all in sa_refused, and the card says so.
+check('the 3300: sa_other_port present, sa_refused is the own port only',
+      ip.octep_declined_note({'sa_installed': 20, 'sa_refused': 0, 'sa_other_port': 300}), 'front ports only')
+check('the 3300: an older driver, the other ports counted in sa_refused',
+      ip.octep_declined_note({'sa_installed': 20, 'sa_refused': 300}), 'other ports included')
+
 print('all passed' if not failures else f'{failures} failed')
 sys.exit(1 if failures else 0)

@@ -415,8 +415,16 @@ def sas_rows(text, kernel):
     return rows
 
 
+def octep_declined_note(counters):
+    """What the XGS 3300's sa_refused holds. The kernel offers every association to every port
+    that can take one. A driver that has sa_other_port counts there the offers made to ports the
+    tunnel does not use, and sa_refused holds only what the association's own port declined. An
+    older driver counts them all in sa_refused."""
+    return 'front ports only' if 'sa_other_port' in counters else 'other ports included'
+
+
 def main():
-    parts = (run(['/bin/sh', '/usr/local/opnsense/scripts/xgs/board.sh']) or '').split()
+    parts =(run(['/bin/sh', '/usr/local/opnsense/scripts/xgs/board.sh']) or '').split()
     fam = parts[1] if len(parts) > 1 else None
     base = 'dev.octep.0.ipsec' if fam == 'octeontx' else 'dev.npuep.0.ipsec'
     tunable = 'hw.octep.ipsec_on' if fam == 'octeontx' else 'hw.npuep.ipsec_on'
@@ -452,9 +460,7 @@ def main():
         rows = table_rows(texts.get('table', ''))
         installed = counters.get('sa_installed')
         declined = counters.get('sa_refused')
-        # the kernel offers every association to every port that can take one; the ones made to
-        # a port the tunnel does not use are refused too, and counted here with the rest
-        declined_note = 'other ports included'
+        declined_note = octep_declined_note(counters)
     else:
         rows = sas_rows(texts.get('sas', ''), kernel_sas())
         installed = None

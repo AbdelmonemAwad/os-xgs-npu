@@ -310,7 +310,7 @@ none was tried ([measured](../measurements/cipher-2026-10-25.md)). GCM with an 8
 are settled ([gcm-12-and-transport-are-not-ours](gcm-12-and-transport-are-not-ours.md)).
 
 **Corrected 2026-11-11: neither driver offloads ChaCha20.** Both take GCM-16, and AES-CBC with an
-HMAC - SHA-1, SHA-256, SHA-384 or SHA-512 - and no other cipher (`contrib/octep/octep_ipsec.c:479-520`;
+HMAC - SHA-1, SHA-256, SHA-384 or SHA-512 - and no other cipher (`contrib/octep/octep_ipsec.c:495-536`;
 `contrib/npuep/npuipsec.c:213-239`). SHA-512 was measured before on both families
 ([the XGS 3300, 2026-10-12](a-block-cipher-at-two-thirds.md); [the XGS 136, 2026-10-14](a-block-cipher-on-the-armada.md)).
 ChaCha20 is left only as a value of octep's raw RPC probe, `rpc.sa_cipher` (`contrib/octep/octep_rpc.c:3369`).
