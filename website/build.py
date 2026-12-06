@@ -541,7 +541,10 @@ class Site:
             return
         for i in issues:
             names = [l['name'] for l in i.get('labels', [])]
-            label = next((n for n in names if re.fullmatch(r'Sophos XGS \d+w?r\d+', n)), None)
+            # The model as the appliance's firmware gives it, its w in capitals ("XGS 107Wr1"): until
+            # 2026-12-07 only a small w was looked for, and the XGS 107w's reports - #880's and #1228's
+            # port checks among them - reached no page.
+            label = next((n for n in names if re.fullmatch(r'Sophos XGS \d+[wW]?r\d+', n)), None)
             if not label:
                 continue
             slug = 'xgs-' + re.search(r'XGS (\d+)', label).group(1)

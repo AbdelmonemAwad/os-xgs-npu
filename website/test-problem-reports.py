@@ -9,7 +9,8 @@
 """The problem reports on a model's page (website/build.py, problem_kind() and problem_reports()):
 each report's kind from its labels in the order GitHub gives them, and a port check's verdict on the
 page. Since 2026-12-07: "seen again after a fix", listed before "untested-model" on #686 and #812,
-had been taken for their kind, and the XGS 2100's and the XGS 126's pages showed no port check.
+had been taken for their kind, and the XGS 2100's and the XGS 126's pages showed no port check; and
+an XGS 107w's model label, its w in capitals, had reached no page.
 
     python3 website/test-problem-reports.py        (with website/requirements.txt installed)
 """
@@ -48,6 +49,8 @@ LABELS = {
     901: ['problem report', 'sent by hand', 'untested-model', 'Sophos XGS 3100r1', 'answered'],
     1279: ['problem report', 'sent by hand', 'manual', 'unanswered', 'Sophos XGS 136r2'],
     861: ['problem report', 'sent automatically', 'kernel-panic', 'Sophos XGS 126r1', 'answered'],
+    1228: ['problem report', 'sent automatically', 'untested-model', 'Sophos XGS 107Wr1'],
+    1246: ['problem report', 'sent automatically', 'driver', 'Sophos XGS 107Wr1'],
 }
 
 
@@ -81,6 +84,11 @@ ISSUES = [
      'html_url': build.GH + '/issues/812', 'labels': [{'name': n} for n in LABELS[812]]},
     {'number': 657, 'created_at': '2026-10-21T15:40:10Z', 'body': UNREAD,
      'html_url': build.GH + '/issues/657', 'labels': [{'name': n} for n in LABELS[657]]},
+    # an XGS 107w: its model's w in capitals, as its firmware gives it
+    {'number': 1228, 'created_at': '2026-11-26T11:45:15Z', 'body': 'port by port: ' + build.SWITCH_ONLY + '.',
+     'html_url': build.GH + '/issues/1228', 'labels': [{'name': n} for n in LABELS[1228]]},
+    {'number': 1246, 'created_at': '2026-12-01T07:30:09Z', 'body': 'The coprocessor driver logged a failure.',
+     'html_url': build.GH + '/issues/1246', 'labels': [{'name': n} for n in LABELS[1246]]},
 ]
 build.github_issues = lambda label: ISSUES if label == 'problem report' else []
 site = build.Site(None)
@@ -92,6 +100,11 @@ check("the XGS 2100's port check", [c['verdict'] for c in p2100.get('portchecks'
 check("the XGS 126's kinds", p126.get('kinds'), {'untested-model': 2})
 check("the XGS 126's port checks, in the issues' order", [c['verdict'] for c in p126.get('portchecks', [])],
       ['agrees', 'unread'])
+p107 = site.reports.get('xgs-107', {}).get('problems', {})
+check("the XGS 107w's reports on the XGS 107's page: two, a port check and a driver's",
+      (p107.get('count'), p107.get('kinds'), p107.get('labels')),
+      (2, {'untested-model': 1, 'driver': 1}, {'Sophos XGS 107Wr1': 2}))
+check("the XGS 107w's port check", [c['verdict'] for c in p107.get('portchecks', [])], ['switch_only'])
 
 w = json.loads((ROOT / 'website' / 'i18n' / 'en.json').read_text(encoding='utf-8'))['devices']
 page = '\n'.join(devices.reports_section({'slug': 'xgs-2100'}, site.reports, w))
@@ -101,6 +114,9 @@ check("the XGS 2100's page counts no 'seen again after a fix'", 'seen again afte
 page = '\n'.join(devices.reports_section({'slug': 'xgs-126'}, site.reports, w))
 check("the XGS 126's page says its ports agree, with #812's link",
       (w['reports_verdict']['agrees'] in page, '(%s/issues/812)' % build.GH in page), (True, True))
+page = '\n'.join(devices.reports_section({'slug': 'xgs-107'}, site.reports, w))
+check("the XGS 107's page carries the XGS 107w's port check, with #1228's link",
+      (w['reports_verdict']['switch_only'] in page, '(%s/issues/1228)' % build.GH in page), (True, True))
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)
