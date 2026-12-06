@@ -448,7 +448,7 @@ await test('the relay takes out MAC addresses in their usual notations, and e-ma
         ['ether de:ad:be:ef:00:01', `ether ${R}`],
         ['DE-AD-BE-EF-00-02 and dead.beef.0003', `${R} and ${R}`],
         ['arp: de:ad:be:ef:00:04: moved', `arp: ${R}: moved`],
-        // after a word and a colon: one the appliance's cleaner keeps
+        // after a word and a colon: one the appliance's cleaner kept until 2026-12-07
         ['mac:de:ad:be:ef:00:05', `mac:${R}`],
         ['hwaddr=DE:AD:BE:EF:00:06,', `hwaddr=${R},`],
         ['owner@example.org', R],
