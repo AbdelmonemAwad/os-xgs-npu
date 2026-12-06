@@ -32,6 +32,13 @@ WHAT EACH ROW ALSO SAYS (2026-11-14):
     to_pf     whether what the coprocessor counts for a connection is added to its pf state
               (dev.octep.0.dp.hw_to_pf, dev.npuep.0.flow.hw_to_pf: Settings' count_to_pf); a row
               is "counted in pf" when it is on and the coprocessor has counted the connection.
+    hw_bytes, hw_packets
+              what the coprocessor forwarded of the connection, [opener's direction, the other]:
+              its share, not the connection's whole (2026-12). The frames the host forwarded before
+              the connection went to hardware, and while it was given back, are in pf's state for it,
+              and pf's counts are the whole - with count_to_pf on, this share is added to them.
+              Measured on 2026-12-02 against what arrived at the far end, the share was 5.18 % short of
+              the whole on the XGS 3300 and 15.29 % on the XGS 136, while pf's counts were exact.
 
 LEFT HARDWARE. Neither driver keeps a record of a connection it let go, only counts of why
 (dev.octep.0.dp.flow_reclaimed, flow_timeout, flow_released; dev.npuep.0.flow.auto_gone, released).
@@ -79,9 +86,10 @@ BRIDGED = re.compile(r'\sbridged\s')
 VLAN_WRITTEN = re.compile(r'\bvlan\s+written\b')
 # What the coprocessor counted for a connection, since 2026-10-19: its statistics messages, read by
 # the driver (octep_dp_cmsg_rx, npuflow_cmsg_rx) and printed under the connection's first line - the
-# same line on both families.
-OCTEP_COUNTED = re.compile(r'^\s*counted\s+orig\s+(\d+)\s+packets\s+(\d+)\s+bytes\s+reply\s+(\d+)\s+packets\s+'
-                           r'(\d+)\s+bytes(?:\s+moved\s+(-?\d+)\s+s\s+ago)?')
+# same line on both families, "counted in hardware" since 2026-12 and "counted" before (a driver
+# loaded before an update is read too until the restart).
+OCTEP_COUNTED = re.compile(r'^\s*counted(?:\s+in\s+hardware)?\s+orig\s+(\d+)\s+packets\s+(\d+)\s+bytes\s+reply\s+'
+                           r'(\d+)\s+packets\s+(\d+)\s+bytes(?:\s+moved\s+(-?\d+)\s+s\s+ago)?')
 PROTOCOLS = {1: 'ICMP', 6: 'TCP', 17: 'UDP', 50: 'ESP', 58: 'ICMPv6'}
 
 
@@ -119,7 +127,7 @@ def octep(text):
         counted = OCTEP_COUNTED.match(line)
         if counted:
             g = [int(x) for x in counted.groups()[:4]]
-            current.update(packets=[g[0], g[2]], bytes=[g[1], g[3]])
+            current.update(hw_packets=[g[0], g[2]], hw_bytes=[g[1], g[3]])
             if counted.group(5) is not None and int(counted.group(5)) >= 0:
                 current['moved'] = int(counted.group(5))
             continue
@@ -153,7 +161,7 @@ def npuep(text):
         if counted and flows:
             # the XGS 136's driver prints the XGS 3300's line, since it reads the same messages
             g = [int(x) for x in counted.groups()[:4]]
-            flows[-1].update(packets=[g[0], g[2]], bytes=[g[1], g[3]])
+            flows[-1].update(hw_packets=[g[0], g[2]], hw_bytes=[g[1], g[3]])
             if counted.group(5) is not None and int(counted.group(5)) >= 0:
                 flows[-1]['moved'] = int(counted.group(5))
             continue

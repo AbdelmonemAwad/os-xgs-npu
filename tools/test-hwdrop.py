@@ -242,12 +242,12 @@ class Paged:
         i, s, sp, d, dp = c
         if self.family == 'octeontx':
             return ('%4d rev 1  proto 6  sweep asks pf with the orig tuple, list 1\n'
-                    '      counted  nothing yet\n'
+                    '      counted in hardware  nothing yet\n'
                     '      orig  %s:%d -> %s:%d  slot 7 rev 1  active  in oxp2\n'
                     '      reply %s:%d -> %s:%d  slot 8 rev 1  active  in oxp3\n'
                     % (i, word(s), sp, word(d), dp, word(d), dp, word(s), sp))
         return ('%3d rev 1 plain 12s | orig mflow 5 nhop 2 %s:%d -> %s:%d | reply mflow 6 nhop 1 %s:%d -> %s:%d\n'
-                '      counted  nothing yet\n' % (i, s, sp, d, dp, d, dp, s, sp))
+                '      counted in hardware  nothing yet\n' % (i, s, sp, d, dp, d, dp, s, sp))
 
     def first(self):
         text = '' if self.family == 'octeontx' else 'auto on | connections %d of 1024\n' % len(self.live)

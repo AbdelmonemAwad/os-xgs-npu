@@ -413,7 +413,12 @@ empty and the page says so. Since 2026-10-19 the XGS 3300's rows also have **Cou
 in hardware** - the bytes the coprocessor counted each way, from the opener and back to it, with
 **Packets in hardware** among the hidden columns - read from the counts the coprocessor sends about
 once a second ([measured](../measurements/hw-counters-2026-10-19.md)); a connection the coprocessor has not yet named in a
-message says **not counted yet**.
+message says **not counted yet**. It is the coprocessor's share of the connection, not its whole:
+what the host forwarded before the connection went to hardware, and while it was given back, is in
+pf's state for it, and with **Count hardware traffic in pf** on, this share is added to that state,
+so pf's counts are the whole. Measured on 2026-12-02 against what arrived at the far end, the share
+was 5.18 % short of the whole on the XGS 3300 and 15.29 % on the XGS 136, while pf's counts were
+exact. Since 2026-12 the driver's own line for it says `counted in hardware`.
 
 <details markdown="1"><summary>The same page in Arabic</summary>
 

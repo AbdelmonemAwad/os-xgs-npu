@@ -163,6 +163,17 @@ npuep_rows = fl.npuep('  6 rev 9 plain 12s | orig mflow 5 nhop 2 192.0.2.20:5100
 check('the tables\' rows carry the index and its revision',
       [(f['id'], f['rev']) for f in octep_rows + npuep_rows], [(5, 3), (6, 9)])
 
+# What the coprocessor counted, named for what it is since 2026-12: its share, hw_bytes and hw_packets
+# - the line "counted in hardware", and "counted" from a driver loaded before an update.
+for word in ('counted in hardware', 'counted'):
+    line = '      %s  orig 7754 packets 11621728 bytes  reply 7754 packets 403208 bytes  moved 1 s ago\n' % word
+    o = fl.octep('   5 rev 3  proto 6  sweep asks pf with the orig tuple, list 1\n' + line)[0]
+    n = fl.npuep('  6 rev 9 plain 12s | orig mflow 5 nhop 2 192.0.2.20:51001 -> 203.0.113.9:22 | '
+                 'reply mflow 6 nhop 1 203.0.113.9:22 -> 192.0.2.20:51001  active\n' + line)[0]
+    check('the line "%s": the coprocessor\'s share, each family, in hw_bytes and hw_packets' % word,
+          [(r.get('hw_bytes'), r.get('hw_packets'), r.get('moved'), 'bytes' in r) for r in (o, n)],
+          [([11621728, 403208], [7754, 7754], 1, False)] * 2)
+
 # The next hop each direction leaves by (2026-11-14): the XGS 3300's per direction from "nhop N", the
 # XGS 136's from its line; the XGS 3300's table read for the MAC, MTU and VLAN, the neighbour's address
 # from ARP.

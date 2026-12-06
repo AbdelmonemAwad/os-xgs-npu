@@ -8741,12 +8741,21 @@ octep_flow_table_entry(struct octep_softc *sc, struct sbuf *sb, int i, int print
 	    c.nat.snat ? "  do_snat" : "", c.nat.dnat ? "  do_dnat" : "",
 	    c.bridged ? "  bridged" : "",
 	    c.probe_dir == 0 ? "orig" : "reply", c.pf_dir);
-	/* what the coprocessor counted for it: see octep_dp_cmsg_rx */
+	/*
+	 * What the coprocessor counted for it: see octep_dp_cmsg_rx. Named for what it is, the
+	 * coprocessor's share: the frames the host forwarded before the connection went to hardware,
+	 * and while it was given back, are pf's - its state counts them, and with dp.hw_to_pf this
+	 * share is added to it, so the connection's whole is pf's. Measured 2026-12-02 against what
+	 * arrived at the far end: 5.18 % short here and 15.29 % on the XGS 136, those first frames,
+	 * while pf's counts were exact to the byte. Added up here it would cost every entry two more
+	 * counts (the table's size, OCTEP_CONN_BUDGET) and would still miss what crossed the host
+	 * between two stints in hardware.
+	 */
 	if (!c.hw_seen)
-		sbuf_cat(sb, "      counted  nothing yet\n");
+		sbuf_cat(sb, "      counted in hardware  nothing yet\n");
 	else
-		sbuf_printf(sb, "      counted  orig %ju packets %ju bytes  reply %ju packets %ju bytes"
-		    "  moved %jd s ago\n",
+		sbuf_printf(sb, "      counted in hardware  orig %ju packets %ju bytes  reply %ju packets "
+		    "%ju bytes  moved %jd s ago\n",
 		    (uintmax_t)c.hw_pkts[0], (uintmax_t)c.hw_bytes[0],
 		    (uintmax_t)c.hw_pkts[1], (uintmax_t)c.hw_bytes[1],
 		    c.hw_moved != 0 ? (intmax_t)(time_uptime - c.hw_moved) : (intmax_t)-1);
