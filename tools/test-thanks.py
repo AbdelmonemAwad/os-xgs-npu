@@ -5,8 +5,9 @@
 # rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
 # text; removing them infringes the author's copyright.
 """tools/thanks.py against made-up events and a stand-in GitHub: who is thanked, for what, once - though
-the search has not yet seen the label just put on - and who never is; and thanks.yml, one run at a time
-for each person rather than for everybody.
+the search has not yet seen the label just put on - and who never is; a pull request merged, found from
+the push of main that merged it; and thanks.yml, one run at a time for each person rather than for
+everybody, on no event GitHub blocks.
 
     python3 tools/test-thanks.py"""
 import os
@@ -110,9 +111,9 @@ check('an issue closed as completed is thanked', len(comments(gh)), 1)
 # A pull request: thanked when merged, with its own first sentence; not when closed unmerged.
 gh = GitHub()
 pr = {'number': 30, 'user': user('coder'), 'labels': [], 'merged': False}
-go(gh, 'pull_request_target', {'action': 'closed', 'pull_request': pr})
+go(gh, 'pull_request', {'action': 'closed', 'pull_request': pr})
 check('a pull request closed unmerged is not thanked', len(comments(gh)), 0)
-go(gh, 'pull_request_target', {'action': 'closed', 'pull_request': dict(pr, merged=True)})
+go(gh, 'pull_request', {'action': 'closed', 'pull_request': dict(pr, merged=True)})
 check('a merged pull request is thanked', len(comments(gh)), 1)
 check('the merged text', 'contributions like this one' in comments(gh)[0][2]['body'], True)
 
@@ -121,7 +122,7 @@ gh = GitHub()
 go(gh, 'issues', {'action': 'opened', 'issue': issue(40, 'AbdelmonemAwad', ['compatibility'])})
 go(gh, 'issues', {'action': 'closed', 'issue': issue(41, 'os-xgs-npu-problem-reports[bot]', ['bug'],
                                                      'closed', 'completed', 'Bot')})
-go(gh, 'pull_request_target', {'action': 'closed',
+go(gh, 'pull_request', {'action': 'closed',
                                'pull_request': {'number': 42, 'user': user('dependabot[bot]', 'Bot'),
                                                 'labels': [], 'merged': True}})
 check('the owner and bots are not thanked', gh.written, [])
@@ -136,7 +137,7 @@ check('someone thanked before is passed over', gh.written, [])
 # second asked the search, and here it found nobody thanked and thanked the person again.
 gh = GitHub()
 merged = {'number': 90, 'user': user('fixer'), 'labels': [], 'merged': True}
-go(gh, 'pull_request_target', {'action': 'closed', 'pull_request': merged})
+go(gh, 'pull_request', {'action': 'closed', 'pull_request': merged})
 go(gh, 'issues', {'action': 'closed', 'issue': issue(91, 'fixer', ['bug'], 'closed', 'completed')})
 check('a label put on a moment ago is seen, though search has not caught up', len(comments(gh)), 1)
 
@@ -153,7 +154,49 @@ check('an open item reads as opened', thanks.as_event(70, gh)[1]['action'], 'ope
 pr71 = {'number': 71, 'user': user('m'), 'labels': [], 'merged': True}
 gh = GitHub(items={'/repos/%s/issues/71' % thanks.REPO: dict(issue(71, 'm'), pull_request={}),
                    '/repos/%s/pulls/71' % thanks.REPO: pr71})
-check('a pull request reads as the pull request', thanks.as_event(71, gh)[0], 'pull_request_target')
+check('a pull request reads as the pull request', thanks.as_event(71, gh)[0], 'pull_request')
+
+# A push of main: the pull request its commit merged, read as it stands, thanked once - a fork's as any.
+SHA = 'a' * 40
+merged95 = {'number': 95, 'user': user('forker'), 'labels': [], 'merged': True}
+gh = GitHub(items={'/repos/%s/commits/%s/pulls' % (thanks.REPO, SHA):
+                   [{'number': 95, 'merged_at': '2026-12-07T00:00:00Z'}],
+                   '/repos/%s/issues/95' % thanks.REPO: dict(issue(95, 'forker'), pull_request={}),
+                   '/repos/%s/pulls/95' % thanks.REPO: merged95})
+gh.last_login = 'forker'
+said = []
+thanks.act('push', {'after': SHA}, gh, say=said.append)
+check('the pull request a push merged is thanked', len(comments(gh)), 1)
+check('on that pull request', comments(gh)[0][1], '/repos/%s/issues/95/comments' % thanks.REPO)
+check('with the merged text', 'contributions like this one' in comments(gh)[0][2]['body'], True)
+thanks.act('push', {'after': SHA}, gh, say=said.append)
+check('the same push again thanks nobody twice', len(comments(gh)), 1)
+
+# A commit pushed by itself, an answer that names a pull request not merged, and a push that names no
+# commit (a branch deleted): nothing written, and for the last nothing asked.
+gh = GitHub(items={'/repos/%s/commits/%s/pulls' % (thanks.REPO, SHA): []})
+said = []
+thanks.act('push', {'after': SHA}, gh, say=said.append)
+check('a commit pushed by itself merged no pull request', (gh.written, said),
+      ([], ['this push merged no pull request']))
+gh = GitHub(items={'/repos/%s/commits/%s/pulls' % (thanks.REPO, SHA):
+                   [{'number': 96, 'merged_at': None}]})
+thanks.act('push', {'after': SHA}, gh, say=lambda _: None)
+check('a pull request not merged is passed over', gh.written, [])
+gh = GitHub()
+for after in ('0' * 40, '', 'main', None):
+    thanks.act('push', {'after': after}, gh, say=lambda _: None)
+check('a push that names no commit asks nothing and writes nothing', gh.written, [])
+
+# A dry run of a push says what it would write and writes nothing.
+gh = GitHub(items={'/repos/%s/commits/%s/pulls' % (thanks.REPO, SHA):
+                   [{'number': 95, 'merged_at': '2026-12-07T00:00:00Z'}],
+                   '/repos/%s/issues/95' % thanks.REPO: dict(issue(95, 'forker'), pull_request={}),
+                   '/repos/%s/pulls/95' % thanks.REPO: merged95})
+said = []
+thanks.act('push', {'after': SHA}, gh, dry_run=True, say=said.append)
+check('a dry run of a push writes nothing', gh.written, [])
+check('and says what it would write', said[0].startswith('would write on #95:'), True)
 
 # Other events are left alone.
 check('a labelled issue is no contribution',
@@ -165,8 +208,16 @@ check('a labelled issue is no contribution',
 with open(os.path.join(os.path.dirname(here), '.github', 'workflows', 'thanks.yml'), encoding='utf-8') as f:
     flow = f.read()
 check('one run at a time for each person, not for everybody',
-      ('github.event.issue.user.login' in flow, 'github.event.pull_request.user.login' in flow,
+      ('github.event.issue.user.login' in flow, 'github.event.head_commit.author.username' in flow,
        re.search(r'^\s*group:\s*thanks\s*$', flow, re.M) is None), (True, True, True))
+
+# Since 2026-12-02 GitHub blocks pull_request_target in a public repository by default: a merged pull
+# request is seen in the push of main instead, and pull_request is no way either - a fork's gets a token
+# that may not write.
+events = re.search(r'^on:\n(.*?)^\S', flow, re.M | re.S).group(1)
+check('on no event GitHub blocks, and a merged pull request seen in the push of main',
+      ('pull_request_target' in events, re.search(r'^\s+pull_request:', events, re.M) is None,
+       re.search(r'^  push:\n    branches: \[ main \]$', events, re.M) is not None), (False, True, True))
 
 print('%d failure(s)' % failures)
 sys.exit(1 if failures else 0)

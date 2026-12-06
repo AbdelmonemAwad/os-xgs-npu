@@ -13,13 +13,18 @@ name: labels
 # touches (.github/labeler.yml); `docs` only when nothing but pages changed, as tools/changelog.py
 # counts them, and never `fix`.
 #
-# pull_request_target and not pull_request, so that a pull request from a fork can be labelled: the
-# job reads the repository's own main and runs nothing from the pull request.
+# A pull request is labelled on pull_request: its job checks nothing out and runs labeler alone, on the
+# names of the files the pull request changes. It was pull_request_target, so that a pull request from a
+# fork could be labelled too; since 2026-12-02 GitHub blocks pull_request_target in a public repository
+# by default (an Actions event policy), and every pull request's run here ended at its start, a
+# startup_failure, from 22:54 UTC that day. A fork's pull request gets a token here that may not write,
+# so it is passed over and labelled by hand; tools/changelog.py reads the files a pull request changed
+# when it carries no label.
 
 on:
   issues:
     types: [ opened, edited ]
-  pull_request_target:
+  pull_request:
     types: [ opened, synchronize, reopened ]
 
 permissions:
@@ -45,7 +50,8 @@ jobs:
 
   pull:
     name: what a pull request changes
-    if: github.event_name == 'pull_request_target'
+    # a branch of this repository's; a fork's pull request has no token here that may put a label on
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read

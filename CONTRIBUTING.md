@@ -231,7 +231,8 @@ list every string still waiting. The same holds in every plugin.
 ## Labels, and waiting for an answer
 
 An issue opened from a form is labelled with the model it names, and a pull request with what it
-changes ([.github/workflows/labels.yml](.github/workflows/labels.yml)). When an issue waits on an
+changes ([.github/workflows/labels.yml](.github/workflows/labels.yml)) - one from a fork by hand, as
+GitHub gives a fork's pull request no token here that may label it. When an issue waits on an
 answer from you, it carries the label `waiting for reply`: a week without one brings a single reminder,
 and nothing is ever closed for it ([tools/reminder.py](tools/reminder.py)). The other way round, an
 issue you open or comment on, or a report you write by hand in your appliance's problem reporter,
