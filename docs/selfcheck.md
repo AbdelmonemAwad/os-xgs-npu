@@ -4,7 +4,8 @@
 A plugin relies on OPNsense: its files, its classes and their methods, its configd actions, how its
 firewall classes write a rule. An update of OPNsense can change any of them, and a plugin built on the
 old one then does something wrong without an error anywhere: a block rule whose table was dropped blocks
-everything, a pass rule whose interface was dropped passes on every interface. The self-check looks at
+everything, a pass rule whose interface was dropped passes on every interface, and a block rule it can no
+longer place is written commented out and blocks nothing. The self-check looks at
 what the plugin relies on as it is on the firewall now - at boot, after every update of OPNsense and after
 every install or update of the plugin - and where something no longer holds, it switches off the risky
 part that relies on it, and only that part. The rest of the plugin and the traffic go on, OPNsense's status
@@ -76,6 +77,12 @@ the generator run, is no kit's, and fails.
 configd actions, templates, texts and the captive portal's columns; runtime paths only where mapped. The
 GUI's - JavaScript, the API, config.xml's paths - and the hooks and events are for the contract check
 against OPNsense's trees ([plugin-contract.yml](../.github/workflows/plugin-contract.yml)).
+
+The firewall hook's dry run (`rules-render`) fails where a rule is written without what it was given - its
+action, direction, quick, interface, protocol, tables or addresses - and where every block rule of one
+direction, the samples' and the owner's together, is written commented out: OPNsense could not place them,
+and the part blocks nothing that way. One of the owner's rules commented out among others written fails
+nothing, nor does a rule on an interface that is not there (disabled or removed) or one given disabled.
 
 ## A plugin's checks
 
