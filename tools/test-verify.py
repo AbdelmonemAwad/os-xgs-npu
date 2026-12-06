@@ -12,7 +12,8 @@ release installed, the last update, the installer's files against their digests 
 2026-11-06 it did not say at all (issue 911; the review's U13). And whether the coprocessor's fast path
 answers its heartbeat, or the driver has taken the coprocessor as gone - a failure of the chain, which
 until 2026-11-08 it did not look at. And the coprocessor family the machine does not have, said for
-information and not counted as worth a look, which until 2026-12-07 it was on every appliance.
+information and not counted as worth a look, which until 2026-12-07 it was on every appliance - but
+still worth a look where neither family's endpoint is on the bus.
 
     python3 tools/test-verify.py"""
 import hashlib
@@ -34,7 +35,8 @@ STUBS = {
     'opnsense-version': 'echo "OPNsense 26.7.8_1 (amd64)"',
     'kenv': 'exit 0',
     'dmesg': 'exit 0',
-    'pciconf': ('[ "${FAKE_ARMADA}" = 1 ] && { echo "none0@pci0:2:0:0: class=0x058000 rev=0x00 hdr=0x00 '
+    'pciconf': ('[ "${FAKE_NO_ENDPOINT}" = 1 ] && exit 0; '
+                '[ "${FAKE_ARMADA}" = 1 ] && { echo "none0@pci0:2:0:0: class=0x058000 rev=0x00 hdr=0x00 '
                 'vendor=0x11ab device=0x7080"; exit 0; }; '
                 'echo "none0@pci0:3:0:0: class=0x0b4000 rev=0x00 hdr=0x00 vendor=0x177d device=0xa300"'),
     # as the kernel answers: the driver's module is pci/octep (DRIVER_MODULE), asked for with -m
@@ -141,6 +143,14 @@ with tempfile.TemporaryDirectory() as tmp:
           ('  info  no OCTEON TX endpoint on this machine, so octep does not apply here' in out,
            'note  no OCTEON TX endpoint' in out), (True, False))
     check('... and not counted', (summary(out), out.count('\n  info  ')), (counted(out), 1))
+
+    # Neither endpoint on the bus - a coprocessor that did not come up on PCIe - is not the normal case:
+    # both lines stay worth a look, as they were, and are counted.
+    rc, out = run(tmp, FAKE_NO_ENDPOINT='1', **HB_ALIVE)
+    check('neither endpoint on the bus: both lines still worth a look, and counted',
+          ('  note  no ARMADA endpoint on this machine, so npuep does not apply here' in out,
+           '  note  no OCTEON TX endpoint on this machine, so octep does not apply here' in out,
+           '  info  ' in out, summary(out), summary(out)[2] >= 2), (True, True, False, counted(out), True))
 
     rc, out = run(tmp)
     check('a note still counted: the driver from before the heartbeat',
