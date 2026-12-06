@@ -57,7 +57,9 @@ and nothing called it.
 
 - A takeout sends **`CONN_RECLAIM_FP`** (command 16: the connection's index, its revision, 8 bytes),
   posted on the high-priority ring. A revision that no longer matches is refused there, so a late
-  one cannot take out the connection that reused the index.
+  one cannot take out the connection that reused the index. Since 2026-12 it is waited for, its
+  answer read for the slot's totals, and a connection the fast path gave back is reclaimed too
+  ([#1234](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1234)).
 - The keepalive asks next about the connection a takeout moved, and stops once every live connection
   has been asked and kept.
 - Both of a connection's pf states are marked sloppy when it is made - `flow.pf_sloppy`, 1 by
