@@ -332,7 +332,7 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
   .nf-rights-button__text { display: none; }
 }
 .nf-rights-bar { background: var(--md-footer-bg-color); border-top: 1px solid #ffffff14; }
-.nf-rights-bar__inner { padding: .8rem; }
+.nf-rights-bar__inner { display: flex; flex-wrap: wrap; gap: .6rem; padding: .8rem; }
 .nf-rights-link { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .7rem;
   border: 1px solid #ff7b72; border-radius: 6px; color: #ff7b72; font-size: .7rem; font-weight: 600; }
 /* A notice above the home page's sections: what changed in what the project knows (2026-10-22). */
