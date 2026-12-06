@@ -430,8 +430,9 @@ int	npuipsec_unload_check(void);
 /* What address the datapath gave one front port's interface. ENXIO if it never came up. */
 int	npugiu_front_mac(int idx, uint8_t *out);
 /*
- * What one front port received - broadcast and multicast, and addressed to one station - and what
- * it sent to one station; ENXIO if it has no interface. Read by the agent's link poll (issue 1238).
+ * What one front port received - broadcast and multicast, and addressed to it, what the coprocessor
+ * forwarded in by itself included - and what it sent to one station; ENXIO if it has no interface.
+ * Read by the agent's link poll (issue 1238).
  */
 int	npugiu_port_traffic(int idx, uint64_t *in_other, uint64_t *in_ucast, uint64_t *out_ucast);
 /* One front port takes the address given; sleeps, so no lock held. */

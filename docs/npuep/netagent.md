@@ -176,7 +176,11 @@ and counts in `dev.npuep.0.nwa.mac_heals`; frames addressed to the port within t
 `dev.npuep.0.nwa.mac_heals_cured`. A port whose catch-all is open is not looked at, and neither is
 one that receives nothing at all, which naming its address would not change. The frames addressed to
 one station are counted for each port in `dev.npuep.0.giu.rx_ucast`, beside
-`dev.npuep.0.giu.rx_port`. 0 turns it off, at once or from the loader.
+`dev.npuep.0.giu.rx_port`; the frames the coprocessor forwarded in by itself count as addressed to
+the port too (`npugiu_port_traffic`), since a connection in hardware reached it by the port's
+address. Its interface's output holds the frames forwarded out (`flow.lif_apply`), so without them a
+port whose connections are all in hardware would seem to send and receive nothing addressed to it.
+0 turns it off, at once or from the loader.
 `dev.npuep.0.nwa.mac_heal_test`, written a port's label (`Port3`), has the switch told an address
 that is not that port's - its own with the locally administered bit turned over - at the port's next
 turn of the link poll, for the heal to find and put right: the shape of #1238 made on purpose, on one

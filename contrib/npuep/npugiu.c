@@ -3185,10 +3185,18 @@ npugiu_front_mac(int idx, uint8_t *out)
 /*
  * What one front port has received and sent, for the agent's link poll to tell a port that
  * receives broadcast and nothing addressed to it (npunwa_heal_look, issue 1238): the frames it
- * received that were broadcast or multicast, those addressed to one station, and those it sent to
- * one station - its interface's output less its broadcast and multicast output, which the stack's
- * two send paths count (npugiu_transmit, and if_handoff under the stack's own; a native netmap
+ * received that were broadcast or multicast, those addressed to it, and those it sent to one
+ * station - its interface's output less its broadcast and multicast output, which the stack's two
+ * send paths count (npugiu_transmit, and if_handoff under the stack's own; a native netmap
  * writer's frames are all taken as addressed ones). ENXIO with no interface.
+ *
+ * Addressed to it are the host's frames counted in rx_ucast and the frames the coprocessor
+ * forwarded in by itself: a connection in hardware reached the coprocessor by the port's address.
+ * Those are the interface's input beyond rx_port, where flow.lif_apply adds them - and it adds the
+ * frames forwarded out to the output, so that without them a port whose connections are all in
+ * hardware would send, seem to receive nothing addressed to it and be named for it. The input is
+ * read before rx_port, which the receive path counts first, so that with nothing forwarded the
+ * difference stays 0.
  *
  * No lock, as npugiu_front_mac: each count is one aligned 64-bit word or a counter(9) fetch, and a
  * count read a frame late is read right at the next sweep.
@@ -3197,17 +3205,18 @@ int
 npugiu_port_traffic(int idx, uint64_t *in_other, uint64_t *in_ucast, uint64_t *out_ucast)
 {
 	struct npugiu_softc *sc = npugiu_sc;
-	uint64_t all, uc, out, outm;
+	uint64_t all, uc, in, out, outm;
 	if_t ifp;
 
 	if (sc == NULL || idx < 0 || idx >= npuep_nfront || (ifp = sc->port[idx].ifp) == NULL)
 		return (ENXIO);
+	in = if_get_counter_default(ifp, IFCOUNTER_IPACKETS);
 	all = sc->rx_port[idx];
 	uc = sc->rx_port_ucast[idx];
 	out = if_get_counter_default(ifp, IFCOUNTER_OPACKETS);
 	outm = if_get_counter_default(ifp, IFCOUNTER_OMCASTS);
 	*in_other = all >= uc ? all - uc : 0;
-	*in_ucast = uc;
+	*in_ucast = uc + (in > all ? in - all : 0);
 	*out_ucast = out >= outm ? out - outm : 0;
 	return (0);
 }
