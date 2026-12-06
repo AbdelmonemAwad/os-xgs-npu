@@ -12,20 +12,29 @@ name: thanks
 # tools/thanks.py decides and writes; tools/test-thanks.py holds it to that in checks.yml. It writes as
 # github-actions[bot], and the label `thanked` is how it knows whom it has thanked.
 #
-# pull_request_target and not pull_request, so that a pull request from a fork can be answered: the
-# job reads the repository's own main and runs nothing from the pull request. One run at a time for
-# each person - the author of the issue or the pull request - so that two contributions of one person
+# A pull request merged is seen in the push of main that merged it: tools/thanks.py asks GitHub which
+# pull request the pushed commit brought in (none for a commit pushed by itself). The job reads the
+# repository's own main and runs nothing from the pull request, and a push's token may write, so a
+# pull request from a fork is answered as any. It was seen in pull_request_target (closed) until
+# 2026-12-02, when GitHub began to block pull_request_target in a public repository by default (an
+# Actions event policy): from 22:58 UTC that day every run on a closed pull request ended at its start,
+# a startup_failure, and nobody's merged pull request could be thanked. pull_request would not do: a
+# fork's pull request gets a token there that may not write.
+#
+# One run at a time for each person - the author of the issue, or of the commit a push brought in,
+# which a squash merge credits to the pull request's author - so that two contributions of one person
 # arriving together cannot both be the first. Until 2026-11-06 it was one run at a time for everybody,
 # and GitHub keeps one run waiting in a group, the newest: of three events close together the middle
 # one is cancelled unseen (run 41693322007, three seconds after it was queued; the issues were the
 # owner's own that time), and a first contributor's thank-you would go with it. Three events of one
-# person close together can still lose the middle one. A run by hand is a group of its own.
+# person close together can still lose the middle one. A run by hand is a group of its own, and so is
+# a push whose commit GitHub names no account for.
 
 on:
   issues:
     types: [ opened, closed ]
-  pull_request_target:
-    types: [ closed ]
+  push:
+    branches: [ main ]
   workflow_dispatch:
     inputs:
       number:
@@ -40,7 +49,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: thanks-${{ github.event.issue.user.login || github.event.pull_request.user.login || format('by-hand-{0}', github.run_id) }}
+  group: thanks-${{ github.event.issue.user.login || github.event.head_commit.author.username || format('by-hand-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:

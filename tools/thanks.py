@@ -6,7 +6,9 @@
 # text; removing them infringes the author's copyright.
 """A thank-you, once, to each person whose first contribution has just landed here.
 
-    python3 tools/thanks.py                         act on the event GitHub Actions hands over
+    python3 tools/thanks.py                         act on the event GitHub Actions hands over: an
+                                                    issue's, or a push of main, for the pull request
+                                                    it merged
     python3 tools/thanks.py --number N [--dry-run]  look at issue or pull request N as it stands now
                                                     (what the workflow's manual run does); with
                                                     --dry-run, say what would be written, write nothing
@@ -16,7 +18,8 @@ What counts, and only the first time for each person:
     a report from the appliance form (label compatibility) or the measurement form (label hardware),
     the moment it is opened;
     an issue closed as completed - a problem reported and solved - for whoever opened it;
-    a pull request merged, for whoever wrote it.
+    a pull request merged, for whoever wrote it - seen in the push of main that merged it, so a
+    fork's pull request too (thanks.yml says why).
 
 Nobody is thanked twice: the label `thanked` goes on the issue or pull request that was answered, and
 anybody who has one so labelled here already is passed over. The owner and bots are never thanked.
@@ -26,6 +29,7 @@ The comment is written by github-actions[bot], so it reads as what it is.
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -74,7 +78,7 @@ def contribution(event_name, event):
         if action == 'closed' and issue.get('state_reason') == 'completed':
             return issue['number'], issue['user'], 'report', labels
         return None
-    if event_name == 'pull_request_target':
+    if event_name == 'pull_request':
         pr = event.get('pull_request') or {}
         if action == 'closed' and pr.get('merged'):
             return pr['number'], pr['user'], 'merged', {l['name'] for l in pr.get('labels', [])}
@@ -86,10 +90,36 @@ def as_event(number, call):
     issue = call('GET', '/repos/%s/issues/%d' % (REPO, number))
     if 'pull_request' in issue:
         pr = call('GET', '/repos/%s/pulls/%d' % (REPO, number))
-        return 'pull_request_target', {'action': 'closed', 'pull_request': pr}
+        return 'pull_request', {'action': 'closed', 'pull_request': pr}
     if issue.get('state') == 'closed':
         return 'issues', {'action': 'closed', 'issue': issue}
     return 'issues', {'action': 'opened', 'issue': issue}
+
+
+def pushed(event, call):
+    """The numbers of the pull requests a push of main merged. GitHub answers, for a commit of the
+    default branch, with the pull request that brought it in, and with none for a commit pushed by
+    itself; one not merged is passed over. Nothing is asked for a push that names no commit."""
+    sha = event.get('after') or ''
+    if not re.fullmatch(r'[0-9a-f]{40}', sha) or not sha.strip('0'):
+        return []
+    found = call('GET', '/repos/%s/commits/%s/pulls' % (REPO, sha)) or []
+    return [p['number'] for p in found
+            if isinstance(p, dict) and p.get('merged_at') and isinstance(p.get('number'), int)]
+
+
+def act(event_name, event, call, dry_run=False, say=print):
+    """The event GitHub Actions handed over: a push of main as each pull request it merged, as that
+    stands now; any other as it is."""
+    if event_name != 'push':
+        run(event_name, event, call, dry_run=dry_run, say=say)
+        return
+    numbers = pushed(event, call)
+    if not numbers:
+        say('this push merged no pull request')
+    for number in numbers:
+        found_name, found = as_event(number, call)
+        run(found_name, found, call, dry_run=dry_run, say=say)
 
 
 def thanked_before(login, call):
@@ -139,7 +169,7 @@ def main():
         event_name = os.environ.get('GITHUB_EVENT_NAME', '')
         with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as f:
             event = json.load(f)
-    run(event_name, event, api, dry_run=a.dry_run)
+    act(event_name, event, api, dry_run=a.dry_run)
     return 0
 
 
