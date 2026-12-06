@@ -25,8 +25,11 @@ with the driver loaded. A mark holds a second try off for an hour. When the new 
 fetched, the follower says why.
 
 With it, a signed library of prebuilt modules: npuep, octep and fchemmc are built on GitHub for every OPNsense
-kernel set of 26.7 and the newest of 26.1, from the driver sources of the newest published release, each
-archive with GitHub's build provenance, and the list is signed with the release key. An appliance takes the
+kernel set of 26.7 ~~and the newest of 26.1~~ (corrected on 2026-12-07: the library's first run, on this
+release, failed its 26.1 job - octep builds only against FreeBSD 15's pf, and 26.1 is FreeBSD 14 - and the
+workflow builds the kernels of 26.7 alone since #1275; the first library holds those nine), from the driver
+sources of the newest published release, each archive with GitHub's build provenance, and the list is signed
+with the release key. An appliance takes the
 module of its own kernel from it only when the signature, the archive's size and SHA-256, its members, the
 digest of the driver sources installed on it and every stamp all check; anything else, it builds the module
 itself as before. The Updates page says where the module came from. The site, the Updates page and the
