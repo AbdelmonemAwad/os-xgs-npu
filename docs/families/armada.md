@@ -132,7 +132,12 @@ failed. The README's kernel badge carried ~~n284285~~ until that day.
 
 Since 2026-10-30 the fall-back to `kernel.old` is held until the module matches, not for one boot
 ([measured on the first XGS 3300](../measurements/xgs3300.md#a-kernel-update-must-not-cost-the-front-ports));
-the same follower runs here, and it has not been tried on this appliance yet.
+the same follower runs here, and it has not been tried on this appliance yet. Since 0.2.0-alpha.3 it
+also arms that fall-back at boot when the new kernel refuses the module, and first takes `npuep` from
+the signed library of prebuilt modules; on the XGS 136 (vendor version 21) the digest of the
+installed driver sources equals the release's and it took the prebuilt path, but the fall-back
+after a sudden restart has not been tried here
+([measured on the second XGS 3300](../measurements/xgs3300.md#a-kernel-update-must-not-cost-the-front-ports)).
 
     sh contrib/npuep/fetch-sources.sh
     sh install/install.sh

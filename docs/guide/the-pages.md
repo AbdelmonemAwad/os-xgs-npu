@@ -459,6 +459,14 @@ orderly reboot, sends the next boot to `/boot/kernel.old` where the driver is bu
 not for the new one, then builds it for the new one, for ten minutes at most - and the row shows after
 the boot what came of it.
 
+Since 0.2.0-alpha.3 the follower first takes the module of the new kernel from the project's signed
+library of prebuilt modules, and only when the library's signature, the archive's size and SHA-256,
+its members and the digest of the driver sources installed on the appliance all check; otherwise it
+builds the module as before. The row says where the module came from: the signed prebuilt module from
+the library, or a build on the appliance. A boot whose new kernel refuses the module - after a power
+cut or a sudden restart, when no stop hook ran - sends the next boot to `/boot/kernel.old` and restarts
+once, and the row shows it as above.
+
 Step by step, each step photographed on the three appliances: [Updating an appliance](updating.md).
 
 **Plugins** is the appliance plugins' own updates - Arabic, right-to-left, fan control, the front panel, link
