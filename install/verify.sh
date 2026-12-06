@@ -39,6 +39,11 @@ chainfail=0
 ok()   { pass=$((pass + 1)); printf '  ok    %s\n' "$1"; }
 bad()  { fail=$((fail + 1)); [ "$chain" = 1 ] && chainfail=$((chainfail + 1)); printf '  FAIL  %s\n' "$1"; }
 note() { warn=$((warn + 1)); printf '  note  %s\n' "$1"; }
+# Said for what it tells, and not counted: the coprocessor family this machine does not have. A machine
+# has one family or the other, so one of the two sections finds nothing on every appliance. Until
+# 2026-12-07 that line went through note() and was one of the summary's "worth a look" on every
+# appliance, with nothing there to look at.
+info() { printf '  info  %s\n' "$1"; }
 
 echo "== the appliance =="
 printf '  %s\n' "$(uname -sr)"
@@ -253,16 +258,17 @@ if [ "$armada" = 1 ]; then
 else
     echo
     echo "== ARMADA side =="
-    note "no ARMADA endpoint on this machine, so npuep does not apply here"
+    info "no ARMADA endpoint on this machine, so npuep does not apply here"
 fi
 
 echo
 echo "== OCTEON TX side: XGS 2100, 2300, 3100, 3300 =="
 # Same check, same reason, different module. A machine has one coprocessor or the other, so one of
-# these two sections finding nothing is the normal case rather than a fault.
+# these two sections finding nothing is the normal case rather than a fault - said by info(), not
+# counted as worth a look.
 if ! /usr/sbin/pciconf -l 2>/dev/null |
     grep -qE 'chip=0xa300177d|vendor=0x177d[[:space:]]+device=0xa300'; then
-    note "no OCTEON TX endpoint on this machine, so octep does not apply here"
+    info "no OCTEON TX endpoint on this machine, so octep does not apply here"
 elif [ ! -f /boot/modules/octep.ko ]; then
     bad "/boot/modules/octep.ko missing - 08-octep will skip and there will be no front ports"
 else

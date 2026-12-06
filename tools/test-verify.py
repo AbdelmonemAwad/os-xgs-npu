@@ -11,7 +11,8 @@ twelve working ports was told it had none). And what it says of this project's i
 release installed, the last update, the installer's files against their digests - which until
 2026-11-06 it did not say at all (issue 911; the review's U13). And whether the coprocessor's fast path
 answers its heartbeat, or the driver has taken the coprocessor as gone - a failure of the chain, which
-until 2026-11-08 it did not look at.
+until 2026-11-08 it did not look at. And the coprocessor family the machine does not have, said for
+information and not counted as worth a look, which until 2026-12-07 it was on every appliance.
 
     python3 tools/test-verify.py"""
 import hashlib
@@ -114,6 +115,37 @@ with tempfile.TemporaryDirectory() as tmp:
     check('a healthy 3300: exit 0', rc, 0)
     check('a healthy 3300: the chain is intact', out.rstrip().endswith('The chain is intact.'), True)
     check('a healthy 3300: twelve front ports seen', 'ok    12 front-port interfaces' in out, True)
+
+    # The family the machine does not have is said, and not counted as worth a look: until 2026-12-07
+    # every appliance's summary had one "worth a look" for it, with nothing there to look at.
+    def summary(out):
+        line = [l for l in out.splitlines() if l.endswith(' worth a look')][-1].split()
+        return int(line[0]), int(line[2]), int(line[4])
+
+    def counted(out):
+        lines = out.splitlines()
+        return (sum(l.startswith('  ok    ') for l in lines), sum(l.startswith('  FAIL  ') for l in lines),
+                sum(l.startswith('  note  ') for l in lines))
+
+    HB_ALIVE = dict(FAKE_HB_STATE='alive', FAKE_HB_DEAD_MS='30000', FAKE_HB_DEATHS='0', FAKE_HB_SINCE='1200',
+                    FAKE_GONE='0', FAKE_GONE_AT='0')
+    rc, out = run(tmp, **HB_ALIVE)
+    check('an OCTEON TX machine: its ARMADA side said for information',
+          ('  info  no ARMADA endpoint on this machine, so npuep does not apply here' in out,
+           'note  no ARMADA endpoint' in out), (True, False))
+    check('... and not counted: the summary counts the ok, FAIL and note lines, not the info line',
+          (summary(out), out.count('\n  info  '), rc), (counted(out), 1, 0))
+
+    rc, out = run(tmp, FAKE_ARMADA='1', **HB_ALIVE)
+    check('an ARMADA machine: its OCTEON TX side said for information',
+          ('  info  no OCTEON TX endpoint on this machine, so octep does not apply here' in out,
+           'note  no OCTEON TX endpoint' in out), (True, False))
+    check('... and not counted', (summary(out), out.count('\n  info  ')), (counted(out), 1))
+
+    rc, out = run(tmp)
+    check('a note still counted: the driver from before the heartbeat',
+          ('note  no dev.octep.0.heartbeat.state' in out, summary(out), summary(out)[2] >= 1),
+          (True, counted(out), True))
 
     rc, out = run(tmp, FAKE_TEMP='0')
     check('no CPU temperature: exit 1', rc, 1)
