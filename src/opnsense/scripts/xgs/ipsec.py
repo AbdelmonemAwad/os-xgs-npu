@@ -424,7 +424,7 @@ def octep_declined_note(counters):
 
 
 def main():
-    parts =(run(['/bin/sh', '/usr/local/opnsense/scripts/xgs/board.sh']) or '').split()
+    parts = (run(['/bin/sh', '/usr/local/opnsense/scripts/xgs/board.sh']) or '').split()
     fam = parts[1] if len(parts) > 1 else None
     base = 'dev.octep.0.ipsec' if fam == 'octeontx' else 'dev.npuep.0.ipsec'
     tunable = 'hw.octep.ipsec_on' if fam == 'octeontx' else 'hw.npuep.ipsec_on'

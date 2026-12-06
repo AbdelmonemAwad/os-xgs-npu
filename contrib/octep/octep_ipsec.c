@@ -453,13 +453,13 @@ octep_ipsec_sa_newkey(if_t ifp, void *savp, u_int drv_spi, void **privp)
 	/*
 	 * Whose it is, first. The kernel offers every association to every front port in turn
 	 * (ipsec_offload.c, ipsec_accel_sa_newkey_act), and every port but the one that owns an end
-	 * declines it: on a 16-port XGS 3300, fifteen offers of every sixteen. Those are not
-	 * refusals, because the association was never that port's. They are counted on their own in
-	 * sa_other_port, and sa_refused counts only what an association's own port declined, once
-	 * for each association. Until 2026-12-07 this test came after the gate and the shape checks,
-	 * and sa_refused rose by fifteen for each association installed (measured 2026-12-02:
-	 * 150, 180, 210, 240 and 300 at 10, 12, 14, 16 and 20 installed). The XGS 136's driver has
-	 * never counted those offers (npuipsec.c).
+	 * declines it: on an XGS 3300, eleven offers of every twelve, or fifteen of sixteen with an
+	 * expansion module of four ports. Those are not refusals: the association was never that
+	 * port's. They are counted on their own in sa_other_port, and sa_refused counts only what an
+	 * association's own port declined, once for each association. Until 2026-12-07 this test came
+	 * after the gate and the shape checks, and sa_refused rose by fifteen for each association
+	 * installed on the second XGS 3300, which has that module (measured 2026-12-02: 150, 180, 210,
+	 * 240 and 300 at 10, 12, 14, 16 and 20 installed). The XGS 136's driver never counted them.
 	 */
 	dir = octep_ipsec_direction(ifp, saidx);
 	if (dir < 0) {
