@@ -843,7 +843,7 @@ os-xgs-npu.
 
 *Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
 
-[os-configaudit](https://github.com/AbdelmonemAwad/os-configaudit), merged and not released yet: 26
+[os-configaudit](https://github.com/AbdelmonemAwad/os-configaudit), since 2026-12-02: 26
 checks of the firewall's configuration - rules, NAT, administration, users and passwords, and two of
 os-xgs-npu's settings - read from config.xml and never written, with a score and a link to the page
 that fixes each finding. **Findings** is its first tab; **Accepted** and **Settings** are its other
@@ -853,7 +853,7 @@ tabs. Under System: Configuration Audit without os-xgs-npu.
 
 *Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
 
-[os-whoisonline](https://github.com/AbdelmonemAwad/os-whoisonline), merged and not released yet: one
+[os-whoisonline](https://github.com/AbdelmonemAwad/os-whoisonline), since 2026-12-02: one
 table of the sessions of the captive portal, OpenVPN, IPsec and WireGuard, each read as its own page
 reads it, with a card for each service, and Disconnect for a portal login or an OpenVPN client. One
 table and no tabs. Under Reporting: Who Is Online without os-xgs-npu.
@@ -862,7 +862,7 @@ table and no tabs. Under Reporting: Who Is Online without os-xgs-npu.
 
 *Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
 
-[os-filetypes](https://github.com/AbdelmonemAwad/os-filetypes), merged and not released yet: Allow, Log
+[os-filetypes](https://github.com/AbdelmonemAwad/os-filetypes), since 2026-12-02: Allow, Log
 or Block for each of seven file types, by content, by extension or both, written as Suricata rules for
 the Intrusion Detection; Block in IPS mode only. **Types** is its first tab; **Matches** and
 **Settings** are its other tabs. Under Services: Intrusion Detection: File Types without os-xgs-npu.
@@ -871,7 +871,7 @@ the Intrusion Detection; Block in IPS mode only. **Types** is its first tab; **M
 
 *Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
 
-[os-hotspotpolicy](https://github.com/AbdelmonemAwad/os-hotspotpolicy), merged and not released yet: a
+[os-hotspotpolicy](https://github.com/AbdelmonemAwad/os-hotspotpolicy), since 2026-12-02: a
 policy for each captive portal zone - where its logged-in clients may go past the firewall, a download
 and an upload limit for each client, and whether Suricata inspects them. On an XGS appliance the page
 asks for its tag to be named in XGS: Settings, so that limited connections stay with the host.
@@ -902,7 +902,7 @@ os-xgs-npu.
 
 *Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
 
-[os-pimd](https://github.com/AbdelmonemAwad/os-pimd), merged and not released yet: pimd, the PIM-SM
+[os-pimd](https://github.com/AbdelmonemAwad/os-pimd), since 2026-12-02: pimd, the PIM-SM
 multicast router of OPNsense's own package, on the interfaces chosen, with a fixed rendezvous point or
 this firewall as a candidate. **Status** is its first tab; **Interfaces** and **Settings** are its
 other tabs. Under Services: PIM Multicast without os-xgs-npu.
@@ -911,7 +911,7 @@ other tabs. Under Services: PIM Multicast without os-xgs-npu.
 
 *Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
 
-[os-sflow](https://github.com/AbdelmonemAwad/os-sflow), merged and not released yet: the interfaces'
+[os-sflow](https://github.com/AbdelmonemAwad/os-sflow), since 2026-12-02: the interfaces'
 counters sent to up to two collectors as sFlow version 5 counter samples, every 20 seconds by default,
 with what the coprocessor forwards counted in. Four cards and **Settings**. Under Reporting: sFlow
 without os-xgs-npu.
@@ -920,7 +920,7 @@ without os-xgs-npu.
 
 *Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
 
-[os-clientless](https://github.com/AbdelmonemAwad/os-clientless), merged and not released yet: the
+[os-clientless](https://github.com/AbdelmonemAwad/os-clientless), since 2026-12-02: the
 members of one OPNsense group signed in to Apache Guacamole from a browser, through os-caddy, by the
 firewall's own authentication servers, a one-time password required by default. **Settings** is its
 first tab; **Sign-ins** is its other. Under VPN: Clientless Access without os-xgs-npu.
