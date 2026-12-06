@@ -152,6 +152,24 @@ WORKS = ['every front port', 'flows in hardware', "IPsec in the coprocessor's en
 # The words of the problem reporter's port check of a model whose front ports are all behind the switch
 # (scripts/xgs/reporter.py, from_untested_model(), "switch_only"); the relay knows them too (confirms()).
 SWITCH_ONLY = 'port by port: the coprocessor answered, and lists only its link to the switch'
+# The labels a problem report carries that do not say what it is about: the three the relay opens it
+# with besides its kind and its model (relay/worker.js, labelsFor()), the one the relay adds when a
+# new sighting reopens it after a fix, and those tools/answered.py and tools/reminder.py add while it
+# waits on an answer. GitHub lists an issue's labels in no order of their own, and until 2026-12-07
+# the first label outside the relay's three was taken for the kind: "seen again after a fix" came
+# first on #657, #686 and #812, so the XGS 2100's and the XGS 126's port checks never reached their
+# pages, and #819's and #834's stopped fast path was counted under that label.
+NOT_A_KIND = ('problem report', 'sent automatically', 'sent by hand', 'seen again after a fix',
+              'answered', 'unanswered', 'no auto reply', 'waiting for reply')
+
+
+def problem_kind(names, model):
+    """What a problem report is about, from its labels' names: the kind the relay gave it. A port
+    check ("untested-model") is taken first whatever else the issue carries - it is the one kind
+    whose verdict a model's page shows."""
+    if 'untested-model' in names:
+        return 'untested-model'
+    return next((n for n in names if n not in NOT_A_KIND and n != model), 'other')
 
 
 def github_issues(label):
@@ -523,7 +541,10 @@ class Site:
             return
         for i in issues:
             names = [l['name'] for l in i.get('labels', [])]
-            label = next((n for n in names if re.fullmatch(r'Sophos XGS \d+w?r\d+', n)), None)
+            # The model as the appliance's firmware gives it, its w in capitals ("XGS 107Wr1"): until
+            # 2026-12-07 only a small w was looked for, and the XGS 107w's reports - #880's and #1228's
+            # port checks among them - reached no page.
+            label = next((n for n in names if re.fullmatch(r'Sophos XGS \d+[wW]?r\d+', n)), None)
             if not label:
                 continue
             slug = 'xgs-' + re.search(r'XGS (\d+)', label).group(1)
@@ -534,7 +555,7 @@ class Site:
             r['first'] = min(r['first'] or day, day)
             r['last'] = max(r['last'] or day, day)
             r['labels'][label] = r['labels'].get(label, 0) + 1
-            kind = next((n for n in names if n not in ('problem report', 'sent automatically', 'sent by hand', label)), 'other')
+            kind = problem_kind(names, label)
             r['kinds'][kind] = r['kinds'].get(kind, 0) + 1
             if kind == 'untested-model':
                 body = i.get('body') or ''
