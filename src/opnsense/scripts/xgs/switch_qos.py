@@ -85,7 +85,9 @@ each load, the entry is read back - every register written - and flushed at once
 as written; the vendor's entries beside ours - 0, 1, 2, 4 and 254 - and the TCAM's get-next after 2
 and after 3 are read before anything is written and again after, and a run that finds them changed is
 refused, its writes put back; and "check" reads entries 3 and 255 and port 0's mode again whenever the
-caller asks.
+caller asks. A get-next answer counts only when two get-next operations in a row agree (since
+2026-12-07: one answer of 15 where 3 was right, on 2026-11-30, #1239), and a run that sets things and
+finds one that never agreed before its writes writes nothing; the next run reads them again.
 
 THE HITS. An entry counts the frames it matches in its TCAM counter, port 0's TCAMCounter1 for entry 3
 and TCAMCounter2 for entry 255; the counter is not cleared when an entry is loaded, and holds what
@@ -175,6 +177,9 @@ READS AND WRITES as switch.sh makes them, on the coprocessor through npu-run.sh 
 whose presence there is asked first: every value read three times in a row and used only when the
 three agree, in up to four rounds (the network agent polls the same bus); every register written was
 read in the same run; every write read back and compared, and logged with its words (tag xgs-switch).
+Why a run did not do what it set out to - a refusal, a step that did not read back and what it read,
+a session not answered - goes to that log too, besides stderr: the boot hook runs reapply under
+daemon -f, which drops stderr (#1239). At boot each try that fails is logged with its number.
 A run refused - an entry or a limit not this tool's, port 0's pause not as the coprocessor leaves it, a
 value that never read the same - writes nothing.
 A run that sets things and cannot write all it set out to puts back what it changed, reads again, and
@@ -468,13 +473,25 @@ def writable(assembly, family, ports):
     return '' if assembly == WRITES else 'untested-model'
 
 
-def log(message):
+def syslog(message):
     try:
         subprocess.run([LOGGER, '-t', 'xgs-switch', '-p', 'daemon.notice', message], timeout=10,
                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         pass
+
+
+def log(message):
+    syslog(message)
     print(message)
+
+
+def warn(message):
+    """Why a run did not do what it set out to: on stderr, for the caller that runs this tool and reads
+    it, and in the system log as well. The boot hook and recover.sh run reapply under daemon -f, which
+    drops stderr, so until 2026-12-07 a boot try that failed left no reason anywhere (#1239)."""
+    syslog('switch-qos: ' + message.replace('\n', '; '))
+    print(message, file=sys.stderr)
 
 
 # The coprocessor's side, one line as switch.sh has it:
@@ -558,13 +575,25 @@ def entry_from(res, entry, tag='e'):
 
 
 def census_cmds(tag):
-    """The vendor's entries around ours - their page-0 keys - and the TCAM's get-next after 2 and 3."""
+    """The vendor's entries around ours - their page-0 keys - and the TCAM's get-next after 2 and 3.
+
+    A get-next answer counts only when two get-next operations in a row give the same one, in up to
+    four rounds; else it is 'bad'. Until 2026-12-07 one operation's answer was taken: on the second
+    XGS 3300 on 2026-11-30 one census read "get-next after 2: 15" where three later ones read 3
+    (#1239), and an answer like that, read after a run's writes, makes the run look moved and puts it
+    back. The operation register is read three times either way (t); what can differ is an operation
+    of the network agent's between ours and those reads. The entries' keys are read with one operation
+    each, as before: every operation of ours on the shared engine is one more that can fall between
+    two of the agent's."""
     cmd = ''
     for e in CENSUS:
         cmd += ' o %s && { echo %s%dk1=$(t r 0x1f 0x02); echo %s%dk2=$(t r 0x1f 0x03); };' % (
             x4(tcam_op(OP_READ, e, 0)), tag, e, tag, e)
+    # gn: a get-next operation and its answer, again until two in a row agree; four rounds at most
+    cmd += (' gn(){ _gp=x; _gk=0; while [ $_gk -lt 4 ]; do _ga=$(o $1 && t r 0x1f 0x00); '
+            '[ "$_ga" = "$_gp" ] && h "$_ga" && { echo $_ga; return 0;}; _gp=$_ga; _gk=$((_gk+1)); done; echo bad;};')
     for after in (2, 3):
-        cmd += ' o %s && echo %sn%d=$(t r 0x1f 0x00);' % (x4(tcam_op(OP_NEXT, after)), tag, after)
+        cmd += ' echo %sn%d=$(gn %s);' % (tag, after, x4(tcam_op(OP_NEXT, after)))
     return cmd
 
 
@@ -990,23 +1019,58 @@ def change(step):
     return ''
 
 
+def unread(step, which, got, said, lost):
+    """Why a step did not read back as written, for the log: what its own session said - it did not
+    answer, the TCAM engine stayed busy, the entry was flushed there - and what was read after."""
+    key, target = step[0], step[which]
+    kind, _, arg = key.partition(':')
+    why = []
+    if key in lost:
+        why.append('its session did not answer')
+    if kind == 'entry' and said.get('tcam%s' % arg) == 'busy':
+        why.append('the TCAM engine stayed busy, so nothing of it was written')
+    if kind == 'entry' and said.get('verify%s' % arg) == 'flushed':
+        why.append('a register did not read as written in its own session, and the entry was flushed there')
+    if got == 'unreadable':
+        why.append(NOREAD)
+    elif kind == 'entry' and got is None:
+        why.append('reads free')
+    elif kind == 'entry' and target is None:
+        why.append('reads in use (page 0 keys %s %s)' % (x4(got['p0']['2']), x4(got['p0']['3'])))
+    elif kind == 'entry':
+        words = checked(target, int(arg))
+        diff = ['page %s 0x%02x %s, not %s' % (page[1], int(r), x4(v), x4(words[page][r]))
+                for page in ('p0', 'p1', 'p2') for r, v in sorted(got[page].items(), key=lambda i: int(i[0]))
+                if v != words[page][r]]
+        why.append('reads ' + ', '.join(diff[:4]) + (' and %d more' % (len(diff) - 4) if len(diff) > 4 else ''))
+    elif isinstance(got, int):
+        why.append('reads %s' % x4(got))
+    elif kind == 'limit':
+        why.append('reads 0x09 %s 0x0a %s' % (x4(got[0]), x4(got[1])))
+    else:
+        why.append('reads %s' % json.dumps(got))
+    return ', '.join(why)
+
+
 def write(steps, which):
     """Write each step's value (which: 2 the new one, 1 the one before), one session each, and read
     them all back with the census after them: (the steps that did not read back as written, the census
-    as read after, whether entry 3 is in use after - or None for those two when it could not be read -
-    and what the writing sessions said, an entry's counter before its load among it)."""
-    said = {}
+    as read after, whether entry 3 is in use after - or None for those two when it could not be read -,
+    what the writing sessions said, an entry's counter before its load among it, and why each step
+    that did not read back did not, by its key)."""
+    said, lost = {}, set()
     for s in steps:
         try:
             said.update(ask(120, step_cmds(s, s[which]) + ' echo done=1'))
         except Failed as exc:
-            print(str(exc), file=sys.stderr)
+            warn(str(exc))
+            lost.add(s[0])
     try:
         res = ask(240, read_cmds({s[0] for s in steps}) + census_cmds('a') + ' echo end=1')
     except Failed as exc:
-        print(str(exc), file=sys.stderr)
-        return list(steps), None, None, said
-    bad = []
+        warn(str(exc))
+        return list(steps), None, None, said, {s[0]: 'the read-back session did not answer' for s in steps}
+    bad, why = [], {}
     for s in steps:
         try:
             got = current(s[0], res)
@@ -1014,11 +1078,12 @@ def write(steps, which):
             got = 'unreadable'
         if got == 'unreadable' or not same(s[0], got, s[which]):
             bad.append(s)
+            why[s[0]] = unread(s, which, got, said, lost)
     try:
         valid3 = entry_from(res, 3) is not None
     except Refused:
         valid3 = None
-    return bad, census_from(res, 'a'), valid3, said
+    return bad, census_from(res, 'a'), valid3, said, why
 
 
 # ---- the commands ----
@@ -1030,15 +1095,15 @@ def converge(want, why, sets):
     assembly, family, ports = model()
     why_not = writable(assembly, family, ports)
     if why_not == 'read-only':
-        print('the XGS 136 family: this tool only reads the switch here (its bus is shared with the network '
-              'agent, #639, #706); nothing written', file=sys.stderr)
+        warn('the XGS 136 family: this tool only reads the switch here (its bus is shared with the network '
+             'agent, #639, #706); nothing written')
         return 2
     if why_not == 'untested-model':
-        print('%s: nothing of this was run on this model - only the XGS 3300 (%s) takes writes; nothing '
-              'written' % (assembly, WRITES), file=sys.stderr)
+        warn('%s: nothing of this was run on this model - only the XGS 3300 (%s) takes writes; nothing '
+             'written' % (assembly, WRITES))
         return 2
     if why_not:
-        print('not an appliance whose switch this tool knows: nothing written', file=sys.stderr)
+        warn('not an appliance whose switch this tool knows: nothing written')
         return 2
     state = load_state()
     owner = OWNER['value'] or state.get('owner', '')
@@ -1052,7 +1117,7 @@ def converge(want, why, sets):
             raise Failed('the reads did not run to their end on the coprocessor')
         steps, after, during, base, notes = plan(want, state, res, ports)
     except (Refused, Failed) as exc:
-        print(str(exc), file=sys.stderr)
+        warn(str(exc))
         return 1
     census_before = census_from(res, 'b')
     for note in notes:
@@ -1061,9 +1126,17 @@ def converge(want, why, sets):
         save_state(after, owner)
         print('the switch holds this already (%s)' % why)
         return 0
+    # a census answer that did not read the same before the writes is always found moved after them
+    # (census_moved), and the run put back: a run that sets writes nothing then, and the next run - a
+    # boot's next try - reads it again first. The get-next after 2 is not compared before and after.
+    unsure = sorted(k for k, v in census_before.items() if k != 'next2' and v == 'bad')
+    if sets and unsure:
+        warn('the vendor\'s TCAM entries around ours did not read the same before the writes (%s): nothing '
+             'written; the next run reads them again' % ', '.join(unsure))
+        return 1
     # what was found, and what this run writes, kept BEFORE it writes: a run cut short leaves both
     save_state(dict(after, **during), owner)
-    bad, census_after, valid3, said = write(steps, 2)
+    bad, census_after, valid3, said, why_bad = write(steps, 2)
     moved = census_moved(census_before, census_after, valid3) if census_after is not None else []
     if not bad and not moved:
         for s in steps:
@@ -1080,7 +1153,8 @@ def converge(want, why, sets):
               'entries through the same engine, unlocked - this run is not kept' % '; '.join(moved), file=sys.stderr)
         log('switch-qos: the vendor\'s TCAM entries changed during a run (%s)' % '; '.join(moved))
     if bad:
-        print('not read back as written: %s' % '; '.join(describe(s[0], s[2], ports) for s in bad), file=sys.stderr)
+        warn('not read back as written: %s' % '; '.join('%s - %s' % (describe(s[0], s[2], ports), why_bad[s[0]])
+                                                         for s in bad))
     if not sets:
         # putting back: what read back as found is done, the rest left for the next run - never set again
         kept = dict(after)
@@ -1097,12 +1171,12 @@ def converge(want, why, sets):
                 % '; '.join(describe(s[0], s[2], ports) for s in bad))
         return 1
     undo = list(reversed(steps))
-    left, _, _, _ = write(undo, 1)
+    left, _, _, _, why_left = write(undo, 1)
     if left:
         print('PUT BACK DIFFERS: %s - the state keeps what was found and what this run wrote; switch_qos.py '
               'show, then clear' % '; '.join(describe(s[0], s[1], ports) for s in left), file=sys.stderr)
         log('switch-qos: a run that was not kept could not put back %s'
-            % '; '.join(describe(s[0], s[1], ports) for s in left))
+            % '; '.join('%s - %s' % (describe(s[0], s[1], ports), why_left[s[0]]) for s in left))
         return 1
     log('switch-qos: a run that was not kept was put back as found: %s'
         % '; '.join('%s - %s, then back' % (describe(s[0], s[2], ports), change(s)) for s in steps))
@@ -1141,7 +1215,7 @@ def locked(fn):
                 break
             except OSError:
                 if time.time() > deadline:
-                    print('another run holds %s: nothing done' % LOCK, file=sys.stderr)
+                    warn('another run holds %s: nothing done' % LOCK)
                     return 75
                 time.sleep(1)
         return fn()
@@ -1151,7 +1225,7 @@ def cmd_apply(why='apply'):
     try:
         conf = read_conf()
     except Refused as exc:
-        print(str(exc), file=sys.stderr)
+        warn(str(exc))
         return 1
     if conf is None:
         if load_state().get('items'):
@@ -1192,7 +1266,11 @@ def cmd_reapply(boot):
         rc = locked(lambda: cmd_apply('after a coprocessor boot'))
         if rc in (0, 2):
             break
-        time.sleep(BOOT_PAUSE)
+        if i + 1 < BOOT_TRIES:
+            # the try's own reason is in the log above this line (warn)
+            log('switch-qos: try %d of %d after the coprocessor boot did not set it (exit %d); the next in %d s'
+                % (i + 1, BOOT_TRIES, rc, BOOT_PAUSE))
+            time.sleep(BOOT_PAUSE)
     if rc not in (0, 2):
         log('switch-qos: not set again after the coprocessor boot (%d tries); switch_qos.py reapply' % BOOT_TRIES)
     return rc
