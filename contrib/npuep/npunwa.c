@@ -45,6 +45,7 @@
 #include <sys/sysctl.h>
 #include <sys/systm.h>
 #include <sys/taskqueue.h>
+#include <sys/time.h>		/* time_uptime, for npunwa_heal_look */
 
 #include <machine/bus.h>
 #include <machine/resource.h>
@@ -84,6 +85,27 @@
  * sweeping the panel once a second is far more resolution than a cable being plugged in needs.
  */
 #define	NPUNWA_LINK_TICK	(hz / 10)
+
+/*
+ * THE HEAL (issue 1238). One boot of an XGS 136 left F1 receiving broadcast and nothing addressed to
+ * it for 12 h 43 min: the PC's ARP requests were answered, its pings, TCP and IPv6 were not, and pf
+ * saw none of them - the shape of a switch port whose "this is my address" entry no longer matches,
+ * the shape a port the agent took down and up came back in (#1165); a reboot cured it. So a port
+ * that, for NPUNWA_HEAL_QUIET seconds (nwa.mac_heal_quiet), has received broadcast or multicast and
+ * nothing addressed to it while it sent NPUNWA_HEAL_OUT frames or more to one station has its address
+ * named to the switch again - the request every carrier up makes, and the one the address was first
+ * told with. At most NPUNWA_HEAL_TRIES times while its carrier stays up: a port whose peer never
+ * answers by address - a dead gateway, a link that only exports - is named three times and left, and
+ * a port still deaf after three is named again when its cable is taken out and put back, as at every
+ * carrier up. nwa.mac_heal 0 turns it off.
+ */
+#define	NPUNWA_HEAL_QUIET	60
+#define	NPUNWA_HEAL_QUIET_MIN	10
+#define	NPUNWA_HEAL_TRIES	3
+#define	NPUNWA_HEAL_OUT		2
+#define	NPUNWA_HEAL_NONE	0	/* npunwa_heal_look: nothing to do */
+#define	NPUNWA_HEAL_NAME	1	/* name the port's address again now */
+#define	NPUNWA_HEAL_CURED	2	/* frames addressed to it came after it was named */
 
 struct npunwa_port {
 	uint32_t	id;
@@ -132,6 +154,18 @@ struct npunwa_port {
 	uint8_t		told_mac[6];
 	int		mac_fail;
 	int		mac_retell;
+	/*
+	 * The heal (npunwa_heal_look): the port's counts as the present window opened - broadcast and
+	 * multicast in, addressed in, addressed out - when it opened, whether one is open, whether the
+	 * address was named in it, and the namings since the carrier came up.
+	 */
+	uint64_t	heal_in_other;
+	uint64_t	heal_in_ucast;
+	uint64_t	heal_out_ucast;
+	time_t		heal_since;
+	int		heal_open;
+	int		heal_named;
+	int		heal_tries;
 };
 
 /* What one transaction found, handed back to whoever asked for it. */
@@ -190,6 +224,11 @@ struct npunwa_softc {
 	int			 macs_moved;	/* a port's address moved: the rpc side next */
 	uint64_t		 mac_retells;	/* nwa.mac_retells */
 	uint64_t		 mac_carrier_retells; /* nwa.mac_carrier_retells */
+	int			 mac_heal;	/* nwa.mac_heal: 1 on, 0 off */
+	int			 mac_heal_quiet; /* nwa.mac_heal_quiet, seconds */
+	uint64_t		 mac_heals;	/* nwa.mac_heals */
+	uint64_t		 mac_heals_cured; /* nwa.mac_heals_cured */
+	int			 heal_test;	/* nwa.mac_heal_test: the port to be told a wrong address, -1 */
 };
 
 static struct npunwa_softc *npunwa_sc;
@@ -497,13 +536,9 @@ npunwa_port_get(struct npunwa_softc *sc, int n, uint32_t sub, uint32_t *out)
  * tools/check-private-data.py is what caught it being put there.
  */
 static int
-npunwa_port_set_mac(struct npunwa_softc *sc, int n)
+npunwa_port_tell_mac(struct npunwa_softc *sc, int n, const uint8_t *mac)
 {
-	uint8_t mac[6];
 	uint32_t pl[2];
-
-	if (npugiu_front_mac(n, mac) != 0)
-		return (ENXIO);
 
 	pl[0] = (uint32_t)mac[0] | ((uint32_t)mac[1] << 8) |
 	    ((uint32_t)mac[2] << 16) | ((uint32_t)mac[3] << 24);
@@ -511,6 +546,16 @@ npunwa_port_set_mac(struct npunwa_softc *sc, int n)
 
 	return (npunwa_command_n(sc, NWA_OP_SET, NWA_SUB_MAC,
 	    npuep_front_ports[n].tag, pl, 2, NULL, 0));
+}
+
+static int
+npunwa_port_set_mac(struct npunwa_softc *sc, int n)
+{
+	uint8_t mac[6];
+
+	if (npugiu_front_mac(n, mac) != 0)
+		return (ENXIO);
+	return (npunwa_port_tell_mac(sc, n, mac));
 }
 
 /*
@@ -750,6 +795,8 @@ npunwa_bring_up(struct npunwa_softc *sc)
 			if (v != 0)
 				linked++;
 		}
+		p->heal_open = 0;
+		p->heal_tries = 0;
 		if (npunwa_port_get(sc, n, NWA_SUB_MEDIA, &v) == 0)
 			p->media = (int)v;
 	}
@@ -809,6 +856,62 @@ npunwa_media_apply(struct npunwa_softc *sc, int n, int m)
 	if (err == 0 && ks[0] == 1)
 		err = npunwa_command(sc, NWA_OP_SET, NWA_SUB_ADV, tag, adv, NULL, 0);
 	return (err);
+}
+
+/* A new window for the heal: the port's counts now, and its address not named in it yet. */
+static void
+npunwa_heal_open(struct npunwa_port *p, time_t now, uint64_t in_other, uint64_t in_ucast,
+    uint64_t out_ucast)
+{
+	p->heal_in_other = in_other;
+	p->heal_in_ucast = in_ucast;
+	p->heal_out_ucast = out_ucast;
+	p->heal_since = now;
+	p->heal_open = 1;
+	p->heal_named = 0;
+}
+
+/*
+ * One look at one port for the heal (THE HEAL, at NPUNWA_HEAL_QUIET), from its counts now; under
+ * sc->mtx, and nothing is sent here - the link poll does what this answers. The caller looks only at
+ * a port that is up, has its carrier and its catch-all closed, and closes the window of any other, so
+ * that the next look opens a new one. A window opens at the first look, whenever frames addressed to
+ * the port arrive - a cure, if its address was named in that window - and at every naming; one
+ * NPUNWA_HEAL_QUIET seconds old with nothing addressed to the port in it asks for the address to be
+ * named when broadcast or multicast came in and NPUNWA_HEAL_OUT frames or more went out to one
+ * station meanwhile, and the port has been named fewer than NPUNWA_HEAL_TRIES times since its carrier
+ * came up. A cure does not give the tries back: a peer that speaks to the port by address only now
+ * and then - every ninety seconds, say - would otherwise have it named and "cured" at that rate for
+ * as long as it is up.
+ */
+static int
+npunwa_heal_look(struct npunwa_softc *sc, struct npunwa_port *p, time_t now, uint64_t in_other,
+    uint64_t in_ucast, uint64_t out_ucast)
+{
+	int quiet, named, due;
+
+	quiet = sc->mac_heal_quiet < NPUNWA_HEAL_QUIET_MIN ? NPUNWA_HEAL_QUIET_MIN :
+	    sc->mac_heal_quiet;
+	if (!p->heal_open || in_other < p->heal_in_other || in_ucast < p->heal_in_ucast ||
+	    out_ucast < p->heal_out_ucast) {
+		/* the first look, or counts that started again: a window from here */
+		npunwa_heal_open(p, now, in_other, in_ucast, out_ucast);
+		return (NPUNWA_HEAL_NONE);
+	}
+	if (in_ucast != p->heal_in_ucast) {
+		named = p->heal_named;
+		npunwa_heal_open(p, now, in_other, in_ucast, out_ucast);
+		if (!named)
+			return (NPUNWA_HEAL_NONE);
+		sc->mac_heals_cured++;
+		return (NPUNWA_HEAL_CURED);
+	}
+	if (now - p->heal_since < quiet)
+		return (NPUNWA_HEAL_NONE);
+	due = in_other != p->heal_in_other && out_ucast - p->heal_out_ucast >= NPUNWA_HEAL_OUT &&
+	    p->heal_tries < NPUNWA_HEAL_TRIES;
+	npunwa_heal_open(p, now, in_other, in_ucast, out_ucast);
+	return (due ? NPUNWA_HEAL_NAME : NPUNWA_HEAL_NONE);
 }
 
 /*
@@ -874,6 +977,10 @@ npunwa_link_step(struct npunwa_softc *sc)
 			 */
 			if (link)
 				p->mac_retell = 1;
+			/* and the heal starts again with the carrier: a window, its namings */
+			p->heal_open = 0;
+			if (link)
+				p->heal_tries = 0;
 			npugiu_link_change(n, link, p->speed);
 		}
 	}
@@ -964,6 +1071,66 @@ npunwa_link_step(struct npunwa_softc *sc)
 			device_printf(sc->fac.dev, "nwa: %s refused its %saddress three times - "
 			    "not asking again\n", npuep_front_ports[n].label, moved ? "new " : "");
 	}
+
+	/*
+	 * THE HEAL'S TEST (nwa.mac_heal_test): the switch told an address that is not the port's - its
+	 * own with the locally administered bit turned over, so no other station's - while told_mac
+	 * keeps the port's, so that the reconcile above does not put it right and the heal below has
+	 * to. A port so told, if the switch delivers by the address it was told, receives broadcast
+	 * and nothing addressed to it: the shape of issue 1238, made on purpose, on one port.
+	 */
+	if (p->up && sc->heal_test == n) {
+		uint8_t wrong[6];
+
+		sc->heal_test = -1;
+		if (npugiu_front_mac(n, wrong) == 0) {
+			wrong[0] ^= 0x02;
+			if (npunwa_port_tell_mac(sc, n, wrong) == 0) {
+				p->heal_open = 0;
+				device_printf(sc->fac.dev, "nwa: %s told an address not its own, as "
+				    "nwa.mac_heal_test asked\n", npuep_front_ports[n].label);
+			} else
+				device_printf(sc->fac.dev, "nwa: %s refused the address of "
+				    "nwa.mac_heal_test\n", npuep_front_ports[n].label);
+		}
+	}
+
+	/*
+	 * THE HEAL (at NPUNWA_HEAL_QUIET): a port that receives broadcast and nothing addressed to it
+	 * while it sends has its address named to the switch again - not a port whose catch-all is
+	 * open, which receives by that and not by its address, nor one that refused its address.
+	 */
+	if (sc->mac_heal && p->up && p->link == 1 && p->promisc == 0 && p->mac_fail < 3) {
+		uint64_t other, ucast, out;
+		time_t since = p->heal_since;
+		int what;
+
+		if (npugiu_port_traffic(n, &other, &ucast, &out) != 0) {
+			p->heal_open = 0;
+			what = NPUNWA_HEAL_NONE;
+		} else
+			what = npunwa_heal_look(sc, p, time_uptime, other, ucast, out);
+		if (what == NPUNWA_HEAL_CURED)
+			device_printf(sc->fac.dev, "nwa: %s receives frames addressed to it again, "
+			    "%jd s after its address was named\n", npuep_front_ports[n].label,
+			    (intmax_t)(time_uptime - since));
+		else if (what == NPUNWA_HEAL_NAME) {
+			p->heal_tries++;
+			if (npunwa_port_set_mac(sc, n) == 0) {
+				p->heal_named = 1;
+				sc->mac_heals++;
+				device_printf(sc->fac.dev, "nwa: %s received broadcast and nothing "
+				    "addressed to it for %jd s while it sent - its address named to the "
+				    "switch again (%d of %d%s)\n", npuep_front_ports[n].label,
+				    (intmax_t)(time_uptime - since), p->heal_tries, NPUNWA_HEAL_TRIES,
+				    p->heal_tries >= NPUNWA_HEAL_TRIES ?
+				    ", the last while its carrier stays up" : "");
+			} else if (++p->mac_fail >= 3)
+				device_printf(sc->fac.dev, "nwa: %s refused its address three times - "
+				    "not asking again\n", npuep_front_ports[n].label);
+		}
+	} else
+		p->heal_open = 0;
 
 	/*
 	 * THE FRAME SIZE, given to the agent as the vendor's host gives it: nwa_port_mtu_set, from
@@ -1232,6 +1399,36 @@ npunwa_sysctl_mtu(SYSCTL_HANDLER_ARGS)
 	return (sysctl_handle_string(oidp, buf, 0, req));
 }
 
+/*
+ * nwa.mac_heal_test: a front port's label written - Port3, PortF2 - has the switch told an address
+ * not its own at that port's next turn of the link poll, for the heal to find and put right (the
+ * heal's test, in npunwa_link_step). Read back: the label waiting for its turn, or nothing.
+ */
+static int
+npunwa_sysctl_heal_test(SYSCTL_HANDLER_ARGS)
+{
+	struct npunwa_softc *sc = arg1;
+	char label[16];
+	int err, n, t;
+
+	mtx_lock(&sc->mtx);
+	t = sc->heal_test;
+	mtx_unlock(&sc->mtx);
+	strlcpy(label, t >= 0 && t < npuep_nfront ? npuep_front_ports[t].label : "", sizeof(label));
+	err = sysctl_handle_string(oidp, label, sizeof(label), req);
+	if (err != 0 || req->newptr == NULL)
+		return (err);
+	for (n = 0; n < npuep_nfront; n++)
+		if (strcmp(label, npuep_front_ports[n].label) == 0)
+			break;
+	if (n >= npuep_nfront)
+		return (EINVAL);
+	mtx_lock(&sc->mtx);
+	sc->heal_test = n;
+	mtx_unlock(&sc->mtx);
+	return (0);
+}
+
 static void
 npunwa_add_sysctls(struct npunwa_softc *sc)
 {
@@ -1275,6 +1472,22 @@ npunwa_add_sysctls(struct npunwa_softc *sc)
 	    "times a port's carrier came up and the switch was told its address again, unchanged: "
 	    "a port the agent takes down and up can come back with its own-address entry closed "
 	    "(#1165). Not an address change - mac_retells counts those");
+	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "mac_heal", CTLFLAG_RWTUN, &sc->mac_heal, 0,
+	    "1 (the default): a port that receives broadcast and nothing addressed to it for "
+	    "mac_heal_quiet seconds while it sends has its address named to the switch again, up "
+	    "to three times while its carrier stays up (issue 1238). 0: never");
+	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "mac_heal_quiet", CTLFLAG_RWTUN, &sc->mac_heal_quiet, 0,
+	    "seconds with nothing addressed to a port before mac_heal names its address again "
+	    "(60 by default, 10 at the least)");
+	SYSCTL_ADD_U64(ctx, child, OID_AUTO, "mac_heals", CTLFLAG_RD, &sc->mac_heals, 0,
+	    "times mac_heal named a port's address to the switch again");
+	SYSCTL_ADD_U64(ctx, child, OID_AUTO, "mac_heals_cured", CTLFLAG_RD, &sc->mac_heals_cured, 0,
+	    "of those, the ones after which frames addressed to the port arrived within "
+	    "mac_heal_quiet seconds");
+	SYSCTL_ADD_PROC(ctx, child, OID_AUTO, "mac_heal_test",
+	    CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_MPSAFE, sc, 0, npunwa_sysctl_heal_test, "A",
+	    "a test: write a front port's label and the switch is told an address not its own for "
+	    "it, for mac_heal to find and put right; the port receives no unicast until then");
 	SYSCTL_ADD_PROC(ctx, child, OID_AUTO, "mtu",
 	    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_MPSAFE, sc, 0, npunwa_sysctl_mtu, "A",
 	    "each front port's MTU as the agent last accepted it, 0 for none yet");
@@ -1423,6 +1636,9 @@ npunwa_attach(struct npuep_facility *fac)
 	sc->mac_from_agent = 1;
 	TUNABLE_INT_FETCH("hw.npuep.mac_from_agent", &sc->mac_from_agent);
 	sc->macs_taken = -1;
+	sc->mac_heal = 1;
+	sc->mac_heal_quiet = NPUNWA_HEAL_QUIET;
+	sc->heal_test = -1;
 	mtx_init(&sc->mtx, "npunwa", NULL, MTX_DEF);
 	sc->tq = taskqueue_create("npunwa", M_WAITOK, taskqueue_thread_enqueue, &sc->tq);
 	TIMEOUT_TASK_INIT(sc->tq, &sc->task, 0, npunwa_task, sc);

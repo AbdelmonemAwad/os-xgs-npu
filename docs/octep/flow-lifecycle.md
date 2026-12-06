@@ -199,7 +199,7 @@ its memory was taken when the thing was installed.** A teardown that can fail to
 is not a teardown.
 
 Two points of shape, not of mechanism, come from this tree rather than from FreeBSD. `npuep` says
-why a taskqueue and not a callout (`contrib/npuep/npunwa.c:149`),
+why a taskqueue and not a callout (`contrib/npuep/npunwa.c:183`),
 and `octep` says the same at `octep_dp_link_poll` (`contrib/octep/octep_dp.c:14039`), which is
 enqueued on `taskqueue_thread` (`contrib/octep/octep_dp.c:14602`) because `octep_nwa_do_request()`
 sleeps (`contrib/octep/octep_nwa.c:853`). A new consumer of the RPC path should have **its own**

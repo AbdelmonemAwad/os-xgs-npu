@@ -332,6 +332,16 @@ jobs:
       - name: A short link loss on the XGS 3300
         run: python3 tools/test-link-poll.py
 
+      # The ARMADA family's link poll: npunwa_link_step, the bring-up and the address requests cut out
+      # of npunwa.c, compiled with stand-ins, every warning fatal, and run over a switch that delivers a
+      # port's addressed frames only by the address it was told - a port up at bring-up is seen to come
+      # up and its address named again; one that receives broadcast and nothing addressed to it while it
+      # sends has its address named again after nwa.mac_heal_quiet seconds, three times at most while its
+      # carrier stays up, and not when it sends nothing, receives nothing, has its catch-all open or the
+      # heal is off (#1238). tools/test-mac-heal.py.
+      - name: A front port deaf to its own address on the ARMADA
+        run: python3 tools/test-mac-heal.py
+
       # The Overview's graphs: one sample per read of the coprocessor, seven days kept, a failed read
       # a gap. tools/test-health.py.
       - name: The Overview's graphs

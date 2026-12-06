@@ -161,7 +161,29 @@ link and its address is named again. Before, such a port was taken as known to b
 saw no change, the stack was never told - which `ifconfig` shows as `no carrier` - and its address was
 told once, a moment after the port was commanded up. Whether F1 went that way in the boot of #1238 is
 not known yet: what was read of that boot's log stops at its 51st second, a second after its ports
-were brought up. Not run on an XGS 136 yet.
+were brought up.
+
+**And when a port receives broadcast and nothing addressed to it while it sends.** Also since #1238,
+`dev.npuep.0.nwa.mac_heal`, 1 by default: a port that, for `dev.npuep.0.nwa.mac_heal_quiet` seconds
+(60 by default, 10 at the least), has received broadcast or multicast and nothing addressed to it
+while it sent two frames or more to one station has its address named to the switch again
+(`npunwa_heal_look`) - at most three times while its carrier stays up, so that a port whose peer
+never answers by address is named three times and left; a cure does not give the three back, and a
+carrier up does. Each naming is a line in the system log - `nwa: PortF1 received broadcast and
+nothing addressed to it for 60 s while it sent - its address named to the switch again (1 of 3)` -
+and counts in `dev.npuep.0.nwa.mac_heals`; frames addressed to the port within the next
+`mac_heal_quiet` seconds are another line, `receives frames addressed to it again`, and count in
+`dev.npuep.0.nwa.mac_heals_cured`. A port whose catch-all is open is not looked at, and neither is
+one that receives nothing at all, which naming its address would not change. The frames addressed to
+one station are counted for each port in `dev.npuep.0.giu.rx_ucast`, beside
+`dev.npuep.0.giu.rx_port`. 0 turns it off, at once or from the loader.
+`dev.npuep.0.nwa.mac_heal_test`, written a port's label (`Port3`), has the switch told an address
+that is not that port's - its own with the locally administered bit turned over - at the port's next
+turn of the link poll, for the heal to find and put right: the shape of #1238 made on purpose, on one
+port, for the lab.
+
+Neither has run on an XGS 136 yet; `tools/test-mac-heal.py` runs the link poll and the bring-up away
+from one.
 
 **`0x45` is what a bridge needs.** A bridge's function is to receive frames addressed to other
 machines and forward them, so a bridged front port that accepts only its own address forwards
