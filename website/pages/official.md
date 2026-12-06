@@ -97,8 +97,9 @@ openssl pkeyutl -verify -pubin -inkey xgs-release-key-13ed7f86.pub -rawin -in re
 OpenSSL answers "Signature Verified Successfully". A plugin's release is checked the same way, from
 its own repository.
 
-GitHub signs as well. A release of os-xgs-npu cannot be changed once it is published, and GitHub signs
-which commit it names; a plugin's package is a file of its release, in the plugin's own repository:
+GitHub signs as well. A release of os-xgs-npu since 0.1.0-alpha.15 cannot be changed once it is
+published, and GitHub signs which commit it names; a plugin's package is a file of its release, in the
+plugin's own repository:
 
 ```sh
 gh release verify v0.2.0-alpha.3 -R AbdelmonemAwad/os-xgs-npu
@@ -109,8 +110,9 @@ gh release verify-asset v1.0.9 os-frontpanel-1.0.9.pkg -R AbdelmonemAwad/os-fron
 
 - The copyright notice, LICENSE or NOTICE is missing, or carries another name.
 - A version number that no official release has.
-- A release from 2026-11-07 on with no `release.json.sig`, a ready-made image with no SHA256SUMS, or
-  an image with no attestation.
+- A release of os-xgs-npu or of a plugin, from 2026-11-07 on, with no `release.json.sig` (the
+  library of driver modules among os-xgs-npu's releases carries its own, `modules.json.sig`), a
+  ready-made image with no SHA256SUMS, or an image with no attestation.
 - It asks you to add a key to the appliance's release keys, or to turn off a signature check.
 - Claims with no measurement page behind them.
 
