@@ -1817,37 +1817,28 @@ npuflow_nhop_put(struct npuflow_softc *sc, int idx)
  * host made it under - the OCTEON TX driver's octep_rpc_conn_reclaim. The far side marks it
  * reclaimed, and its microflows then hand every frame to the host again, where pf decides. A
  * revision that no longer matches - the index made again since - is refused there, so a late one
- * cannot take out the connection that followed. Posted on the high ring: nothing reads the answer.
+ * cannot take out the connection that followed.
  *
  * Before 2026-10-18 this was two MFLOW_INVALIDATEs of invalidation type 0, by microflow. The far
  * side's handler has no such type - it invalidates by interface, by address or by revision - and
  * refused every one ("invalid mflow invalidate type 0" on the coprocessor's console), so nothing
  * was ever taken out: a connection whose pf state was killed went on through the coprocessor at
- * the line's rate. No lock held.
+ * the line's rate.
+ *
+ * Waited for, and its answer read: it starts with the fast path's struct usfp_tcp_seq, which the
+ * take-back gives to pf for a connection whose window was checked in hardware (issue #679), and
+ * ends with the slot's running totals at the reclaim (issue #1189, read for such connections).
+ * Until 2026-12 a take-out with no window to give posted it on the high ring and read nothing, and
+ * what the fast path counted after the slot's last statistics message went to the next connection
+ * to hold the slot (issue #1234); npuflow_takeout_how waits for every one now. Returns 0 with the
+ * NPUFLOW_TCP_SEQ_LEN bytes in seq, or an errno - and then the connection has been taken out or
+ * not as the far side decided, and pf's states stay sloppy. And when tot is not NULL and the
+ * answer carried them, the slot's totals after the window (NPUFLOW_RECLAIM_OFF_TOTALS, 16 bytes)
+ * in tot, *got 1. No lock held.
  */
 /* Reclaims that did not go through - no channel, or no answer; npuflow_detach says how many (#780). */
 static volatile u_int npuflow_reclaim_unsent;
 
-static void
-npuflow_conn_reclaim(uint32_t ci, uint32_t conn_rev)
-{
-	uint8_t pl[8];
-
-	memset(pl, 0, sizeof(pl));
-	le32enc(pl + 0, ci);
-	le16enc(pl + 4, (uint16_t)conn_rev);
-	if (npurpc_send_posted(RPC_CMD_CONN_RECLAIM_FP, pl, sizeof(pl)) < 0)
-		atomic_add_int(&npuflow_reclaim_unsent, 1);
-}
-
-/*
- * The same command waited for, for a connection whose window was checked in hardware (issue #679):
- * the answer starts with the fast path's struct usfp_tcp_seq, which the take-back gives to pf.
- * Returns 0 with the NPUFLOW_TCP_SEQ_LEN bytes in seq, or an errno - and then the connection has
- * been taken out or not as the far side decided, and pf's states stay sloppy. And when tot is not
- * NULL and the answer carried them, the slot's totals after the window (NPUFLOW_RECLAIM_OFF_TOTALS,
- * 16 bytes) in tot, *got 1 (issue #1189). No lock held.
- */
 static int
 npuflow_conn_reclaim_seq(uint32_t ci, uint32_t conn_rev, uint8_t *seq, uint8_t *tot, int *got)
 {
@@ -3165,8 +3156,9 @@ npuflow_takeout(struct npuflow_softc *sc, int ci)
 }
 
 /*
- * invalidate 0 frees the indices and sends nothing: for a connection the fast path has already
- * given back, which a remake follows at once.
+ * invalidate 0 is a connection the fast path has already given back, which a remake follows at
+ * once: until 2026-12 its indices were freed and nothing was sent; it is reclaimed now, for the
+ * slot's totals in the answer (below).
  *
  * A connection whose window was checked in hardware is reclaimed and waited for, and the fast
  * path's numbers go to pf's states, their sloppy mark cleared (npuep_pf_handback; issue #679) -
@@ -3175,7 +3167,7 @@ npuflow_takeout(struct npuflow_softc *sc, int ci)
  * have given it back without this host knowing yet - whose frames have been reaching the host past
  * those numbers, nor one the fast path saw closing: those stay sloppy, and are counted kept.
  * flow.tcp_last says which, for the last one. NPUFLOW_TAKEOUT_GONE is a connection whose pf state
- * has gone: there is nobody to give the window to, and it is reclaimed as before, posted.
+ * has gone: there is nobody to give the window to, and it is reclaimed with the rest (below).
  */
 #define	NPUFLOW_TAKEOUT_GONE	2
 static void
@@ -3195,9 +3187,8 @@ npuflow_takeout_how(struct npuflow_softc *sc, int ci, int invalidate)
 	 * (invalidate 0), and a connection whose pf states have gone has nobody to give it to. Given
 	 * as a difference, so a second call gives nothing twice. Measured on the XGS 136, 2026-11-18:
 	 * a stream released by hand at its third second missed about a second of its bytes in pf.
-	 * What moved after the slot's last message comes from the reclaim's answer below, when the
-	 * reclaim is waited for (npuflow_tail); one only posted leaves it in the slot, for the next
-	 * connection to hold it.
+	 * What moved after the slot's last message comes from the reclaim's answer below
+	 * (npuflow_tail), every reclaim being waited for since 2026-12 (issue #1234).
 	 */
 	if (invalidate == 1) {
 		CURVNET_SET_QUIET(vnet0);
@@ -3265,8 +3256,24 @@ npuflow_takeout_how(struct npuflow_softc *sc, int ci, int invalidate)
 			    "%s\n", ci, why);
 		FLOW_UNLOCK(sc);
 	} else {
-		if (invalidate)
-			npuflow_conn_reclaim((uint32_t)ci, rev);
+		/*
+		 * Reclaimed and waited for too, for the slot's totals in the answer (issue #1234):
+		 * a connection whose window is not checked, one whose pf state has gone, and one
+		 * the fast path has given back (invalidate 0) - held RECLAIM_PENDING there, or
+		 * still valid with a microflow timed out, as npuflow_letgo says, and answered as
+		 * any other; one the far side no longer holds under this revision is refused, and
+		 * nothing is read. Until 2026-12 the first two were posted on the high ring and the
+		 * third had no command at all, and each left what the fast path counted after the
+		 * slot's last statistics message in the slot, for its next message to give to the
+		 * next connection to hold it: a short connection that followed another was counted
+		 * a little over its payload, and the one before it a little under. A command waited
+		 * for where one was posted, or none was sent: 27 microseconds a connection against
+		 * 8 posted, measured with a thousand taken out in one sweep
+		 * (docs/measurements/xgs136-hardware-2026-10-18.md), and under sc->sx, not
+		 * FLOW_LOCK.
+		 */
+		if (npuflow_conn_reclaim_seq((uint32_t)ci, rev, seq, tot, &got) == 0 && got)
+			npuflow_tail(sc, ci, tup, luid, lu_side, tot);
 		if (tcp_on && invalidate != NPUFLOW_TAKEOUT_GONE) {
 			sc->tcp_kept++;
 			FLOW_LOCK(sc);
@@ -4234,11 +4241,11 @@ npuflow_revive(struct npuflow_softc *sc, int ci)
  *   issue 717, which kept a stream whose data comes from the far side with the host for most of
  *   its length - its losses give it back in runs of duplicate acknowledgements, each run a streak,
  *   each streak a wait doubled. The XGS 3300 measured the same rule and found it no help.
- * - Under a new identity, or at a streak's end with flow.revive_hold 1: taken out
- *   without a command - the fast path has given it back already - and made again from the
- *   identities its frames now carry - at once if it had been in hardware a while, and if it was
- *   given back soon after it was made, only once a wait is over, doubling each time; it is with
- *   the host meanwhile, and npuflow_automake makes it when the wait ends.
+ * - Under a new identity, or at a streak's end with flow.revive_hold 1: taken out - the fast path
+ *   has given it back already, and the reclaim only reads the slot's totals (issue #1234) - and
+ *   made again from the identities its frames now carry - at once if it had been in hardware a
+ *   while, and if it was given back soon after it was made, only once a wait is over, doubling each
+ *   time; it is with the host meanwhile, and npuflow_automake makes it when the wait ends.
  * - Ending, its last frame a FIN or a RST: left to pf, whose keepalive takes it out.
  * Under sc->sx, inside curvnet.
  */
