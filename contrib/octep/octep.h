@@ -3861,7 +3861,8 @@ struct octep_softc {
 	uint64_t		 ipsec_install_us;	/* the last outbound install, gate to settled */
 	uint64_t		 ipsec_settle_us;	/* of that, from the swap to settled */
 	uint64_t		 ipsec_sa_let_go;	/* installs given up: cloned or let go meanwhile */
-	uint64_t		 ipsec_sa_refused;
+	uint64_t		 ipsec_sa_refused;	/* declined by the association's own port */
+	uint64_t		 ipsec_sa_other_port;	/* offered to a port that owns neither end */
 	int			 ipsec_esn_decrypt;	/* take an arriving ESN association: 1 unless hw.octep.ipsec_esn_decrypt=0 */
 	uint64_t		 ipsec_esn_refused;	/* arriving ESN associations left to the kernel */
 	uint64_t		 ipsec_sa_failed;

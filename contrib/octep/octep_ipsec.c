@@ -449,12 +449,28 @@ octep_ipsec_sa_newkey(if_t ifp, void *savp, u_int drv_spi, void **privp)
 	*privp = NULL;
 	if (dif == NULL || (sc = dif->sc) == NULL)
 		return (EOPNOTSUPP);
+	saidx = &sav->sah->saidx;
+	/*
+	 * Whose it is, first. The kernel offers every association to every front port in turn
+	 * (ipsec_offload.c, ipsec_accel_sa_newkey_act), and every port but the one that owns an end
+	 * declines it: on an XGS 3300, eleven offers of every twelve, or fifteen of sixteen with an
+	 * expansion module of four ports. Those are not refusals: the association was never that
+	 * port's. They are counted on their own in sa_other_port, and sa_refused counts only what an
+	 * association's own port declined, once for each association. Until 2026-12-07 this test came
+	 * after the gate and the shape checks, and sa_refused rose by fifteen for each association
+	 * installed on the second XGS 3300, which has that module (measured 2026-12-02: 150, 180, 210,
+	 * 240 and 300 at 10, 12, 14, 16 and 20 installed). The XGS 136's driver never counted them.
+	 */
+	dir = octep_ipsec_direction(ifp, saidx);
+	if (dir < 0) {
+		sc->ipsec_sa_other_port++;
+		return (EOPNOTSUPP);
+	}
 	/* The gate; and a coprocessor whose RPC facility is not up cannot be given anything. */
 	if (sc->ipsec_on == 0 || sc->rpc_ready == 0) {
 		sc->ipsec_sa_refused++;
 		return (EOPNOTSUPP);
 	}
-	saidx = &sav->sah->saidx;
 
 	/*
 	 * What the coprocessor can take, as the vendor's own host checks it: tunnel-mode ESP over
@@ -523,11 +539,6 @@ octep_ipsec_sa_newkey(if_t ifp, void *savp, u_int drv_spi, void **privp)
 		return (EOPNOTSUPP);
 	}
 	if (keylen != 16 && keylen != 24 && keylen != 32) {
-		sc->ipsec_sa_refused++;
-		return (EOPNOTSUPP);
-	}
-	dir = octep_ipsec_direction(ifp, saidx);
-	if (dir < 0) {
 		sc->ipsec_sa_refused++;
 		return (EOPNOTSUPP);
 	}
@@ -2487,8 +2498,14 @@ octep_ipsec_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    CTLFLAG_RD, &sc->ipsec_sa_installed, 0, "associations the coprocessor took");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "sa_refused",
 	    CTLFLAG_RD, &sc->ipsec_sa_refused, 0,
-	    "offers declined: the gate off, another interface's association, or a shape the engine "
-	    "does not take");
+	    "associations declined by the port that owns one of their ends, once for each "
+	    "association: the gate off, a shape the engine does not take, or a far end reached by "
+	    "another port or a VLAN");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "sa_other_port",
+	    CTLFLAG_RD, &sc->ipsec_sa_other_port, 0,
+	    "offers made to a port that owns neither end of the association. The kernel offers each "
+	    "association to every front port, so this rises by one for every port but the "
+	    "association's own. These are not refusals and are not counted in sa_refused");
 	SYSCTL_ADD_INT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "esn_decrypt",
 	    CTLFLAG_RW, &sc->ipsec_esn_decrypt, 0,
 	    "1, the default, takes an arriving association with extended sequence numbers onto the "

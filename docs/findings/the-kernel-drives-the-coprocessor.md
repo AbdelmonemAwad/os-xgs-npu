@@ -62,8 +62,10 @@ octep0: ipsec: inbound association spi 0xc8d6cd31 on oxp3: coprocessor index 1, 
 octep0: ipsec: outbound association spi 0xc1258677 on oxp3: coprocessor index 2, handle 3, rev 2, drv_spi 18
 ```
 
-`dev.octep.0.ipsec.table` prints them; `sa_refused` climbs by 22 per tunnel, which is the other eleven
-interfaces declining. An association installed while the gate was off is not offered again until it
+`dev.octep.0.ipsec.table` prints them; `sa_refused` climbed by 22 per tunnel, which is the other eleven
+interfaces declining. Since 2026-12-07 those offers are counted in `sa_other_port`, and `sa_refused`
+counts only what an association's own port declined, once for each association, as the XGS 136's
+driver always has. An association installed while the gate was off is not offered again until it
 is re-established.
 
 ## Inbound: the frame arrives decrypted, and the kernel would drop it
@@ -203,7 +205,8 @@ checks.
 |---|---|
 | `ipsec.on` | the gate; re-establish the tunnel after turning it on. Since that evening it is also the loader tunable `hw.octep.ipsec_on`, which is on before any tunnel is |
 | `ipsec.table` | every mirrored association: index, handle, direction, SPI, outer addresses, interface, the engine's last counts |
-| `sa_installed`, `sa_refused`, `sa_failed`, `sa_full`, `sa_removed` | the offers |
+| `sa_installed`, `sa_refused`, `sa_failed`, `sa_full`, `sa_removed` | the offers to the port that owns an end of the association |
+| `sa_other_port` | the offers to every other port, which are not refusals (since 2026-12-07) |
 | `rx_done`, `rx_nosa`, `rx_nokey`, `rx_bad`, `rx_v6`, `rx_noenc`, `rx_blocked`, `rx_queuefail` | decrypted frames, and why one did not reach IP |
 | ~~`fwd_diverted`, `fwd_host`, `fwd_blocked`, `fwd_nomem`~~ | the forward hook's decisions; gone with the hook. `out_taken`, `out_orig`, `out_needfrag`, `out_fragmented`, `out_nonhop`, `out_drop` replace them |
 | `tx_encrypt`, `tx_nosa`, `tx_bypass`, `tx_toobig` | the transmit path's reading of the kernel's tag |
