@@ -150,6 +150,45 @@ Two of them reach the switch rather than the port, and that is the part worth kn
 been told belongs to that port, so until the address is sent the port receives broadcast and
 nothing else - which looks like a working port until something tries to talk to it directly.
 
+**And it is named again whenever the port's carrier comes up**
+([#1165](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1165)): a port the agent takes down and
+up can come back with its own-address entry closed, and naming the same address again opens it. Since
+[#1238](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1238) - a boot of the XGS 136 in which F1
+answered ARP and nothing else for 12 h 43 min, pf seeing none of the frames sent to it, until a
+reboot - that holds for a port that already answers up when it is brought up too: it is read as down
+there (`npunwa_bring_up`), so that the link poll's first look says it came up, the stack is told its
+link and its address is named again. Before, such a port was taken as known to be up: its first look
+saw no change, the stack was never told - which `ifconfig` shows as `no carrier` - and its address was
+told once, a moment after the port was commanded up. Whether F1 went that way in the boot of #1238 is
+not known yet: what was read of that boot's log stops at its 51st second, a second after its ports
+were brought up.
+
+**And when a port receives broadcast and nothing addressed to it while it sends.** Also since #1238,
+`dev.npuep.0.nwa.mac_heal`, 1 by default: a port that, for `dev.npuep.0.nwa.mac_heal_quiet` seconds
+(60 by default, 10 at the least), has received broadcast or multicast and nothing addressed to it
+while it sent two frames or more to one station has its address named to the switch again
+(`npunwa_heal_look`) - at most three times while its carrier stays up, so that a port whose peer
+never answers by address is named three times and left; a cure does not give the three back, and a
+carrier up does. Each naming is a line in the system log - `nwa: PortF1 received broadcast and
+nothing addressed to it for 60 s while it sent - its address named to the switch again (1 of 3)` -
+and counts in `dev.npuep.0.nwa.mac_heals`; frames addressed to the port within the next
+`mac_heal_quiet` seconds are another line, `receives frames addressed to it again`, and count in
+`dev.npuep.0.nwa.mac_heals_cured`. A port whose catch-all is open is not looked at, and neither is
+one that receives nothing at all, which naming its address would not change. The frames addressed to
+one station are counted for each port in `dev.npuep.0.giu.rx_ucast`, beside
+`dev.npuep.0.giu.rx_port`; the frames the coprocessor forwarded in by itself count as addressed to
+the port too (`npugiu_port_traffic`), since a connection in hardware reached it by the port's
+address. Its interface's output holds the frames forwarded out (`flow.lif_apply`), so without them a
+port whose connections are all in hardware would seem to send and receive nothing addressed to it.
+0 turns it off, at once or from the loader.
+`dev.npuep.0.nwa.mac_heal_test`, written a port's label (`Port3`), has the switch told an address
+that is not that port's - its own with the locally administered bit turned over - at the port's next
+turn of the link poll, for the heal to find and put right: the shape of #1238 made on purpose, on one
+port, for the lab.
+
+Neither has run on an XGS 136 yet; `tools/test-mac-heal.py` runs the link poll and the bring-up away
+from one.
+
 **`0x45` is what a bridge needs.** A bridge's function is to receive frames addressed to other
 machines and forward them, so a bridged front port that accepts only its own address forwards
 broadcast and nothing else. Measured on a loopback between two front ports, with frames addressed
