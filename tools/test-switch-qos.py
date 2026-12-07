@@ -39,6 +39,9 @@ and that only 0x88 or 0x8c, no TCAM entry but 3 and 255 ever flushed or loaded. 
     state what it could not; a boot with no settings file only puts back;
   - a load that does not read back as written is flushed in its own session, and a run during which
     the vendor's entries change is not kept;
+  - why a run did not do what it set out to is in the system log as well as on stderr, with what a step
+    read back, and at boot each failed try with its number (#1239); a get-next answer read wrong once
+    is read again, and one that never reads the same before the writes lets nothing be written;
   - port 0's pause: with weights, turned off after them - 0x9088, read back 0x1088 - and only over
     the 0x8c the coprocessor leaves, any other value refusing the run before a write; put back first,
     0x908c, when the weights go; left as found by strict classes; kept in the state, a run cut before
@@ -91,7 +94,9 @@ import switch_qos as sq  # noqa: E402
 # operation between two of ours would leave it; "tmix0.<entry>" and "tmix1.<entry>": a load of page 0
 # lands with a word in octet 0's register (0x06), of page 1 in octet 22's (0x02) - registers the
 # seven compared before 2026-11-30 left out; "agent": every load also changes the vendor's entry 4, as
-# the agent arming a port would.
+# the agent arming a port would; "nextodd.<entry>" holding K: the Kth get-next after that entry
+# answers 15, as one census did on 2026-11-30 (#1239), "nextflip.<entry>": every other one does - each
+# counted in "nexts.<entry>".
 FAKE_MVSW = r'''#!/bin/sh
 D=${FAKE_SW:?}
 [ "$1" = 0 ] && [ "$2" = 2 ] || { echo "usage"; exit 1; }
@@ -129,6 +134,11 @@ write)
 		   fi ;;
 		4) nx=$(ls "$D" | sed -n 's/^t\.\([0-9]*\)\.0\.2$/\1/p' | sort -n | while read x; do
 			[ "$x" -gt $e ] && [ "$(get t.$x.0.2)" != 0x00ff ] && { echo $x; break; }; done)
+		   if [ -f "$D/nextodd.$e" ] || [ -f "$D/nextflip.$e" ]; then
+			k=$(( $(cat "$D/nexts.$e" 2>/dev/null || echo 0) + 1 )); echo $k > "$D/nexts.$e"
+			{ [ -f "$D/nextodd.$e" ] && [ $k -eq $(cat "$D/nextodd.$e") ]; } ||
+			    { [ -f "$D/nextflip.$e" ] && [ $(( k % 2 )) -eq 1 ]; } && nx=15
+		   fi
 		   e=${nx:-255} ;;
 		5) for g in $(seq 2 27); do d=0x0000; [ $pg -eq 0 ] && [ $g -eq 2 ] && d=0x00ff; set_ r.31.$g $(get t.$e.$pg.$g $d); done ;;
 		esac
@@ -349,6 +359,10 @@ class Words(unittest.TestCase):
         self.assertEqual(sq.census_moved(before, dict(before, **{'4k2': '0xff10'}), False), ['4k2 0xff02 -> 0xff10'])
         self.assertTrue(sq.census_moved(before, dict(before, next3='5'), False))
         self.assertTrue(sq.census_moved(before, dict(before, **{'0k1': 'bad'}), False))
+        # a get-next answer: two operations in a row that agree (#1239), the same helper for both
+        census = sq.census_cmds('b')
+        self.assertIn(' echo bn2=$(gn 0xc002); echo bn3=$(gn 0xc003);', census)
+        self.assertEqual(census.count('gn(){'), 1)
 
     def test_writes_on_the_xgs_3300_alone(self):
         self.assertEqual(sq.writable('AMDA0202-0004', 'octeontx', {'Port1': 1}), '')
@@ -829,6 +843,9 @@ class Chip(unittest.TestCase):
         self.want({'classes': [{'dscp': 46, 'queue': 7}], 'scheduling': {'*': 0}, 'weights': list(range(8))})
         self.assertEqual(self.run_q('apply'), 1)
         self.assertIn('not read back as written: port 0 pause off', self.err)
+        # the reason in the system log too, with what was read (#1239)
+        self.assertIn('switch-qos: not read back as written: port 0 pause off (no pause frames to the coprocessor) - '
+                      'reads 0x008c', self.syslog())
         self.all_as_found()
         self.assertIsNone(self.kept())
         self.assertIn('was put back as found', self.syslog())
@@ -1097,6 +1114,10 @@ class Chip(unittest.TestCase):
             load = log.index((31, 0, 0xb003))
             self.assertIn((31, 0, 0xa003), log[load:], 'not flushed after the load (%s)' % mix)
             self.assertIn('not read back as written: entry 3', self.err)
+            # and in the system log, with what the load's own session did (#1239)
+            self.assertIn('switch-qos: not read back as written: entry 3: DSCP 46 mask 0x3f -> queue 7 - a register '
+                          'did not read as written in its own session, and the entry was flushed there, reads free',
+                          self.syslog())
             self.all_as_found()
             self.assertEqual([f for f in os.listdir(self.sw) if f.startswith('t.3.')], [], mix)
             self.assertIsNone(self.kept())
@@ -1110,6 +1131,52 @@ class Chip(unittest.TestCase):
         self.assertIn('the vendor\'s TCAM entries changed during a run', self.syslog())
         self.all_as_found()
         self.assertIsNone(self.kept())
+
+    def test_a_get_next_answer_read_wrong_once_is_read_again(self):
+        # on the second XGS 3300 on 2026-11-30 one census read "get-next after 2: 15" where three later
+        # reads gave 3 (#1239). Here the Kth get-next after 2 of the run answers 15: whichever it is, the
+        # answer counts only once two operations in a row agree, and the class is set. Until 2026-12-07
+        # one operation's answer was taken, and with K 2 the read after the writes made the run look moved.
+        for k in range(1, 7):
+            # clear removes the settings file: written again each time
+            self.want(self.ONE)
+            self.flag('nextodd.2', '%d\n' % k)
+            self.unflag('nexts.2')
+            self.assertEqual(self.run_q('apply'), 0, (k, self.err))
+            self.assertEqual(self.entry(3)[1], self.EF3, k)
+            self.assertEqual(self.run_q('clear'), 0, (k, self.err))
+            self.all_as_found()
+        self.unflag('nextodd.2', 'nexts.2')
+
+    def test_a_census_that_never_reads_the_same_writes_nothing(self):
+        # every other get-next after 3 answers 15: no two in a row agree, the answer is "bad" before the
+        # writes, and a run that sets writes nothing - the next run, a boot's next try, reads it again
+        self.flag('nextflip.3')
+        self.want(self.ONE)
+        self.assertEqual(self.run_q('apply'), 1)
+        self.assertIn('did not read the same before the writes (next3): nothing written', self.err)
+        self.assertIn('switch-qos: the vendor\'s TCAM entries around ours did not read the same before the writes '
+                      '(next3)', self.syslog())
+        self.assertEqual(self.changes(), [])
+        self.assertIsNone(self.kept())
+        self.unflag('nextflip.3', 'nexts.3')
+        self.assertEqual(self.run_q('apply'), 0, self.err)
+        self.assertEqual(self.entry(3)[1], self.EF3)
+
+    def test_each_failed_boot_try_and_its_reason_logged(self):
+        # the boot hook runs reapply under daemon -f, which drops stderr: each try that fails says why
+        # in the system log, and its number (#1239)
+        self.env['XGS_SWITCH_QOS_BOOT_TRIES'] = '2'
+        self.flag('tmix.3')
+        self.want(self.ONE)
+        self.assertEqual(self.run_q('reapply', '--boot'), 1)
+        log = self.syslog()
+        self.assertEqual(log.count('switch-qos: not read back as written: entry 3: DSCP 46 mask 0x3f -> queue 7'), 2)
+        self.assertIn('switch-qos: try 1 of 2 after the coprocessor boot did not set it (exit 1); the next in 0 s', log)
+        self.assertNotIn('try 2 of 2', log)
+        self.assertIn('switch-qos: not set again after the coprocessor boot (2 tries)', log)
+        self.all_as_found()
+        self.unflag('tmix.3')
 
     def test_check_reads_the_entries_and_the_mode_again(self):
         self.assertEqual(self.run_q('check', '--json'), 0, self.err)
