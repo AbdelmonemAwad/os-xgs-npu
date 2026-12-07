@@ -454,6 +454,38 @@ class ReporterTest(unittest.TestCase):
         self.write(self.log, self.line(13, 'kernel', '[228] npuep0: giu: PF_DISABLE failed (60)'), 'a')
         self.assertEqual(self.collect()['found'], 1)
 
+    def test_a_duplicate_address_on_the_owner_s_network_is_not_a_driver_problem(self):
+        # 2026-12-01 to 12-07, an XGS 107W: FreeBSD's neighbour discovery logs a duplicate under the
+        # port's name at error level, and these three lines went out as the driver's (#1246). Another
+        # device on that network holds the address; the lab's XGS 136 gave the same lines only when one did.
+        self.write(self.log, self.line(11, 'fanctl', 'restore failed before install'), 'a')
+        self.assertEqual(self.collect()['found'], 0)
+        self.write(self.log, ''.join([
+            self.line(13, 'kernel', '<3>[2401] npup1: DAD detected duplicate IPv6 address 2001:db8:1::1: '
+                                    'NS in/out/loopback=0/1/0, NA in=1'),
+            self.line(13, 'kernel', '<3>[2401] npup1: DAD complete for 2001:db8:1::1 - duplicate found'),
+            self.line(13, 'kernel', '<3>[2401] npup1: manual intervention required'),
+            self.line(13, 'kernel', '<3>[2402] oxp3: DAD detected duplicate IPv6 address fd00:0:0:1::1: '
+                                    'NS in/out/loopback=1/1/0, NA in=0'),
+            self.line(13, 'kernel', '<3>[2402] oxp3: DAD complete for fd00:0:0:1::1 - duplicate found'),
+            self.line(13, 'kernel', '<3>[2402] oxp3: manual intervention required'),
+        ]), 'a')
+        self.assertEqual(self.collect()['found'], 0)
+        # a link-local one is still reported: two ports or two boxes share a hardware address
+        self.write(self.log, ''.join([
+            self.line(13, 'kernel', '<3>[2500] npup2: DAD detected duplicate IPv6 address fe80:3::1: '
+                                    'NS in/out/loopback=0/1/0, NA in=1'),
+            self.line(13, 'kernel', '<3>[2500] npup2: DAD complete for fe80:3::1 - duplicate found'),
+            self.line(13, 'kernel', '<3>[2500] npup2: manual intervention required'),
+            self.line(13, 'kernel', '<3>[2500] npup2: possible hardware address duplication detected, disable IPv6'),
+        ]), 'a')
+        self.assertEqual(self.collect()['found'], 1)
+        # and "manual intervention required" with no duplicate of the owner's network before it is a
+        # port line at error level, as before
+        self.write(self.log, self.line(13, 'kernel', '<3>[2600] npup5: manual intervention required',
+                                       when='2026-10-17T08:41:00+00:00'), 'a')
+        self.assertEqual(self.collect()['found'], 1)
+
     def test_a_slow_dev_ready_is_said_not_reported(self):
         # npuep waits up to thirty seconds for the GIU's DEV_READY and says how long it took when that
         # was more than ten (#1181): a coprocessor slowing down, not yet a failure. Running past the
