@@ -159,7 +159,7 @@ npuep_pf_present(void)
 {
 	struct npuep_pf_hunt h;
 
-	if (npuep_pf_keyhash_sym != NULL)
+	if (atomic_load_acq_ptr((volatile uintptr_t *)&npuep_pf_keyhash_sym) != 0)
 		return (true);
 	if (npuep_pf_tried)
 		return (false);
@@ -177,7 +177,12 @@ npuep_pf_present(void)
 		npuep_pf_hashseed_sym = h.hashseed;
 		npuep_pfsync_sym = h.sync;
 		npuep_pf_tagname2tag = (npuep_pf_tagname2tag_t *)h.tagname2tag;
-		npuep_pf_keyhash_sym = h.keyhash;
+		/*
+		 * Last, and released: a caller that sees the rows has the mask and the seed. Two
+		 * callers can resolve at once; they store the same addresses.
+		 */
+		atomic_store_rel_ptr((volatile uintptr_t *)&npuep_pf_keyhash_sym,
+		    (uintptr_t)h.keyhash);
 		return (true);
 	}
 
@@ -198,7 +203,7 @@ npuep_pf_retry(void)
  *
  * pf_find_state_all (pf.c:2000) locks the first state on the key's list and drops the key's row
  * (pf.c:2039-2040) without asking the state's timeout; pf_find_state_all_exists unlocks it after
- * that through the state itself (pf.c:2069, "racy" in pf's own comment above it). The list still
+ * that through the state itself (pf.c:2075, "racy" in pf's own comment above it). The list still
  * holds a state pf_remove_state is taking apart: that marks it PFTM_UNLINKED and unlocks its id
  * row (pf.c:2856, 2863), then pf_detach_state waits for the key's row (pf.c:1614), the row the
  * lookup holds. Once the lookup lets the row go, the remover takes the state off its keys and frees
@@ -231,10 +236,15 @@ npuep_pf_walk(const struct pf_state_key_cmp *key, u_int dir, int lock, int *dyin
 	struct pf_keyhash *rows, *kh;
 	struct pf_state_key *sk;
 	struct pf_kstate *s = NULL;
+	uintptr_t sym;
 	uint32_t h;
 	int idx, passed = 0;
 
-	rows = *(struct pf_keyhash **)(curvnet->vnet_data_base + (uintptr_t)npuep_pf_keyhash_sym);
+	/* npuep_pf_present stores it last: once it is seen, the mask and the seed are there */
+	sym = atomic_load_acq_ptr((volatile uintptr_t *)&npuep_pf_keyhash_sym);
+	if (sym == 0)
+		return (NULL);
+	rows = *(struct pf_keyhash **)(curvnet->vnet_data_base + sym);
 	if (rows == NULL)
 		return (NULL);
 	/* pf_hashkey (pf.c:719) */
