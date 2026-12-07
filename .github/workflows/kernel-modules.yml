@@ -20,11 +20,12 @@ name: kernel-modules
 #   - build, a kernel a job, on FreeBSD: OPNsense's sys/ at the kernel's own commit, each driver built
 #     from what install.sh would lay down and stamped with the version line - read again here with
 #     FreeBSD's own strings, and the job fails if it differs from the plan's;
-#   - publish: a new library, a draft pre-release tagged modules-<UTC time> - the project's releases
-#     are immutable, a published one takes no file more, so a library is never changed, only followed
-#     by the next - holding modules.json (its tag; each kernel: its version line, archive, size,
-#     SHA-256 and the digest of the driver sources it was built from) and every archive it names,
-#     the ones kept from the library before carried over. The signing repository signs it as it signs
+#   - publish: a new library, a draft pre-release tagged modules-<UTC time> on the commit of the release
+#     its driver sources come from - the project's releases are immutable, a published one takes no
+#     file more, so a library is never changed, only followed by the next - holding modules.json (its
+#     tag; each kernel: its version line, archive, size, SHA-256 and the digest of the driver sources
+#     it was built from) and every archive it names, the ones kept from the library before carried
+#     over. The signing repository signs it as it signs
 #     a release (sign.sh: modules.json.sig, the release key) and publishes it, never the latest; an
 #     appliance reads the newest published one, and the libraries before the last two are deleted.
 #     The image builder looks for a new kernel in it by itself (release-images.yml).
@@ -208,8 +209,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS: ${{ needs.plan.outputs.previous }}
           TAG: ${{ needs.plan.outputs.tag }}
+          REF: ${{ needs.plan.outputs.ref }}
         run: |
           set -eu
+          # The library's tag goes on the commit of the release it was built from, not on the run's own:
+          # a run on the schedule has main's head, and every build before 0.2.0-alpha.3 installs the
+          # newest release of any tag - a library on main past a release would have them install main.
+          printf '%s' "${REF}" | grep -Eq '^v[0-9][0-9A-Za-z.+-]{0,62}$' || { echo "not a release tag: ${REF}"; exit 1; }
+          commit=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${REF}" --jq .sha)
+          printf '%s' "${commit}" | grep -Eq '^[0-9a-f]{40}$' || { echo "no commit for ${REF}: ${commit}"; exit 1; }
+          echo "the library goes on ${REF}'s commit ${commit}"
           mkdir -p built
           find artifacts -name 'modules-*.tar.gz' -exec cp {} built/ \;
           # every build failed: the library before stays the newest, no copy of it is put up
@@ -240,7 +249,7 @@ jobs:
               echo "::warning::${old}, an old draft library, could not be deleted"
           done
           gh release create "${TAG}" "$@" modules.json --draft --prerelease --latest=false \
-            --target "${GITHUB_SHA}" --title "Kernel module library ${TAG#modules-}" \
+            --target "${commit}" --title "Kernel module library ${TAG#modules-}" \
             --notes "Prebuilt driver modules for each OPNsense kernel in the support window, signed with the release key. The appliance's kernel follower takes them; this is not a release to install."
       # Signed where every release is, with the release key, and nowhere else; published there once signed.
       - name: Start the signing of the library
