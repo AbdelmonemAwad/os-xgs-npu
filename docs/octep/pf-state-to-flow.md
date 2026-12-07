@@ -119,6 +119,22 @@ nothing, which is the right one for the invalidate path. The key passed in is co
 over `sizeof(struct pf_state_key_cmp)`, so every byte of it including the padding has to be
 initialised.
 
+**And the lock it returns does not keep the state (2026-12-07).** The lock `pf_find_state_all`
+returns holding is the state's id row, not anything inside the state. The key's list still holds a
+state that `pf_remove_state` has marked `PFTM_UNLINKED`. Its remover waits only for the key row,
+which the lookup drops before it returns. The remover then takes the state off its keys and frees
+it, and the caller is left reading freed memory. `pf_find_state_all_exists()` unlocks through the
+state after the same drop; pf's own comment above it calls it racy. Under a connection soak the
+XGS 136 panicked this way twice: once with the state taken as it came, once with its timeout asked
+the moment the lookup returned.
+
+Both drivers have since stopped calling the two lookups. `npuep_pf_get` and `octep_pf_get` walk the
+key's row themselves, as `pf_find_state_all` walks it, with pf's own key hash: `V_pf_keyhash`,
+`V_pf_hashseed` and `V_pf_hashmask`, looked up by name like the pfsync pointer. Each state is asked
+while the row is held, so a state pf is removing or has marked for purge is passed over and counted
+(`flow.pf_dying`, `dp.pf_dying`). A live state is locked before the row is let go and asked again
+under its own row.
+
 **The three options considered before this one**, kept because the reasoning is the record and
 because this one may yet fail on something:
 

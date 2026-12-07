@@ -87,4 +87,8 @@ to `FIN_WAIT` and `TIME_WAIT` as they end.
   hands it up at once.
 - `dp.closing_checked`, `flow.closing_checked`: FINs and RSTs pf judged with the fast path's numbers;
   `dp.closing_passed`, `flow.closing_passed`: those handed up without them.
+- `flow.closing_other` (npuep, since 2026-12-07): FINs and RSTs on the four numbers of a connection
+  in the table but of a newer connection on a reused port, handed up untouched for pf to judge by
+  their own state. The fast path's numbers were the old connection's, and pf dropped such a FIN as a
+  bad state.
 - pf's own `state-mismatch` (`pfctl -si`) counts the ones it refused.
