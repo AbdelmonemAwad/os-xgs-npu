@@ -86,7 +86,7 @@ class FlowsController extends ApiControllerBase
                 'nhop_orig' => $hop($f, 0),
                 'nhop_reply' => $hop($f, 1),
                 /* counted in pf: what the coprocessor counted is added to the connection's pf state */
-                'pf' => !$toPf ? 'off' : (isset($f['bytes']) ? 'counted' : 'waiting'),
+                'pf' => !$toPf ? 'off' : (isset($f['hw_bytes']) ? 'counted' : 'waiting'),
                 'id' => (string)($f['id'] ?? ''),
                 /* not shown: Return to host posts it with the index (OffloadController::releaseAction) */
                 'rev' => (string)($f['rev'] ?? ''),
@@ -102,10 +102,10 @@ class FlowsController extends ApiControllerBase
                 'age' => (string)($f['age'] ?? ''),
                 'punts' => (string)($f['punts'] ?? '0'),
                 /* what the coprocessor counted, [opener's direction, the other] */
-                'bytes' => isset($f['bytes']) ? (string)array_sum($f['bytes']) : '',
-                'bytes_orig' => isset($f['bytes']) ? (string)$f['bytes'][0] : '',
-                'bytes_reply' => isset($f['bytes']) ? (string)$f['bytes'][1] : '',
-                'packets' => isset($f['packets']) ? (string)array_sum($f['packets']) : '',
+                'bytes' => isset($f['hw_bytes']) ? (string)array_sum($f['hw_bytes']) : '',
+                'bytes_orig' => isset($f['hw_bytes']) ? (string)$f['hw_bytes'][0] : '',
+                'bytes_reply' => isset($f['hw_bytes']) ? (string)$f['hw_bytes'][1] : '',
+                'packets' => isset($f['hw_packets']) ? (string)array_sum($f['hw_packets']) : '',
             ];
         }
         return $this->searchRecordsetBase($rows);

@@ -5893,12 +5893,16 @@ npuflow_flows_entry(struct npuflow_softc *sc, struct sbuf *sb, int k, int print)
 		sbuf_printf(sb, "      tunnel   the %s direction encrypted by the fast path with "
 		    "association %u rev %u; the other with the host\n",
 		    c.sa_dir == 0 ? "original" : "reply", c.sa, c.sa_rev);
-	/* what the coprocessor counted for it, the XGS 3300's line: see npuflow_cmsg_rx */
+	/*
+	 * What the coprocessor counted for it, the XGS 3300's line: see npuflow_cmsg_rx. Its share only:
+	 * what the host forwarded before it went to hardware, and while it was given back, is in pf's
+	 * state for it (octep_dp.c, the same line, says why it is named so and not added up here).
+	 */
 	if (!c.hw_seen)
-		sbuf_cat(sb, "      counted  nothing yet\n");
+		sbuf_cat(sb, "      counted in hardware  nothing yet\n");
 	else
-		sbuf_printf(sb, "      counted  orig %ju packets %ju bytes  reply %ju packets %ju bytes"
-		    "  moved %jd s ago\n",
+		sbuf_printf(sb, "      counted in hardware  orig %ju packets %ju bytes  reply %ju packets "
+		    "%ju bytes  moved %jd s ago\n",
 		    (uintmax_t)c.hw_pkts[0], (uintmax_t)c.hw_bytes[0],
 		    (uintmax_t)c.hw_pkts[1], (uintmax_t)c.hw_bytes[1],
 		    c.hw_moved != 0 ? (intmax_t)(time_uptime - c.hw_moved) : (intmax_t)-1);
