@@ -13,6 +13,69 @@ release on an appliance you can reach before you trust it with a network you dep
 
 Nothing yet.
 
+## 0.2.0-alpha.3.1 - 2026-12-07
+
+A release for the fixes merged since 0.2.0-alpha.3, out ahead of the next gathered one.
+- **Both families, a panic:** the drivers' lookups on pf's side could read and unlock a state pf was freeing.
+  The XGS 136 panicked so twice under the connection soak on 2026-12-07 (`npuep_pf_state_read`). The lookups
+  now walk pf's key row themselves and pass over a state pf is removing (#1289).
+- **The ARMADA family (XGS 87, 107, 116, 126, 136 and 138):**
+  - a closing connection's sequence numbers no longer reach a newer connection on the same port; under the
+    soak, FIN_WAIT_1 on main had reached 1,121 (#1289);
+  - the wait for the coprocessor's DEV_READY is thirty seconds by the clock, not about ten, which an owner's
+    XGS 136r2 missed (#1290);
+  - a connection taken out of hardware gets its last counters (#1291);
+  - a front port that hears nothing addressed to it has its address named to the switch again, and a port
+    already up at bring-up is seen to come up (#1292).
+- **The OCTEON TX family (XGS 2100, 2300, 3100 and 3300):** an IPsec association offered to a port that owns neither end
+  is no longer counted as refused (#1288).
+- **Problem reports:** two more forms of MAC address are taken out (#1285), and a duplicate IPv6 address on
+  the owner's own network is no longer filed as the driver's (#1294). Switch QoS logs why a run failed
+  (#1287).
+
+npuep and octep both changed, so on every model the update takes effect at the next boot.
+
+Tried before this release, on 2026-12-07:
+- the XGS 136 (vendor version 21), 60 minutes of connection soak with the npuep main holds (#1289 and the
+  four npuep changes after it): 36,201,709 connections, 1,182,276 made in hardware, no port frozen, the
+  connection table at most 2.9 % full, the coprocessor's memory 50 % free at the start and at the end, and
+  no panic. #1289's own soak: FIN_WAIT_1 at most 45;
+- on the same box, DEV_READY came 8.5 to 9.3 s after a reset, at a cold boot and at reloads (#1290), and a
+  port made deaf by hand received again 1 s after its address was named (#1292);
+- the second XGS 3300 (vendor version 22), 30-minute soaks with octep of #1289 (21,055,723 connections) and
+  of #1293 (20,655,133 connections), no port frozen.
+
+Not tried before this release:
+- the update itself from 0.2.0-alpha.3 through XGS: Updates: it is tried on both lab appliances once the
+  release is published;
+- the owners' appliances of #1181 and #1238;
+- no A/B run against 0.2.0-alpha.3.
+
+### Fixes
+
+- reporter: a MAC after a word and a colon, and one in dotted groups, taken out as the relay takes them ([#1285](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1285))
+- Switch QoS: why a run failed goes to the system log, and a get-next answer counts when two agree ([#1287](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1287))
+- octep: sa_refused counts only what an association's own port declined ([#1288](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1288))
+- A pf state being freed is never read, and a closing connection's numbers never reach a newer one ([#1289](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1289))
+- npuep: wait up to thirty seconds for the GIU's DEV_READY, by the clock, and take the bit the last look finds ([#1290](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1290))
+- npuep: every take-out's reclaim waited for, and the slot's totals read from its answer ([#1291](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1291))
+- npuep: a front port that hears nothing addressed to it has its address named again, and one up at bring-up is seen to come up ([#1292](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1292))
+- Problem reporter: a duplicate IPv6 address on the owner's network is not the driver's ([#1294](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1294))
+
+### Improvements and additions
+
+- kernel-modules: the current series alone ([#1275](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1275))
+- labels and thanks: off pull_request_target, which GitHub now blocks in a public repository ([#1280](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1280))
+- install/verify.sh: the coprocessor family a machine does not have said for information, not counted as worth a look ([#1284](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1284))
+- Self-check kit: a part whose block rules OPNsense wrote all commented out fails its dry run ([#1286](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1286))
+- Drivers and the Flows page: the coprocessor's count named for what it counts ([#1293](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1293))
+
+### Documentation
+
+- docs: the boot fall-back and the signed module library of 0.2.0-alpha.3 ([#1277](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1277))
+- docs: seven plugins released on 2026-12-02 ([#1278](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1278))
+- CHANGELOG: 0.2.0-alpha.3's module library holds 26.7's kernels alone ([#1282](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1282))
+
 ## 0.2.0-alpha.3 - 2026-12-05
 
 A release for one fault, out ahead of the next gathered one: after an OPNsense update that brings a new
