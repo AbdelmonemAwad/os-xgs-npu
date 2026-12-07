@@ -406,6 +406,16 @@ EMAIL = re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b')
 # 2026-12-02 such a MAC went out whole, as the IPv6 address below did (#1246): a colon after it keeps it
 # whole now only when more of the token follows.
 MAC = re.compile(r'(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])(?!:[0-9A-Fa-f:])')
+# A MAC may also follow a word and a colon - "mac:02:00:00:00:53:01" - which the colon before it keeps
+# whole above, or be written as three groups of four with dots - 0200.0000.5301. Until 2026-12-07 both
+# went out whole; the relay takes them out too (#1264). These are the relay's two patterns
+# (relay/worker.js, MAC and MAC_DOTTED), taken after the IPv6 addresses, as the relay takes them: an
+# address's last six groups can read as a MAC ("2001:db8:de:ad:be:ef:00:01"), and taken first they
+# would leave the address's start behind. A run of more than six pairs stays whole, as above: a pair
+# before its colon keeps what follows unless the pair ends a word ("mac:" does, "7f:" does not).
+MAC_AFTER_WORD = re.compile(r'(?<![0-9A-Fa-f])(?<!(?<!\w)[0-9A-Fa-f]{2}[:-])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}'
+                            r'(?![0-9A-Fa-f])(?![:-][0-9A-Fa-f])')
+MAC_DOTTED = re.compile(r'(?<![0-9A-Fa-f.])(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}(?![0-9A-Fa-f])(?!\.[0-9A-Fa-f])')
 # An address may end a sentence, and a full stop after it is not a fifth part: "at 192.0.2.51." went
 # out whole when a dot after the address kept it. What keeps a longer dotted number - 1.2.3.4.5 - is
 # a digit beyond the dot, on either side. An IPv6 address may follow a word and a colon ("peer:..."),
@@ -503,6 +513,8 @@ class Scrubber:
         text = HEX_PAIRS.sub('<withheld>', text)
         text = SERIAL_NUMBER.sub(lambda m: m.group(1) + m.group(2) + '<withheld>', text)
         text = IPV6.sub(lambda m: address(m, '<ipv6>'), text)
+        text = MAC_AFTER_WORD.sub('<mac>', text)
+        text = MAC_DOTTED.sub('<mac>', text)
         text = IPV4.sub(lambda m: m.group(0) if VENDOR_BUILD.search(m.string, max(0, m.start() - 24), m.start())
                         else address(m, '<ipv4>'), text)
         text = LONG_HEX.sub('<hex>', text)

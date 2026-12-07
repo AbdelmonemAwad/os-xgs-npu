@@ -264,7 +264,8 @@ never read into a report.
 Taken out of every report before it is even stored: IPv4 and IPv6 addresses (~~loopback, unspecified and
 link-local ones say nothing about anybody and stay~~ loopback, unspecified and link-local ones stay, except
 an IPv6 link-local address made from a MAC address: it names the hardware as the MAC does, and goes as
-`<ipv6 link-local>` - corrected 2026-10-27, #844), MAC addresses, e-mail addresses, the SMBIOS
+`<ipv6 link-local>` - corrected 2026-10-27, #844), MAC addresses (pairs with colons or hyphens, or three
+groups of four with dots), e-mail addresses, the SMBIOS
 serials and UUID, the coprocessor's serials, the host name and the domain, key blocks, key fingerprints,
 and any long run of hex digits. An address that ends a sentence, or follows a word and a colon, went out
 whole until 2026-11-06 - none of the reports published before was found with one - and a serial the
@@ -273,6 +274,8 @@ build in the appliance table stays, though it reads as an address. Since 2026-12
 IPv4, IPv6, MAC and e-mail addresses out once more before it files a report
 ([relay/README.md](../relay/README.md)): each appliance runs the cleaner of its own release, and one that
 kept an IPv6 address the sentence's colon followed put an owner's address in an issue's title (#1246).
+A MAC address after a word and a colon (`mac:` and the address) and one written as three groups of four
+with dots went out of the appliance whole until 2026-12-07; the relay's cleaning takes them out as well.
 
 At most five new reports and twenty repeats a day leave one appliance, and the relay holds each
 appliance to twenty and itself to five hundred; the owner's own Send is never refused. A report the

@@ -359,6 +359,40 @@ class ReporterTest(unittest.TestCase):
         # a longer run of pairs is not a MAC, as before: a colon followed by more of the token keeps it
         self.assertNotIn('<mac>', scrub('id 02:00:00:00:53:01:7f and 02:00:00:00:53:01::'))
 
+    def test_scrubber_takes_out_a_mac_after_a_word_and_a_colon_and_a_dotted_one(self):
+        # until 2026-12-07 these went out whole and only the relay took them out (#1264); its patterns
+        scrub = self.reporter.Scrubber()
+        text = scrub('mac:02:00:00:00:53:01 port:02-00-00-00-53-02, lladdr=02:00:00:00:53:03:\n'
+                     'switch 0200.0000.5304 and 0200.0000.5305. learned on Gi0/1 from 0200.0000.5306,\n'
+                     'id:02:00:00:00:53:07; hwaddr DE:AD:BE:EF:00:08 MAC:DE:AD:BE:EF:00:09')
+        for secret in ('02:00:00:00:53', '02-00-00-00-53', '0200.0000', 'DE:AD:BE:EF'):
+            self.assertNotIn(secret, text)
+        self.assertEqual(text, 'mac:<mac> port:<mac>, lladdr=<mac>:\n'
+                               'switch <mac> and <mac>. learned on Gi0/1 from <mac>,\n'
+                               'id:<mac>; hwaddr <mac> MAC:<mac>')
+
+    def test_scrubber_takes_an_ipv6_address_whole_though_its_end_reads_as_a_mac(self):
+        # its last six groups read as a MAC: the address goes as one, its start not left behind
+        scrub = self.reporter.Scrubber()
+        text = scrub('route 2001:db8:de:ad:be:ef:00:01/64 up, peer:2001:db8:de:ad:be:ef:00:02: gone')
+        self.assertNotIn('2001:db8', text)
+        self.assertEqual(text, 'route <ipv6> up, peer:<ipv6>: gone')
+
+    def test_scrubber_keeps_what_only_looks_like_a_mac(self):
+        # times, versions, dates, a run of pairs longer than six, a PCI selector, a dotted number of
+        # other widths, IPv6 that names nobody, and the scrubber's own markers stay as they are
+        scrub = self.reporter.Scrubber()
+        for text in ('12:34:56', 'up at 08:26:18: done', '2026-12-02T12:34:56Z',
+                     '2026-12-01 12:34:56 UTC and 2026-12-02 01:02:03 UTC',
+                     'OPNsense 26.7.10p1', 'FreeBSD 15.1-RELEASE-p7', 'os-xgs-npu 0.2.0-alpha.1.3',
+                     'U-Boot in the flash 2019.10-10.21.01, not from the running copy\'s SDK 10.22.03',
+                     'id 02:00:00:00:53:01:7f', 'id:02:00:00:00:53:01:7f',
+                     'dotted 0200.0000.5301.7f00 and 200.0000.5301 and 00200.0000.5301',
+                     'vgapci0@pci0:0:2:0: class=0x030000', 'OPNsense\\Core\\Backend::configdRun()',
+                     '::1 and :: and [::1]:8080 and ::/0', 'fe80::1%npup1: NS in',
+                     '<ipv4> <ipv6> <ipv6 link-local>%pppoe0/64 <mac> <e-mail> <withheld>'):
+            self.assertEqual(scrub(text), text)
+
     def test_scrubber_keeps_the_vendor_build_under_the_bundle_s_keys(self):
         # An XGS 87's support bundle had <ipv4> for its vendor build in system.json and coprocessor.json
         # (2026-11-21): the keys say what it is, as the table's words do.
