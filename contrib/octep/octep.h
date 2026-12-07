@@ -2567,6 +2567,7 @@ void	octep_ipsec_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx
 
 bool	octep_pf_present(void);
 void	octep_pf_retry(void);
+extern u_long	octep_pf_dying;	/* dp.pf_dying: octep_pf.c's octep_pf_get */
 int	octep_pf_state_exists(const struct octep_pf_tuple *, int, int *);
 int	octep_pf_state_read(const struct octep_pf_tuple *, struct octep_pf_state *);
 int	octep_pf_tag_id(const char *, uint16_t *);

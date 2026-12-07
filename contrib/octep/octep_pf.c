@@ -181,6 +181,53 @@ octep_pf_retry(void)
 }
 
 /*
+ * pf_find_state_all, and the state only while pf has not begun to take it apart.
+ *
+ * pf_find_state_all locks the first state on the key's list and drops the key's row without asking
+ * the state's timeout (sys/netpfil/pf/pf.c:2037-2041, FreeBSD releng/15.1, as every pf.c line
+ * here). pf_find_state, pf's own lookup for a packet, asks it at once (pf.c:1929), because the list
+ * still holds a state pf_remove_state is taking apart: that marks it PFTM_UNLINKED and unlocks its
+ * id row (pf.c:2856, 2863) before pf_detach_state takes it off its keys (pf.c:1614), which waits
+ * for the key row the lookup holds - and once it has it, the state is freed (pf_release_staten,
+ * pf.c:2870; uma_zfree at 2899) without its lock. The lock a lookup returns holding is the id row's
+ * (pf.c:1454), not in the state, and it does not keep the state's memory. Freed while held and
+ * handed out again by pf_alloc_state, which zeroes it (pf.c:2877), a state reads lock NULL until
+ * pf_state_key_attach sets it: the XGS 136 panicked so on 2026-12-07 under a connection soak, a
+ * write at 0x18 in __mtx_unlock_flags from npuep_pf_state_read's unlock, in npupf.c, this file's
+ * copy in the ARMADA driver. A state reused and already attached names another row, which the
+ * unlock would release for its owner, leaving this one held.
+ *
+ * So asked here as pf asks it. Below PFTM_MAX, with the row held, the state is linked, and no
+ * remover can start before it is unlocked - every one holds the row on entry (pf.c:2824) - so it is
+ * the caller's to read and write until its PF_STATE_UNLOCK. At or above it (being removed, or
+ * PFTM_PURGE, due now) it is unlocked through the pointer read with the timeout, not touched again,
+ * and not found: counted in octep_pf_dying (dp.pf_dying) and in *dying where one is given. The two
+ * reads keep the few nanoseconds pf_find_state's own keep; closing them would need a reference,
+ * which no lookup pf exports hands out.
+ */
+u_long octep_pf_dying;
+
+static struct pf_kstate *
+octep_pf_get(const struct pf_state_key_cmp *key, u_int dir, int *dying)
+{
+	struct pf_kstate *s;
+	struct mtx *lk;
+
+	s = octep_pf_find(key, dir, NULL);
+	if (s == NULL)
+		return (NULL);
+	lk = s->lock;
+	if (__predict_false(s->timeout >= PFTM_MAX)) {
+		mtx_unlock(lk);
+		atomic_add_long(&octep_pf_dying, 1);
+		if (dying != NULL)
+			(*dying)++;
+		return (NULL);
+	}
+	return (s);
+}
+
+/*
  * Fill a comparison key.
  *
  * pf compares the key with bcmp over the whole struct pf_state_key_cmp, so every byte of it has to
@@ -373,11 +420,10 @@ octep_pf_rewrites(const struct pf_kstate *s)
 /*
  * Copy what a flow needs out of a state, under its lock, and release it.
  *
- * pf_find_state_all returns with PF_STATE_LOCK(s) HELD when more is NULL - it takes the hashrow
- * lock, finds the key, takes the state lock and drops the hashrow lock before returning. The keys
- * are pointers into memory the state owns, so they are read here and nowhere else. A state always
- * has both; they are only ever NULL while it is being taken apart, and a lookup does not return
- * one of those.
+ * octep_pf_get returns the state with PF_STATE_LOCK(s) HELD and its timeout below PFTM_MAX: linked,
+ * and safe to read until the unlock below (octep_pf_get says why). The keys are pointers into
+ * memory the state owns, so they are read here and nowhere else. A linked state has both; they are
+ * NULL only once pf_detach_state has begun, which a state below PFTM_MAX has not.
  */
 static void
 octep_pf_copy(struct octep_pf_state *out, struct pf_kstate *s)
@@ -548,7 +594,7 @@ octep_pf_state_read(const struct octep_pf_tuple *t, struct octep_pf_state *out)
 	for (d = 0; d < 2; d++) {
 		for (order = 0; order < octep_pf_combs(t); order++) {
 			octep_pf_key(&key, t, order);
-			s = octep_pf_find(&key, dirs[d], NULL);
+			s = octep_pf_get(&key, dirs[d], NULL);
 			if (s == NULL)
 				continue;
 			octep_pf_copy(out, s);
@@ -654,13 +700,12 @@ octep_pf_settled(const struct octep_pf_tuple *t)
 	for (d = 0; d < 2; d++) {
 		for (order = 0; order < octep_pf_combs(t); order++) {
 			octep_pf_key(&key, t, order);
-			s = octep_pf_find(&key, dirs[d], NULL);
+			/* one being removed is not settled: octep_pf_get counts it in bad */
+			s = octep_pf_get(&key, dirs[d], &bad);
 			if (s == NULL)
 				continue;
 			n++;
-			if (s->timeout >= PFTM_MAX) {
-				bad++;
-			} else if (t->proto == IPPROTO_TCP) {
+			if (t->proto == IPPROTO_TCP) {
 				if (s->src.state != TCPS_ESTABLISHED ||
 				    s->dst.state != TCPS_ESTABLISHED ||
 				    s->timeout != PFTM_TCP_ESTABLISHED)
@@ -715,14 +760,12 @@ octep_pf_touch(const struct octep_pf_tuple *t)
 	for (d = 0; d < 2; d++) {
 		for (order = 0; order < octep_pf_combs(t); order++) {
 			octep_pf_key(&key, t, order);
-			s = octep_pf_find(&key, dirs[d], NULL);
+			s = octep_pf_get(&key, dirs[d], NULL);
 			if (s == NULL)
 				continue;
-			if (s->timeout < PFTM_MAX) {
-				s->expire = pf_get_uptime();
-				octep_pf_sync(s);
-				n++;
-			}
+			s->expire = pf_get_uptime();
+			octep_pf_sync(s);
+			n++;
 			PF_STATE_UNLOCK(s);
 		}
 	}
@@ -772,7 +815,7 @@ octep_pf_count(const struct octep_pf_tuple *tup, const uint64_t *pk, const uint6
 		for (d = 0; d < 2; d++) {
 			for (order = 0; order < octep_pf_combs(&tup[t]); order++) {
 				octep_pf_key(&key, &tup[t], order);
-				s = octep_pf_find(&key, dirs[d], NULL);
+				s = octep_pf_get(&key, dirs[d], NULL);
 				if (s == NULL)
 					continue;
 				dup = 0;
@@ -839,7 +882,7 @@ octep_pf_mark_sloppy(const struct octep_pf_tuple *t)
 	for (d = 0; d < 2; d++) {
 		for (order = 0; order < octep_pf_combs(t); order++) {
 			octep_pf_key(&key, t, order);
-			s = octep_pf_find(&key, dirs[d], NULL);
+			s = octep_pf_get(&key, dirs[d], NULL);
 			if (s == NULL)
 				continue;
 			if ((s->state_flags & PFSTATE_SLOPPY) == 0) {
@@ -876,7 +919,7 @@ octep_pf_tcp_scan(const struct octep_pf_tuple *tup, struct octep_pf_tcp *out)
 		for (d = 0; d < 2; d++) {
 			for (order = 0; order < octep_pf_combs(&tup[t]); order++) {
 				octep_pf_key(&key, &tup[t], order);
-				s = octep_pf_find(&key, dirs[d], NULL);
+				s = octep_pf_get(&key, dirs[d], NULL);
 				if (s == NULL)
 					continue;
 				dup = 0;
@@ -933,7 +976,7 @@ octep_pf_tos_scan(const struct octep_pf_tuple *tup, uint16_t dscp[2])
 		for (d = 0; d < 2; d++) {
 			for (order = 0; order < octep_pf_combs(&tup[t]); order++) {
 				octep_pf_key(&key, &tup[t], order);
-				s = octep_pf_find(&key, dirs[d], NULL);
+				s = octep_pf_get(&key, dirs[d], NULL);
 				if (s == NULL)
 					continue;
 				dup = 0;
@@ -1064,7 +1107,7 @@ octep_pf_write_numbers(const struct octep_pf_tuple *tup, const uint8_t *seq, con
 		for (d = 0; d < 2; d++) {
 			for (order = 0; order < octep_pf_combs(&tup[t]); order++) {
 				octep_pf_key(&key, &tup[t], order);
-				s = octep_pf_find(&key, dirs[d], NULL);
+				s = octep_pf_get(&key, dirs[d], NULL);
 				if (s == NULL)
 					continue;
 				dup = 0;
@@ -1172,7 +1215,7 @@ octep_pf_peer_room(const struct octep_pf_tuple *t)
 	for (d = 0; d < 2; d++) {
 		for (order = 0; order < octep_pf_combs(t); order++) {
 			octep_pf_key(&key, t, order);
-			s = octep_pf_find(&key, dirs[d], NULL);
+			s = octep_pf_get(&key, dirs[d], NULL);
 			if (s == NULL)
 				continue;
 			if (octep_pf_rewrites(s)) {

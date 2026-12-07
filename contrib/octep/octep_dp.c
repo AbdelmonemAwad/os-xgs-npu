@@ -9997,6 +9997,10 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "take-backs left sloppy because the queue to pf was full");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "auto_made",
 	    CTLFLAG_RD, &sc->dp_auto_made, 0, "flows programmed without being asked");
+	SYSCTL_ADD_ULONG(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "pf_dying",
+	    CTLFLAG_RD, &octep_pf_dying,
+	    "lookups of pf's that found a state pf was already removing, and left it untouched "
+	    "as pf's own lookup does (octep_pf_get)");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "auto_gone",
 	    CTLFLAG_RD, &sc->dp_auto_gone, 0,
 	    "flows taken out of MF_ACTIVE because pf no longer had their state");

@@ -219,6 +219,7 @@ struct npuep_flow_cand {
 /* npupf.c */
 bool	npuep_pf_present(void);
 void	npuep_pf_retry(void);
+extern u_long	npuep_pf_dying;	/* flow.pf_dying: npupf.c's npuep_pf_get */
 int	npuep_pf_state_exists(const struct npuep_pf_tuple *t, int dir, int *order);
 int	npuep_pf_state_read(const struct npuep_pf_tuple *t, struct npuep_pf_state *out);
 int	npuep_pf_tag_id(const char *name, uint16_t *id);
