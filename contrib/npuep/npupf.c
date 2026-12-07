@@ -786,6 +786,49 @@ npuep_pf_settled(const struct npuep_pf_tuple *t)
 }
 
 /*
+ * Is a state pf holds on this tuple younger than age_ms - made after the flow table's entry for it?
+ *
+ * The flow table finds a connection by its four numbers alone (npuflow_conn_find), and a client
+ * that reuses a port while the table still holds the last connection on it gives those numbers to a
+ * new one: its SYN takes the old state away and a retransmitted SYN makes its own (pf.c:7186-7202,
+ * FreeBSD releng/15.1). The table still holds the old entry - the let-go pass leaves an ending
+ * connection to the keepalive, and the keepalive finds a state on the tuple. A connection is made
+ * only from a state pf already has, settled, and only a make or a revival stamps the entry; so the
+ * entry's own states are always older than it, and a younger one is another connection's.
+ *
+ * pf stamps a state's creation in milliseconds of uptime (pf_get_uptime, pf.c:6271); the entry's
+ * stamp is in ticks. NPUEP_PF_NEWER_SLACK_MS covers both roundings, two ticks and a millisecond,
+ * and is on the entry's side: in doubt, the state is taken for its own. A state pf is removing is
+ * not asked (npuep_pf_get).
+ */
+#define	NPUEP_PF_NEWER_SLACK_MS	(2 * 1000 / hz + 1)
+
+int
+npuep_pf_state_newer(const struct npuep_pf_tuple *t, uint64_t age_ms)
+{
+	struct pf_state_key_cmp key;
+	struct pf_kstate *s;
+	const u_int dirs[2] = { PF_IN, PF_OUT };
+	uint64_t now;
+	int d, order, newer = 0;
+
+	if (!npuep_pf_present() || age_ms <= (uint64_t)NPUEP_PF_NEWER_SLACK_MS)
+		return (0);
+	now = pf_get_uptime();
+	for (d = 0; d < 2 && !newer; d++) {
+		for (order = 0; order < npuep_pf_combs(t) && !newer; order++) {
+			npuep_pf_key(&key, t, order);
+			s = npuep_pf_get(&key, dirs[d], NULL);
+			if (s == NULL)
+				continue;
+			newer = now - s->creation + NPUEP_PF_NEWER_SLACK_MS < age_ms;
+			PF_STATE_UNLOCK(s);
+		}
+	}
+	return (newer);
+}
+
+/*
  * Restamp every state pf keeps for this tuple, as a packet of the connection would have.
  *
  * pf_state_expires() is the stamp plus the timeout of the state's class, and the purge thread

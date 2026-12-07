@@ -563,6 +563,9 @@ struct npuflow_softc {
 	struct mbufq		 closing_q;
 	int			 closing_check;	/* flow.closing_check */
 	uint64_t		 closing_checked, closing_passed;
+	uint64_t		 closing_other;	/* a newer connection's FIN or RST: npuflow_closing_task */
+	uint64_t		 ka_newer;	/* taken out for a newer connection: npuflow_keepalive */
+	uint64_t		 revive_newer;	/* not revived for a newer connection: npuflow_revive */
 	/*
 	 * The coprocessor's control messages, read on arrival (npuflow_cmsg_rx), under mtx: how many
 	 * of each type; of the connection counts, how many were applied to a connection here, how many
@@ -1947,9 +1950,18 @@ npuflow_closing_hold(struct mbuf *m, const struct npuep_pf_tuple *t)
 	return (held);
 }
 
+/* How long ago an entry was made or revived (conn.when), in milliseconds: npuep_pf_state_newer. */
+static uint64_t
+npuflow_conn_age_ms(int when)
+{
+
+	return ((uint64_t)(u_int)(ticks - when) * 1000 / hz);
+}
+
 struct npuflow_closing_nums {
 	uint32_t		ci, rev;
 	int			ok;		/* the numbers were had */
+	int			other;		/* a pf state on its numbers is younger than the entry */
 	struct npuep_pf_tuple	tup[2];
 	uint8_t			scale[2];
 	uint8_t			seq[NPUFLOW_TCP_SEQ_LEN];
@@ -1965,6 +1977,7 @@ npuflow_closing_task(void *arg, int pending __unused)
 	struct mbuf *m;
 	uint8_t pl[8], resp[64];
 	uint32_t ci, rev, f;
+	uint64_t age;
 	int i, n, nn, rc, live, w;
 
 	for (;;) {
@@ -1990,6 +2003,8 @@ npuflow_closing_task(void *arg, int pending __unused)
 				k->ci = ci;
 				k->rev = rev;
 				k->ok = 0;
+				k->other = 0;
+				age = 0;
 				FLOW_LOCK(sc);
 				live = sc->conn != NULL && ci < sc->conn_cap && sc->conn[ci].used &&
 				    sc->conn[ci].conn_rev == rev && sc->conn[ci].tcp_on;
@@ -1999,8 +2014,30 @@ npuflow_closing_task(void *arg, int pending __unused)
 					f = le32dec(sc->conn[ci].tcp + NPUFLOW_TCP_OFF_FLAGS);
 					k->scale[0] = (uint8_t)(f >> NPUFLOW_TCP_SCALE_ORIG_SHIFT);
 					k->scale[1] = (uint8_t)(f >> NPUFLOW_TCP_SCALE_REPLY_SHIFT);
+					age = npuflow_conn_age_ms(sc->conn[ci].when);
 				}
 				FLOW_UNLOCK(sc);
+				/*
+				 * Not this entry's connection: a pf state younger than the entry holds its four
+				 * numbers - a new connection on a port the client reused while the table still
+				 * held the last one, which it keeps until the keepalive finds no state on them
+				 * (npuep_pf_state_newer says why the age tells). The fast path's numbers are the
+				 * old connection's. Written into the new one's states, they had pf drop its FIN
+				 * as a bad state, and every retransmission after it: on the XGS 136, 2026-12-07,
+				 * a 30-minute connection soak held 650 to 1,081 client sockets in FIN_WAIT_1,
+				 * about three seconds of it for each state-mismatch drop, the same in five builds
+				 * since 2026-12-02 - the fast make (#1248) only made three times the entries to
+				 * meet. Up as it came, for pf to judge by the new connection's own state, which
+				 * has seen every frame of it.
+				 */
+				if (live) {
+					CURVNET_SET(vnet0);
+					k->other = npuep_pf_state_newer(&k->tup[0], age) ||
+					    npuep_pf_state_newer(&k->tup[1], age);
+					CURVNET_RESTORE();
+					if (k->other)
+						live = 0;
+				}
 				if (live) {
 					memset(pl, 0, sizeof(pl));
 					le32enc(pl + 0, ci);
@@ -2022,6 +2059,8 @@ npuflow_closing_task(void *arg, int pending __unused)
 			}
 			if (w > 0)
 				sc->closing_checked++;
+			else if (k->other)
+				sc->closing_other++;
 			else
 				sc->closing_passed++;
 			/* up, as npugiu_deliver hands a frame: pf judges it, by the numbers when w > 0 */
@@ -3148,7 +3187,7 @@ npuflow_takeout_how(struct npuflow_softc *sc, int ci, int invalidate)
 	uint32_t rev, f, cst;
 	uint16_t luid;
 	uint8_t scale[2], lu_side;
-	int tcp_on, w, got;
+	int tcp_on, w, got, made;
 
 	/*
 	 * What it counted since the last sweep, to pf before it goes, whoever takes it out (#1189):
@@ -3173,6 +3212,7 @@ npuflow_takeout_how(struct npuflow_softc *sc, int ci, int invalidate)
 	}
 	rev = sc->conn[ci].conn_rev;
 	tcp_on = sc->conn[ci].tcp_on;
+	made = sc->conn[ci].when;
 	tup[0] = sc->conn[ci].tuple[0];
 	tup[1] = sc->conn[ci].tuple[1];
 	luid = sc->conn[ci].luid;
@@ -3197,6 +3237,13 @@ npuflow_takeout_how(struct npuflow_softc *sc, int ci, int invalidate)
 			why = "the fast path had seen it closing";
 		if (got)
 			npuflow_tail(sc, ci, tup, luid, lu_side, tot);
+		if (why == NULL) {
+			CURVNET_SET_QUIET(vnet0);
+			if (npuep_pf_state_newer(&tup[0], npuflow_conn_age_ms(made)) ||
+			    npuep_pf_state_newer(&tup[1], npuflow_conn_age_ms(made)))
+				why = "a newer connection holds its four numbers: its port was reused";
+			CURVNET_RESTORE();
+		}
 		if (why == NULL) {
 			CURVNET_SET_QUIET(vnet0);
 			w = npuep_pf_handback(tup, seq, scale);
@@ -3800,6 +3847,7 @@ npuflow_keepalive(struct npuflow_softc *sc)
 {
 	struct npuep_pf_tuple t, tt[2];
 	int i, pf_dir, gone, budget, kept = 0, held, touch, peer, nums;
+	uint64_t age;
 	time_t last;
 	uint32_t k, f, crev = 0;
 	uint8_t seq[NPUFLOW_TCP_SEQ_LEN], scale[2];
@@ -3826,11 +3874,24 @@ npuflow_keepalive(struct npuflow_softc *sc)
 		}
 		t = sc->conn[i].tuple[sc->conn[i].probe_dir];
 		pf_dir = sc->conn[i].pf_dir;
+		age = npuflow_conn_age_ms(sc->conn[i].when);
 		last = sc->conn[i].hw_moved > sc->conn[i].drop_alive ? sc->conn[i].hw_moved :
 		    sc->conn[i].drop_alive;
 		held = sc->conn[i].dropped && (int)(time_uptime - last) < NPUFLOW_DROP_HOLD;
 		FLOW_UNLOCK(sc);
 		gone = !npuep_pf_state_exists(&t, pf_dir, NULL);
+		/*
+		 * Or its connection ended and a new one has its four numbers: pf's state on them is
+		 * younger than the entry (npuep_pf_state_newer). Left in - an entry lived about 75
+		 * seconds on average in the soak npuflow_closing_task cites - it met the FINs of every
+		 * connection that reused the port, and gave the new states the old one's counts and
+		 * restamps, and a pfsync peer its numbers. Out as one whose state has gone: posted,
+		 * nothing handed back, as nothing the fast path counted is the new state's to have.
+		 */
+		if (!gone && t.proto == IPPROTO_TCP && npuep_pf_state_newer(&t, age)) {
+			gone = 1;
+			sc->ka_newer++;
+		}
 		if (!gone) {
 			/* and what the coprocessor counted for it since the last visit, to pf */
 			npuflow_give_pf(sc, i);
@@ -4070,6 +4131,16 @@ npuflow_revive(struct npuflow_softc *sc, int ci)
 	FLOW_UNLOCK(sc);
 	if (!npuep_pf_state_read(&t0, &st))
 		return (ENOENT);
+	/*
+	 * Nor revived for a newer connection on the same four numbers (npuep_pf_state_newer): a
+	 * revival keeps the entry, and with it the old connection's window and counts, for frames
+	 * that are not its. ENOENT: npuflow_letgo takes it out and makes the new one from its own
+	 * state.
+	 */
+	if (t0.proto == IPPROTO_TCP && npuep_pf_state_newer(&t0, npuflow_conn_age_ms(made))) {
+		sc->revive_newer++;
+		return (ENOENT);
+	}
 	/* Nor revived with a rule's tag the owner keeps with the host (flow.tag). */
 	if (sc->flow_tag != 0 && (st.tags[0] == sc->flow_tag || st.tags[1] == sc->flow_tag)) {
 		sc->tagged++;
@@ -6222,6 +6293,15 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_passed", CTLFLAG_RD,
 		    &sc->closing_passed, 0, "FINs and RSTs of such a connection handed up without "
 		    "them - the queue full, or the numbers not had");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_other", CTLFLAG_RD,
+		    &sc->closing_other, 0, "FINs and RSTs on the four numbers of a connection in the "
+		    "table but of a newer connection, handed up for pf to judge by their own state");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ka_newer", CTLFLAG_RD,
+		    &sc->ka_newer, 0, "connections taken out because pf's state on their four numbers "
+		    "was made after them: their connection ended and a new one reuses the port");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "revive_newer", CTLFLAG_RD,
+		    &sc->revive_newer, 0, "revivals refused because pf's state on the four numbers "
+		    "was made after the connection: a new one reuses the port");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "streak_out", CTLFLAG_RD,
 		    &sc->streak_out, 0, "connections taken out at a streak's end, flow.revive_hold 1");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_runs", CTLFLAG_RD,
