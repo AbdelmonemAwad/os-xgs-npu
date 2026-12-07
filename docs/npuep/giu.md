@@ -404,6 +404,18 @@ Two waits, both longer than their comments suggest: `DEV_READY` is polled for up
 seconds** at probe, before a single other field of the config structure may be read; `DEV_MGMT_READY`
 for **1 to 2 seconds** after the rings are published, under a comment that says "~1 second".
 
+`npugiu` waits up to **thirty seconds** for `DEV_READY`, the inspector's function's answer to its
+reset as well, timed by the clock, and takes the bit when the last look - the one after the limit -
+finds it. `hw.npuep.giu.ready_wait` at the loader sets another limit, 10 to 120 seconds, and
+`dev.npuep.0.giu.ready_wait` is the one in use. How long the wait took is
+`dev.npuep.0.giu.ready_ms` and the attach's `giu: device ready after` line; a wait longer than ten
+seconds also says `giu: DEV_READY came after ... - more than ten`, which the problem reporter does
+not take for a failure. Until 2026-12-07 the wait was ten seconds, counted as a thousand looks, and
+on an owner's XGS 136 it ran out with the bit already set in the status it then printed:
+`timed out waiting for DEV_READY (status 0x00000001)` (#1181). It is bounded either way: a device
+that never answers costs the attach the limit, and npuep goes on without the GIU, as it did.
+`DEV_MGMT_READY` is waited for four seconds.
+
 ## Writing a port against this: what not to copy
 
 Four independent readings of `giu_nic.c`, `giu_nic_mgmt.c` and `giu_custom_mgmt.c` produced

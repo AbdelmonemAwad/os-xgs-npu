@@ -112,13 +112,28 @@
 #define	NPUGIU_NOTIF_Q_LEN	256
 
 /*
- * The device answers DEV_READY within ten to twenty seconds of its own boot; the vendor waits that
- * long and so do we. DEV_MGMT_READY comes back in one to two - or never, on a second load, and no
- * amount of waiting changes that: thirty seconds was tried and measured, and the answer never came.
+ * The device answers DEV_READY within ten to twenty seconds of its own boot, and the vendor's host
+ * waits up to twenty. This driver waited ten - a thousand looks ten milliseconds apart - and on an
+ * owner's XGS 136 that ran out with the bit already set in the status read after the last look:
+ * "timed out waiting for DEV_READY (status 0x00000001)" (#1181). So the wait is timed by the clock
+ * rather than counted in looks, a bit found at the last look is taken, and the limit is thirty
+ * seconds, the vendor's twenty and half again; hw.npuep.giu.ready_wait at the loader sets another,
+ * ten to 120 seconds (giu.ready_wait is the one in use). The time it took is giu.ready_ms, and a
+ * wait longer than ten seconds says so in the log, so a coprocessor that is slowing down is seen
+ * before it runs past the limit. The wait is bounded: a device that never answers costs the boot
+ * the limit and no more, and the attach goes on without the GIU, as before.
+ *
+ * DEV_MGMT_READY comes back in one to two - or never, on a second load, and no amount of waiting
+ * changes that: thirty seconds was tried and measured, and the answer never came.
  */
-#define	NPUGIU_DEV_READY_WAIT	1000	/* x 10 ms */
-#define	NPUGIU_MGMT_READY_WAIT	400	/* x 10 ms */
+#define	NPUGIU_READY_WAIT_S	30	/* hw.npuep.giu.ready_wait's default, in seconds */
+#define	NPUGIU_READY_WAIT_MIN	10
+#define	NPUGIU_READY_WAIT_MAX	120
+#define	NPUGIU_READY_SLOW_MS	10000	/* a wait longer than this says how long it took */
+#define	NPUGIU_MGMT_READY_MS	4000
 #define	NPUGIU_CMD_WAIT		500	/* x 10 ms, for one command's answer */
+static int npugiu_ready_wait = NPUGIU_READY_WAIT_S;
+TUNABLE_INT("hw.npuep.giu.ready_wait", &npugiu_ready_wait);
 
 #define	NPUGIU_DMA_LOWADDR	0xFFFFFFFFFULL	/* 36 bits - see docs/npuep/mvmgmt.md */
 
@@ -547,6 +562,8 @@ struct npugiu_softc {
 	int			 is_vf;		/* the inspector's function, not this one */
 	int			 vf_id;		/* which of them, from 0 */
 	int			 nqs;		/* queues each way: one a CPU up to NPUGIU_NUM_QS, one for a function */
+	int			 ready_wait;	/* giu.ready_wait: DEV_READY's limit, seconds */
+	int			 ready_ms;	/* giu.ready_ms: DEV_READY's time at attach, ms */
 
 	bus_size_t		 idx_base;	/* index array, absolute in BAR0 */
 	uint32_t		 idx_count;
@@ -4113,25 +4130,50 @@ npugiu_bringup(struct npugiu_softc *sc)
 	return (0);
 }
 
+/*
+ * Wait up to `ms` milliseconds for `bit` in the status, looking every ten. Timed by the clock, not
+ * by counting looks, and the look that decides is the one reported: a bit found at the last look,
+ * the one after the limit, is taken, and a timeout says the status it found without the bit. Until
+ * #1181 it gave up first and then read the status again to say it, and an owner's XGS 136 said
+ * 0x00000001 for a wait for DEV_READY that had just failed. *tookp, when tookp is not NULL, is how
+ * long it took in milliseconds; a wait longer than NPUGIU_READY_SLOW_MS says so.
+ */
 static int
-npugiu_wait_status(struct npugiu_softc *sc, uint32_t bit, int ticks, const char *what)
+npugiu_wait_status(struct npugiu_softc *sc, uint32_t bit, int ms, const char *what, int *tookp)
 {
+	char who[32];
+	sbintime_t start;
 	uint32_t st;
-	int i;
+	int took;
 
-	for (i = 0; i < ticks; i++) {
+	who[0] = '\0';
+	if (sc->is_vf)
+		snprintf(who, sizeof(who), "function %d's ", sc->vf_id + 1);
+	start = sbinuptime();
+	for (;;) {
 		st = cfg_rd(sc, AGNIC_CFG_STATUS);
+		took = (int)sbttoms(sbinuptime() - start);
 		if (st == 0xFFFFFFFFU) {
 			device_printf(sc->fac.dev, "giu: endpoint not decoding\n");
 			return (ENXIO);
 		}
 		if ((st & bit) != 0)
-			return (0);
-		pause("npugiu", hz / 100);
+			break;
+		if (took >= ms) {
+			device_printf(sc->fac.dev,
+			    "giu: timed out waiting for %s%s after %d.%03d s (status 0x%08x)\n",
+			    who, what, took / 1000, took % 1000, st);
+			return (ETIMEDOUT);
+		}
+		pause("npugiu", imax(1, hz / 100));
 	}
-	device_printf(sc->fac.dev, "giu: timed out waiting for %s (status 0x%08x)\n",
-	    what, cfg_rd(sc, AGNIC_CFG_STATUS));
-	return (ETIMEDOUT);
+	if (tookp != NULL)
+		*tookp = took;
+	if (took > NPUGIU_READY_SLOW_MS)
+		device_printf(sc->fac.dev,
+		    "giu: %s%s came after %d.%03d s of the %d allowed - more than ten\n",
+		    who, what, took / 1000, took % 1000, ms / 1000);
+	return (0);
 }
 
 /*
@@ -4946,6 +4988,11 @@ npugiu_add_sysctls(struct npugiu_softc *sc)
 	    "offset the ingress class was asked to place frames at");
 	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "buf_size", CTLFLAG_RD, &sc->buf_size, 0,
 	    "receive buffer size, as the device asked for it");
+	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "ready_wait", CTLFLAG_RD, &sc->ready_wait, 0,
+	    "seconds DEV_READY is waited for at most at attach (hw.npuep.giu.ready_wait at the "
+	    "loader, 10 to 120)");
+	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "ready_ms", CTLFLAG_RD, &sc->ready_ms, 0,
+	    "how long the device took to say DEV_READY at this attach, in milliseconds");
 	SYSCTL_ADD_PROC(ctx, child, OID_AUTO, "rings",
 	    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_MPSAFE, sc, 0, npugiu_sysctl_rings, "A",
 	    "both ends of every transmit, receive and buffer-pool ring, read live, as "
@@ -5339,12 +5386,15 @@ npugiu_attach_vf(const struct npuep_facility *pf, int vf)
 	sc->late_idx = -1;
 	sc->marker_test_idx = -1;
 	TASK_INIT(&sc->rx_task, 0, npugiu_rx_task, sc);
+	sc->ready_wait = imax(NPUGIU_READY_WAIT_MIN,
+	    imin(NPUGIU_READY_WAIT_MAX, npugiu_ready_wait));
 
 	device_printf(pf->dev, "giu: function %d, status %#010x - asking it to reset\n", vf + 1,
 	    cfg_rd(sc, AGNIC_CFG_STATUS));
 	cfg_wr(sc, AGNIC_CFG_STATUS, AGNIC_CFG_STATUS_HOST_RESET);
 	bus_barrier(sc->fac.res, sc->fac.off, AGNIC_CFG_SIZE, BUS_SPACE_BARRIER_WRITE);
-	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_READY, NPUGIU_DEV_READY_WAIT, "DEV_READY");
+	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_READY, sc->ready_wait * 1000, "DEV_READY",
+	    &sc->ready_ms);
 	if (err != 0)
 		goto fail;
 
@@ -5376,8 +5426,8 @@ npugiu_attach_vf(const struct npuep_facility *pf, int vf)
 	bus_barrier(sc->fac.res, sc->fac.off, AGNIC_CFG_SIZE, BUS_SPACE_BARRIER_WRITE);
 	cfg_wr(sc, AGNIC_CFG_STATUS,
 	    cfg_rd(sc, AGNIC_CFG_STATUS) | AGNIC_CFG_STATUS_HOST_MGMT_READY);
-	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_MGMT_READY, NPUGIU_MGMT_READY_WAIT,
-	    "DEV_MGMT_READY");
+	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_MGMT_READY, NPUGIU_MGMT_READY_MS,
+	    "DEV_MGMT_READY", NULL);
 	if (err != 0)
 		goto fail;
 
@@ -5550,9 +5600,14 @@ npugiu_attach(struct npuep_facility *fac)
 		device_printf(fac->dev, "giu: the facility has %d doorbells for %d receive queues - "
 		    "polling only\n", fac->nmsix, sc->nqs);
 
-	/* Nothing else in the window may be read until the device says it is ready. */
-	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_READY, NPUGIU_DEV_READY_WAIT,
-	    "DEV_READY");
+	/*
+	 * Nothing else in the window may be read until the device says it is ready - for up to
+	 * hw.npuep.giu.ready_wait seconds, thirty unless the loader says otherwise (#1181).
+	 */
+	sc->ready_wait = imax(NPUGIU_READY_WAIT_MIN,
+	    imin(NPUGIU_READY_WAIT_MAX, npugiu_ready_wait));
+	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_READY, sc->ready_wait * 1000,
+	    "DEV_READY", &sc->ready_ms);
 	if (err != 0)
 		goto fail;
 
@@ -5613,8 +5668,9 @@ npugiu_attach(struct npuep_facility *fac)
 	sc->idx_base = sc->fac.off + duse;
 
 	device_printf(fac->dev,
-	    "giu: device ready, mac %02x:%02x:%02x:%02x:%02x:%02x, "
+	    "giu: device ready after %d.%03d s, mac %02x:%02x:%02x:%02x:%02x:%02x, "
 	    "indices at BAR+%#x, msix table at BAR+%#x\n",
+	    sc->ready_ms / 1000, sc->ready_ms % 1000,
 	    sc->mac[0], sc->mac[1], sc->mac[2], sc->mac[3], sc->mac[4], sc->mac[5],
 	    (unsigned)sc->idx_base, sc->msix_tbl_off);
 
@@ -5670,8 +5726,8 @@ npugiu_attach(struct npuep_facility *fac)
 		cfg_wr(sc, AGNIC_CFG_STATUS,
 	    cfg_rd(sc, AGNIC_CFG_STATUS) | AGNIC_CFG_STATUS_HOST_MGMT_READY);
 
-	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_MGMT_READY, NPUGIU_MGMT_READY_WAIT,
-	    "DEV_MGMT_READY");
+	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_MGMT_READY, NPUGIU_MGMT_READY_MS,
+	    "DEV_MGMT_READY", NULL);
 	if (err != 0) {
 		/*
 		 * Worth spelling out, because the cost of not knowing this is an afternoon. The

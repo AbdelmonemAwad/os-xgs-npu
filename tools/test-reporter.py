@@ -454,6 +454,22 @@ class ReporterTest(unittest.TestCase):
         self.write(self.log, self.line(13, 'kernel', '[228] npuep0: giu: PF_DISABLE failed (60)'), 'a')
         self.assertEqual(self.collect()['found'], 1)
 
+    def test_a_slow_dev_ready_is_said_not_reported(self):
+        # npuep waits up to thirty seconds for the GIU's DEV_READY and says how long it took when that
+        # was more than ten (#1181): a coprocessor slowing down, not yet a failure. Running past the
+        # limit is one.
+        self.write(self.log, self.line(11, 'fanctl', 'restore failed before install'), 'a')
+        self.assertEqual(self.collect()['found'], 0)
+        self.write(self.log, ''.join([
+            self.line(13, 'kernel', '[31] npuep0: giu: DEV_READY came after 12.345 s of the 30 allowed - more than ten'),
+            self.line(13, 'kernel', '[31] npuep0: giu: device ready after 12.345 s, mac 00:01:02:03:04:05, '
+                                    'indices at BAR+0x3000, msix table at BAR+0x1000'),
+        ]), 'a')
+        self.assertEqual(self.collect()['found'], 0)
+        self.write(self.log, self.line(13, 'kernel', '[61] npuep0: giu: timed out waiting for DEV_READY after '
+                                                     '30.004 s (status 0x00000000)'), 'a')
+        self.assertEqual(self.collect()['found'], 1)
+
     def test_first_pass_reads_no_history_then_new_lines_are_found(self):
         self.write(self.log, self.line(11, 'fanctl', 'restore failed before install'), 'a')
         self.assertEqual(self.collect()['found'], 0)
