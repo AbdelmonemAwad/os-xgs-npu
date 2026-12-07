@@ -305,6 +305,21 @@ NONE_COUNTED = re.compile(
 # problem on the XGS 136 - seventeen lines from 2026-11-15 to 11-18, each a lab restart or speed test
 # (#1196).
 LINK_LOST = re.compile(r'\blost its link\b', re.IGNORECASE)
+# A duplicate IPv6 address on a port belongs to the owner's network, not to the driver. FreeBSD's
+# neighbour discovery logs it under the port's name at error level, in three lines:
+#   "npup1: DAD detected duplicate IPv6 address fd00::1: NS in/out/loopback=0/1/0, NA in=1"
+#   "npup1: DAD complete for fd00::1 - duplicate found"
+#   "npup1: manual intervention required"
+# An XGS 107W's went out as the driver's three times (#1246).
+# On the lab's XGS 136, 2026-12-07:
+# - a port's address was re-added forty times while the far end asked for it every half second;
+#   the port received no answer for its own address (0 of 40);
+# - a second holder of the address on the far end gave those three lines every time (5 of 5).
+# The driver sends no neighbour advertisement and tells the coprocessor no address.
+# A link-local duplicate is still reported: it says two ports or two boxes share a hardware address,
+# and the ports' hardware addresses are the driver's.
+DAD_DUPLICATE = re.compile(r'^(\S+): DAD (?:detected duplicate IPv6 address|complete for) (\S+?):? ')
+DAD_AFTER = re.compile(r'^(\S+): manual intervention required$')
 
 SYSLOG = re.compile(r'^<(\d{1,3})>1 (\S+) \S+ (\S+) \S+ \S+ (?:\[[^\]]*\] )?(.*)$')
 KERNEL_TEXT = re.compile(r'^(?:<(\d{1,3})>)?(?:\[\d+\] )?(.*)$')
@@ -1098,10 +1113,34 @@ def new_text(cursor, name, first_run):
 EVENT_SECONDS = 3
 
 
+def owners_network(text, at, duplicates):
+    """Whether a port's kernel line is about the owner's network rather than the driver.
+
+    That is a duplicate of an address that is not link-local, and the line FreeBSD writes after it.
+    duplicates maps a port to when its last such duplicate was seen.
+    """
+    match = DAD_DUPLICATE.match(text)
+    if match:
+        try:
+            link_local = ipaddress.IPv6Address(match.group(2).split('%')[0]).is_link_local
+        except ValueError:
+            return False
+        if link_local:
+            return False
+        duplicates[match.group(1)] = at
+        return True
+    match = DAD_AFTER.match(text)
+    if match:
+        last = duplicates.get(match.group(1))
+        return last is not None and 0 <= at - last <= EVENT_SECONDS
+    return False
+
+
 def from_logs(parts, cursor, first_run):
     problems = []
     tags = {}
     events = {}         # (part, program) -> the problem its last line went into
+    duplicates = {}     # port -> when the owner's network last gave it a duplicate address
 
     def add(key, at, line, problem):
         last = events.get(key)
@@ -1130,6 +1169,8 @@ def from_logs(parts, cursor, first_run):
                 for part in parts:
                     if part['kernel'] is None or not part['kernel'].search(text):
                         continue
+                    if owners_network(text, at, duplicates):
+                        break
                     if (level is not None and int(level) & 7 <= 3) or \
                             DRIVER_TROUBLE.search(LINK_LOST.sub('', NONE_COUNTED.sub('', text))):
                         line_text = '%s kernel: %s' % (stamp, text)
