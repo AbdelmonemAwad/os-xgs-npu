@@ -6,7 +6,7 @@
  * text; removing them infringes the author's copyright.
  *
  * The ARMADA driver's copy of the OCTEON TX driver's pf side, renamed and otherwise the same
- * file: nothing in it is about either coprocessor. It asks pf, through the two symbols below, what
+ * file: nothing in it is about either coprocessor. It asks pf, through the symbols below, what
  * it holds for a tuple, whether that is settled, and restamps or marks it.
  *
  * Ask pf whether it is tracking a connection.
@@ -49,6 +49,7 @@
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/endian.h>
+#include <sys/hash.h>
 #include <sys/kernel.h>
 #include <sys/socket.h>
 #include <sys/linker.h>
@@ -73,19 +74,23 @@
 #define	NPUEP_PF_UDP_ONEWAY_MS	3000
 
 /*
- * pf's own lookups, by pointer.
+ * pf's key rows, by address.
  *
- * The signatures are net/pfvar.h's, copied rather than included as declarations, because what is
- * being called is an address the linker handed over - there is no compile-time binding to get
- * wrong, and no compile-time check either. If pf ever changes these, this calls the old shape
- * through a new function, so the names are looked up together and used together: a version of pf
- * that renames one will fail to resolve it and the whole facility turns itself off.
+ * pf finds a connection's states through a hash of its key: V_pf_keyhash, one row for each value
+ * of pf_hashkey (sys/netpfil/pf/pf.c:719, FreeBSD releng/15.1, as every pf.c line here), which is
+ * murmur3_32_hash32 of the key under V_pf_hashseed, masked by V_pf_hashmask (pf.c:522, 531, 554).
+ * The three are pf's VNET variables, global, looked up by name as pfsync's pointer below is and
+ * read at every call through curvnet's base, this vnet's own copy, which is what VNET() itself
+ * gives. npuep_pf_get walks a row with them. It does not ask pf_find_state_all, which hands back a
+ * state it has stopped guarding (npuep_pf_get says why).
+ *
+ * pf_hashkey is static, so its two lines are copied here. A pf that hashed otherwise would have
+ * this find nothing - no offload, nothing touched - rather than find wrongly: every row read is
+ * pf's own, under pf's own lock. All three are looked up together and used together.
  */
-typedef struct pf_kstate *npuep_pf_find_t(const struct pf_state_key_cmp *, u_int, int *);
-typedef bool npuep_pf_exists_t(const struct pf_state_key_cmp *, u_int);
-
-static npuep_pf_find_t	*npuep_pf_find;
-static npuep_pf_exists_t *npuep_pf_exists;
+static caddr_t		 npuep_pf_keyhash_sym;
+static caddr_t		 npuep_pf_hashmask_sym;
+static caddr_t		 npuep_pf_hashseed_sym;
 static int		 npuep_pf_tried;
 
 /*
@@ -109,8 +114,9 @@ typedef uint16_t npuep_pf_tagname2tag_t(const char *);
 static npuep_pf_tagname2tag_t *npuep_pf_tagname2tag;
 
 struct npuep_pf_hunt {
-	caddr_t	find;
-	caddr_t	exists;
+	caddr_t	keyhash;
+	caddr_t	hashmask;
+	caddr_t	hashseed;
 	caddr_t	sync;
 	caddr_t	tagname2tag;
 };
@@ -124,12 +130,14 @@ npuep_pf_in_file(linker_file_t lf, void *arg)
 	 * deps 0, deliberately. Each file is asked about itself; asking it about its dependencies
 	 * too would walk the kernel from every module and find the same answer many times over.
 	 * Returning 0 keeps the walk going: there is no reason to believe the first file that has
-	 * one name has the other, so both are collected and checked together afterwards.
+	 * one name has the others, so all are collected and checked together afterwards.
 	 */
-	if (h->find == NULL)
-		h->find = linker_file_lookup_symbol(lf, "pf_find_state_all", 0);
-	if (h->exists == NULL)
-		h->exists = linker_file_lookup_symbol(lf, "pf_find_state_all_exists", 0);
+	if (h->keyhash == NULL)
+		h->keyhash = linker_file_lookup_symbol(lf, "vnet_entry_pf_keyhash", 0);
+	if (h->hashmask == NULL)
+		h->hashmask = linker_file_lookup_symbol(lf, "vnet_entry_pf_hashmask", 0);
+	if (h->hashseed == NULL)
+		h->hashseed = linker_file_lookup_symbol(lf, "vnet_entry_pf_hashseed", 0);
 	if (h->sync == NULL)
 		h->sync = linker_file_lookup_symbol(lf, "vnet_entry_pfsync_update_state_ptr", 0);
 	if (h->tagname2tag == NULL)
@@ -151,23 +159,25 @@ npuep_pf_present(void)
 {
 	struct npuep_pf_hunt h;
 
-	if (npuep_pf_find != NULL && npuep_pf_exists != NULL)
+	if (npuep_pf_keyhash_sym != NULL)
 		return (true);
 	if (npuep_pf_tried)
 		return (false);
 
-	h.find = NULL;
-	h.exists = NULL;
+	h.keyhash = NULL;
+	h.hashmask = NULL;
+	h.hashseed = NULL;
 	h.sync = NULL;
 	h.tagname2tag = NULL;
 	(void)linker_file_foreach(npuep_pf_in_file, &h);
 
-	/* Both or neither. Half of this facility is not worth having. */
-	if (h.find != NULL && h.exists != NULL) {
-		npuep_pf_find = (npuep_pf_find_t *)h.find;
-		npuep_pf_exists = (npuep_pf_exists_t *)h.exists;
+	/* All three or none. Half of this facility is not worth having. */
+	if (h.keyhash != NULL && h.hashmask != NULL && h.hashseed != NULL) {
+		npuep_pf_hashmask_sym = h.hashmask;
+		npuep_pf_hashseed_sym = h.hashseed;
 		npuep_pfsync_sym = h.sync;
 		npuep_pf_tagname2tag = (npuep_pf_tagname2tag_t *)h.tagname2tag;
+		npuep_pf_keyhash_sym = h.keyhash;
 		return (true);
 	}
 
@@ -183,49 +193,92 @@ npuep_pf_retry(void)
 }
 
 /*
- * pf_find_state_all, and the state only while pf has not begun to take it apart.
+ * A connection's state in pf, found as pf_find_state_all finds it, and asked about before the
+ * key's row is let go.
  *
- * pf_find_state_all locks the first state on the key's list and drops the key's row without asking
- * the state's timeout (sys/netpfil/pf/pf.c:2037-2041, FreeBSD releng/15.1, as every pf.c line
- * here). pf_find_state, pf's own lookup for a packet, asks it at once (pf.c:1929), because the list
- * still holds a state pf_remove_state is taking apart: that marks it PFTM_UNLINKED and unlocks its
- * id row (pf.c:2856, 2863) before pf_detach_state takes it off its keys (pf.c:1614), which waits
- * for the key row the lookup holds - and once it has it, the state is freed (pf_release_staten,
- * pf.c:2870; uma_zfree at 2899) without its lock. The lock a lookup returns holding is the id row's
- * (pf.c:1454), not in the state, and it does not keep the state's memory. Freed while held and
- * handed out again by pf_alloc_state, which zeroes it (pf.c:2877), a state reads lock NULL until
- * pf_state_key_attach sets it: the XGS 136 panicked so on 2026-12-07 under a connection soak, a
- * write at 0x18 in __mtx_unlock_flags from npuep_pf_state_read's unlock. A state reused and already
- * attached names another row, which the unlock would release for its owner, leaving this one held.
+ * pf_find_state_all (pf.c:2000) locks the first state on the key's list and drops the key's row
+ * (pf.c:2039-2040) without asking the state's timeout; pf_find_state_all_exists unlocks it after
+ * that through the state itself (pf.c:2069, "racy" in pf's own comment above it). The list still
+ * holds a state pf_remove_state is taking apart: that marks it PFTM_UNLINKED and unlocks its id
+ * row (pf.c:2856, 2863), then pf_detach_state waits for the key's row (pf.c:1614), the row the
+ * lookup holds. Once the lookup lets the row go, the remover takes the state off its keys and frees
+ * it (pf_release_staten, pf.c:2870; uma_zfree, 2899) without its lock, which is the id row's
+ * (pf.c:1454) and not in the state. Anything read from the state after that is freed memory, and
+ * the release that wakes the remover can give it the processor first. pf_alloc_state zeroes what it
+ * hands out again (pf.c:2877), and a state read in between has lock NULL. The XGS 136 panicked so
+ * twice on 2026-12-07 under a connection soak, a write at 0x18 in __mtx_unlock_flags from
+ * npuep_pf_state_read: once with pf_find_state_all's state taken as it came, and once with its
+ * timeout asked the moment pf_find_state_all returned, 177 such states passed over by then.
  *
- * So asked here as pf asks it. Below PFTM_MAX, with the row held, the state is linked, and no
- * remover can start before it is unlocked - every one holds the row on entry (pf.c:2824) - so it is
- * the caller's to read and write until its PF_STATE_UNLOCK. At or above it (being removed, or
- * PFTM_PURGE, due now) it is unlocked through the pointer read with the timeout, not touched again,
- * and not found: counted in npuep_pf_dying (flow.pf_dying) and in *dying where one is given. The
- * two reads keep the few nanoseconds pf_find_state's own keep; closing them would need a reference,
- * which no lookup pf exports hands out.
+ * So the row is walked here as pf_find_state_all walks it, and each state is asked while the row
+ * is held: no remover can free a state still on a list the row guards. Its timeout says whether pf
+ * has begun to take it apart. One that has is passed over, and so is one pf marked for purge
+ * (PFTM_PURGE: pf_state_key_attach leaves an old state so when a new connection takes its
+ * numbers, pf.c:1516). The state taken is locked as pf locks it, with the key's row still held,
+ * and asked again under its own row: every remover holds that row to mark it (pf.c:2824), so below
+ * PFTM_MAX now it stays linked until the caller's PF_STATE_UNLOCK. One marked between the two
+ * reads is unlocked while the key's row still keeps it, and the walk goes on. Each state passed
+ * over is counted in npuep_pf_dying (flow.pf_dying) and in *dying where one is given.
+ *
+ * With lock 0 no state is locked, and the pointer returned says only whether a live one is there
+ * (npuep_pf_state_exists): it is not to be read.
  */
 u_long npuep_pf_dying;
 
 static struct pf_kstate *
-npuep_pf_get(const struct pf_state_key_cmp *key, u_int dir, int *dying)
+npuep_pf_walk(const struct pf_state_key_cmp *key, u_int dir, int lock, int *dying)
 {
-	struct pf_kstate *s;
-	struct mtx *lk;
+	struct pf_keyhash *rows, *kh;
+	struct pf_state_key *sk;
+	struct pf_kstate *s = NULL;
+	uint32_t h;
+	int idx, passed = 0;
 
-	s = npuep_pf_find(key, dir, NULL);
-	if (s == NULL)
+	rows = *(struct pf_keyhash **)(curvnet->vnet_data_base + (uintptr_t)npuep_pf_keyhash_sym);
+	if (rows == NULL)
 		return (NULL);
-	lk = s->lock;
-	if (__predict_false(s->timeout >= PFTM_MAX)) {
-		mtx_unlock(lk);
-		atomic_add_long(&npuep_pf_dying, 1);
+	/* pf_hashkey (pf.c:719) */
+	h = murmur3_32_hash32((const uint32_t *)key,
+	    sizeof(struct pf_state_key_cmp) / sizeof(uint32_t),
+	    *(uint32_t *)(curvnet->vnet_data_base + (uintptr_t)npuep_pf_hashseed_sym));
+	kh = &rows[h & *(u_long *)(curvnet->vnet_data_base + (uintptr_t)npuep_pf_hashmask_sym)];
+	idx = (dir == PF_IN) ? PF_SK_WIRE : PF_SK_STACK;
+
+	PF_HASHROW_LOCK(kh);
+	LIST_FOREACH(sk, &kh->keys, entry)
+		if (bcmp(sk, key, sizeof(struct pf_state_key_cmp)) == 0)
+			break;
+	if (sk != NULL) {
+		TAILQ_FOREACH(s, &sk->states[idx], key_list[idx]) {
+			if (s->timeout >= PFTM_MAX) {
+				passed++;
+				continue;
+			}
+			if (!lock)
+				break;
+			PF_STATE_LOCK(s);
+			if (__predict_true(s->timeout < PFTM_MAX))
+				break;
+			PF_STATE_UNLOCK(s);
+			passed++;
+		}
+	}
+	PF_HASHROW_UNLOCK(kh);
+
+	if (passed != 0) {
+		atomic_add_long(&npuep_pf_dying, passed);
 		if (dying != NULL)
-			(*dying)++;
-		return (NULL);
+			*dying += passed;
 	}
 	return (s);
+}
+
+/* Returned locked: the caller's to read and write until its PF_STATE_UNLOCK. */
+static struct pf_kstate *
+npuep_pf_get(const struct pf_state_key_cmp *key, u_int dir, int *dying)
+{
+
+	return (npuep_pf_walk(key, dir, 1, dying));
 }
 
 /*
@@ -312,7 +365,7 @@ npuep_pf_state_exists(const struct npuep_pf_tuple *t, int dir, int *order)
 
 	for (i = 0; i < npuep_pf_combs(t); i++) {
 		npuep_pf_key(&key, t, i);
-		if (npuep_pf_exists(&key, (u_int)dir)) {
+		if (npuep_pf_walk(&key, (u_int)dir, 0, NULL) != NULL) {
 			if (order != NULL)
 				*order = i;
 			return (1);
@@ -729,7 +782,7 @@ npuep_pf_settled(const struct npuep_pf_tuple *t)
  * removes a state the moment that is past - whether the connection behind it has ended or has
  * only stopped coming this way. For a connection the coprocessor forwards it is always the second.
  * The stamp is milliseconds of uptime and is written under the state's own lock, which
- * pf_find_state_all returns holding: exactly what pf's trackers do for a packet. The class is left
+ * npuep_pf_get returns holding: exactly what pf's trackers do for a packet. The class is left
  * alone, so a state stays on the timer pf itself last chose for it.
  *
  * The caller decides that the connection is alive. Called unconditionally this would keep a dead
@@ -784,7 +837,7 @@ npuep_pf_touch(const struct npuep_pf_tuple *t)
  *
  * pf has a mode for exactly this: a sloppy state, which tracks the TCP handshake, FIN and RST but
  * not the window. A rule gets it with `keep state (sloppy)`; this sets the same flag on the states
- * already there, under the lock pf_find_state_all returns holding. Both of the connection's states
+ * already there, under the lock npuep_pf_get returns holding. Both of the connection's states
  * are marked, because a frame crosses both. Clearing the flag when the flow is discarded would re-arm
  * the very check that the returning frames fail - unless pf is given the numbers the fast path
  * moved on to, which a take-back does since issue #679 (npuep_pf_handback). Without them the flag stays

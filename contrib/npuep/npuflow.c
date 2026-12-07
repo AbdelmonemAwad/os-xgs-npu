@@ -6195,8 +6195,8 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    &sc->auto_made, 0, "flows accelerated without being asked: by the sweep, and "
 		    "between sweeps (flow.fast_made)");
 		SYSCTL_ADD_ULONG(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "pf_dying", CTLFLAG_RD,
-		    &npuep_pf_dying, "lookups of pf's that found a state pf was already removing, and left "
-		    "it untouched as pf's own lookup does (npuep_pf_get)");
+		    &npuep_pf_dying, "states pf's lookups passed over, asked under their key's row: pf was "
+		    "removing them or had marked them for purge (npuep_pf_get)");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "auto_gone", CTLFLAG_RD,
 		    &sc->auto_gone, 0, "flows taken back because pf no longer held their state");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "remade", CTLFLAG_RD,
