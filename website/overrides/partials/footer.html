@@ -10,7 +10,8 @@
   used pages above that line, in four short columns: getting started, the hardware, the numbers, the
   project. The words and the links are each language's catalogue's (footer.columns), so the Arabic
   site's lead to its own pages where they are translated. Under them, since 2026-12-02, the link to
-  the official source and credit page (the catalogue's rights).
+  the official source and credit page (the catalogue's rights), and beside it, since 2026-12-07, the
+  link to the page that tells an official copy from the rest (the catalogue's official).
 -#}
 <footer class="md-footer">
   {% if "navigation.footer" in features %}
@@ -79,6 +80,9 @@
   <div class="nf-rights-bar" dir="{{ rt.meta.dir }}">
     <div class="nf-rights-bar__inner md-grid">
       <a href="{{ rt.rights.link }}" class="nf-rights-link">{% include ".icons/material/alert.svg" %}<span>{{ rt.rights.label }}</span></a>
+      {%- if rt.official %}
+      <a href="{{ rt.official.link }}" class="nf-rights-link">{% include ".icons/material/shield-check-outline.svg" %}<span>{{ rt.official.label }}</span></a>
+      {%- endif %}
     </div>
   </div>
   {%- endif %}

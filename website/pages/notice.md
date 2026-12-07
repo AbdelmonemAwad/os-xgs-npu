@@ -72,6 +72,8 @@ purpose, should decline.**
   verifies, or a ready-made image from
   [xgs-image-builder's releases](https://github.com/AbdelmonemAwad/xgs-image-builder/releases),
   checked against its SHA256SUMS.
+- **Is your copy official?** Three checks, a few minutes: [on the appliance, a downloaded image, a
+  release](official.md).
 - As the licence's disclaimer says, the software is provided as is, without any warranty. This
   project is not responsible for copies that others have modified or redistributed.
 
