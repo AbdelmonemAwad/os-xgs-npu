@@ -172,6 +172,53 @@ with tempfile.TemporaryDirectory() as d:
           (status, [line for line in out.split('\n') if line.startswith('  ')]),
           (0, ['  gh could not read #3, so the lines before it were not compared with it']))
 
+# --notes, the release's notes: each paragraph and each bullet on one line, every word kept, a code block
+# as written. XGS: Updates up to 0.2.0-alpha.3.1 takes a bullet's first line alone; that release's wrapped
+# bullets were shown cut.
+with tempfile.TemporaryDirectory() as d:
+    cl.ROOT, cl.FILE = pathlib.Path(d), pathlib.Path(d) / 'CHANGELOG.md'
+    cl.FILE.write_text('\n'.join([
+        '# Changelog', '', '## Unreleased', '', '## 9.9.9 - 2026-12-07', '',
+        'A release for the fixes merged since 9.9.8, out ahead of the next',
+        'gathered one.',
+        '- **Both families:** a lookup could read a state',
+        '  pf was freeing (#1).',
+        '- **One family:**',
+        '  - a closing connection no longer reaches',
+        '    a newer one (#2);',
+        '',
+        'Tried before this release:',
+        '- a soak of 60 minutes,',
+        'no panic.',
+        '',
+        '```sh',
+        'gh release download v9.9.9',
+        '  -p release.json',
+        '```',
+        'After the block.',
+        '',
+        '### Fixes',
+        '',
+        '- A pf state being freed is never read ([#1](https://github.com/x/y/pull/1))',
+        '', '## 9.9.8 - 2026-12-05', '', '- the one before', '']), encoding='utf-8')
+    status, out, _ = run('--notes', '9.9.9')
+    check('--notes: each paragraph and bullet on one line, a code block as written', (status, out.split('\n')),
+          (0, ['A release for the fixes merged since 9.9.8, out ahead of the next gathered one.',
+               '- **Both families:** a lookup could read a state pf was freeing (#1).',
+               '- **One family:**',
+               '  - a closing connection no longer reaches a newer one (#2);',
+               '',
+               'Tried before this release:',
+               '- a soak of 60 minutes, no panic.',
+               '',
+               '```sh', 'gh release download v9.9.9', '  -p release.json', '```',
+               'After the block.',
+               '',
+               '### Fixes',
+               '',
+               '- A pf state being freed is never read ([#1](https://github.com/x/y/pull/1))',
+               '']))
+
 # release.yml, which runs changelog.py: the tag goes on the commit --commit gives, a release is made from
 # main alone and one run at a time - as a draft, since 2026-11-07, which the signing repository signs and
 # publishes (the releases are immutable) - and released.yml builds the site again once it is out.

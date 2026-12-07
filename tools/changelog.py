@@ -11,7 +11,8 @@
     tools/changelog.py --release VERSION   the same, then make that section VERSION, dated today, and
                                            open a new empty Unreleased above it; then name the lines to
                                            read again (below)
-    tools/changelog.py --notes VERSION     print VERSION's section, as the release's notes
+    tools/changelog.py --notes VERSION     print VERSION's section, as the release's notes, each paragraph
+                                           and each bullet on one line
     tools/changelog.py --top               print the newest released version, or nothing
     tools/changelog.py --commit VERSION    print the commit that added VERSION's section, the one its
                                            tag goes on, or exit 1
@@ -269,6 +270,31 @@ def released(sections):
     return [s for s in sections if VERSION.match(s[0])]
 
 
+STARTS = re.compile(r'^\s*(?:[-*+] |\d+[.)] |#|>|\||```)')
+
+
+def unwrapped(body):
+    """A section's lines with each paragraph and each bullet on one line, as the release's notes.
+
+    CHANGELOG.md is wrapped for reading in a file; the notes are read by machines too. XGS: Updates
+    takes the bullets of a release's notes as its change lines, one line each, and every build up to
+    0.2.0-alpha.3.1 takes only a bullet's first line: 0.2.0-alpha.3.1's wrapped bullets were shown cut.
+    A line that goes on from the one before - not blank, and starting no bullet, heading, quote, table
+    or code block - is joined to it; a code block is kept as written."""
+    out, fence = [], False
+    for line in body:
+        if line.lstrip().startswith('```'):
+            fence = not fence
+            out.append(line)
+            continue
+        if fence or not line.strip() or STARTS.match(line) or not out or not out[-1].strip() \
+                or out[-1].lstrip().startswith(('#', '|', '```')):
+            out.append(line)
+        else:
+            out[-1] = out[-1].rstrip() + ' ' + line.strip()
+    return out
+
+
 def main(argv):
     sections = load()
     if not sections or sections[0][0] != '## Unreleased':
@@ -277,7 +303,7 @@ def main(argv):
         want = argv[argv.index('--notes') + 1]
         for header, body in released(sections):
             if VERSION.match(header).group(1) == want:
-                print('\n'.join(body).strip())
+                print('\n'.join(unwrapped(body)).strip())
                 return 0
         print(f'no section for {want} in CHANGELOG.md', file=sys.stderr)
         return 1

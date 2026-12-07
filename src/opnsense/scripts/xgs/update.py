@@ -552,12 +552,33 @@ def subject(message):
 
 
 def release_lines(release):
-    """The changes a release's notes list, one bullet a line - the notes are its CHANGELOG section."""
-    lines = []
+    """The changes a release's notes list, one line each - the notes are its CHANGELOG section.
+
+    The changes are the bullets under the section's own headings (### Fixes, ### Improvements and
+    additions, ### Documentation), a pull request each. The text above them - what the release is for,
+    what was tried before it and what was not - is no change, and its bullets run over several lines.
+    Until 2026-12-07 every line that began with '- ' was taken, so 0.2.0-alpha.3.1's What changed tab
+    listed those bullets too, each cut after its first line. A bullet is taken whole, the lines it
+    goes on over joined to it; notes with no such heading give every bullet."""
+    items, item, section, fence = [], None, False, False
     for raw in (release.get('body') or '').splitlines():
         line = raw.strip()
-        if line.startswith(('- ', '* ')):
-            lines.append(line[2:].strip())
+        if line.startswith('```'):
+            fence, item = not fence, None
+            continue
+        if fence:
+            continue
+        if line.startswith('#'):
+            section, item = line.startswith('### '), None
+        elif line.startswith(('- ', '* ')):
+            item = [section, line[2:].strip()]
+            items.append(item)
+        elif not line:
+            item = None
+        elif item is not None:
+            item[1] += ' ' + line
+    under = [text for listed, text in items if listed and text]
+    lines = under or [text for listed, text in items if text]
     return lines or [release.get('name') or release.get('tag_name', '')]
 
 

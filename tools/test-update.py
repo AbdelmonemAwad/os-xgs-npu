@@ -799,6 +799,52 @@ check('U15: a page past the first hundred refused: the check answers with what i
       (r.get('status'), r.get('releases_since'), r.get('target', {}).get('tag')),
       ('ok', 1, 'v0.1.0-alpha.150'))
 
+# A release's change lines (2026-12-07): the bullets under its notes' own headings, each whole. Until then
+# every line beginning '- ' was one, so 0.2.0-alpha.3.1's What changed tab listed its intro's and its
+# tried-list's bullets too, each cut after its first line.
+NOTES = '\n'.join([
+    'A release for the fixes merged since 0.2.0-alpha.3.',
+    '- **Both families, a panic:** the drivers\' lookups on pf\'s side could read and unlock a state pf was',
+    '  freeing (#1289).',
+    '- **The ARMADA family:**',
+    '  - a closing connection\'s sequence numbers no longer reach a newer connection on the same port;',
+    '    under the soak, FIN_WAIT_1 had reached 1,121 (#1289);',
+    '',
+    'Tried before this release, on 2026-12-07:',
+    '- the XGS 136, 60 minutes of connection soak:',
+    '  36,201,709 connections;',
+    '',
+    '```sh',
+    '- not a bullet: inside a code block',
+    '```',
+    '',
+    '### Fixes',
+    '',
+    '- reporter: a MAC after a word and a colon taken out ([#1285](https://github.com/x/y/pull/1285))',
+    '- A pf state being freed is never read, and a closing connection\'s numbers never reach',
+    '  a newer one ([#1289](https://github.com/x/y/pull/1289))',
+    '',
+    '### Improvements and additions',
+    '',
+    '* kernel-modules: the current series alone ([#1275](https://github.com/x/y/pull/1275))',
+])
+check('notes: the bullets under the headings alone, each whole',
+      up.release_lines({'body': NOTES, 'tag_name': 'v0.2.0-alpha.3.1'}),
+      ['reporter: a MAC after a word and a colon taken out ([#1285](https://github.com/x/y/pull/1285))',
+       'A pf state being freed is never read, and a closing connection\'s numbers never reach a newer one '
+       '([#1289](https://github.com/x/y/pull/1289))',
+       'kernel-modules: the current series alone ([#1275](https://github.com/x/y/pull/1275))'])
+check('notes: no heading: every bullet, each whole, none from a code block',
+      up.release_lines({'body': NOTES.split('### Fixes')[0], 'tag_name': 'v1'}),
+      ['**Both families, a panic:** the drivers\' lookups on pf\'s side could read and unlock a state pf was '
+       'freeing (#1289).',
+       '**The ARMADA family:**',
+       'a closing connection\'s sequence numbers no longer reach a newer connection on the same port; '
+       'under the soak, FIN_WAIT_1 had reached 1,121 (#1289);',
+       'the XGS 136, 60 minutes of connection soak: 36,201,709 connections;'])
+check('notes: no bullet at all: the release\'s name',
+      up.release_lines({'body': 'A release.\n\n### Fixes\n', 'name': '9.9', 'tag_name': 'v9.9'}), ['9.9'])
+
 # F2 (the release check's review, 2026-11-07): a check whose answer cannot be read ends in its own error,
 # written for the page - a manifest cut short, OpenSSL that did not answer in time - where it ended in a
 # traceback with nothing written; and what the page shows beside the release - a comparison answered with
