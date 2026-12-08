@@ -523,6 +523,14 @@ verified, with this project's **newest release**, its plugins, the Arabic transl
 right-to-left layout already inside - a ready image, the newest of the day it was published; XGS:
 Updates brings what came after it.
 
+> [!IMPORTANT]
+> **Vendor version 21 or 22 as the appliance's last vendor install is best**: the most stable with this
+> project. The coprocessor keeps the software its last vendor install put there, and the drivers know
+> what vendor versions 21, 22 and 23 leave. **Vendor versions 19 and 20's are not supported yet** -
+> support for both is coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)) - so an
+> appliance whose last vendor install was one of them takes vendor version 21 or 22 once before the image
+> ([which vendor version it ran last](docs/guide/step-by-step.md#which-vendor-version-it-ran-last)).
+
 Write it to a USB stick, boot the appliance from it and install to the disk. At the first boot from
 the disk a thirty-second countdown on the console assigns the front ports by the names on the chassis:
 **WAN** on Port2 (XGS 3300, XGS 87) or Port1 (XGS 136), every other front port in one bridge as **LAN** on

@@ -61,6 +61,13 @@
       <a class="nf-more" href="{{ href(t.alert.link) }}">{{ b.alert_link }}</a></p>
   </aside>
 
+  {#- The vendor version the coprocessor's software comes from (#1303): 21 and 22 preferred, 19 and 20 not
+      supported yet. The same note as the step-by-step guide's. #}
+  <aside class="nf-alert nf-alert--info" role="note">
+    <p><strong>{{ b.vendor_title }}</strong> {{ b.vendor_text }}
+      <a class="nf-more" href="{{ href(b.vendor_href) }}">{{ b.vendor_link }}</a></p>
+  </aside>
+
   <div class="nfb-switch" role="tablist">
     <button type="button" class="nfb-switch__btn is-on" data-nfb-pane="download" role="tab">{{ b.to_download }}</button>
     <button type="button" class="nfb-switch__btn" data-nfb-pane="build" role="tab">{{ b.to_build }}</button>

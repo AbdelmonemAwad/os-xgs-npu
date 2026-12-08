@@ -26,6 +26,19 @@ Everything used here is free: OPNsense, this project, GitHub's build, balenaEtch
 > **Installing erases the appliance's internal disk**, and with it the Sophos firmware and its
 > settings. This guide does not go back the other way.
 
+### Which vendor version it ran last
+
+> [!IMPORTANT]
+> **Vendor version 21 or 22 as the last vendor install is best: they are the most stable with this
+> project.** The appliance's coprocessor keeps the software its last vendor install put there, and
+> installing OPNsense leaves it as it is. The drivers know what vendor versions 21, 22 and 23 leave
+> there. **What vendor versions 19 and 20 leave is not supported yet** - support for both is coming
+> ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)): on an XGS 136 whose last vendor
+> install was version 19, the driver attached and no front port came up (vendor version 20's has run on
+> owners' XGS 126 appliances with their ports up, but has not been read here). If yours last ran version
+> 19 or 20, install vendor version 21 or 22 on it once, before this guide - its first boot brings the
+> coprocessor's software to its own version, and that XGS 136 came up so with vendor version 21.
+
 ## The quickest way: a ready image
 
 > [!CAUTION]
@@ -342,6 +355,7 @@ them to their latest release too. [Updating](updating.md) shows an update from s
 | The appliance starts its Sophos firmware | The stick was not seen at power-on: write it again (step 4), put it in before switching on. |
 | The installer comes back after **Reboot now** | The stick was still in. Switch off, take it out, switch on. |
 | No page at https://192.168.1.1 | The cable may be in the WAN port: use another front port. The computer should have an address beginning 192.168.1. If not, use the console menu (step 8). |
+| The driver attaches, but no front port comes up: `verify.sh` says *no npup interfaces at all*, and the log *INIT_DONE failed* and *the network agent never appeared* | The appliance's last vendor install may have been version 19 or 20, whose coprocessor software is not supported yet: install vendor version 21 or 22 once, then this image again ([which vendor version it ran last](#which-vendor-version-it-ran-last)). |
 | The ports' lights are on, but nothing gets through | On the console, option 8 (the shell), run `/usr/local/opnsense/scripts/npuctl/verify.sh` and paste everything it prints into an [issue](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new/choose). It names what failed and why, with the model and the board's revision, and holds no addresses or serial numbers - nothing more is needed to start. A coprocessor whose fast path stopped answering its heartbeat, or that the driver has taken as gone, is one of the failures it names, with what to do. |
 | An interface answers nothing on its address, or LAN comes back only after a cable goes into another port | Two interfaces in one subnet - LAN's 192.168.1.1/24 inside a home network an MGMT or WAN port is on, say - share one route, and the one applied last loses it, cable in or not ([measured](../measurements/subnets-check-2026-10-31.md)). XGS: Ports shows a warning naming them, and `verify.sh` has a section for it: give each interface a subnet of its own, or take the address off the one not in use - and for several ports in one network, make them one bridge with the address on the bridge only, as LAN is. |
 | Anything else | A [problem report](../problem-reports.md) or an [issue](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new/choose), or [write to the project](https://npuforge.org/contact/). |
