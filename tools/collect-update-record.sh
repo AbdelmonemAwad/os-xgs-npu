@@ -35,6 +35,7 @@ PATH=${STANDINS:+${STANDINS}:}/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr
 : ${MODELS:=/usr/local/opnsense/scripts/xgs/models.py}
 : ${RESULT:=/var/db/os-xgs-npu/kernel-follow.result}
 : ${MODDIR:=/boot/modules}
+: ${PREBUILT:=/var/db/os-xgs-npu/prebuilt}
 : ${KERNEL:=/boot/kernel/kernel}
 
 # KEY=value, the value on one line
@@ -97,6 +98,18 @@ if [ -n "${d}" ]; then
 	kv module_stamp "$(cat "${MODDIR}/${d}.ko.kernel" 2>/dev/null)"
 	kv module_prev_stamp "$(cat "${MODDIR}/${d}.ko.prev.kernel" 2>/dev/null)"
 	if kldstat -q -m "pci/${d}" 2>/dev/null; then kv module_loaded 1; else kv module_loaded 0; fi
+	# Where the module came from: "library" where it is, byte for byte, the signed prebuilt module
+	# install/kernel-follow.sh last took from the module library (it keeps that copy in ${PREBUILT}),
+	# stamped for the same kernel; "built" otherwise, built on the appliance from the kernel's sources.
+	# The follower's record says "built" of both, and until 2026-12-08 the record of an update said
+	# the follower built a module the library had given it, and fetched sources it never fetched.
+	ms=$(cat "${MODDIR}/${d}.ko.kernel" 2>/dev/null)
+	if [ -n "${ms}" ] && cmp -s "${MODDIR}/${d}.ko" "${PREBUILT}/${d}.ko" &&
+	    [ "$(cat "${PREBUILT}/${d}.ko.kernel" 2>/dev/null)" = "${ms}" ]; then
+		kv module_from library
+	else
+		kv module_from built
+	fi
 	kv heartbeat "$(sysctl -n "dev.${d}.0.heartbeat.state" 2>/dev/null)"
 	n=0 up=0
 	for i in $(ifconfig -l 2>/dev/null); do

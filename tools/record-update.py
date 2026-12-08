@@ -44,6 +44,13 @@ kern_osreldate, kernel_sources - move only once every board in it records the ne
 what the project is verified against, and upstream.yml closes its issue when upstream_release reaches
 the release it raised it for.
 
+BUILT OR TAKEN. The follower takes the signed prebuilt module from the module library where it has one
+for the new kernel, and builds the module from the kernel's sources only where it has none; its own
+record says "built" of both. collect-update-record.sh's module_from tells them apart, and the record
+says which: until 2026-12-08 it said the follower built a module the library had given it, and that
+each appliance fetched the kernel's sources, where none had (26.7.11, both boards). A record taken by
+an older collect-update-record.sh carries no module_from, and is read as a build.
+
 A RELEASE THAT KEEPS THE KERNEL. A record that refused a before and an after on the same kernel, and
 wrote nothing where the board already recorded it, would never let upstream_release reach a release
 whose kernel is the one before it, and upstream.yml's issue of that release would stay open until a
@@ -271,6 +278,8 @@ def facts(after, before, compat):
         'booted': utc(int(after['booted']), '%H:%M:%S'),
         'driver': after['driver'], 'passed': after['summary'][0], 'failed': after['summary'][1],
         'kernels': kernels(prev, run),
+        # the signed prebuilt module the follower took from the module library, or one it built here
+        'library': after.get('module_from') == 'library',
     }
     return f
 
@@ -342,12 +351,13 @@ def armada_page(text, f, name):
     if n != 1:
         raise Refused('%s: no persistence row naming the release the kernel was followed to' % PAGES['ARMADA'])
     para = ('Measured again on %(date)s, on %(name)s: the update from OPNsense %(from)s to %(rel)s brought '
-            '%(kernels)s. The follower built the module for the new kernel in `/boot/kernel` at %(built)s UTC, '
+            '%(kernels)s. The follower %(made)s at %(built)s UTC, '
             'before the boot that brought the host up on it at %(booted)s - the %(nprev)s one kept as '
             '`npuep.ko.prev` with its stamp - and the host came up on %(nrun)s with the module loaded and '
             '%(ports)s; `install/verify.sh` then read %(passed)d passed, %(failed)d failed. The README\'s kernel '
             'badge carried ~~%(nprev)s~~ until that day.') % dict(f, name=name, nprev=short(f['prev']),
-                                                                   nrun=short(f['run']))
+                                                                   nrun=short(f['run']),
+                                                                   made=made(f, 'the module', '`/boot/kernel`', 'module'))
     return insert_after_last(text, SECTIONS['ARMADA'], 'Measured again on ', 'the update from OPNsense', wrap(para))
 
 
@@ -363,23 +373,35 @@ def octeon_page(text, f, name, before_rel):
     else:
         raise Refused('%s: no "operating system" row ending "and carry these since |"' % PAGES['OCTEON_TX'])
     para = ('Measured on %(date)s, on %(name)s: the update from OPNsense %(from)s to %(rel)s brought %(kernels)s. '
-            'The follower built `octep` for the new kernel in `/boot/kernel` at %(built)s UTC, before the boot '
+            'The follower %(made)s at %(built)s UTC, before the boot '
             'that brought the host up on it at %(booted)s - the module\'s stamp read %(nrun)s afterwards and the '
             '%(nprev)s one was kept as `octep.ko.prev` - and the host came up with the module loaded and '
             '%(ports)s; `install/verify.sh` read %(passed)d passed, %(failed)d failed. The README\'s kernel badge '
             'carried ~~%(nprev)s~~ until that day.') % dict(f, name=name, nprev=short(f['prev']),
-                                                             nrun=short(f['run']))
+                                                             nrun=short(f['run']),
+                                                             made=made(f, '`octep`', '`/boot/kernel`'))
     return insert_after_last('\n'.join(lines), SECTIONS['OCTEON_TX'], 'Measured on ', 'the update from OPNsense',
                              para)
 
 
+def made(f, module, where, prebuilt=None):
+    """what the follower did for the new kernel in where: took the signed prebuilt module from the module
+    library - prebuilt, where that reads better after "the signed prebuilt" than module does - or built
+    module on the appliance"""
+    if f['library']:
+        return 'took the signed prebuilt %s for the new kernel in %s from the module library' % (
+            prebuilt or module, where)
+    return 'built %s for the new kernel in %s' % (module, where)
+
+
 def verified_how(f, name, old_on, old_how):
-    new = ('an update from %(from)s to %(rel)s on %(name)s brought %(kernels)s: install/kernel-follow.sh built '
-           '%(driver)s for the new kernel in /boot/kernel at %(built)s UTC, before the boot that brought the host '
+    new = ('an update from %(from)s to %(rel)s on %(name)s brought %(kernels)s: install/kernel-follow.sh '
+           '%(made)s at %(built)s UTC, before the boot that brought the host '
            'up on it at %(booted)s - its stamp read %(nrun)s afterwards, the %(nprev)s one kept as .prev - and the '
            'host came up with the module loaded and %(ports)s; install/verify.sh read %(passed)d passed, '
            '%(failed)d failed. Recorded by tools/record-update.py from what the appliance reported') % dict(
-               f, name=name, nprev=short(f['prev']), nrun=short(f['run']))
+               f, name=name, nprev=short(f['prev']), nrun=short(f['run']),
+               made=made(f, f['driver'], '/boot/kernel'))
     return '%s. Before that, %s: %s' % (new, old_on, old_how) if old_how else new
 
 
@@ -430,9 +452,14 @@ def record(root, name, after, before=None, dry=False, no_before=False):
         compat['kern_version'] = f['run']
         if number(after.get('kern_osreldate')) is not None:
             compat['kern_osreldate'] = int(after['kern_osreldate'])
+        # True of a board whose follower built its driver and of one that took it from the module library;
+        # which it was, the board's verified_how says. Until 2026-12-08 this said each appliance fetched
+        # them, also where none had.
         compat['kernel_sources'] = (
-            'github.com/opnsense/src at %s, fetched on each appliance by its kernel follower when the update to %s '
-            'installed that kernel (into /usr/src-%s-%s); every board below runs that kernel since %s' % (
+            'github.com/opnsense/src at %s, the sources of the kernel the update to %s installed; each board\'s '
+            'driver was built from them, by its kernel follower on the appliance, which fetches them into '
+            '/usr/src-%s-%s, or for the project\'s module library, which the follower takes it from first, as '
+            'the board\'s verified_how says; every board below runs that kernel since %s' % (
                 sha, f['rel'], branch, sha, max(b['verified_on'] for b in compat['boards'])))
     changes[COMPAT] = json.dumps(compat, indent=2) + '\n'
 
@@ -467,10 +494,12 @@ def kept(root, name, after, before, compat, board, dry):
     was = release(before['opnsense']) if before and before.get('opnsense') else board_release(compat, board)
     date = utc(int(after['taken_at']), '%Y-%m-%d')
     built = number(after.get('follow_built_at'))
-    new = ('an update from %s to %s on %s kept the kernel, %s (%s), that install/kernel-follow.sh had built %s '
+    new = ('an update from %s to %s on %s kept the kernel, %s (%s), that install/kernel-follow.sh had %s '
            'for%s: the host came up on it with the module loaded and %s; install/verify.sh read %d passed, %d '
            'failed. Recorded by tools/record-update.py from what the appliance reported') % (
-               was, rel, name, patch(run), short(run), after['driver'],
+               was, rel, name, patch(run), short(run),
+               ('taken the signed prebuilt %s from the module library' if after.get('module_from') == 'library'
+                else 'built %s') % after['driver'],
                ' on %s' % utc(built, '%Y-%m-%d at %H:%M:%S UTC') if built is not None else '',
                ports(after, before, 'the same %d front ports with link as before', '%d front ports with link '
                      '(%d before)'), after['summary'][0], after['summary'][1])

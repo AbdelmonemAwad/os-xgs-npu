@@ -286,6 +286,27 @@ class Recorded(unittest.TestCase):
                       'first XGS 3300: **the fall-back', page)
         self.assertEqual(page.count(para), 1)
 
+    def test_a_module_taken_from_the_library_is_said_to_be_taken_not_built(self):
+        self.record('the second XGS 3300', capture(module_from='library'), before_3300())
+        b = self.board('OCTEON_TX')
+        self.assertTrue(b['verified_how'].startswith(
+            'an update from 26.7.9 to 26.7.10 on the second XGS 3300 brought the kernel from p6 (n284285) to p7 '
+            '(n284337): install/kernel-follow.sh took the signed prebuilt octep for the new kernel in /boot/kernel '
+            'from the module library at 21:20:55 UTC, before the boot that brought the host up on it at 21:21:37 - '
+            'its stamp read n284337 afterwards'), b['verified_how'])
+        self.assertNotIn('kernel-follow.sh built ', b['verified_how'].split('. Before that, ')[0])
+        page = self.read('docs/measurements/xgs3300.md')
+        self.assertIn('The follower took the signed prebuilt `octep` for the new kernel in `/boot/kernel` from the '
+                      'module library at 21:20:55 UTC, before the boot', page)
+        self.record('the XGS 136', the_136(module_from='library'), before_136())
+        b = self.board('ARMADA')
+        self.assertIn('install/kernel-follow.sh took the signed prebuilt npuep for the new kernel in /boot/kernel '
+                      'from the module library at ', b['verified_how'])
+        armada = ' '.join(self.read('docs/families/armada.md').split())
+        self.assertIn('The follower took the signed prebuilt module for the new kernel in `/boot/kernel` from the '
+                      'module library at ', armada)
+        self.assertNotIn('fetched on each appliance', self.compat()['kernel_sources'])
+
     def test_the_136_after_it_moves_the_project_to_the_new_kernel(self):
         self.record('the second XGS 3300', capture(), before_3300())
         changed = self.record('the XGS 136', the_136(), before_136())
@@ -295,9 +316,11 @@ class Recorded(unittest.TestCase):
         self.assertEqual((now['opnsense'], now['upstream_release'], now['freebsd'], now['kern_version'],
                           now['kern_osreldate']), ('26.7.10', '26.7.10', '15.1-RELEASE-p7', NEW, 1501000))
         self.assertEqual(now['kernel_sources'],
-                         'github.com/opnsense/src at 9d35d0d196e4, fetched on each appliance by its kernel follower '
-                         'when the update to 26.7.10 installed that kernel (into /usr/src-26.7-9d35d0d196e4); every '
-                         'board below runs that kernel since 2026-12-01')
+                         "github.com/opnsense/src at 9d35d0d196e4, the sources of the kernel the update to 26.7.10 "
+                         "installed; each board's driver was built from them, by its kernel follower on the appliance, "
+                         "which fetches them into /usr/src-26.7-9d35d0d196e4, or for the project's module library, "
+                         "which the follower takes it from first, as the board's verified_how says; every board below "
+                         "runs that kernel since 2026-12-01")
         b = self.board('ARMADA')
         self.assertEqual((b['kernel'], b['verified_on']), (NEW, '2026-12-01'))
         self.assertIn('on the XGS 136 brought the kernel from p6 (n284285) to p7 (n284337): install/kernel-follow.sh '
@@ -382,6 +405,15 @@ class Recorded(unittest.TestCase):
         once = self.snapshot()
         self.assertEqual(self.record('the second XGS 3300', kept_3300(), kept_before_3300()), {})
         self.assertEqual(self.snapshot(), once)
+
+    def test_a_release_that_keeps_a_kernel_whose_module_the_library_gave(self):
+        self.record('the second XGS 3300', capture(module_from='library'), before_3300())
+        self.record('the XGS 136', the_136(), before_136())
+        self.record('the second XGS 3300', kept_3300(module_from='library'), kept_before_3300())
+        self.assertTrue(self.board('OCTEON_TX')['verified_how'].startswith(
+            'an update from 26.7.10 to 26.7.11 on the second XGS 3300 kept the kernel, p7 (n284337), that '
+            'install/kernel-follow.sh had taken the signed prebuilt octep from the module library for on 2026-11-30 '
+            'at 21:20:55 UTC: the host came up on it'), self.board('OCTEON_TX')['verified_how'])
 
     def test_a_release_that_keeps_the_kernel_every_board_runs_closes_its_issue(self):
         # the XGS 136 first, on the kernel both boards record: upstream_release reaches the release
@@ -576,7 +608,8 @@ class Collect(unittest.TestCase):
                                 'echo "== summary =="; echo "  10 passed, 0 failed, 1 worth a look"\n'
                                 'echo "  The chain is intact."\nexit 0\n')
         self.env = dict(os.environ, STANDINS=bin_, VERIFY=self.path('verify.sh'), MODELS=self.path('models.py'),
-                        RESULT=self.path('result'), MODDIR=self.path('modules'), KERNEL=self.path('kernel'))
+                        RESULT=self.path('result'), MODDIR=self.path('modules'), KERNEL=self.path('kernel'),
+                        PREBUILT=self.path('prebuilt'))
 
     def path(self, name):
         return os.path.join(self.dir, name)
@@ -605,13 +638,13 @@ class Collect(unittest.TestCase):
                                               'booted', 'assembly', 'family', 'model', 'driver', 'module_stamp',
                                               'module_prev_stamp', 'module_loaded', 'heartbeat', 'ports',
                                               'ports_active', 'follow_result', 'follow_target', 'follow_built_at',
-                                              'verify_exit')},
+                                              'module_from', 'verify_exit')},
                          {'opnsense': 'OPNsense 26.7.10p1 (amd64)', 'freebsd': '15.1-RELEASE-p7', 'kern_version': NEW,
                           'kern_osreldate': '1501000', 'boot_kernel': NEW, 'booted': str(BOOTED),
                           'assembly': 'AMDA0202', 'family': 'OCTEON_TX', 'model': 'XGS 3300', 'driver': 'octep',
                           'module_stamp': NEW, 'module_prev_stamp': OLD, 'module_loaded': '1', 'heartbeat': 'alive',
                           'ports': '4', 'ports_active': '2', 'follow_result': 'ok', 'follow_target': NEW,
-                          'follow_built_at': str(BUILT), 'verify_exit': '0'})
+                          'follow_built_at': str(BUILT), 'module_from': 'built', 'verify_exit': '0'})
         self.assertEqual(rec['summary'], (10, 0, 1))
         self.assertTrue(rec['intact'])
         self.assertEqual(ru.judge(rec, no_before=True), [])
@@ -648,6 +681,20 @@ class Collect(unittest.TestCase):
         self.assertEqual((rec['kern_version'], rec['boot_kernel']), (OLD, NEW))
         self.assertIn('the host runs %s, not the kernel in /boot/kernel (%s)' % (OLD, NEW),
                       '; '.join(ru.judge(rec, no_before=True)))
+
+    def test_a_module_the_library_gave_is_read_as_one(self):
+        # what install/kernel-follow.sh keeps of the signed prebuilt module it took: the same bytes and stamp
+        os.makedirs(self.path('prebuilt'))
+        self.write('prebuilt/octep.ko', 'ELF\n')
+        self.write('prebuilt/octep.ko.kernel', NEW + '\n')
+        self.assertEqual(ru.parse(self.collect())['module_from'], 'library')
+        # a module built here since, for the same kernel: other bytes
+        self.write('modules/octep.ko', 'ELF, built here\n')
+        self.assertEqual(ru.parse(self.collect())['module_from'], 'built')
+        # the library's copy of a kernel before: the same bytes, another stamp
+        self.write('modules/octep.ko', 'ELF\n')
+        self.write('prebuilt/octep.ko.kernel', OLD + '\n')
+        self.assertEqual(ru.parse(self.collect())['module_from'], 'built')
 
     def test_a_module_not_loaded_is_read_as_one(self):
         self.stub('kldstat', 'exit 1')
