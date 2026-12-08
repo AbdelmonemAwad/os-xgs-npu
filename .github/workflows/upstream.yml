@@ -148,8 +148,12 @@ jobs:
           old=$(python3 -c "import json,re;m=re.search(r'-n[0-9]+-([0-9a-f]+)',json.load(open('compat.json'))['kern_version']);print(m.group(1) if m else '')")
           old_full=$(gh api "repos/opnsense/src/commits/${old:-none}" --jq .sha 2>/dev/null || true)
           new_full=$(gh api "repos/opnsense/src/commits/${LATEST}" --jq .sha 2>/dev/null || true)
+          # No apostrophe in a ${x:-word} inside double quotes: bash takes it for the start of a quoted
+          # string and stops parsing the step. "compat.json's kernel" stood there until 2026-12-08, and
+          # the first new release this step met, 26.7.11, failed it before anything was read or raised
+          # (tools/check-workflow-shell.py reads every run block for that since).
           if [ -z "${old_full}" ] || [ -z "${new_full}" ]; then
-            echo "no commit in opnsense/src for ${old:-compat.json's kernel} or for the tag ${LATEST}"
+            echo "no commit in opnsense/src for ${old:-the kernel compat.json records} or for the tag ${LATEST}"
             exit 0
           fi
           echo "source=${new_full}" >> "$GITHUB_OUTPUT"
