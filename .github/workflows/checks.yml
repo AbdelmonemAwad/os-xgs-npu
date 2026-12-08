@@ -922,6 +922,15 @@ jobs:
       - name: Internal links and images resolve
         run: python3 tools/check-doc-links.py
 
+      # A workflow's shell step is parsed only when it runs, and some run only on a rare day: upstream.yml's
+      # read of a new release's kernel failed to parse on the first release it met (26.7.11, 2026-12-08), so
+      # nothing was read and no issue raised. bash -n over every run block finds that on any day.
+      - name: Every workflow's shell steps parse
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 tools/check-workflow-shell.py
+          python3 tools/test-check-workflow-shell.py
+
       # Every page opens with the day it was last read, and docs/INDEX.md lists them all with it.
       # The catalogue is written from the pages alone, so a page added, or a date moved, without
       # running tools/docs-index.py shows up here - not a month later as a page nobody schedules.
