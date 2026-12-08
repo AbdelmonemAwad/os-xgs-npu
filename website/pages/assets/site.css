@@ -305,6 +305,9 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
   background: color-mix(in srgb, var(--nf-alert) 10%, transparent); }
 .md-typeset .nf-alert p { font-size: .82rem; line-height: 1.7; margin: .3rem 0; max-width: 52rem; }
 .md-typeset .nf-alert strong { color: var(--nf-alert); }
+/* A note rather than a warning (the build page's vendor version, #1303): the same box in blue. */
+.nf-alert--info { --nf-alert: #0969da; }
+[data-md-color-scheme="slate"] .nf-alert--info { --nf-alert: #58a6ff; }
 /* Official source and credit (2026-12-02): the short notice - above the home page's sections and at the
    top of its own page - in red, in a red frame, the theme's triangle with an exclamation mark at its
    start (hooks.py, rights_block); and its page linked in the header and the footer of every page, in a

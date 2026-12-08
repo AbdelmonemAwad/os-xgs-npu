@@ -27,6 +27,14 @@ versions above - behave there as they do here. Its numbering from 36 on and its 
 been read; until its own modules are, it is no row in `sfosnum.h`, and how the driver took it - as one of
 the three, or as none it knows - is in its reports from #1143 on, in the Coprocessor software row.
 
+An older one did not come up at all: vendor version 19, left on the coprocessor of an owner's XGS 136
+whose last vendor install it was ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303),
+2026-12-07). The command channel answered (`MGMT_ECHO`) and the datapath never did: `INIT_DONE` failed
+(60), the network agent never published its window and nothing claimed the RPC window, so the platform
+block was never asked and the version not read. Installing vendor version 21 once brought that
+coprocessor's software to 21 and the fourteen ports up. Support for vendor versions 19 and 20 is coming;
+until it is, 21 and 22 are the versions to have installed last - the most stable with this project.
+
 The module wraps nearly every command in a small function - `lif_delete`, `platform_read`,
 `sa_if_mtu_set` - that loads the command's number into the first argument register and calls
 `rpc_communicate` or `rpc_communicate_low_prio`, so the disassembly names each number. The table

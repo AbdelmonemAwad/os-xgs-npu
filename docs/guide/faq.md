@@ -11,6 +11,13 @@ and 3100 - installs, and is marked **added, untested**: its ports come from the 
 and no such appliance has been here to test on. The larger families have no driver yet.
 [Every model](https://npuforge.org/devices/), and [what works on each](what-works.md).
 
+Whatever the model, the coprocessor runs the software of the appliance's last vendor install, and
+installing OPNsense leaves it as it is. Vendor versions 21 and 22 are best - the most stable with this
+project - and 23 works too. **Vendor versions 19 and 20 are not supported yet**; support for both is
+coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)). An appliance whose last
+vendor install was one of them takes vendor version 21 or 22 once first:
+[which vendor version it ran last](step-by-step.md#which-vendor-version-it-ran-last).
+
 ## What does installing change on the appliance?
 
 **Installing erases the appliance's internal disk**, and with it the Sophos firmware and its

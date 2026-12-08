@@ -6,6 +6,14 @@
 > The whole appliance from one USB stick, with a picture for each step, is
 > [Installing, step by step](step-by-step.md).
 
+> [!IMPORTANT]
+> **The coprocessor runs the software of the appliance's last vendor install**, and installing
+> OPNsense leaves it as it is. The drivers know what vendor versions 21, 22 and 23 leave there, and
+> 21 and 22 are best: the most stable with this project. **Vendor versions 19 and 20's are not
+> supported yet** - support for both is coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)):
+> on an appliance whose last vendor install was one of them, install vendor version 21 or 22 once
+> first ([which vendor version it ran last](step-by-step.md#which-vendor-version-it-ran-last)).
+
 *Moved here from the [README](../../README.md) on 2026-10-18, word for word, when the README was
 made shorter. Struck claims stay struck, with what replaced them beside them; links were only
 re-pointed to work from this folder.*
