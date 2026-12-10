@@ -997,6 +997,16 @@ jobs:
           python3 tools/check-workflow-shell.py
           python3 tools/test-check-workflow-shell.py
 
+      # docs/secrets.md is the rule for the project's secrets, and names every secret a workflow here uses.
+      # A list kept by hand is wrong the day a workflow takes a new secret, or stops using one that is still
+      # set and still has to be replaced; this reads every workflow against it, and refuses a secret written
+      # into a run: script, secrets: inherit, and a workflow with no permissions: at its top.
+      - name: Every secret a workflow uses is in the secrets policy
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 tools/check-secrets-policy.py
+          python3 tools/test-check-secrets-policy.py
+
       # Every page opens with the day it was last read, and docs/INDEX.md lists them all with it.
       # The catalogue is written from the pages alone, so a page added, or a date moved, without
       # running tools/docs-index.py shows up here - not a month later as a page nobody schedules.
