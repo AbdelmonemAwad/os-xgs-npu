@@ -620,7 +620,7 @@ before blaming the driver for a network with no internet.
 | [docs/measurements/](docs/measurements/) | The numbers, with how each was taken and a photograph of the run |
 | [docs/findings/](docs/findings/) | What was found, dated, one page per fault or discovery |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release, written from the commits; [RELEASING.md](RELEASING.md) says when a release is made - at once for a fix, gathered for improvements |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing on an appliance, and what a change has to carry |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing on an appliance, what a change has to carry, and [small tasks for a first contribution](CONTRIBUTING.md#small-tasks-for-a-first-contribution) |
 | [GOVERNANCE.md](GOVERNANCE.md) | How decisions are made, and who does what |
 
 ## Forms

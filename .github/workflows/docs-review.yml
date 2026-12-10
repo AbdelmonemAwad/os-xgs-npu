@@ -16,6 +16,8 @@ name: docs review
 # closed when none are. The job fails while any are due, so the badge on the README says so too.
 #
 # It never changes a page. Reading one, and moving its date, is a person's job and a pull request's.
+# Its issue carries the label "good first issue": a page read against the tree needs no appliance and
+# no history of the project (CONTRIBUTING.md, "Small tasks for a first contribution").
 
 on:
   schedule:
@@ -63,14 +65,14 @@ jobs:
           {
             echo "${COUNT} page(s) are past the day [docs/REVIEW.md](../blob/main/docs/REVIEW.md) gives them, as of $(date -u +%F)."
             echo
-            echo "For each: read it against the tree and the appliances, correct what is no longer true - a wrong claim struck, not deleted - and move its date with \`tools/docs-index.py --stamp <page>\`, then \`tools/docs-index.py\` for the catalogue. Tick it here when the pull request is merged."
+            echo "For each: read it against the tree (a page under \`docs/guide/\` against the appliances as well, and that one stays with the developer), correct what is no longer true - a wrong claim struck, not deleted - and move its date with \`tools/docs-index.py --stamp <page>\`, then \`tools/docs-index.py\` for the catalogue. Tick it here when the pull request is merged."
             echo
             cat due.md
           } > body.md
           if [ -n "${existing}" ]; then
-            gh issue edit "${existing}" --body-file body.md
+            gh issue edit "${existing}" --add-label "good first issue" --body-file body.md
           else
-            gh issue create --title "${title}" --body-file body.md
+            gh issue create --title "${title}" --label "good first issue" --body-file body.md
           fi
 
       - name: Fail while any are due
