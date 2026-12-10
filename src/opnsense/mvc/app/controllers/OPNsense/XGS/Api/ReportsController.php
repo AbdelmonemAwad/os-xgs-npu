@@ -64,6 +64,9 @@ class ReportsController extends ApiControllerBase
         return ['xgs' => ['reporting' => (new XGS())->reporting->getNodes()]];
     }
 
+    /**
+     * Validate and save the reporting section of the model, and nothing else of it.
+     */
     public function setAction()
     {
         $result = ['result' => 'failed'];
@@ -92,6 +95,9 @@ class ReportsController extends ApiControllerBase
         return ['result' => 'saved'];
     }
 
+    /**
+     * The queue of problem reports as rows for the page's grid.
+     */
     public function searchAction()
     {
         $list = $this->run('list');
@@ -124,12 +130,18 @@ class ReportsController extends ApiControllerBase
         return $list;
     }
 
+    /**
+     * Exactly what would be sent for one report, named by its fingerprint.
+     */
     public function showAction($id = null)
     {
         $id = $this->ident($id);
         return $id === null ? ['status' => 'failed'] : $this->run('show', [$id]);
     }
 
+    /**
+     * Send one report now, whatever the mode - the page's Send.
+     */
     public function sendAction($id = null)
     {
         $id = $this->ident($id);
@@ -139,6 +151,9 @@ class ReportsController extends ApiControllerBase
         return $this->run('send', [$id]);
     }
 
+    /**
+     * Forget one report: it is not sent, and comes back only if the problem recurs.
+     */
     public function dismissAction($id = null)
     {
         $id = $this->ident($id);
@@ -148,6 +163,9 @@ class ReportsController extends ApiControllerBase
         return $this->run('dismiss', [$id]);
     }
 
+    /**
+     * Look for new problems now, and send them if sending is automatic.
+     */
     public function collectAction()
     {
         return $this->request->isPost() ? $this->run('collect') : ['status' => 'failed'];
@@ -170,6 +188,9 @@ class ReportsController extends ApiControllerBase
         return $decoded;
     }
 
+    /**
+     * Record that the owner has seen how reporting works, so its notice goes away.
+     */
     public function acknowledgeAction()
     {
         return $this->request->isPost() ? $this->run('acknowledge') : ['status' => 'failed'];

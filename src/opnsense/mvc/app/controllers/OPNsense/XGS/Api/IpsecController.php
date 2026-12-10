@@ -40,6 +40,10 @@ use OPNsense\XGS\XGS;
  */
 class IpsecController extends ApiControllerBase
 {
+    /**
+     * The IPsec engine's state as scripts/xgs/ipsec.py reads it, with what XGS: Settings asks for
+     * beside what the driver was started with, and the associations it holds, counted in words.
+     */
     public function getAction()
     {
         $decoded = json_decode((new Backend())->configdRun('xgs ipsec'), true);

@@ -40,6 +40,10 @@ use OPNsense\Core\Backend;
  */
 class FlowsController extends ApiControllerBase
 {
+    /**
+     * The driver's connection table as scripts/xgs/flows.py reads it: the family, whether the flow
+     * maker is on, its counters and every connection in hardware.
+     */
     public function getAction()
     {
         $decoded = json_decode((new Backend())->configdRun('xgs flows'), true);
@@ -53,6 +57,9 @@ class FlowsController extends ApiControllerBase
         return is_array($decoded) ? $decoded : ['family' => '', 'auto' => null, 'summary' => []];
     }
 
+    /**
+     * The connections in hardware as rows for the page's grid, each port by the name on the panel.
+     */
     public function searchAction()
     {
         $data = $this->getAction();

@@ -46,6 +46,10 @@ use OPNsense\Core\Backend;
  */
 class OffloadController extends ApiControllerBase
 {
+    /**
+     * Apply the saved settings where each takes effect (configd xgs apply, scripts/xgs/apply.php), and
+     * hand back the script's own report.
+     */
     public function applyAction()
     {
         if (!$this->request->isPost()) {

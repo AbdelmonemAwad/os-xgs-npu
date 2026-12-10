@@ -45,6 +45,10 @@ use OPNsense\XGS\XGS;
  */
 class PoeController extends ApiControllerBase
 {
+    /**
+     * Switch one PoE port's power off, on or off and on again (do: off, on, cycle), or set its limit
+     * (do: af, at); off, on and the limit are saved and applied, and a cycle is saved nowhere.
+     */
     public function setAction()
     {
         if (!$this->request->isPost()) {

@@ -937,6 +937,18 @@ jobs:
       - name: The catalogue lists every page as it stands
         run: python3 tools/docs-index.py --check
 
+      # docs/interfaces.md lists every interface another program can use - the web API, the configd
+      # actions, the sysctls, the tunables, the scripts and the files other software reads - each with
+      # the description its source gives. It is written from the code, so an endpoint, an action, a
+      # sysctl or a script added without running tools/interfaces.py, or added without a description
+      # to give, shows up here.
+      - name: The interfaces page lists every interface as the code has it
+        run: python3 tools/interfaces.py --check
+
+      # What the interfaces page is written by, on made-up controllers, sysctls and script headers.
+      - name: The interfaces page's reader of the code
+        run: python3 tools/test-interfaces.py
+
       # Each appliance's completion is weighed by its family page's table, and the README's status
       # board draws it from there at every build of npuforge.org. A page that states a completion -
       # the table's own "Weighted" line, armada.md's header, parity.md - and states another one than
