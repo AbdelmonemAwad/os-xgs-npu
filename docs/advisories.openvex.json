@@ -1,0 +1,33 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://raw.githubusercontent.com/AbdelmonemAwad/os-xgs-npu/main/docs/advisories.openvex.json",
+  "author": "Abdelmonem Awad <security@npuforge.org>",
+  "role": "developer of os-xgs-npu",
+  "timestamp": "2026-12-10T21:23:43Z",
+  "version": 1,
+  "tooling": "tools/vex.py, from docs/advisories.md",
+  "statements": [
+    {
+      "vulnerability": {
+        "@id": "https://www.cve.org/CVERecord?id=CVE-2026-98432",
+        "name": "CVE-2026-98432",
+        "description": "Linux, TCP over IPv4: a SYN carrying IPv4 options, and a retransmitted SYN, use the options after they are freed"
+      },
+      "timestamp": "2026-11-19T00:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:github/abdelmonemawad/os-xgs-npu",
+          "subcomponents": [
+            {
+              "@id": "pkg:generic/linux@4.14.207-10.22.03"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The affected code is the TCP stack of the coprocessor's Linux, 4.14.207-10.22.03 as read on the XGS 3300 and the XGS 136, and no network reaches it. Its only TCP listener is SSH, on a link-local address of the internal link to the host, and it does not forward. FreeBSD never forwards link-local traffic, and pf drops an IPv4 packet carrying options unless the rule that passes it says allow-opts, which on both appliances only three outbound rules do. The only machine that can open a TCP connection to the coprocessor is the firewall itself, where code running as root already controls the coprocessor without this fault.",
+      "status_notes": "Checked on 2026-11-19 against the appliances; what runs the code, whether it can be reached and what was tried: https://github.com/AbdelmonemAwad/os-xgs-npu/blob/main/docs/advisories.md#cve-2026-98432"
+    }
+  ]
+}

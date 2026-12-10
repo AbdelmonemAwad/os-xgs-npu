@@ -73,4 +73,8 @@ decides, who does what and who holds what, is in [GOVERNANCE.md](GOVERNANCE.md).
 A published vulnerability in code these appliances run but this project does not write - OPNsense, its
 FreeBSD, the coprocessor's own Linux - is checked against the appliances when it names a part they
 have, and the result is written down in [docs/advisories.md](docs/advisories.md): which part runs the
-code, whether anything can reach it, and what was tried on the lab appliances.
+code, whether anything can reach it, and what was tried on the lab appliances. The same decisions are
+published for tools to read as an OpenVEX document,
+[docs/advisories.openvex.json](docs/advisories.openvex.json): one statement for each advisory, whether
+it affects the appliances, and why. `tools/vex.py` writes it from that page, and the checks fail
+when the two say different things.
