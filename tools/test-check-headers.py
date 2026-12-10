@@ -18,15 +18,21 @@ not asked until they are required; --origin --write puts them under the author's
 kind's comment style, wrapped at 100 characters, the file otherwise as it was and a second run
 changing nothing; the repository named is --repo's or the remote's; a name that does not agree
 with its address, a piece taken out or a word changed fails; a copyright line that is a comment
-of one line is left to be put right by hand.
+of one line is left to be put right by hand. And the kinds the check reads beside add-copyright.py's
+(2026-12-11): a module, TOML, UCL, SQL, an HTML template, a patch and the site's _headers, each
+failing without either line; --write gives a bare one of each its header in its own style - a patch
+still read by git apply as it was, SQL still run by SQLite, TOML still parsed - and a template whose
+SPDX line names another author's licence beside BSD-2-Clause passes as it is and is left so.
 
     python3 tools/test-check-headers.py
 """
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from xml.etree import ElementTree
 
@@ -65,6 +71,10 @@ def commented(lead, text):
     return '\n'.join((lead + l).rstrip() for l in text.split('\n'))
 
 
+# a patch's changes, after its header and its description
+DIFF = 'diff -u a/sys/dev/demo.c b/sys/dev/demo.c\n--- a/sys/dev/demo.c\n+++ b/sys/dev/demo.c\n' \
+    '@@ -1,2 +1,2 @@\n int\n-demo = 0;\n+demo = 1;\n'
+
 # each kind of file the plugins hold, as this project writes it
 GOOD = {
     'src/opnsense/scripts/demo/run.py': '#!/usr/local/bin/python3\n#\n# %s\n# %s\n#\nprint(1)\n' % (SPDX, HOLDER),
@@ -79,6 +89,14 @@ GOOD = {
     'tools/test-page.js': '#!/usr/bin/env node\n// %s\n// %s\nconsole.log(1);\n' % (SPDX, HOLDER),
     'Makefile': '#\n# %s\n# %s\n#\nPLUGIN_NAME=os-demo\n' % (SPDX, HOLDER),
     '.github/workflows/checks.yml': '#-\n# %s\n# %s\n#\nname: checks\n' % (SPDX, HOLDER),
+    # the kinds the check reads beside add-copyright.py's
+    'relay/setup.mjs': '/*\n * %s\n * %s\n */\nexport default 1;\n' % (SPDX, HOLDER),
+    'website/wrangler.toml': '#-\n# %s\n# %s\n#\nname = "demo"\n' % (SPDX, HOLDER),
+    'src/share/pkg/triggers/os-demo.ucl': '# %s\n# %s\n#\npath: [ "/usr/local/demo" ]\n' % (SPDX, HOLDER),
+    'website/worker/schema.sql': '-- %s\n-- %s\n--\nCREATE TABLE hits (n INTEGER);\n' % (SPDX, HOLDER),
+    'website/overrides/home.html': '{#-\n  %s\n  %s\n-#}\n{%% extends "main.html" %%}\n' % (SPDX, HOLDER),
+    'contrib/fix/fix.patch': '%s\n%s\n\nWhat it changes.\n\n%s' % (SPDX, HOLDER, DIFF),
+    'website/pages/_headers': '#-\n# %s\n# %s\n#\n/*\n  X-Frame-Options: DENY\n' % (SPDX, HOLDER),
     # not source: never read
     'README.md': '# os-demo\n',
     'src/opnsense/scripts/demo/data.json': '{}\n',
@@ -121,7 +139,7 @@ class Headers(unittest.TestCase):
     def test_every_kind_passes(self):
         rc, out = run(self.tree)
         self.assertEqual(rc, 0, out)
-        self.assertIn('10 source file(s) checked', out)
+        self.assertIn('17 source file(s) checked', out)
 
     def test_a_line_taken_out_fails(self):
         for path, text in GOOD.items():
@@ -189,6 +207,64 @@ class Headers(unittest.TestCase):
         self.assertTrue(self.read('tools/new-page.js').startswith('#!/usr/bin/env node\n/*\n * %s\n' % SPDX))
         self.assertEqual(run(self.tree)[0], 0)
 
+    def numstat(self, path):
+        """What git apply reads in a patch: a line a file, added, removed, its name."""
+        r = subprocess.run(['git', 'apply', '--numstat', os.path.join(self.tree, path)], capture_output=True,
+                           text=True, cwd=self.tree)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def test_write_gives_the_other_kinds_theirs(self):
+        bare = {
+            'website/worker/new.sql': 'CREATE TABLE seen (day TEXT);\n',
+            'contrib/fix/new.patch': 'What it changes.\n\n' + DIFF,
+            'website/overrides/new.html': '{% extends "main.html" %}\n',
+            'website/pages/plain.html': '<!DOCTYPE html>\n<p>demo</p>\n',
+            'relay/new.mjs': 'export default 2;\n',
+            'website/new.toml': 'name = "new"\n',
+            'src/share/pkg/triggers/new.ucl': 'path: [ "/tmp" ]\n',
+        }
+        for path, text in bare.items():
+            self.put(path, text)
+        rc, out = run(self.tree)
+        self.assertEqual(rc, 1, out)
+        for path in bare:
+            self.assertIn('%s: no SPDX line and no copyright line' % path, out)
+        rc, out = run(self.tree, '--write')
+        self.assertEqual(rc, 0, out)
+        heads = {
+            'website/worker/new.sql': '-- %s\n-- %s\n--\n' % (SPDX, HOLDER),
+            'contrib/fix/new.patch': '%s\n%s\n\nWhat it changes.\n' % (SPDX, HOLDER),
+            'website/overrides/new.html': '{#\n # %s\n # %s\n #}\n{%% extends' % (SPDX, HOLDER),
+            'website/pages/plain.html': '<!--\n    %s\n    %s\n-->\n<!DOCTYPE html>' % (SPDX, HOLDER),
+            'relay/new.mjs': '/*-\n * %s\n * %s\n */\nexport' % (SPDX, HOLDER),
+            'website/new.toml': '#-\n# %s\n# %s\n#\nname' % (SPDX, HOLDER),
+            'src/share/pkg/triggers/new.ucl': '#-\n# %s\n# %s\n#\npath' % (SPDX, HOLDER),
+        }
+        for path, start in heads.items():
+            with self.subTest(path=path):
+                self.assertTrue(self.read(path).startswith(start), self.read(path))
+        # each still what it was to what reads it
+        self.assertEqual(self.numstat('contrib/fix/new.patch'), '1\t1\tsys/dev/demo.c')
+        sqlite3.connect(':memory:').executescript(self.read('website/worker/new.sql'))
+        self.assertEqual(tomllib.loads(self.read('website/new.toml')), {'name': 'new'})
+        # and with the origin lines too, the SQL's read through its "--"
+        rc, out = run(self.tree, '--origin', '--write', '--repo', 'os-demo')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.origin_lines(self.read('website/worker/new.sql')), ORIGIN)
+        self.assertEqual(self.origin_lines(self.read('contrib/fix/new.patch')), ORIGIN)
+        self.assertEqual(self.numstat('contrib/fix/new.patch'), '1\t1\tsys/dev/demo.c')
+        self.assertEqual(run(self.tree, '--origin')[0], 0)
+
+    def test_another_licence_beside_the_authors_is_kept(self):
+        mit = ('{#-\n  SPDX-License-Identifier: MIT AND BSD-2-Clause\n  Copyright (c) 2016-2025 Someone Else\n'
+               '  %s\n\n  Made from another theme\'s template, under MIT.\n-#}\n<nav></nav>\n' % HOLDER)
+        self.put('website/overrides/partials/tabs.html', mit)
+        rc, out = run(self.tree)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(run(self.tree, '--write')[0], 0)
+        self.assertEqual(self.read('website/overrides/partials/tabs.html'), mit)
+
     def test_write_refuses_what_is_not_its_to_say(self):
         third = '#!/bin/sh\n#\n# Copyright (C) 2026 Abdelmonem Awad\n%s\nexit 0\n' % commented('# ', THIRD)
         self.put('pkg/pre-install.sh', third)
@@ -245,9 +321,13 @@ class Headers(unittest.TestCase):
         compile(self.read('src/opnsense/scripts/demo/run.py'), 'run.py', 'exec')
         ElementTree.fromstring(self.read('src/opnsense/mvc/app/models/OPNsense/Demo/Demo.xml').split('?>', 1)[1])
         self.assertTrue(self.read('src/opnsense/mvc/app/views/OPNsense/Demo/index.volt').count('#}') == 1)
+        self.assertEqual(self.numstat('contrib/fix/fix.patch'), '1\t1\tsys/dev/demo.c')
+        sqlite3.connect(':memory:').executescript(self.read('website/worker/schema.sql'))
+        self.assertEqual(tomllib.loads(self.read('website/wrangler.toml')), {'name': 'demo'})
+        self.assertTrue(self.read('website/overrides/home.html').count('-#}') == 1)
         rc, out = run(self.tree, '--origin')
         self.assertEqual(rc, 0, out)
-        self.assertIn('10 source file(s) checked, each with its SPDX and copyright lines and its origin lines', out)
+        self.assertIn('17 source file(s) checked, each with its SPDX and copyright lines and its origin lines', out)
         # a second run changes nothing
         before = {p: self.read(p) for p in sources}
         self.assertEqual(run(self.tree, '--origin', '--write', '--repo', 'os-demo')[0], 0)

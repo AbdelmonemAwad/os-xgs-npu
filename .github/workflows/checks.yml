@@ -719,7 +719,10 @@ jobs:
       # either line is taken out; OPNsense's old form is put right with the licence's text kept, and a
       # licence of three clauses or another holder's file is refused (2026-12-02). And the origin lines
       # --origin asks for and --write puts under the author's line, in every kind's comment style (the
-      # same day; not asked by default until every repository carries them). tools/test-check-headers.py.
+      # same day; not asked by default until every repository carries them). Since 2026-12-11 a module,
+      # TOML, UCL, SQL, an HTML template, a patch and the site's _headers are read too, each given its
+      # header in its own style by --write, and an SPDX line naming another author's licence beside
+      # BSD-2-Clause is kept as it is. tools/test-check-headers.py.
       - name: The plugins' source headers
         run: python3 tools/test-check-headers.py
 
@@ -977,7 +980,8 @@ jobs:
       # And its SPDX line, beside the copyright line, so that a copy of the file says under which
       # licence it came: the check every plugin of the family runs through plugin-headers.yml, on this
       # repository's own files. The pages' controllers, models, views and plugins.inc.d hook had the
-      # copyright line and the licence's text, and no SPDX line, until 2026-12-02.
+      # copyright line and the licence's text, and no SPDX line, until 2026-12-02; the eMMC patch
+      # (contrib/emmc) and the site's _headers had neither, and were not read, until 2026-12-11.
       - name: Every source file carries its SPDX and copyright lines
         run: python3 tools/check-headers.py .
 

@@ -1,3 +1,9 @@
+SPDX-License-Identifier: BSD-2-Clause
+Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+text; removing them infringes the author's copyright.
+
 The eMMC on the AMD FCH SD/eMMC controller (PCI 1022:7906), as on the XGS 87.
 
 Against FreeBSD 15.1's sys/dev/mmc and sys/dev/sdhci, the sources of the
@@ -5,7 +11,8 @@ OPNsense 26.7 kernel; applied with `patch -p1` from the directory that holds
 sys/.  docs/findings/the-emmc-of-the-xgs-87-and-the-bus-test.md says what the
 fault is, what each change is for and what has not been run yet.  A host or
 controller that does not ask for these changes sends the same commands in the
-same order as before.
+same order as before.  The lines the patch keeps as context or takes out are
+FreeBSD's, under the BSD-2-Clause notices of the files they come from.
 
 mmc: a host capability, MMC_CAP_NO_BUS_TEST, for a host that cannot take the
   CMD19/CMD14 bus test.  On such a host the width is found the way Linux finds
