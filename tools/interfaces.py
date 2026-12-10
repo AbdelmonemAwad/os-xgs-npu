@@ -928,7 +928,8 @@ def shell_expanded(text):
 
 def environment(text, path):
     """The environment variables a script reads: in Python os.environ's; in shell one it never sets
-    itself, or sets only to its own value with a default (VAR=${VAR:-default})."""
+    itself, or sets only to its own value with a default (VAR=${VAR:-default}) or to what it makes of
+    that value (VAR=$(printf '%s' "${VAR:-}" | sed ...), as install.sh takes DESTDIR)."""
     found = []
     if path.suffix == '.py':
         found = re.findall(r"os\.environ(?:\.get\(\s*|\[\s*)['\"]([A-Z][A-Z0-9_]+)['\"]", text)
@@ -937,7 +938,9 @@ def environment(text, path):
         own = re.compile(r'(?:^|[\s;&|(])(?:export\s+|local\s+|readonly\s+)?([A-Z][A-Z0-9_]*)=(\S*)', re.M)
         set_here = set()
         for m in own.finditer(code_only):
-            if not re.match(r'"?\$\{%s:?[-=]' % m.group(1), m.group(2)):
+            line = code_only[m.start(2):].split('\n', 1)[0]
+            if not re.match(r'"?\$\{%s:?[-=]' % m.group(1), m.group(2)) and \
+                    not re.match(r'\$\(.*\$\{%s(?::?[-=][^}]*)?\}' % m.group(1), line):
                 set_here.add(m.group(1))
         for m in re.finditer(r'\bread\s+(?:-\w+\s+)*((?:[A-Z][A-Z0-9_]*\s*)+)', code_only):
             set_here |= set(m.group(1).split())

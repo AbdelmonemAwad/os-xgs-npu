@@ -38,6 +38,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -56,13 +57,18 @@ LEFT = {'/bin/sh', '/bin/kill', '/bin/cat', '/bin/rm', '/usr/bin/sed', '/usr/bin
 PATHS = re.compile(r'(?<![\w.}$/-])(/(?:usr/)?s?bin/[\w.-]+|/(?:var|conf|dev|boot|etc)/[\w./-]*)')
 
 
+GATE = 'if on_this_machine "the host\'s hardware watchdog armed (watchdog.sh start)"; then'
+
+
 def installer_lines():
-    """install.sh's lines that arm the watchdog: its heading, and the paragraph it opens."""
+    """install.sh's lines that arm the watchdog: its heading, and the paragraph it opens, as they run
+    on the appliance - inside the gate a staged install (DESTDIR) leaves for it, tools/test-destdir.py."""
     with open(INSTALL, encoding='utf-8') as handle:
         lines = handle.read().splitlines()
-    start = lines.index(HEADING)
-    end = lines.index('', start)
-    return '\n'.join(lines[start:end]) + '\n'
+    start = [line.strip() for line in lines].index(HEADING)
+    assert lines[start - 1] == GATE, lines[start - 1]
+    end = lines.index('fi', start)
+    return textwrap.dedent('\n'.join(lines[start:end])) + '\n'
 
 
 @unittest.skipUnless(POSIX, 'watchdog.sh runs under /bin/sh')
@@ -422,13 +428,13 @@ class Order(unittest.TestCase):
         arms = self.at('watchdog.sh" start')
         self.assertLess(self.at('for f in apply.php '), arms)
         self.assertIn(' watchdog.sh ', self.lines[self.at('for f in apply.php ')])
-        self.assertLess(self.at('rc.syshook.d/start/08-xgs-watchdog" "${PREFIX}'), arms)
-        self.assertLess(self.at('rc.syshook.d/stop/23-xgs-watchdog" "${PREFIX}'), arms)
-        self.assertEqual(self.lines[arms - 2], HEADING)
+        self.assertLess(self.at('rc.syshook.d/start/08-xgs-watchdog" "${DESTDIR}${PREFIX}'), arms)
+        self.assertLess(self.at('rc.syshook.d/stop/23-xgs-watchdog" "${DESTDIR}${PREFIX}'), arms)
+        self.assertEqual(self.lines[arms - 2].strip(), HEADING)
 
     def test_before_every_exit_after_them(self):
         arms = self.at('watchdog.sh" start')
-        hooks = self.at('rc.syshook.d/stop/23-xgs-watchdog" "${PREFIX}')
+        hooks = self.at('rc.syshook.d/stop/23-xgs-watchdog" "${DESTDIR}${PREFIX}')
         exits = [i for i, line in enumerate(self.lines) if re.match(r'\s*exit\b', line) and i > hooks]
         self.assertTrue(exits)
         self.assertEqual([i for i in exits if i < arms], [])
@@ -437,9 +443,10 @@ class Order(unittest.TestCase):
         """Armed before anything else this run does after the hooks - the driver's build, the copies - so
         that no command failing under set -e after them leaves the host unwatched."""
         arms = self.at('watchdog.sh" start')
-        hooks = self.at('rc.syshook.d/stop/23-xgs-watchdog" "${PREFIX}')
-        between = [line for line in self.lines[hooks + 1:arms] if line.strip()]
-        self.assertEqual(between, ['rm -f "${PREFIX}/etc/rc.syshook.d/stop/05-xgs-watchdog"',
+        hooks = self.at('rc.syshook.d/stop/23-xgs-watchdog" "${DESTDIR}${PREFIX}')
+        between = [line.strip() for line in self.lines[hooks + 1:arms] if line.strip()]
+        # the gate: on this machine, and left for the appliance in a staged install (DESTDIR)
+        self.assertEqual(between, ['rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/05-xgs-watchdog"', GATE,
                                    'echo "== hardware watchdog =="', 'DOGRC=0'])
         self.assertLess(arms, self.at('copy_driver()'))
 

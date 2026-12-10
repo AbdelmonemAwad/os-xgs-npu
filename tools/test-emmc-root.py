@@ -858,15 +858,17 @@ class Wiring(unittest.TestCase):
         self.assertLess(text.index('exit 1', unknown), known)
         # both the board this project knows nothing of and the model it has no driver for (board.sh's
         # exit 2) settle the image and install nothing, before the image is settled for a known board
-        for branch in ('\n2)\n', '\n*)\n    /bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board'):
+        # (on this machine: a staged install, DESTDIR, settles nothing - on_this_machine)
+        for branch in ('\n2)\n', '\n*)\n    on_this_machine "an image\'s eMMC pieces settled" && '
+                       '/bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board'):
             at = text.index(branch, board)
             self.assertLess(at, known, branch)
             self.assertLess(text.index('settle unknown-board', at), text.index('exit 1', at))
             self.assertLess(text.index('exit 1', at), known)
         # before anything else is installed
-        self.assertLess(known, text.index('install -d -m 0755 "${PREFIX}/opnsense/scripts/xgs"'))
+        self.assertLess(known, text.index('install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/scripts/xgs"'))
         self.assertIn('install -m 0755 "${SRC}/src/opnsense/scripts/xgs/system-disk.sh" '
-                      '"${PREFIX}/opnsense/scripts/xgs/system-disk.sh"', text)
+                      '"${DESTDIR}${PREFIX}/opnsense/scripts/xgs/system-disk.sh"', text)
 
     def test_uninstall_keeps_fchemmc_on_the_emmc_system_disk(self):
         text = self.read(UNINSTALL)
@@ -875,8 +877,9 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('rm ', m.group(1))
         self.assertIn('/boot/modules/fchemmc.ko', m.group(2))
         self.assertIn('/boot/loader.conf.d/fchemmc.conf', m.group(2))
-        self.assertIn('if [ -f /var/run/octep-follow.armed ] && [ "${EMMCROOT}" = 1 ]; then', text)
-        self.assertIn('rm -f "${PREFIX}/opnsense/scripts/xgs/system-disk.sh"', text)
+        # (an elif: a staged uninstall, DESTDIR, touches no fall-back of this machine's)
+        self.assertIn('elif [ -f /var/run/octep-follow.armed ] && [ "${EMMCROOT}" = 1 ]; then', text)
+        self.assertIn('rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/system-disk.sh"', text)
         # the guard and the kept kernel stay in that branch, and go in the other
         self.assertIn('/boot/fchemmc-guard', m.group(2))
         self.assertIn('/boot/kernel.emmc-good', m.group(2))

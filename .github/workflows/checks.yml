@@ -216,6 +216,16 @@ jobs:
       - name: What the install copied, and what the one before it left
         run: python3 tools/test-manifest.py
 
+      # install.sh and uninstall.sh staged with DESTDIR, run whole for each family in a made-up root
+      # that holds every path the two scripts name: every file written under DESTDIR, the machine left
+      # as it was and nothing run on it - no service, configctl, php, module or hardware - the manifest
+      # naming each file as it lies on the appliance, and the steps left for the appliance said at the
+      # end; the C tools built with CC, CPPFLAGS, CFLAGS and LDFLAGS in that order, `cc -O` where none
+      # is given, and never run; a staged install taken away again; and an install with DESTDIR unset,
+      # empty or / still the one on this machine, asking for root. tools/test-destdir.py.
+      - name: A staged install, and the compiler's variables
+        run: python3 tools/test-destdir.py
+
       # bringup.sh with the driver's answers made up: a coprocessor an earlier load of the driver
       # handshook with is said so at once and offered nothing, where it was waited out for a minute and
       # said not to answer; an ordinary one is offered after the warm-up, the rings armed first. And the
@@ -935,6 +945,17 @@ jobs:
           make -s -C contrib/mvsw clean mvsw
           cmp /tmp/mvsw.committed contrib/mvsw/mvsw
           echo "contrib/mvsw/mvsw is what contrib/mvsw/mvsw.c builds: $(sha256sum contrib/mvsw/mvsw | cut -c1-16)"
+
+      # The Makefile adds CFLAGS to its own flags rather than taking them away, and a build asked for
+      # debugging information keeps it: not stripped, its symbols and its DWARF there.
+      - name: The switch tool built with CFLAGS=-g keeps its debugging information
+        run: |
+          cp -r contrib/mvsw /tmp/mvsw-g
+          make -s -C /tmp/mvsw-g -B CFLAGS=-g mvsw
+          aarch64-linux-gnu-readelf -S /tmp/mvsw-g/mvsw > /tmp/mvsw-g/sections
+          grep -q '\.debug_info' /tmp/mvsw-g/sections
+          grep -q '\.symtab' /tmp/mvsw-g/sections
+          echo "CFLAGS=-g: $(grep -c '\.debug_' /tmp/mvsw-g/sections) debugging sections and the symbol table kept"
 
   privacy:
     name: nothing private

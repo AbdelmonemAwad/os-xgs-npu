@@ -34,10 +34,13 @@
 # Not installed itself: install.sh reads it from the tree it installs from.
 
 : "${SRC:?}" "${PREFIX:?}"
-MANIFEST_DIR="${PREFIX}/share/os-xgs-npu"
+# In a staged install (install.sh, DESTDIR) the files are under ${DESTDIR}, and the lists name each
+# where it lies on the appliance: without ${DESTDIR}.
+DESTDIR=${DESTDIR:-}
+MANIFEST_DIR="${DESTDIR}${PREFIX}/share/os-xgs-npu"
 MANIFEST="${MANIFEST_DIR}/manifest.sha256"
 MANIFEST_SOURCES="${MANIFEST_DIR}/manifest.sources"
-: "${ASIDE_ROOT:=/var/db/os-xgs-npu/set-aside}"
+: "${ASIDE_ROOT:=${DESTDIR}/var/db/os-xgs-npu/set-aside}"
 : "${ASIDE_KEEP:=5}"
 : "${PYTHON:=/usr/local/bin/python3}"
 MANIFEST_WRITTEN=
@@ -52,11 +55,11 @@ manifest_begin() {
 # the reporter checks and is laid down whole each time.
 manifest_note() { # <installed file> <the file it was copied from>
     [ -n "${MANIFEST_WRITTEN}" ] || return 0
-    case $1 in "${PREFIX}"/*) ;; *) return 0 ;; esac
+    case $1 in "${DESTDIR}${PREFIX}"/*) ;; *) return 0 ;; esac
     case $1 in "${MANIFEST_DIR}"/*) return 0 ;; esac
     case $2 in "${SRC}"/*) ;; *) return 0 ;; esac
     case $1$2 in *"${TAB}"*) return 0 ;; esac
-    printf '%s\t%s\n' "$1" "${2#"${SRC}"/}" >> "${MANIFEST_WRITTEN}"
+    printf '%s\t%s\n' "${1#"${DESTDIR}"}" "${2#"${SRC}"/}" >> "${MANIFEST_WRITTEN}"
 }
 
 # install(1), and a note for each file it wrote. -d makes directories and writes no file. The options
@@ -98,7 +101,7 @@ install() {
 # and renamed over it): its files noted under the name they have now.
 manifest_moved() { # <directory written> <its name now>
     [ -n "${MANIFEST_WRITTEN}" ] && [ -f "${MANIFEST_WRITTEN}" ] || return 0
-    /usr/bin/awk -F '\t' -v from="$1/" -v to="$2/" 'BEGIN { OFS = "\t" }
+    /usr/bin/awk -F '\t' -v from="${1#"${DESTDIR}"}/" -v to="${2#"${DESTDIR}"}/" 'BEGIN { OFS = "\t" }
         index($1, from) == 1 { $1 = to substr($1, length(from) + 1) } { print }' \
         "${MANIFEST_WRITTEN}" > "${MANIFEST_WRITTEN}.m" && mv -f "${MANIFEST_WRITTEN}.m" "${MANIFEST_WRITTEN}"
     return 0
@@ -114,16 +117,16 @@ manifest_set_aside() {
             case ${_m_dest} in "${PREFIX}"/*) ;; *) continue ;; esac
             case /${_m_dest}/${_m_src}/ in */../*) continue ;; esac
             [ -e "${SRC}/${_m_src}" ] && continue
-            [ -f "${_m_dest}" ] || [ -L "${_m_dest}" ] || continue
+            [ -f "${DESTDIR}${_m_dest}" ] || [ -L "${DESTDIR}${_m_dest}" ] || continue
             _m_to="${ASIDE_ROOT}/${_m_stamp}${_m_dest}"
-            mkdir -p "${_m_to%/*}" 2> /dev/null && mv -f "${_m_dest}" "${_m_to}" 2> /dev/null || {
-                echo "   NOTE: ${_m_dest} could not be set aside; it stays where it is"
+            mkdir -p "${_m_to%/*}" 2> /dev/null && mv -f "${DESTDIR}${_m_dest}" "${_m_to}" 2> /dev/null || {
+                echo "   NOTE: ${DESTDIR}${_m_dest} could not be set aside; it stays where it is"
                 continue
             }
             if [ "${_m_n}" = 0 ]; then
                 echo "== set aside, in ${ASIDE_ROOT}/${_m_stamp}: what the installation before this one wrote and this tree does not ship =="
             fi
-            echo "   ${_m_dest} (from ${_m_src})"
+            echo "   ${DESTDIR}${_m_dest} (from ${_m_src})"
             _m_n=$((_m_n + 1))
         done < "${MANIFEST_SOURCES}"
         [ "${_m_n}" = 0 ] || manifest_prune
@@ -146,12 +149,12 @@ manifest_set_aside() {
         opnsense/scripts/octep/fetch-sources.sh)
             [ -e "${SRC}/contrib/npuep/fetch-sources.sh" ] && continue ;;
         esac
-        if [ -e "${_m_dest}" ]; then echo "${_m_dest}"; fi
+        if [ -e "${DESTDIR}${_m_dest}" ]; then echo "${DESTDIR}${_m_dest}"; fi
     done < "${MANIFEST}"
-    for _m_dest in "${PREFIX}"/etc/cron.d/xgs-* "${PREFIX}"/etc/cron.d/octep "${PREFIX}"/etc/cron.d/npuctl \
-        "${PREFIX}"/opnsense/service/conf/actions.d/actions_xgs*.conf; do
+    for _m_dest in "${DESTDIR}${PREFIX}"/etc/cron.d/xgs-* "${DESTDIR}${PREFIX}"/etc/cron.d/octep \
+        "${DESTDIR}${PREFIX}"/etc/cron.d/npuctl "${DESTDIR}${PREFIX}"/opnsense/service/conf/actions.d/actions_xgs*.conf; do
         [ -f "${_m_dest}" ] || continue
-        [ -e "${SRC}/src/${_m_dest#"${PREFIX}"/}" ] && continue
+        [ -e "${SRC}/src/${_m_dest#"${DESTDIR}${PREFIX}"/}" ] && continue
         echo "${_m_dest}"
     done; } | sort -u)
     [ -n "${_m_left}" ] || return 0
@@ -202,10 +205,16 @@ manifest_finish() {
     mkdir -p "${MANIFEST_DIR}" 2> /dev/null || true
     /usr/bin/awk -F '\t' '{ last[$1] = $0 } END { for (f in last) print last[f] }' "${MANIFEST_WRITTEN}" |
         sort | while IFS="${TAB}" read -r _m_dest _m_src; do
-            [ -f "${_m_dest}" ] && printf '%s\t%s\n' "${_m_dest}" "${_m_src}"
+            [ -f "${DESTDIR}${_m_dest}" ] && printf '%s\t%s\n' "${_m_dest}" "${_m_src}"
         done > "${MANIFEST_SOURCES}.new" 2> /dev/null || true
-    if [ -s "${MANIFEST_SOURCES}.new" ]; then
+    if [ -s "${MANIFEST_SOURCES}.new" ] && [ -z "${DESTDIR}" ]; then
         cut -f 1 "${MANIFEST_SOURCES}.new" | xargs sha256 -r > "${MANIFEST}.new" 2> /dev/null || true
+    elif [ -s "${MANIFEST_SOURCES}.new" ]; then
+        # Staged: each file read under ${DESTDIR} and named as it lies on the appliance - `sha256 -r`'s
+        # line, with ${DESTDIR} taken off the name.
+        cut -f 1 "${MANIFEST_SOURCES}.new" | /usr/bin/awk -v d="${DESTDIR}" '{ print d $0 }' |
+            xargs sha256 -r 2> /dev/null | /usr/bin/awk -v d="${DESTDIR}" '{ n = index($0, " ")
+                print substr($0, 1, n) substr($0, n + 1 + length(d)) }' > "${MANIFEST}.new" 2> /dev/null || true
     else
         : > "${MANIFEST}.new"
     fi

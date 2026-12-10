@@ -11,17 +11,28 @@
 # a far newer one, and the only way onto the box is base64 through a 115200 console. With no libc
 # this is sixty-odd kilobytes and runs on any aarch64 Linux; linked against the host's glibc it
 # would be seven hundred and would not load there anyway.
+#
+# CC, CFLAGS and LDFLAGS from the environment or the command line are honoured: added after this
+# file's own flags, never in their place. With none of them given the command is the one it always
+# was, and so is the binary. Debugging information asked for in CFLAGS (-g, -g3, -gdwarf-4; not -g0)
+# is kept - the binary is then not stripped - and STRIP= keeps the symbols as well. GNU make.
 
 CROSS?=	aarch64-linux-gnu-
+# The cross compiler unless CC is given. Not `CC?=`: GNU make has a CC of its own, cc, which `?=`
+# would keep - a build for the machine make runs on.
+ifeq ($(origin CC),default)
 CC=	$(CROSS)gcc
-STRIP=	$(CROSS)strip
-CFLAGS=	-Os -ffreestanding -fno-builtin -nostdlib -static -fno-stack-protector \
+endif
+STRIP?=	$(CROSS)strip
+# What makes the build freestanding and reproducible, always there; CFLAGS and LDFLAGS go after it.
+MVSW_CFLAGS=	-Os -ffreestanding -fno-builtin -nostdlib -static -fno-stack-protector \
 	-fno-asynchronous-unwind-tables -Wall -Wextra
-LDFLAGS=-Wl,--build-id=none
+MVSW_LDFLAGS=	-Wl,--build-id=none
+MVSW_DEBUG=	$(filter-out -g0,$(filter -g -g%,$(CFLAGS)))
 
 mvsw: mvsw.c
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $<
-	$(STRIP) -s $@
+	$(CC) $(MVSW_CFLAGS) $(CFLAGS) $(MVSW_LDFLAGS) $(LDFLAGS) -o $@ $<
+	$(if $(and $(STRIP),$(if $(MVSW_DEBUG),,y)),$(STRIP) -s $@)
 
 # What goes over the console, because there is no other way in.
 mvsw.b64: mvsw
