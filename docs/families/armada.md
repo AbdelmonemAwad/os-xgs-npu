@@ -82,9 +82,11 @@ This is the family with the most complete material and the only one whose ports 
 
 ## Building and running it
 
-`npuep` is not packaged, for the same reason `octep` is not: an out-of-tree module has to be
-compiled against the headers of the kernel that is actually running, and OPNsense ships no kernel
-sources. So it is built on the appliance. `install/install.sh` lays the sources down in
+`npuep` is not in the plugin's package, for the same reason `octep` is not: an out-of-tree module has
+to be compiled against the headers of the kernel that is actually running, and OPNsense ships no kernel
+sources. Since 0.2.0-alpha.3 it is first taken from the signed library of prebuilt modules, built on
+GitHub for every kernel of 26.7, when that checks ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
+Otherwise it is built on the appliance. `install/install.sh` lays the sources down in
 `/usr/local/share/os-xgs-npu/npuep` and builds through `install/kernel-follow.sh` - the same
 follower that rebuilds the OCTEON TX module after every kernel update, which since 2026-10-13
 follows whichever of the two modules is installed - and `07-npuep` loads it at boot, after

@@ -5,15 +5,24 @@ here has hardware for. Both are possible and the second is less obvious.
 
 ## The one thing to understand first
 
-**The kernel modules are not packaged and that is deliberate.** They are C against one kernel's
-headers, OPNsense ships no kernel sources, and a module built against a different kernel in the
-same branch **loads without complaining** and then reads structures at the wrong offsets. The
-loud refusal you would expect does not arrive.
+**A kernel module fits one kernel, and nothing refuses the wrong one.** The modules are C against
+one kernel's headers, OPNsense ships no kernel sources, and a module built against a different
+kernel in the same branch **loads without complaining** and then reads structures at the wrong
+offsets. The loud refusal you would expect does not arrive.
 
-So the modules ship as source, are built on the appliance by its own clang with every warning
-fatal, and are loaded by hand. `build.sh` stamps each one with `uname -v` and `install/verify.sh`
-compares the stamp rather than probing. If you change nothing else about how you work here,
-carry that habit.
+So every module is stamped with the kernel it was built for (`uname -v`), and `install/verify.sh`
+compares the stamp rather than probing. An appliance gets its module one of two ways:
+
+- **From the signed module library, first.** Since 0.2.0-alpha.3, npuep, octep and fchemmc are built
+  on GitHub for every kernel of OPNsense 26.7, from the driver sources of the newest release
+  (`.github/workflows/kernel-modules.yml`), and the list is signed with the release key. An
+  appliance takes the module of its own kernel only when the signature, the archive's digest, the
+  digest of the driver sources installed on it and every stamp check
+  (`src/opnsense/scripts/octep/fetch-prebuilt.py`).
+- **Built on the appliance, otherwise** - and always while you work on a driver: by its own clang
+  with every warning fatal, through `build.sh` or `install/kernel-follow.sh`, and loaded by hand.
+
+If you change nothing else about how you work here, carry the stamp habit.
 
 ## With an appliance
 

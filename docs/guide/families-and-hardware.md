@@ -35,8 +35,9 @@ model has its page on the site where the vendor's files describe its board:
 `octep` brings up a management link, completes the SDP handshake, drives NetAgent, raises a front
 port and reads its link back, and posts frames on SDP rings that the coprocessor consumes - they
 leave PortF1, arrive on PortF2 and are written back into host memory, but each ring delivers one
-packet and then stops, so it has no usable front-port interface. Both are built on the appliance against the running
-kernel's own sources and neither is packaged - see
+packet and then stops, so it has no usable front-port interface. Both are taken from the project's signed library of
+prebuilt modules when it holds one for the running kernel, and built on the appliance against that kernel's own
+sources otherwise - see
 [docs/families/octeon-tx.md](../families/octeon-tx.md) for how to build and start `octep`,
 including why its handshake is a separate step you have to ask for.
 
