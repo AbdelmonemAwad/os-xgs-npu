@@ -11,6 +11,11 @@ the appliances, and why - with this project, `pkg:github/abdelmonemawad/os-xgs-n
 and the part that runs the affected code as its component. `tools/vex.py` writes it from the table that
 ends each advisory's section, and the docs check fails when the file and this page say different things.
 
+A finding in one of this repository's own dependencies - an Action the workflows use, a package the
+site is built with - that reaches nothing is recorded here too, under a heading of its own: its GHSA
+identifier, or its CVE. Only such a record lets a release go out while its alert is open, or lets it
+be dismissed ([dependency-policy.md](dependency-policy.md#a-finding-that-reaches-nothing)).
+
 | advisory | in short | checked | result |
 |---|---|---|---|
 | [CVE-2026-98432](#cve-2026-98432) | Linux, TCP over IPv4: a SYN carrying IPv4 options, and a retransmitted SYN, use the options after they are freed | 2026-11-19 | nothing reaches the affected code from any network; no change made |
