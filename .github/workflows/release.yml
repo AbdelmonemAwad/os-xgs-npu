@@ -19,7 +19,9 @@ name: release
 # signed at all: this repository's releases are immutable, and a published one takes no file more
 # ("Cannot upload assets to an immutable release", 2026-11-07 00:38 UTC, v0.1.0-alpha.14); and an
 # appliance whose update.py checks the signature offers no release before its files are up. A release
-# whose signing fails stays a draft, which no appliance and no visitor sees. What follows a release -
+# whose signing fails stays a draft, which no appliance and no visitor sees. The draft carries the release's
+# software bill of materials, made here from the tag's archive and checked against it before anything is
+# tagged (tools/sbom.py), and is published with it. What follows a release -
 # the site, the issues it fixes, "A release is due", the ready-made images - is released.yml's, on the
 # release's publication. RELEASING.md has when a release is made and how the number is chosen.
 
@@ -83,11 +85,44 @@ jobs:
             echo "version=${v}" >> "$GITHUB_OUTPUT"
           fi
 
+      # The release's software bill of materials, os-xgs-npu-v<version>.spdx.json (SPDX 2.3), made from
+      # what the release holds: git archive of the commit the tag goes on, as the signing repository
+      # archives it - every file with its digests, the plugin's files, each module with the driver sources
+      # it is built from, the switch tool compiled from its source, and OPNsense and the kernel sources
+      # from compat.json (tools/sbom.py). The newest published module library is read for the modules
+      # already built from these same driver sources; its list counts only as signed with a key in
+      # release-keys. A library that cannot be read leaves the prebuilt archives out of the bill, and
+      # never the release without a bill. The bill is checked against the archive before anything is
+      # tagged, and goes up with the draft: published with the release, among the files GitHub's
+      # attestation of the release names with their SHA-256. The signed release.json does not name it
+      # (RELEASING.md, the bill of materials).
+      - name: The release's software bill of materials
+        if: steps.version.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -eu
+          target=$(python3 tools/changelog.py --commit "${VERSION}")
+          bill="os-xgs-npu-v${VERSION}.spdx.json"
+          lib=$(gh release list --limit 100 --json tagName,isDraft --jq \
+            '[.[] | select(.isDraft | not) | .tagName | select(test("^modules-[0-9]{8}T[0-9]{6}Z$"))] | sort | last // ""')
+          set --
+          mkdir -p library
+          if [ -n "${lib}" ] && gh release download "${lib}" -p modules.json -p modules.json.sig -D library; then
+            set -- --library library/modules.json --library-sig library/modules.json.sig --library-tag "${lib}"
+          else
+            echo "::warning::no module library read (${lib:-none published}): the bill names the modules and their sources, and no prebuilt archive"
+          fi
+          python3 tools/sbom.py release --ref "${target}" --tag "v${VERSION}" "$@" --out "${bill}"
+          python3 tools/sbom.py check "${bill}" --ref "${target}"
+
       # The tag goes on the commit that added the version's section: the merge of the release's pull
       # request, which is this run's own commit when that merge started it. Until 2026-11-06 it went on
       # the commit the run started from, so a run by hand after other merges would have tagged those too,
       # though no section names them and none of their issues is told. No such commit: nothing tagged.
       # The tag is pushed before the draft is made: the signing reads the tag's commit as GitHub names it.
+      # The draft carries the bill of materials from the step before; the signing adds its three files.
       - name: Tag the merge commit and make its release a draft
         if: steps.version.outputs.version != ''
         env:
@@ -99,8 +134,9 @@ jobs:
           python3 tools/changelog.py --notes "${VERSION}" > notes.md
           git tag "v${VERSION}" "${target}"
           git push origin "refs/tags/v${VERSION}"
-          gh release create "v${VERSION}" --verify-tag --draft --title "${VERSION}" --notes-file notes.md
-          echo "v${VERSION} tagged at ${target}; its release a draft, to be signed and published"
+          gh release create "v${VERSION}" --verify-tag --draft --title "${VERSION}" --notes-file notes.md \
+            "os-xgs-npu-v${VERSION}.spdx.json"
+          echo "v${VERSION} tagged at ${target}; its release a draft with its bill of materials, to be signed and published"
 
       # The signing repository is another one, private, whose workflow this run's own token cannot
       # start: SIGNING_DISPATCH_TOKEN is a fine-grained token with Actions read and write on it alone.

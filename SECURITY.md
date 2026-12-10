@@ -30,6 +30,14 @@ checks it:
 - **An image** - ready-made, or from the build page - carries a statement GitHub signs when it is
   built: that xgs-image-builder's own workflow made it, from which commit, in which run:
   `gh attestation verify <the image>.img.xz -R AbdelmonemAwad/xgs-image-builder`
+- **What a release holds** is listed in its software bill of materials, `os-xgs-npu-<tag>.spdx.json`
+  (SPDX 2.3), a file of every release since the release workflow makes one (2026-12-11): every file of
+  its archive with its SHA-1 and SHA-256, the plugin, each kernel module with the sources it is built
+  from, the one compiled file the archive carries, and the OPNsense release and kernel sources it was last
+  verified against. GitHub's attestation of the release covers it as it covers the others:
+  `gh release verify-asset <tag> os-xgs-npu-<tag>.spdx.json -R AbdelmonemAwad/os-xgs-npu`. What it lists,
+  how to read it against the archive, and what it does not cover yet:
+  [RELEASING.md](RELEASING.md#the-bill-of-materials).
 
 ## How the repository is kept
 
