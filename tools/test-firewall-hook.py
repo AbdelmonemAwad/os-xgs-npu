@@ -15,7 +15,10 @@ methods every one of them has.
 A refused rule is logged with syslog() as the hook does at run time, so a run of this on an appliance
 leaves "xgs: the management link's rules were left out: refused" in its system log, from php.
 
-    python3 tools/test-firewall-hook.py"""
+    python3 tools/test-firewall-hook.py
+
+Regression tests for: #981
+"""
 import json
 import os
 import re

@@ -9,6 +9,8 @@
 # A TEST for a lab appliance with octep loaded - never a firewall in service: what frees anything a
 # receive servicer uses must refuse while one cannot leave its ring.
 #
+# Regression tests for: #961 (a lab script: run on an appliance, not in CI)
+#
 # A servicer still inside a ring a second after it was told to stop holds mbufs that point at the
 # interfaces. Removing the interfaces, stopping the datapath or detaching the device used to go on
 # regardless and free them under it (a review of the code, 2026-11-01); now each refuses with EBUSY and

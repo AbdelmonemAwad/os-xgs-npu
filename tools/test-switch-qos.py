@@ -62,6 +62,8 @@ and that only 0x88 or 0x8c, no TCAM entry but 3 and 255 ever flushed or loaded. 
 Nothing here comes from an appliance.
 
     python3 tools/test-switch-qos.py
+
+Regression tests for: #1287
 """
 import json
 import os

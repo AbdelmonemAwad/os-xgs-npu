@@ -26,6 +26,8 @@ fstat - under /bin/sh, so on Linux. sleep is a stand-in that does not sleep, and
 coprocessor's console says that its new boot waits for the host. Nothing here comes from an appliance.
 
     python3 tools/test-recover.py
+
+Regression tests for: #966, #1231
 """
 import os
 import subprocess

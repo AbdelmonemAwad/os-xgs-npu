@@ -15,6 +15,12 @@ read found, its driver is told nothing, and the error and stderr name it, the ex
 configd; a reply with no cage whole keeps the last read as no reply does, and is asked again at boot;
 a module whose diagnostics did not end gets none. Until then the cages after a cut were taken as
 empty and told "0 0".
+
+The medium a cage reports (#535): by the module's codes, or by its connector or part number where the
+codes say an optic and the module is copper.
+
+Regression tests for: #535
+
     python3 tools/test-transceivers.py"""
 import atexit
 import contextlib
@@ -197,6 +203,15 @@ check('diagnostics cut: F1 gets none', 'dom' in answer['modules'][0], False)
 check('diagnostics cut: the error says so', answer['error'],
       'diagnostics of F1 not read: the reply was cut short (exit 124)')
 check('diagnostics cut: the driver told every cage', len(told), 3)
+
+# #535, the part-number rule: a copper module whose codes say 10GBASE-SR (byte 3 bit 4) but whose part
+# number has a T token carries BASE-T at both speeds; one with no such token keeps what its codes say.
+check('medium: SFP-10G-T, an SR code, read by its part number',
+      transceivers.medium({'codes': {'3': 0x10}, 'part': 'SFP-10G-T', 'rate_mbd': 10300}),
+      {'1g': '1000BASE-T', '10g': '10GBASE-T', 'by': 'part number'})
+check('medium: an SR optic keeps its codes',
+      transceivers.medium({'codes': {'3': 0x10}, 'part': 'FTLX8571D3BCL', 'rate_mbd': 10300}),
+      {'1g': None, '10g': '10GBASE-SR', 'by': 'codes'})
 
 print('all passed' if failures == 0 else '%d failed' % failures)
 sys.exit(1 if failures else 0)

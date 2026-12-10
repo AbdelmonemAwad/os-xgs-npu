@@ -12,6 +12,8 @@ heartbeat, away from the appliance: the decision is a function of the heartbeat,
 the restarts already made, and is asked here for each case that matters. Nothing is restarted.
 
     python3 tools/test-fastpath.py
+
+Regression tests for: #991, #1095
 """
 
 import importlib.util

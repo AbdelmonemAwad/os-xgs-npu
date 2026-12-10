@@ -19,7 +19,10 @@ where it once stopped in require_once with a PHP fatal the problem reporter sent
 a missing config.inc is still a failure. Each run is given an include path of its own, with no
 config.inc or with a stand-in, and the lock is taken here as OPNsense's firmware launcher takes it.
 
-    python3 tools/test-flow-exclude.py"""
+    python3 tools/test-flow-exclude.py
+
+Regression tests for: #1223
+"""
 import fcntl
 import json
 import os

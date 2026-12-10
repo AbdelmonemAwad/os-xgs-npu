@@ -15,6 +15,8 @@ not be read on a model with front ports on the coprocessor's own MACs, and the w
 front ports are all behind the switch (#880, #1177). Nothing here comes from an appliance.
 
     python3 tools/test-portcheck.py
+
+Regression tests for: #1221
 """
 import importlib.util
 import os
