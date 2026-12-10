@@ -349,8 +349,9 @@ light load and three with the offload trigger have been run since
 ([measured](../measurements/xgs3300.md#ten-hours-at-light-load)); a soak under load is
 [issue 279](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/279).
 
-**The module is built on the appliance** against the running kernel's headers, because OPNsense
-ships no kernel sources. That is forced rather than chosen. A stale one is no longer loaded
+**The module is built against the running kernel's headers** - on GitHub for every kernel of 26.7,
+into the signed module library, or on the appliance when the library has none for it - because
+OPNsense ships no kernel sources. That is forced rather than chosen. A stale one is no longer loaded
 silently: `build.sh` stamps it with the kernel it was built against, and the bring-up refuses to
 load a mismatched module when none is running and warns when one is.
 

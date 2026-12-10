@@ -106,7 +106,7 @@
   <a href="docs/guide/families-and-hardware.md#-families"><img alt="families: 2 of 6 with hardware" src="https://img.shields.io/badge/families-2%20of%206%20with%20hardware-555555.svg?style=flat-square"></a>
   <a href="docs/families/README.md"><img alt="platforms: U-Boot for all 9" src="https://img.shields.io/badge/platforms-U--Boot%20for%20all%209-555555.svg?style=flat-square"></a>
   <a href="contrib/"><img alt="drivers: npuep and octep" src="https://img.shields.io/badge/drivers-npuep%20%2B%20octep-555555.svg?style=flat-square"></a>
-  <a href="CONTRIBUTING.md"><img alt="kernel modules are built on the appliance" src="https://img.shields.io/badge/kernel%20modules-built%20on%20the%20appliance-important.svg?style=flat-square"></a>
+  <a href="CONTRIBUTING.md"><img alt="kernel modules: signed and prebuilt for every kernel of 26.7, else built on the appliance" src="https://img.shields.io/badge/kernel%20modules-signed%20prebuilt%20%C2%B7%20else%20built%20on%20the%20appliance-555555.svg?style=flat-square"></a>
 </p>
 
 Install OPNsense on a Sophos XGS and it boots to a working firewall with **no network interfaces at

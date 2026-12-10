@@ -84,8 +84,11 @@ built, installs it:
   runs before OPNsense configures its interfaces and one that returns too soon leaves them out of
   that pass.
 
-The kernel module is **built on the appliance**, not packaged: it is C against that kernel's
-headers. `contrib/npuep/fetch-sources.sh` fetches the sources that match the running kernel,
+The kernel module is **built for the running kernel**, not in the plugin's package: it is C
+against that kernel's headers. Since 0.2.0-alpha.3 the appliance first takes it from the project's
+signed library of prebuilt modules, built on GitHub for every kernel of 26.7, when the signature and
+every digest check ([CONTRIBUTING.md](../../CONTRIBUTING.md)); otherwise it is built here.
+`contrib/npuep/fetch-sources.sh` fetches the sources that match the running kernel,
 pinned to the commit the kernel names in `uname -v`; `contrib/npuep/build.sh` builds against them
 and stamps the result with the kernel it was built for; the installer copies both to
 `/boot/modules`.

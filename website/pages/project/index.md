@@ -192,8 +192,9 @@ plugins beside it are each in a repository of their own, and each installs on it
 ## How it is run
 
 - **Every change is a pull request**, and the checks - syntax, nothing private, the pages' links -
-  run on each. The drivers are built on the appliance by its own compiler, with every warning
-  fatal: no runner on GitHub has a coprocessor.
+  run on each. The drivers are tested on the appliances: no runner on GitHub has a coprocessor.
+  Their modules are built on GitHub for every kernel of 26.7 into a signed library, and on the
+  appliance by its own compiler, with every warning fatal, when the library has none for its kernel.
 - **Every figure is measured and photographed**, on a page that says how it was taken and on which
   build of the module. A claim found wrong is struck through where it stands, not deleted.
 - **Releases are small and frequent**: the [changelog](../../../CHANGELOG.md) is written from the commits,

@@ -152,9 +152,11 @@ the buffer.
 
 ## Building and running it
 
-`octep` is not packaged, for the same reason `npuep` is not: an out-of-tree module has to be compiled
-against the headers of the kernel that is actually running, and OPNsense ships no kernel sources. So it
-is built on the appliance, and `install/install.sh` does that - it lays the sources down in
+`octep` is not in the plugin's package, for the same reason `npuep` is not: an out-of-tree module has
+to be compiled against the headers of the kernel that is actually running, and OPNsense ships no kernel
+sources. Since 0.2.0-alpha.3 it is first taken from the signed library of prebuilt modules, built on
+GitHub for every kernel of 26.7, when that checks ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
+Otherwise it is built on the appliance, and `install/install.sh` does that - it lays the sources down in
 `/usr/local/share/os-xgs-npu/octep` and builds through `install/kernel-follow.sh`, the same path that
 rebuilds it after every kernel update - and `08-octep` loads it at boot. The kernel sources come from
 the fetch script, which is shared; there is nothing driver-specific in it.

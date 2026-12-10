@@ -51,7 +51,8 @@ release and `main` are what is supported. An appliance follows releases through 
 - **The drivers run in the kernel of a firewall.** A frame from the network that crashes or hangs
   one is a vulnerability, not only a bug - report it here, privately. So is anything that lets
   traffic past pf because a connection was handed to the coprocessor.
-- **The modules are built on the appliance**, for its own kernel ([CONTRIBUTING.md](CONTRIBUTING.md)).
+- **Each module is built for one kernel and stamped with it** - taken from the signed module library
+  or built on the appliance ([CONTRIBUTING.md](CONTRIBUTING.md)).
   A crash with a module built for another kernel is that first: `install/verify.sh` says which.
 - **The problem reporter sends text off the appliance.** Anything it sends that names the machine or
   its networks - an address, a MAC, a serial number, a host name - is a privacy defect: report it here
