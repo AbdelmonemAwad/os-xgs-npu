@@ -236,8 +236,11 @@ known vulnerability of any severity, or a licence off the list, fails it. The li
 finding is fixed: [docs/dependency-policy.md](docs/dependency-policy.md).
 
 It does **not** compile the drivers - they cannot be built on a Linux runner - so a green tick says
-nothing about whether the coprocessor is still written to correctly. Nor can it check a claim about
-behaviour. A page saying a module is never loaded, beside a boot hook that loads it, is a defect no
+nothing about whether the coprocessor is still written to correctly. A separate workflow,
+`.github/workflows/reproduce.yml`, does compile them, in a FreeBSD VM, but only to make a published
+build again and compare it byte for byte ([docs/reproducible-build.md](docs/reproducible-build.md)):
+on a pull request that changes the build recipe, every week, and at every publication. Neither
+workflow can check a claim about behaviour. A page saying a module is never loaded, beside a boot hook that loads it, is a defect no
 name check finds; that one is caught by opening the code the sentence is about, and it is the reason
 a change to a driver should come with a pass over the pages that describe it.
 

@@ -295,11 +295,16 @@ before it.
 refused with the release keys alone and with its signature changed by one byte, and with the test key
 trusted, of two entries for the kernel the one built from the installed sources was taken
 ([CHANGELOG.md](../CHANGELOG.md), 0.2.0-alpha.3). [tools/test-fetch-prebuilt.py](../tools/test-fetch-prebuilt.py)
-tests each refusal.
+tests each refusal. [reproduce.yml](../.github/workflows/reproduce.yml) builds the newest library's
+kernels again in the same FreeBSD VM, weekly and at every publication, and compares each with its
+published archive; the published `fchemmc.ko` came out the same in two libraries built two days apart
+([reproducible-build.md](reproducible-build.md)).
 
 **What does not hold, or is not measured:** `checks.yml` does not run `tools/test-fetch-prebuilt.py` yet;
 the signature says the list was signed by the project's signing, not what GitHub's runner did while it
-built, so the modules are as sound as the runner and the OPNsense sources it fetched; the appliance does
+built, so the modules are as sound as the runner and the OPNsense sources it fetched - a rebuild checks
+that member for member only, as the libraries published so far are not in the fixed form, and no one
+has built them outside GitHub yet ([reproducible-build.md](reproducible-build.md#what-does-not-hold-yet)); the appliance does
 not check the archives' build provenance; and the library's path for a system on eMMC was not tried
 before 0.2.0-alpha.3.
 
