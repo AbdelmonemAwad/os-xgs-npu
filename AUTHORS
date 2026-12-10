@@ -1,5 +1,13 @@
 Abdelmonem Awad <eg2@live.com>
 
-Sole author of everything in this repository: the two kernel modules, the plugin, the tools and
-the documentation. The copyright is his and the licence is in LICENSE. Every commit in the
-history is his; a contribution from anyone else is taken on the terms in CONTRIBUTING.md.
+Developer of os-xgs-npu, and author of everything in this repository but the contributions listed
+below: the two kernel modules, the plugin, the tools and the documentation. The copyright is his
+and the licence is in LICENSE. A contribution from anyone else is taken on the terms in
+CONTRIBUTING.md: its author keeps their own copyright and gives the copyright holder the right to
+use, change, relicense and distribute it.
+
+Contributors
+
+- Joka07 (https://github.com/Joka07): the XGS 116 r1 reset guard in
+  src/etc/rc.syshook.d/early/06-npuctl and its test, tools/test-npuctl-guard.py (#1040, merged
+  2026-11-05), after reporting the XGS 116 r1 that booted without its front ports (#1037).
