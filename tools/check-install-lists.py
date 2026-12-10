@@ -20,6 +20,8 @@ src/<path> is installed to ${PREFIX}/<path>; uninstall.sh takes it away if it na
 directory above it. Exit 1 with every file either script misses.
 
     python3 tools/check-install-lists.py
+
+Regression tests for: #537
 """
 
 import fnmatch

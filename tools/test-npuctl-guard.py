@@ -10,6 +10,8 @@
 
 Only the guard prefix is copied into a temporary harness. SMBIOS, PCI and logging
 are stand-ins; no reset tool, kernel module command or device access is included.
+
+Regression tests for: #1040, #1049
 """
 
 import os
@@ -93,6 +95,7 @@ class ResetGuard(unittest.TestCase):
 
     def test_the_board_number_decides_not_the_variant(self):
         # the reset lines are the board's, so any variant of boards 201 and 208 is admitted
+        # Regression tests for: #1048
         for assembly in ('AMDA0208-0000', 'AMDA0208-0002', 'AMDA0208-0003',
                          'AMDA0208-9999', 'AMDA0201-0001', 'AMDA0201-9999'):
             with self.subTest(assembly=assembly):

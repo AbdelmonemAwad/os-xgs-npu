@@ -36,6 +36,11 @@ And the port each model gives the internet to at the first boot: its family's, o
 chassis prints WAN beside another socket - the XGS 87's and 87w's Port2, which until 2026-11-22 was
 their family's Port1, the socket printed LAN - in models.py --json and on the site's pages.
 
+And portstats.py on the XGS 136 reads nothing of the switch (#640): every read there made the
+coprocessor's network agent report linked ports down.
+
+Regression tests for: #640
+
     python3 tools/test-models.py
 """
 
@@ -358,6 +363,30 @@ class NamedByTheTable(unittest.TestCase):
                                                SubprocessError=subprocess.SubprocessError)
         answer = mod.collect()
         return answer.get('ports') or {}, asked[0]
+
+    def test_portstats_armada_reads_nothing_of_the_switch(self):
+        """#640: on the XGS 136 every read of the switch is a command on the bus its coprocessor's
+        network agent uses, and the agent then reported linked ports down (#639). Nothing is asked of
+        it; the answer says why, and is kept with the time it was made."""
+        os.environ['XGS_PLANAR_SERIAL'] = serial(XGS3300)
+        mod = load('portstats_under_test', os.path.join(XGS, 'portstats.py'))
+        mod.STATE = os.path.join(self.tmp, 'portstats.json')
+        mod.PORTS_JSON = os.path.join(self.tmp, 'ports.json')
+        mod.family = lambda: 'armada'
+        asked = []
+
+        def run(argv, **kwargs):
+            asked.append(argv)
+            return types.SimpleNamespace(returncode=0, stdout='', stderr='')
+
+        mod.subprocess = types.SimpleNamespace(run=run, DEVNULL=subprocess.DEVNULL,
+                                               SubprocessError=subprocess.SubprocessError)
+        answer = mod.collect()
+        self.assertEqual(asked, [], 'the XGS 136\'s switch was read')
+        self.assertIn('#639', answer.get('error', ''))
+        self.assertNotIn('ports', answer)
+        with open(mod.STATE, encoding='utf-8') as f:
+            self.assertIn('read_at', json.load(f))
 
     def test_portstats_2100_cages_are_the_switch_f1_f2(self):
         ports, command = self.portstats(XGS2100)

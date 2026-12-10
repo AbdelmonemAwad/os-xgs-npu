@@ -241,7 +241,11 @@ appliance, with its own step in checks.yml - which runs only the tests it names 
 request, and for a driver a lab script under `contrib/` - `contrib/octep/test-detach-refusal.sh`, say -
 run on an appliance before the merge. A plugin that relies on how OPNsense behaves - which way a
 counter counts, what a pf table holds - carries a behaviour test for it, run on an appliance by
-`tools/behaviour/run.py`: [docs/behaviour-tests.md](docs/behaviour-tests.md).
+`tools/behaviour/run.py`: [docs/behaviour-tests.md](docs/behaviour-tests.md). A fix's test names it
+in a line `Regression tests for: #N` (a comment in a `.sh` or `.mjs` file), and
+`tools/regression-share.py` counts those lines into
+[docs/regression-tests.md](docs/regression-tests.md); a fix that cannot have such a test off an
+appliance says why in `tools/regression-fixes.json`.
 
 ## How a pull request is reviewed
 

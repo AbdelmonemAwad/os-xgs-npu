@@ -15,6 +15,8 @@ point at stand-ins; and console_log.py, which keeps what feeder.py reads, as it 
 logger goes on past a note it cannot write.
 
     python3 tools/test-feeder.py
+
+Regression tests for: #989, #1008, #1021, #1095
 """
 
 import importlib.util
@@ -1681,7 +1683,10 @@ class TheConsoleSession(unittest.TestCase):
     """npu-run.sh's console session as feeder.py asks for it, away from the appliance: a copy of the script
     whose paths point at stand-ins (as tools/test-mgmt-link.py runs mgmt-link.sh), the console one that
     answers what was typed. Its reads are made at once, after the keys of their turn, so that nothing here
-    waits on a clock (a review of the watch, 2026-11-04)."""
+    waits on a clock (a review of the watch, 2026-11-04).
+
+    Regression tests for: #561
+    """
 
     SCRIPT = os.path.join(XGS, 'npu-run.sh')
 

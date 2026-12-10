@@ -10,7 +10,10 @@ begins with the word Release; the lines --release names to read again, those a l
 same release says it fixes the same issue as, or names; the commit --commit gives a version's tag; and
 release.yml, which tags that commit, from main alone, and builds the site again once the release is out.
 
-    python3 tools/test-changelog.py"""
+    python3 tools/test-changelog.py
+
+Regression tests for: #1300
+"""
 import contextlib
 import importlib.util
 import io

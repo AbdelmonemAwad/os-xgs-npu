@@ -7,7 +7,10 @@
 """tools/release-notice.py against made-up release notes and a stand-in GitHub: which issues are told
 that their fix is out, once, and which are not.
 
-    python3 tools/test-release-notice.py"""
+    python3 tools/test-release-notice.py
+
+Regression tests for: #954
+"""
 import importlib.util
 import os
 import sys

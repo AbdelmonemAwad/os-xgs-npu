@@ -23,6 +23,8 @@ stand-ins in copies of the scripts, uname answers the kernel that is running, an
 variable they have.
 
     python3 tools/test-kernel-follow.py
+
+Regression tests for: #1039
 """
 import os
 import subprocess

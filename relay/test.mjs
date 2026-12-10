@@ -3,6 +3,8 @@
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
  *
  * The relay against a GitHub that is a function and a KV that is a Map: node relay/test.mjs
+ *
+ * Regression tests for: #520
  */
 
 import assert from 'node:assert/strict';

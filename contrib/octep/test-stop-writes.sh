@@ -9,6 +9,8 @@
 # A TEST for a lab appliance with octep loaded - never a firewall in service: it stops the datapath,
 # and the front ports stay gone until the appliance restarts.
 #
+# Regression tests for: #963 (a lab script: run on an appliance, not in CI)
+#
 # Once a ring is stopped the coprocessor must write nothing more into its memory, or memory given
 # back would be written by a device (#962). This stops the datapath with dp.stop_check set: the
 # receive buffers are poisoned and the coprocessor's writes counted for a second while the rings

@@ -11,6 +11,8 @@
 Command bytes are the MCP2210's: 0x20 get and 0x21 set chip settings, 0x30 set and 0x31 get the
 pins' values, 0x32 set and 0x33 get the pins' direction, 0x61 read the NVRAM settings. 0x32 was
 sent as a read until 2026-11-05 and set every pin to an output; nothing here may send it.
+
+Regression tests for: #1051
 """
 
 import os

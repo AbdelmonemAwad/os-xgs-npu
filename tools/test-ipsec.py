@@ -10,10 +10,19 @@ brackets after its two addresses, and is a row like any other (the review of 202
 then the brackets were not allowed for, and its row was left out. The text is made up; nothing here
 comes from an appliance.
 
+Regression tests for: #1288
+
+#1288: the kernel offers every association to every front port, and each port but the one that owns
+an end declines it. Those offers are counted in sa_other_port, before anything else is looked at, and
+sa_refused counts only what the association's own port declined. That order is read from
+contrib/octep/octep_ipsec.c (OCTEP_IPSEC_C names another copy, to see the check fail), and the card's
+note from the two counters is run.
+
     python3 tools/test-ipsec.py
 """
 import importlib.util
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -287,6 +296,18 @@ check('the 3300: sa_other_port present, sa_refused is the own port only',
       ip.octep_declined_note({'sa_installed': 20, 'sa_refused': 0, 'sa_other_port': 300}), 'front ports only')
 check('the 3300: an older driver, the other ports counted in sa_refused',
       ip.octep_declined_note({'sa_installed': 20, 'sa_refused': 300}), 'other ports included')
+
+# #1288 in the driver: in octep_ipsec_sa_newkey, an offer to a port that owns neither end is counted
+# in sa_other_port and declined before the gate and the shape checks, the first that count sa_refused.
+SRC = os.environ.get('OCTEP_IPSEC_C') or os.path.join(HERE, '..', 'contrib', 'octep', 'octep_ipsec.c')
+with open(SRC, encoding='utf-8') as f:
+    m = re.search(r'^octep_ipsec_sa_newkey\(.*?^}\n', f.read(), re.S | re.M)
+newkey = m.group(0) if m else ''
+other = re.search(r'dir = octep_ipsec_direction\(ifp, saidx\);\n\tif \(dir < 0\) \{\n'
+                  r'\t\tsc->ipsec_sa_other_port\+\+;\n\t\treturn \(EOPNOTSUPP\);', newkey)
+refused = newkey.find('sc->ipsec_sa_refused++')
+check('the driver: an offer to another port counted in sa_other_port and declined', other is not None, True)
+check('the driver: that before the first sa_refused', other is not None and 0 <= other.start() < refused, True)
 
 print('all passed' if not failures else f'{failures} failed')
 sys.exit(1 if failures else 0)

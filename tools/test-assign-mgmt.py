@@ -14,7 +14,10 @@ port its table names as WAN, and every other front port in bridge0. The XGS 87 a
 the socket their chassis prints WAN beside - until 2026-11-22 they took their family's Port1, the one
 printed LAN - and the XGS 136 and the XGS 3300 are given what they always were.
 
-    python3 tools/test-assign-mgmt.py"""
+    python3 tools/test-assign-mgmt.py
+
+Regression tests for: #959
+"""
 import json
 import os
 import shutil
