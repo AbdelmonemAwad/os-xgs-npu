@@ -1,7 +1,8 @@
 # Working on this
 
 Start here if you have an appliance in front of you, or if you want to work on a family nobody
-here has hardware for. Both are possible and the second is less obvious.
+here has hardware for. Both are possible and the second is less obvious. With neither, and a few
+hours, start with [a small task](#small-tasks-for-a-first-contribution).
 
 ## The one thing to understand first
 
@@ -60,6 +61,41 @@ Most of what this project knows about the OCTEON TX control plane came out of on
 rather than out of source. Two families have no hardware here and nobody has done that work.
 
 See [docs/families/README.md](docs/families/README.md) for what material exists per family.
+
+## Small tasks for a first contribution
+
+Some of the work here needs no appliance and no history of the project, and takes a few hours. An
+issue of that kind carries the label
+[`good first issue`](https://github.com/AbdelmonemAwad/os-xgs-npu/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22),
+and GitHub lists them on [the repository's contribute page](https://github.com/AbdelmonemAwad/os-xgs-npu/contribute).
+Each says which files it touches and which check or `tools/test-*.py` shows it done; where an issue
+holds more than one task, a comment on it names the small one.
+
+What they usually are:
+
+- **A page read again.** The monthly *Pages due for review* issue carries the label while it is open.
+  Any page outside `docs/guide/` - one at the top of `docs/`, a family's, an appliance's, a driver's, a
+  measurement or a finding - is read against the tree as [docs/REVIEW.md](docs/REVIEW.md) says for its
+  kind; then `tools/docs-index.py --stamp <page>` and `tools/docs-index.py`. A page under `docs/guide/`
+  is read against the appliances as well, and stays with the developer.
+- **A test for what runs off an appliance**, or a case an issue describes added to one: the
+  script's own `tools/test-*.py`, with its own step in checks.yml.
+- **A small fix to a tool** under `tools/`, or to a script whose fault an issue has already traced to
+  its line.
+- **A link or a header**: an outside link the monthly look found dead, or a file whose header
+  `tools/check-headers.py` asks for.
+
+To take one, say so on the issue, so that two people do not do the same work, and name the issue in
+the pull request. The checks a page needs run on your own machine with Python 3 alone:
+
+    python3 tools/docs-index.py --check
+    python3 tools/check-doc-references.py .
+    python3 tools/check-doc-links.py
+
+None of these needs an appliance of your own. A change to something an appliance runs - a script
+under `src/`, `install/install.sh`, a boot hook - is also run on the lab's appliances before it is
+merged (step 3 of "How a pull request is reviewed", below); the developer runs it and posts what ran
+on the pull request.
 
 ## Copyright, and what a contribution agrees to
 
@@ -211,7 +247,7 @@ counter counts, what a pf table holds - carries a behaviour test for it, run on 
 
 From the day it is opened, in this order:
 
-1. **Checks.** Until your first pull request here is merged, the checks on it wait for a maintainer
+1. **Checks.** Until your first pull request here is merged, the checks on it wait for the developer
    to let them run. A red one says in its log what failed.
 2. **Reading.** The change is read against the code it touches and the pages that describe that
    code. Questions go on the pull request.
