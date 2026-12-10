@@ -135,7 +135,7 @@ DOC_SECTIONS = [
     ('OCTEON TX provenance', 'octeontx'),
     ('Images', 'images'),
 ]
-DOC_REFERENCE = ['the-road.md', 'provenance.md', 'problem-reports.md', 'INDEX.md', 'REVIEW.md']
+DOC_REFERENCE = ['the-road.md', 'interfaces.md', 'provenance.md', 'problem-reports.md', 'INDEX.md', 'REVIEW.md']
 
 # The compatibility list: the issues .github/ISSUE_TEMPLATE/appliance.yml makes, and the choices the
 # form offers - a report's row carries these and nothing else written by its author.

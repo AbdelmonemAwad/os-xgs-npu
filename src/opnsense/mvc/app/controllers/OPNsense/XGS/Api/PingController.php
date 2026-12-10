@@ -44,6 +44,10 @@ use OPNsense\Core\Backend;
  */
 class PingController extends ApiControllerBase
 {
+    /**
+     * Send a few pings from the coprocessor over the management link to an address or a name, and
+     * hand back what ping printed.
+     */
     public function pingAction()
     {
         if (!$this->request->isPost()) {

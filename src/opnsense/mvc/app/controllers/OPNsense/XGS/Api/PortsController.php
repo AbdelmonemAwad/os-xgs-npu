@@ -39,6 +39,9 @@ use OPNsense\Core\Backend;
  */
 class PortsController extends ApiControllerBase
 {
+    /**
+     * The front ports, the expansion module and the switch chip as scripts/xgs/portmap.py reports them.
+     */
     public function getAction()
     {
         $decoded = json_decode((new Backend())->configdRun('xgs ports'), true);

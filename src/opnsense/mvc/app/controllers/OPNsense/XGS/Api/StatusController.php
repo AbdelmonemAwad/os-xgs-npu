@@ -43,6 +43,9 @@ use OPNsense\Core\Backend;
  */
 class StatusController extends ApiControllerBase
 {
+    /**
+     * The coprocessor's state as scripts/xgs/status.py reports it, for XGS: Overview.
+     */
     public function getAction()
     {
         $response = (new Backend())->configdRun('xgs status');

@@ -54,11 +54,17 @@ class UpdatesController extends ApiControllerBase
         return $decoded;
     }
 
+    /**
+     * What is installed, what the last check found and what the last update did (update.py status).
+     */
     public function statusAction()
     {
         return $this->run('update status');
     }
 
+    /**
+     * The last update's log (update.py log).
+     */
     public function logAction()
     {
         return $this->run('update log');
@@ -94,6 +100,11 @@ class UpdatesController extends ApiControllerBase
         return $this->run('update channel ' . $want);
     }
 
+    /**
+     * Find the newest release - on the main channel, the newest commit whose checks passed - through
+     * npuforge.org's copy of GitHub's API or GitHub itself, and what changed since the one installed
+     * (update.py check).
+     */
     public function checkAction()
     {
         if (!$this->request->isPost()) {
@@ -102,6 +113,10 @@ class UpdatesController extends ApiControllerBase
         return $this->run('update check');
     }
 
+    /**
+     * Start an update, detached: update.py apply checks again for what check finds, downloads it and
+     * runs its installer; the driver it builds is loaded at the next boot.
+     */
     public function applyAction()
     {
         if (!$this->request->isPost()) {
@@ -135,6 +150,9 @@ class UpdatesController extends ApiControllerBase
         return $this->run('plugins check');
     }
 
+    /**
+     * Start one installed plugin's update to its latest release, named by name, detached.
+     */
     public function pluginsUpdateAction()
     {
         if (!$this->request->isPost()) {

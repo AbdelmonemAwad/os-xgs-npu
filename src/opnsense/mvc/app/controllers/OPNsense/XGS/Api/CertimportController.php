@@ -41,6 +41,10 @@ use OPNsense\Base\ApiControllerBase;
  */
 class CertimportController extends ApiControllerBase
 {
+    /**
+     * A certificate file, base64 in data and with its password where it has one, read into PEM and
+     * handed back; nothing is stored.
+     */
     public function convertAction()
     {
         if (!$this->request->isPost()) {

@@ -47,6 +47,9 @@ class TransceiversController extends ApiControllerBase
             'error' => gettext('the backend returned nothing readable')];
     }
 
+    /**
+     * The modules in the front cages and their diagnostics, as last read.
+     */
     public function getAction()
     {
         return $this->read('show');
@@ -64,6 +67,9 @@ class TransceiversController extends ApiControllerBase
         return $this->read('collect');
     }
 
+    /**
+     * The same modules as rows for the page's grid, each with its port's MAC address.
+     */
     public function searchAction()
     {
         $data = $this->read('show');
