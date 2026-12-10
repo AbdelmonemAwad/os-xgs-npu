@@ -5,6 +5,12 @@ A published vulnerability in other people's code that runs on these appliances i
 part runs the affected code, whether anything can reach it, and what was tried on the lab appliances. A
 vulnerability in this project's own code is reported privately, as [SECURITY.md](../SECURITY.md) says.
 
+The same decisions are published for tools to read, as an OpenVEX document:
+[advisories.openvex.json](advisories.openvex.json), one statement for each advisory - whether it affects
+the appliances, and why - with this project, `pkg:github/abdelmonemawad/os-xgs-npu`, as the product
+and the part that runs the affected code as its component. `tools/vex.py` writes it from the table that
+ends each advisory's section, and the docs check fails when the file and this page say different things.
+
 | advisory | in short | checked | result |
 |---|---|---|---|
 | [CVE-2026-98432](#cve-2026-98432) | Linux, TCP over IPv4: a SYN carrying IPv4 options, and a retransmitted SYN, use the options after they are freed | 2026-11-19 | nothing reaches the affected code from any network; no change made |
@@ -67,3 +73,14 @@ lab machine would have taken the path the lab uses to control that appliance.
 No change was made. Dropping IPv4 options inside the coprocessor as well - a rule in its own firewall,
 set again at every boot - was weighed and left out: the only sender it could stop is the host itself.
 This page is read again if a change ever gives the coprocessor an address a network can reach.
+
+### Its VEX statement
+
+What [advisories.openvex.json](advisories.openvex.json) says of it, written from this table:
+
+| field | value |
+|---|---|
+| status | `not_affected` |
+| justification | `vulnerable_code_cannot_be_controlled_by_adversary` |
+| component | `pkg:generic/linux@4.14.207-10.22.03` |
+| impact | The affected code is the TCP stack of the coprocessor's Linux, 4.14.207-10.22.03 as read on the XGS 3300 and the XGS 136, and no network reaches it. Its only TCP listener is SSH, on a link-local address of the internal link to the host, and it does not forward. FreeBSD never forwards link-local traffic, and pf drops an IPv4 packet carrying options unless the rule that passes it says allow-opts, which on both appliances only three outbound rules do. The only machine that can open a TCP connection to the coprocessor is the firewall itself, where code running as root already controls the coprocessor without this fault. |

@@ -1015,6 +1015,18 @@ jobs:
       - name: The interfaces page's reader of the code
         run: python3 tools/test-interfaces.py
 
+      # docs/advisories.md decides, for each published vulnerability in other people's code, whether it
+      # affects the appliances and why; docs/advisories.openvex.json says the same for tools to read, as
+      # OpenVEX. The file is written from the page, so a decision changed on one and not the other shows
+      # up here. tools/vex.py.
+      - name: The VEX document says what the advisories page says
+        run: python3 tools/vex.py --check
+
+      # The same tool on made-up pages: what it reads, what it refuses, and when the document's version
+      # moves. tools/test-vex.py.
+      - name: The VEX document's tool
+        run: python3 tools/test-vex.py
+
       # Each appliance's completion is weighed by its family page's table, and the README's status
       # board draws it from there at every build of npuforge.org. A page that states a completion -
       # the table's own "Weighted" line, armada.md's header, parity.md - and states another one than
