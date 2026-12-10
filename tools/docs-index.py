@@ -101,6 +101,10 @@ def catalogue():
            '> Written by `tools/docs-index.py` from the pages themselves - do not edit it by hand, run the',
            '> tool. Each page\'s date is the line at its top; how long it may go unread is set by its kind,',
            '> in [REVIEW.md](REVIEW.md). Where to start reading is [README.md](README.md).',
+           '>',
+           '> The documents at the top of the repository are not listed here: how decisions are made and who',
+           '> does what is [GOVERNANCE.md](../GOVERNANCE.md), and [the README](../README.md#documentation)',
+           '> names the rest. What the security rests on is [assurance-case.md](assurance-case.md), below.',
            '',
            f'**{len(rows)} pages** in {len(folders)} kinds.'
            + (f' The next one due is [{first["title"]}]({first["path"]}), on {due_on(first)}.' if first else ''),

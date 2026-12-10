@@ -16,6 +16,8 @@
 | know which board belongs to which family | [guide/families-and-hardware.md](guide/families-and-hardware.md), [families/](families/) |
 | take it to another operating system | [npuep/porting-notes.md](npuep/porting-notes.md), [provenance.md](provenance.md) |
 | change something | [../CONTRIBUTING.md](../CONTRIBUTING.md) and [../DESIGN.md](../DESIGN.md) |
+| know how decisions are made, and who does what | [../GOVERNANCE.md](../GOVERNANCE.md) |
+| know what its security rests on, and what it does not cover | [assurance-case.md](assurance-case.md), then [../SECURITY.md](../SECURITY.md) to report a vulnerability |
 | find any page at all | [INDEX.md](INDEX.md): every page, one line each, with when it was last read |
 
 ## The documents, by kind
@@ -36,7 +38,9 @@ withdrawn stays on the page, struck through, with what replaced it after.
 | [measurements/](measurements/) | **The numbers, one page per appliance**, with how each was taken and what it does not mean - and two for the three-appliance bench of 2026-10-17: [clear text and IPsec](measurements/bench-2026-10-17.md), [the MTU from 576 to 9000](measurements/mtu-2026-10-17.md), [IPv6 and the transmit queues](measurements/ipv6-and-queues-2026-10-18.md) of the next night, and [the XGS 136 forwarding by its coprocessor](measurements/xgs136-hardware-2026-10-18.md) the day after |
 | [images/](images/) | The photographs and diagrams, one folder per appliance, and [readme/](images/readme/) for the README's banner and status board (`tools/readme-art.py` draws them) |
 
-Nine pages stay at the top: [the-road.md](the-road.md), how it was found, drawn;
+Ten pages stay at the top: [the-road.md](the-road.md), how it was found, drawn;
+[assurance-case.md](assurance-case.md), what the security rests on - the threat model, the attack
+surface, the issues that matter most, the trust boundaries and the evidence for each;
 [provenance.md](provenance.md), what was read for the ARMADA work and from where;
 [problem-reports.md](problem-reports.md), what the problem reporter sends and what it removes;
 [behaviour-tests.md](behaviour-tests.md), how a plugin checks on an appliance what OPNsense does that it

@@ -616,10 +616,12 @@ before blaming the driver for a network with no internet.
 | [The wiki](https://github.com/AbdelmonemAwad/os-xgs-npu/wiki) | How the project came to be, installing it step by step, and its photographs |
 | [docs/guide/](docs/guide/) | What used to be this file, at full length: [what works](docs/guide/what-works.md), [how it works](docs/guide/how-it-works.md), [what it cannot do](docs/guide/limitations.md), [families and hardware](docs/guide/families-and-hardware.md), [installing](docs/guide/installing.md), [background](docs/guide/background.md), [every badge](docs/guide/measured.md) |
 | [DESIGN.md](DESIGN.md) | The contract: the stages, the limits that are properties of the hardware, and every claim that turned out to be wrong |
+| [docs/assurance-case.md](docs/assurance-case.md) | What the security rests on: what you can and cannot expect, the threat model and the attack surface, the issues that matter most and what is done about each, each trust boundary with its evidence, and the weaknesses countered and not |
 | [docs/measurements/](docs/measurements/) | The numbers, with how each was taken and a photograph of the run |
 | [docs/findings/](docs/findings/) | What was found, dated, one page per fault or discovery |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release, written from the commits; [RELEASING.md](RELEASING.md) says when a release is made - at once for a fix, gathered for improvements |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing on an appliance, and what a change has to carry |
+| [GOVERNANCE.md](GOVERNANCE.md) | How decisions are made, and who does what |
 
 ## Forms
 
