@@ -1,5 +1,11 @@
 # Design
 
+This file is the design of the ARMADA family's driver, `npuep`, and of the boot path around it. The
+OCTEON TX driver's design is in [docs/octep/](docs/octep/) and
+[docs/families/octeon-tx.md](docs/families/octeon-tx.md). The parts of the whole - the drivers, the
+plugin and its configd actions, the updater, the module library and the problem reporter - and where
+each meets the next are drawn in [docs/assurance-case.md](docs/assurance-case.md#the-parts-and-where-they-meet).
+
 ## The shape of the machine
 
 A Sophos XGS appliance of this family - Marvell ARMADA CN913x, PCI `11ab:7080`, fourteen front
@@ -37,7 +43,7 @@ it over PCIe.
  4e  per-port control, the nwa mailbox    WORKING  contrib/npuep/npunwa.c
  4f  the rpc channel and the tables       WORKING  contrib/npuep/npurpc.c
  5   loading at boot                      WORKING  src/etc/rc.syshook.d/early/07-npuep
- 6   assignment in OPNsense               not started
+ 6   assignment in OPNsense               DONE     src/etc/rc.syshook.d/early/30-xgs-assign
 ```
 
 **The front ports carry traffic in both directions.** Measured with three cables in, frames
@@ -51,9 +57,12 @@ Stage 4f did not exist when this was first written. Receive needs the coprocesso
 forwarding tables filled in, and that is a fifth facility with its own protocol - see
 [docs/npuep/rpc.md](docs/npuep/rpc.md). It is where most of the difficulty turned out to be.
 
-What is left is stage 6: the interfaces exist and carry traffic, but until they are assigned in
+~~What is left is stage 6: the interfaces exist and carry traffic, but until they are assigned in
 OPNsense they are outside the firewall's own configuration and pf has no rules for them. That work
-is parked rather than under way - the appliance is powered off.
+is parked rather than under way - the appliance is powered off.~~ Stage 6 has been done since
+2026-10-16: at the first boot the front ports are assigned in OPNsense, with a countdown any key stops,
+on both families ([docs/octep/interface-assignment.md](docs/octep/interface-assignment.md)),
+and pf's rules apply to them from then on. The table above said "not started" until 2026-12-10.
 
 ### Five limits that are properties of the hardware
 

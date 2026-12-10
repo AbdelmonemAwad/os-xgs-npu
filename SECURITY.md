@@ -13,7 +13,7 @@ public. Without a GitHub account, write to **security@npuforge.org**. Either way
   OPNsense version;
 - how to reproduce it, and what you saw.
 
-This is one person's project, worked on in the evenings: expect an answer within days, not hours.
+This is one person's project, worked on in the evenings: expect an answer within seven days.
 A fix is made in a pull request, named in the [CHANGELOG](CHANGELOG.md) of the release that
 carries it, and the reporter credited there unless they ask not to be.
 
@@ -45,6 +45,14 @@ Security tab beside code scanning's.
 
 The project is in alpha. Fixes go to `main` and into the next release, with no backports: the newest
 release and `main` are what is supported. An appliance follows releases through XGS: Updates.
+
+## What to expect of it
+
+What the drivers, the plugin, the updater and the problem reporter are built to hold, and what they do
+not, is in [docs/assurance-case.md](docs/assurance-case.md): what you can and cannot expect, the threat
+model and the attack surface, the issues that matter most and what is done about each, each trust
+boundary with the evidence for it, and the common weaknesses countered and not. How the project
+decides, who does what and who holds what, is in [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Worth knowing before you report
 
