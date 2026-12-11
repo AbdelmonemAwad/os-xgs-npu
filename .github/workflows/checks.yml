@@ -1072,3 +1072,41 @@ jobs:
       # tools/test-soak-record.py.
       - name: The soak record's files and lines
         run: python3 tools/test-soak-record.py
+
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      vulnerability-alerts: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # What a pull request adds to the dependencies or changes in them - the Actions the workflows use,
+      # the packages the site is built with - read against the GitHub Advisory Database and the licence
+      # list: a known vulnerability of any severity, in any scope, or a licence off the list, fails it.
+      # The thresholds are .github/dependency-review-config.yml's, and docs/dependency-policy.md says why
+      # (since 2026-12-11).
+      - name: A pull request brings in no known vulnerability and no licence off the list
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          config-file: ./.github/dependency-review-config.yml
+
+      # On the pull request that releases a version - it changes CHANGELOG.md, and no tag carries the newest
+      # version there - every Dependabot alert of the repository is read with this job's token: an alert
+      # of critical or high severity open, one of moderate or low severity open past its time, or one
+      # dismissed, holds the release back unless docs/advisories.md records it. On any other pull request
+      # nothing is read.
+      # Run by hand, it reads them as on a release. tools/check-dependency-alerts.py.
+      - name: A release waits for the dependency findings the policy says it waits for
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/check-dependency-alerts.py
+
+      # The same reading on made-up alerts and pull requests, and the policy page's tables held to the
+      # configuration above and to the release check. tools/test-dependency-alerts.py.
+      - name: The dependency policy, its configuration and its release check agree
+        run: python3 tools/test-dependency-alerts.py

@@ -44,16 +44,22 @@ done, and the number stays alpha until the owner says otherwise.
 
 ## How
 
-1. Make sure every change since the last release is merged and its checks passed.
+1. Make sure every change since the last release is merged and its checks passed, and that no
+   dependency finding holds the release back: an alert on the Security tab of critical or high
+   severity, one open longer than its severity's time, or one dismissed, that
+   [docs/advisories.md](docs/advisories.md) does not record
+   ([docs/dependency-policy.md](docs/dependency-policy.md#before-a-release)).
 2. On a branch: `python3 tools/changelog.py --release 0.1.0-alpha.1.1` - this moves what the commits
    since the last tag say into a section of its own, dated today, under the right headings. Read it,
    and correct a line that says less than the change did. Below what it wrote, it names each line a
    later change of the same release may have made untrue - one that says it fixes the same issue, or
    names it - so that line is read against that change.
 3. Open a pull request titled `Release 0.1.0-alpha.1.1` with `CHANGELOG.md` and nothing else.
-4. Merge it once its checks pass. On that push the release workflow (`.github/workflows/release.yml`)
-   finds a version in `CHANGELOG.md` that has no tag yet, tags the merge commit `v0.1.0-alpha.1.1` and
-   makes the release a draft, with that version's section as its notes.
+4. Merge it once its checks pass - `dependencies` among them, which on this pull request reads the
+   repository's Dependabot alerts and fails while one holds the release back. On that push the
+   release workflow (`.github/workflows/release.yml`) finds a version in `CHANGELOG.md` that has no
+   tag yet, tags the merge commit `v0.1.0-alpha.1.1` and makes the release a draft, with that
+   version's section as its notes.
 5. It is signed and published. The release workflow starts the owner's private signing repository,
    `AbdelmonemAwad/os-xgs-npu-release-signing`, as soon as the draft is made - given
    `SIGNING_DISPATCH_TOKEN` here, a fine-grained token with Actions read and write on that repository

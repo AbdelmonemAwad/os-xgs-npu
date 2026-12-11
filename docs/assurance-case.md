@@ -397,6 +397,9 @@ defect to report privately ([SECURITY.md](../SECURITY.md#worth-knowing-before-yo
 - Secret scanning refuses a push that carries a credential, Dependabot keeps the Actions current, and the
   OpenSSF Scorecard grades the repository weekly and at every change to `main`
   ([SECURITY.md](../SECURITY.md#how-the-repository-is-kept)).
+- Dependency review refuses a pull request that brings in a dependency with a known vulnerability, or
+  one whose licence is off the project's list, and a release waits while a Dependabot alert past the
+  policy's threshold is open and not recorded ([dependency-policy.md](dependency-policy.md)).
 - [tools/check-private-data.py](../tools/check-private-data.py) refuses, in every pull request, a
   private address outside the ranges kept for documentation, a real MAC address, a private key, a
   GitHub token and a password written into a file.
@@ -441,7 +444,7 @@ The principles are Saltzer and Schroeder's, the ones the OpenSSF Best Practices 
 | CWE-352: cross-site request forgery | the plugin's actions | POST only; OPNsense's own handling | - | not tested by this project |
 | CWE-400, CWE-770: resource exhaustion | reports, downloads, the coprocessor's connection table | limits per appliance and at the relay; a size limit on every release file read; the soak reads how full the table is | [relay/README.md](../relay/README.md), [update.py](../src/opnsense/scripts/xgs/update.py), [RELEASING.md](../RELEASING.md#what-keeps-a-fault-from-coming-back) | partly: a flood beyond the soak's load is not measured |
 | CWE-693: a protection mechanism that fails | the hardware path past pf; inspection that stops | the revision barrier; pf asked first; "Drop when the inspection stops" | [octep/ruleset-reload.md](octep/ruleset-reload.md), [findings/the-revision-barrier-on-the-armada.md](findings/the-revision-barrier-on-the-armada.md), [failclose.py](../src/opnsense/scripts/xgs/failclose.py) | countered for the barrier; inspection fails open by default on an appliance installed before 2026-11-14 |
-| CWE-829: functionality from outside the project | the Actions the workflows run | Dependabot; tokens limited | [SECURITY.md](../SECURITY.md#how-the-repository-is-kept) | partly: Actions are named by tag, not commit |
+| CWE-829: functionality from outside the project | the Actions the workflows run | Dependabot; dependency review on every pull request, and the alerts read before a release; tokens limited | [SECURITY.md](../SECURITY.md#how-the-repository-is-kept), [dependency-policy.md](dependency-policy.md) | partly: Actions are named by tag, not commit |
 
 ## Keeping this page true
 

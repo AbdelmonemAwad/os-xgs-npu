@@ -5,9 +5,11 @@
 # rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
 # text; removing them infringes the author's copyright.
 #
-# Dependabot keeps the Actions the workflows use current: they are this repository's only
-# dependencies off the appliance. The drivers build against the appliance's own kernel, and the
-# scripts and the relay use nothing beyond their runtimes. Once a month, one pull request for all.
+# Dependabot keeps the Actions the workflows use current. The drivers build against the appliance's
+# own kernel, and the scripts and the relay use nothing beyond their runtimes; the site's three
+# packages (website/requirements.txt) are given ranges, and Dependabot's alerts read them with the
+# Actions. Once a month, one pull request for all. What is read, and what a finding waits for:
+# docs/dependency-policy.md.
 version: 2
 updates:
   - package-ecosystem: github-actions

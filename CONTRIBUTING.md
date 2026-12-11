@@ -230,6 +230,11 @@ Awad", in its own comment style (`tools/check-headers.py`; with `--write` it put
 What every image carries is family.json's `image` list: the image builder's page on the
 site names those, and the checks hold the list to xgs-image-builder's `components.list`.
 
+A pull request that adds a dependency, or moves one to another version - an Action a workflow uses, a
+package the site is built with - is read by GitHub's dependency review in the `dependencies` check: a
+known vulnerability of any severity, or a licence off the list, fails it. The list, and how soon a
+finding is fixed: [docs/dependency-policy.md](docs/dependency-policy.md).
+
 It does **not** compile the drivers - they cannot be built on a Linux runner - so a green tick says
 nothing about whether the coprocessor is still written to correctly. Nor can it check a claim about
 behaviour. A page saying a module is never loaded, beside a boot hook that loads it, is a defect no

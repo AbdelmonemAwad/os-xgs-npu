@@ -36,7 +36,11 @@ checks it:
 <a href="https://scorecard.dev/viewer/?uri=github.com/AbdelmonemAwad/os-xgs-npu"><img src="https://img.shields.io/ossf-scorecard/github.com/AbdelmonemAwad/os-xgs-npu?label=OpenSSF%20Scorecard" alt="OpenSSF Scorecard"></a>
 
 Secret scanning refuses a push that carries a credential, Dependabot keeps the Actions the workflows
-use current, and code scanning reads the code on every pull request. The
+use current, and code scanning reads the code on every pull request. Dependabot raises an alert for each
+dependency a published advisory names, dependency review refuses a pull request that brings in a known
+vulnerability or a licence off the project's list, and a release waits while a finding past the
+policy's threshold is open: the [dependency policy](docs/dependency-policy.md) says what the
+dependencies are, how soon each finding is fixed, and which licences are taken. The
 [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/AbdelmonemAwad/os-xgs-npu) grades
 how the repository is kept - weekly, and at every change to `main` - and its findings are on the
 Security tab beside code scanning's.
