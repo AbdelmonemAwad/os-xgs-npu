@@ -35,6 +35,12 @@ warn=0
 # temperature could not be read (issue 957). chain goes to 0 where the checks of other things begin.
 chain=1
 chainfail=0
+# Whether this is OPNsense, decided once, here, by a file of OPNsense's own: opnsense-version, which its
+# core package installs and nothing of this project does - not by the network, and not by a service. The
+# driver is built and run on plain FreeBSD as well, where the checks of what only OPNsense's boot runs
+# failed, and the summary told an XGS 136 with all fourteen front ports up that it had none (issue 1229).
+opnsense=0
+[ -f /usr/local/sbin/opnsense-version ] && opnsense=1
 
 ok()   { pass=$((pass + 1)); printf '  ok    %s\n' "$1"; }
 bad()  { fail=$((fail + 1)); [ "$chain" = 1 ] && chainfail=$((chainfail + 1)); printf '  FAIL  %s\n' "$1"; }
@@ -182,7 +188,14 @@ heartbeat() {
     case "${deaths}" in *[!0-9]*) deaths="" ;; esac
     case "${gone_at}" in *[!0-9]*) gone_at="" ;; esac
     since="${quiet_ms:+no answer for $((quiet_ms / 1000)) s, }taken as stopped at $(( ${dead_ms:-30000} / 1000 )) s; ${deaths:-an unknown number of} stop(s) since the driver loaded"
-    fix="nothing passes the front ports. fastpath.py takes it up again as XGS: Settings, \"When the fast path stops\" says (by default, within minutes); to do it now: sh /usr/local/opnsense/scripts/xgs/recover.sh - if that does not bring it back, restart the appliance"
+    # What takes the fast path up again is OPNsense's: fastpath.py is run by its cron (xgs_cron, in
+    # plugins.inc.d/xgs.inc), and recover.sh runs its reload of the interfaces, rc.reload_all, and exits 1
+    # when that does not finish. Plain FreeBSD is told the fact, not a remedy it does not have (issue 1229).
+    if [ "$opnsense" = 1 ]; then
+        fix="nothing passes the front ports. fastpath.py takes it up again as XGS: Settings, \"When the fast path stops\" says (by default, within minutes); to do it now: sh /usr/local/opnsense/scripts/xgs/recover.sh - if that does not bring it back, restart the appliance"
+    else
+        fix="nothing passes the front ports. Nothing here takes it up again: fastpath.py, which does on OPNsense, is run by OPNsense's cron, and recover.sh needs OPNsense's reload of its interfaces (rc.reload_all), which plain FreeBSD does not have"
+    fi
     if [ "${gone}" = 1 ]; then
         case "${gone_at}" in
             ''|0) when="" ;;
@@ -224,10 +237,29 @@ absent() {
 if [ "$armada" = 1 ]; then
     echo
     echo "== what is installed =="
-    for f in /usr/local/etc/rc.syshook.d/early/06-npuctl /usr/local/etc/rc.syshook.d/early/07-npuep; do
-        if [ -x "$f" ]; then ok "$(basename $f) present and executable"; else bad "$f missing or not executable"; fi
-    done
-    if [ -f /boot/modules/npuep.ko ]; then ok "the module is installed in /boot/modules"; else bad "/boot/modules/npuep.ko missing - the boot hook will skip and there will be no front ports"; fi
+    # The early hooks that release the coprocessor from reset and load npuep are OPNsense's: rc.syshook.d
+    # is run by its boot, and FreeBSD's own boot runs nothing there. On plain FreeBSD their absence was
+    # two failures of the chain, and the summary blamed the front ports for them (issue 1229); there they
+    # are said not to apply, with what loads the module instead, and count for nothing in the chain.
+    if [ "$opnsense" = 1 ]; then
+        for f in /usr/local/etc/rc.syshook.d/early/06-npuctl /usr/local/etc/rc.syshook.d/early/07-npuep; do
+            if [ -x "$f" ]; then ok "$(basename "$f") present and executable"; else bad "$f missing or not executable"; fi
+        done
+    else
+        note "not OPNsense, so 06-npuctl and 07-npuep, OPNsense's boot hooks, are not checked: FreeBSD's own boot does not run them"
+        printf '        %s\n' "what loads npuep here is this system's own startup, or kldload by hand - not loader.conf, which cannot load it on this hardware (contrib/npuep/Makefile)"
+    fi
+    # /boot/modules is where OPNsense's hook loads npuep from. On plain FreeBSD the module can be loaded
+    # from anywhere - contrib/npuep/build.sh builds it in place and installs nothing - so a module missing
+    # there is worth a look, and whether npuep is loaded is the next section's live check. It was a
+    # failure of the chain there as well, beside "npuep is loaded" (issue 1229).
+    if [ -f /boot/modules/npuep.ko ]; then
+        ok "the module is installed in /boot/modules"
+    elif [ "$opnsense" = 1 ]; then
+        bad "/boot/modules/npuep.ko missing - the boot hook will skip and there will be no front ports"
+    else
+        note "/boot/modules/npuep.ko missing - there is none there for the next boot to load"
+    fi
 
     echo
     echo "== does the module match this kernel =="
@@ -278,31 +310,38 @@ echo "== OCTEON TX side: XGS 2100, 2300, 3100, 3300 =="
 # counted as worth a look while the other family is there.
 if [ "$octeontx" != 1 ]; then
     absent "no OCTEON TX endpoint on this machine, so octep does not apply here"
-elif [ ! -f /boot/modules/octep.ko ]; then
+elif [ ! -f /boot/modules/octep.ko ] && [ "$opnsense" = 1 ]; then
     bad "/boot/modules/octep.ko missing - 08-octep will skip and there will be no front ports"
 else
-    ok "octep.ko is installed in /boot/modules"
-    obuilt=$(cat /boot/modules/octep.ko.kernel 2>/dev/null)
-    onow=$(uname -v)
-    if [ -z "${obuilt}" ]; then
-        note "no build stamp beside it, so this cannot tell whether it matches"
-    elif [ "${obuilt}" != "${onow}" ] &&
-        [ "${obuilt}" = "$(strings -a /boot/kernel/kernel 2>/dev/null | grep -m1 -E '^FreeBSD [0-9].*stable/[^ ]+')" ]; then
-        # Built for the kernel in /boot, which the next boot uses - read the way kernel-follow.sh reads
-        # it: the follower rebuilt it after an update, and the driver running is the one from before.
-        # Until 2026-11-06 this was a failure of the chain, and said there were no working front ports.
-        ok "octep.ko is built for the kernel the next boot will use; the driver running is from before"
-        printf '        built  : %s\n        running: %s\n' "${obuilt}" "${onow}"
-    elif [ "${obuilt}" != "${onow}" ]; then
-        bad "octep was built against a different kernel - rebuild: sh contrib/octep/build.sh"
-        printf '        built  : %s\n        running: %s\n' "${obuilt}" "${onow}"
-        if kldstat -q -n octep.ko.prev; then
-            note "the driver running is octep.ko.prev, the module kept for this kernel - the bring-up took it instead"
-        else
-            note "the bring-up refuses to load it in this state rather than loading it wrongly"
-        fi
+    # On plain FreeBSD a module missing from /boot/modules is worth a look, as npuep's is (above): 08-octep,
+    # which loads it from there, is OPNsense's boot hook. What runs is then checked as anywhere else. It was
+    # a failure of the chain there, and no check of the driver, its ports or its heartbeat ran (issue 1229).
+    if [ ! -f /boot/modules/octep.ko ]; then
+        note "/boot/modules/octep.ko missing - there is none there for the next boot to load"
     else
-        ok "octep matches this kernel"
+        ok "octep.ko is installed in /boot/modules"
+        obuilt=$(cat /boot/modules/octep.ko.kernel 2>/dev/null)
+        onow=$(uname -v)
+        if [ -z "${obuilt}" ]; then
+            note "no build stamp beside it, so this cannot tell whether it matches"
+        elif [ "${obuilt}" != "${onow}" ] &&
+            [ "${obuilt}" = "$(strings -a /boot/kernel/kernel 2>/dev/null | grep -m1 -E '^FreeBSD [0-9].*stable/[^ ]+')" ]; then
+            # Built for the kernel in /boot, which the next boot uses - read the way kernel-follow.sh reads
+            # it: the follower rebuilt it after an update, and the driver running is the one from before.
+            # Until 2026-11-06 this was a failure of the chain, and said there were no working front ports.
+            ok "octep.ko is built for the kernel the next boot will use; the driver running is from before"
+            printf '        built  : %s\n        running: %s\n' "${obuilt}" "${onow}"
+        elif [ "${obuilt}" != "${onow}" ]; then
+            bad "octep was built against a different kernel - rebuild: sh contrib/octep/build.sh"
+            printf '        built  : %s\n        running: %s\n' "${obuilt}" "${onow}"
+            if kldstat -q -n octep.ko.prev; then
+                note "the driver running is octep.ko.prev, the module kept for this kernel - the bring-up took it instead"
+            else
+                note "the bring-up refuses to load it in this state rather than loading it wrongly"
+            fi
+        else
+            ok "octep matches this kernel"
+        fi
     fi
     if kldstat -q -m pci/octep; then
         ok "octep is loaded"
@@ -310,6 +349,8 @@ else
 ' | grep -c '^oxp')
         if [ "${n}" -gt 0 ]; then ok "${n} front-port interfaces"; else bad "no oxp interfaces - see the octep messages in the log"; fi
         heartbeat octep
+    elif [ ! -f /boot/modules/octep.ko ]; then
+        bad "octep is NOT loaded and there is no module in /boot/modules to load"
     else
         note "octep is not loaded; run /usr/local/opnsense/scripts/octep/bringup.sh to see why"
     fi
