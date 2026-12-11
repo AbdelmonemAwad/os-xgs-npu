@@ -1014,6 +1014,78 @@ jobs:
       - name: Datapath constants agree with the documents
         run: python3 tools/check-datapath-constants.py
 
+  # Each language held to its style guide by a free tool (CONTRIBUTING.md, "Style guides, and the tools
+  # that hold the code to them"; docs/style.md): FreeBSD style(9) by FreeBSD's own checkstyle9.pl, PEP 8
+  # by ruff, ShellCheck, PSR-12 as OPNsense's core holds it by PHP_CodeSniffer, ESLint and yamllint. The
+  # whole tree to the rules it already meets, and each guide in full on the lines a change adds or alters:
+  # a pull request's merge commit against the base it merges into, HEAD^1, and on main the merged commit
+  # against the one before it. Every tool at one version, and every download checked against its digest:
+  # a release of one with a new rule would otherwise turn main red on a day nothing here changed.
+  # tools/check-style.py, since 2026-12-11.
+  style:
+    name: style
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: PHP, as OPNsense has it
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: none
+
+      # ESLint 10 runs on Node 20.19 or later: the same Node as the relay's test, not whatever the image has.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # checkstyle9.pl is FreeBSD's, at the commit of its last change (2025-01-24), and GPL-2.0: fetched
+      # here and run, never copied into this tree.
+      - name: The checkers, each at one version
+        run: |
+          set -eu
+          t="${RUNNER_TEMP}/style"
+          mkdir -p "${t}"
+          python3 -m pip install --quiet ruff==0.17.7 yamllint==1.38.0
+          curl -fsSL -o "${t}/checkstyle9.pl" \
+            https://raw.githubusercontent.com/freebsd/freebsd-src/ca363716fc492146978c8650b97862f94daab6bf/tools/build/checkstyle9.pl
+          curl -fsSL -o "${t}/phpcs.phar" \
+            https://github.com/PHPCSStandards/PHP_CodeSniffer/releases/download/4.0.4/phpcs.phar
+          curl -fsSL -o "${t}/shellcheck.tar.xz" \
+            https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+          printf '%s  %s\n' \
+            a2a4fcf89a60406df9c471eda4e9ab69cd9dde616ce75412dcc10bbc0e45e0fd "${t}/checkstyle9.pl" \
+            4b010cd21d8bc8a17e2504792e3c77ef8259126f24caf7eafe7eddef1fa871e9 "${t}/phpcs.phar" \
+            8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198 "${t}/shellcheck.tar.xz" | sha256sum -c -
+          tar -xJf "${t}/shellcheck.tar.xz" -C "${t}" --strip-components=1 shellcheck-v0.11.0/shellcheck
+          npm install --silent --no-audit --no-fund --prefix "${t}/eslint" \
+            eslint@10.16.0 @eslint/js@10.0.1 globals@17.15.0 @stylistic/eslint-plugin@6.1.0
+          echo "${t}" >> "${GITHUB_PATH}"
+          {
+            echo "CHECKSTYLE9=${t}/checkstyle9.pl"
+            echo "PHPCS=php ${t}/phpcs.phar"
+            echo "ESLINT_DIR=${t}/eslint"
+          } >> "${GITHUB_ENV}"
+          # each the version named above, and not another that the runner's image carries on its PATH
+          "${t}/shellcheck" --version | grep -x 'version: 0\.11\.0'
+          ruff --version | grep -x 'ruff 0\.17\.7'
+          yamllint --version | grep -x 'yamllint 1\.38\.0'
+          php "${t}/phpcs.phar" --version | grep '^PHP_CodeSniffer version 4\.0\.4 '
+          "${t}/eslint/node_modules/.bin/eslint" --version | grep -x 'v10\.16\.0'
+
+      - name: Every file to its guide, and every changed line to the guide in full
+        run: python3 tools/check-style.py --changed HEAD^1
+
+      # The check on a made-up tree, one file per language: a fault of a whole-tree rule found, one of a
+      # rule held on changed lines passed on an old line and found on a new one, a marked exception passed.
+      # tools/test-check-style.py.
+      - name: The style check's own faults, planted
+        run: python3 tools/test-check-style.py
+
   docs:
     name: docs
     runs-on: ubuntu-latest

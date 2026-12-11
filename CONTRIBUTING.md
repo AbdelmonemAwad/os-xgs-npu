@@ -200,14 +200,54 @@ them.
   its two conditions and its disclaimer to stay with every copy, port, translation or rewrite, and
   NOTICE says why. A pull request that drops any of them is not merged.
 
+## Style guides, and the tools that hold the code to them
+
+Each language here is written to a published guide, with the differences below, and CI holds it there:
+`tools/check-style.py`, the `style` job of checks.yml. The tools are free software, each pinned to one
+version, so that a new release of one cannot turn main red on a day nothing here changed.
+[docs/style.md](docs/style.md) records what each found in the tree on the day the check began, and why
+each rule was chosen.
+
+| language | guide | tool | where this project differs |
+|---|---|---|---|
+| C: the drivers under contrib/, tools/*.c | FreeBSD [style(9)](https://man.freebsd.org/cgi/man.cgi?query=style&sektion=9) | `tools/build/checkstyle9.pl`, FreeBSD's own and the checker style(9) names, fetched from freebsd-src at a pinned commit | a line may run to 120 columns, not 80, and further when it holds a message, which style(9) says is not broken up; a brace that is not needed may be left out, as style(9) allows |
+| Python | [PEP 8](https://peps.python.org/pep-0008/) | ruff, its pycodestyle rules (E, W); pyflakes as well, in the syntax job | no line-length limit, as OPNsense's own `make style-python` has none (`--ignore=E501`); the header's `#-` line |
+| POSIX sh: every script and hook | the POSIX Shell Command Language as FreeBSD's `sh` runs it, to [ShellCheck's rules](https://www.shellcheck.net/wiki/) | ShellCheck, `-s sh` | `: ${VAR:=default}`, the idiom of FreeBSD's rc scripts (SC2223); a PHP or awk program in single quotes (SC2016) |
+| PHP | [PSR-12](https://www.php-fig.org/psr/psr-12/), as OPNsense's core holds its own (core's `ruleset.xml`) | PHP_CodeSniffer | names OPNsense's framework sets - a migration class `M1_2_0`, an authenticator's `_authenticate()` - and a script under `scripts/` or `tools/selfcheck/` that declares its functions and runs, as core's do |
+| JavaScript | [ESLint's recommended rules](https://eslint.org/docs/latest/rules/) | ESLint, and @stylistic for the layout | four spaces and `'` in the widgets and the relay, two spaces and `"` on the site, each as it was written; an unused `catch (e)` |
+| YAML | [yamllint's default rules](https://yamllint.readthedocs.io/en/stable/rules.html) | yamllint | `[ main ]` with its spaces, `on:`, no `---`; the configd templates are Jinja, not YAML |
+| Volt | none is published, and no free tool reads Volt | the check's own lines | - : four spaces, no tab, no trailing space, a newline at the end |
+
+**Two levels.** Old code is not rewritten to a style, for the reason House style gives - and a driver
+re-laid for its layout is a driver to build and run on an appliance again, with its citations in docs/
+moved. So every file is held, on every push, to each rule of its guide that the whole tree already meets:
+most of them. A rule the tree does not yet meet everywhere - check-style.py's TRANSITIONAL list, each with
+its count on the day it was written - is held on every line a pull request adds or alters. What is new is
+written to the guide in full, and the rest comes to it as it is touched; a rule whose count reaches nought
+leaves the list and is held on the whole tree.
+
+**An exception is rare, and marked where it is**, with why, so that review reads it and a grep finds it:
+the tool's own marker - `# noqa: E741`, `// phpcs:ignore Sniff.Name -- why`,
+`# shellcheck disable=SC2046`, `# yamllint disable-line rule:line-length`,
+`// eslint-disable-next-line rule` - and in C and Volt, which have none, `style-exception: <why>` in a
+comment on the line or the line above it. `python3 tools/check-style.py --exceptions` lists every one.
+
+Before a pull request, with the tools installed as the style job installs them, and CHECKSTYLE9, PHPCS
+and ESLINT_DIR naming where:
+
+    python3 tools/check-style.py --changed origin/main
+
+A finding names the file, the line, the tool's rule and what it means; the rule's name is what to search
+for in the tool's own documentation.
+
 ## What CI does and does not do
 
-It parses Python and shell, refuses Arabic written straight into code, refuses a real MAC or
-serial number in a document, checks that the derived datapath constants still agree with the
-documentation, checks that what the documents point at still exists - every repository path,
-every `dev.<driver>.0.*` sysctl and every driver constant they name - and checks that
-`docs/INDEX.md` lists every page with the date at its top. Once a month a separate workflow keeps
-one issue open with the pages whose review is due.
+It parses Python and shell, refuses Arabic written straight into code, holds each language to its
+style guide (Style guides, above), refuses a real MAC or serial number in a document, checks that
+the derived datapath constants still agree with the documentation, checks that what the documents
+point at still exists - every repository path, every `dev.<driver>.0.*` sysctl and every driver
+constant they name - and checks that `docs/INDEX.md` lists every page with the date at its top.
+Once a month a separate workflow keeps one issue open with the pages whose review is due.
 
 One check it cannot run is the one for citations into somebody else's source - the
 `giu_nic.c:1714` form, of which this repository now has more than twenty. CI has no vendor tree. Whoever holds one

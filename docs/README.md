@@ -17,6 +17,7 @@
 | take it to another operating system | [npuep/porting-notes.md](npuep/porting-notes.md), [provenance.md](provenance.md) |
 | call it from another program: the web API, configd, the sysctls, the scripts | [interfaces.md](interfaces.md) - every external interface, written from the code and checked against it on every pull request |
 | change something | [../CONTRIBUTING.md](../CONTRIBUTING.md) and [../DESIGN.md](../DESIGN.md) |
+| know how the code is written, and what holds it there | [style.md](style.md) - each language's guide, the tool that checks it, and what the tree held on the day the checks began |
 | know how decisions are made, and who does what | [../GOVERNANCE.md](../GOVERNANCE.md) |
 | know what its security rests on, and what it does not cover | [assurance-case.md](assurance-case.md), then [../SECURITY.md](../SECURITY.md) to report a vulnerability |
 | know how its secrets and tokens are kept and replaced | [secrets.md](secrets.md) |
