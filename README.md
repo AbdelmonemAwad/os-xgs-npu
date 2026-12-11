@@ -670,6 +670,23 @@ Every form of the project's repositories, one link each - also at [npuforge.org/
 
 A page string may come without its Arabic from a contributor who does not write it; [Strings waiting for Arabic](https://github.com/AbdelmonemAwad/opnsense-arabic/issues?q=is%3Aissue%20in%3Atitle%20%22Strings%20waiting%20for%20Arabic%22) lists every one still waiting.
 
+<a name="contributors"></a>
+
+## 🤝 Contributors
+
+The people whose work is in os-xgs-npu, in the order of their first contribution. What each wrote here
+is in [AUTHORS](AUTHORS); how to join them is in [CONTRIBUTING.md](CONTRIBUTING.md), with
+[small tasks for a first contribution](CONTRIBUTING.md#small-tasks-for-a-first-contribution).
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="25%"><a href="https://github.com/AbdelmonemAwad"><img src="https://avatars.githubusercontent.com/u/25832699?s=160&v=4" width="80" height="80" alt="AbdelmonemAwad"><br><b>Abdelmonem Awad</b></a><br>Developer: the drivers, the plugin, the tools and the pages</td>
+    <td align="center" valign="top" width="25%"><a href="https://github.com/Joka07"><img src="https://avatars.githubusercontent.com/u/108748104?s=160&v=4" width="80" height="80" alt="Joka07"><br><b>Joka07</b></a><br>XGS 116 r1 reset guard and its test (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1040">#1040</a>), after reporting the appliance that booted without its front ports (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1037">#1037</a>): the first outside contribution</td>
+    <td align="center" valign="top" width="25%"><a href="https://github.com/rmamao"><img src="https://avatars.githubusercontent.com/u/342066566?s=160&v=4" width="80" height="80" alt="rmamao"><br><b>rmamao</b></a><br>Readings and tests on hardware the drivers do not support yet</td>
+    <td align="center" valign="top" width="25%"><a href="https://github.com/jay23606"><img src="https://avatars.githubusercontent.com/u/4602056?s=160&v=4" width="80" height="80" alt="jay23606"><br><b>jay23606</b></a><br>Epair devices out of the management-port check, with its test (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1322">#1322</a>)</td>
+  </tr>
+</table>
+
 <a name="licence"></a>
 
 ## ⚖️ Licence

@@ -11,3 +11,6 @@ Contributors
 - Joka07 (https://github.com/Joka07): the XGS 116 r1 reset guard in
   src/etc/rc.syshook.d/early/06-npuctl and its test, tools/test-npuctl-guard.py (#1040, merged
   2026-11-05), after reporting the XGS 116 r1 that booted without its front ports (#1037).
+- jay23606 (https://github.com/jay23606): epair devices left out of the management-port check in
+  src/opnsense/scripts/xgs/subnets.py, and its test in tools/test-subnets.py (#1322, merged
+  2026-12-11), for issue #1229.
