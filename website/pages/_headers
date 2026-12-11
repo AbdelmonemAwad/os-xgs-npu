@@ -1,3 +1,10 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
+#
 # The policy lets a page load scripts from three others: Turnstile for the forms, giscus for a
 # discussion asked for, and Cloudflare's Web Analytics, which Cloudflare adds to every page - its
 # script from static.cloudflareinsights.com and its reports to cloudflareinsights.com
