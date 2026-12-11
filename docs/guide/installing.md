@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-11-05 -->
+<!-- reviewed: 2026-12-10 -->
 # Installing, the pages, updating
 
 > [!NOTE]
@@ -110,6 +110,45 @@ hardware needs only happens on the `kldload` path. See
 
 Both hooks are written so that they can never be the reason a firewall fails to boot: unfamiliar
 hardware, a missing module or a coprocessor that never answers each log the reason and exit 0.
+
+### Compiler flags, and a staged install
+
+The installer builds three small C tools on the appliance - the XGS 3300's sensor reader, the
+XGS 126 and 136's status light and the TACACS+ client - with `cc -O`. `CC`, `CPPFLAGS`, `CFLAGS` and
+`LDFLAGS` given to it reach each of those compiles, in that order; a `CFLAGS` given takes the place of
+the `-O`, and nothing strips the tools, so debugging information asked for stays in them:
+
+```sh
+CC=cc CFLAGS='-O -g' ./install/install.sh
+```
+
+`DESTDIR` stages the install instead of making it - the convention of the GNU Coding Standards, and
+of FreeBSD's ports. Every file is written under that directory where it lies under `/` on the
+appliance (`usr/local/...`, `boot/loader.conf.local`, `var/db/os-xgs-npu`), and nothing is run on
+the machine the installer runs on: no service restarted, no module built or loaded, no PCI bus read,
+nothing of OPNsense's configuration read or written - so it needs no root. The one thing it still
+reads is the board's name, which decides what is installed. The manifest names each file by its path
+on the appliance. Away from an appliance the board is named the way `board.sh` reads it, through
+`XGS_PLANAR_SERIAL`:
+
+```sh
+DESTDIR=/tmp/stage XGS_PLANAR_SERIAL='<the board serial SMBIOS gives>' ./install/install.sh
+```
+
+A staged tree is not an installation an appliance boots by itself: the driver is built on the
+appliance, against its own kernel, and whether the eMMC controller's driver goes in is decided there,
+by what its PCI bus has. The run ends with the list of what it left for `./install/install.sh` on the
+appliance, without `DESTDIR`; it writes no record of an installed release, as its driver is not built.
+`DESTDIR=/tmp/stage ./install/uninstall.sh` takes a staged install away again and touches nothing
+outside `/tmp/stage`; it leaves the eMMC controller's driver and its loader line, as an uninstall does
+where the system disk is the eMMC, because the staged system's disk is not one it can read. With
+`DESTDIR` unset, empty or `/`, both scripts install and uninstall on the machine itself, as root, as
+they always have. An update through
+XGS: Updates never stages: it runs the installer without any `DESTDIR` its own environment has.
+`tools/test-destdir.py` runs both scripts this way for each family. The drivers are not built with
+these: the kernel follower leaves `CC`, `CPPFLAGS`, `CFLAGS` and `LDFLAGS` out of the modules' build,
+so a module is built with the kernel's own flags whatever the installer was given. The switch tool the
+coprocessor runs takes `CC`, `CFLAGS` and `LDFLAGS` as well ([contrib/mvsw/README.md](../../contrib/mvsw/README.md)).
 
 ### In the web interface
 

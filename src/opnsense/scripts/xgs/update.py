@@ -1501,9 +1501,11 @@ def apply_locked(lock, made):
     say('')
     # The installer inherits the lock: should this script be stopped while it runs, the update is
     # still running for as long as the installer is. On descriptor 9, which it keeps from the daemons
-    # it starts (take_apply_lock).
+    # it starts (take_apply_lock). And not a DESTDIR left in the environment this runs in - a shell's,
+    # configd's: with one, install.sh stages every file under it and installs nothing here.
     proc = subprocess.Popen(['/bin/sh', 'install/install.sh'], cwd=tree, stdout=logf,
-                            stderr=subprocess.STDOUT, pass_fds=(lock,) if lock >= 0 else ())
+                            stderr=subprocess.STDOUT, pass_fds=(lock,) if lock >= 0 else (),
+                            env={k: v for k, v in os.environ.items() if k != 'DESTDIR'})
     rc = proc.wait()
     if rc == 3:
         return fail('install/install.sh installed everything but the driver: its build failed (%s '

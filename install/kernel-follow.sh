@@ -968,8 +968,9 @@ build_fchemmc() {
 		for f in "${FCHEMMC_SRCTREE}"/Makefile "${FCHEMMC_SRCTREE}"/*.c "${FCHEMMC_SRCTREE}"/*.h; do
 			[ -f "${f}" ] && /bin/cp "${f}" "${FCHEMMC_BUILDROOT}/"
 		done
+		# The kernel's own flags only, as for the driver below ("the build's environment").
 		if ! ( cd "${FCHEMMC_BUILDROOT}" &&
-		    /usr/bin/make SYSDIR="${fsys}" FCHEMMC_KERNEL="${TARGET}" ) > "${FCHEMMC_BUILDLOG}" 2>&1 ||
+		    /usr/bin/env -u CC -u CPPFLAGS -u CFLAGS -u LDFLAGS 		    /usr/bin/make SYSDIR="${fsys}" FCHEMMC_KERNEL="${TARGET}" ) > "${FCHEMMC_BUILDLOG}" 2>&1 ||
 		    [ ! -f "${FCHEMMC_BUILDROOT}/fchemmc.ko" ]; then
 			fchemmc_said failed ||
 			    warn "fchemmc: the build failed; ${FCHEMMC_MODULE} is untouched (the whole log is ${FCHEMMC_BUILDLOG})"
@@ -1251,8 +1252,14 @@ else
 	# update's.
 	echo "compiling $(/bin/ls "${BUILDROOT}"/*.c | /usr/bin/wc -l | /usr/bin/tr -d ' ') sources in ${BUILDROOT}"
 
+	# THE BUILD'S ENVIRONMENT. make takes CC, CPPFLAGS, CFLAGS and LDFLAGS from the environment, and a
+	# CFLAGS there takes the place of the -O2 a kernel module is built with. install.sh hands those four
+	# to the C tools it builds, and runs this follower from the same environment: on 2026-12-11, on an
+	# XGS 3300, CFLAGS='-O -g' given to it for the tools built an octep.ko of 571432 bytes in place of
+	# the 593424 every other build of those sources gives - a module nobody had measured. So the build
+	# runs without them, whoever started this: a module is the same whatever its caller's environment.
 	BUILDLOG=/var/db/os-xgs-npu/build.log
-	if ! ( cd "${BUILDROOT}" && /usr/bin/make SYSDIR="${SYSDIR}" ) > "${BUILDLOG}" 2>&1; then
+	if ! ( cd "${BUILDROOT}" && /usr/bin/env -u CC -u CPPFLAGS -u CFLAGS -u LDFLAGS 	    /usr/bin/make SYSDIR="${SYSDIR}" ) > "${BUILDLOG}" 2>&1; then
 		warn "the build failed; ${MODULE} is untouched and still matches ${STAMP:-<nothing>}"
 		/usr/bin/grep -E ' error:|Error [0-9]' "${BUILDLOG}" | /usr/bin/head -10 |
 		    while read -r l; do warn "  ${l}"; done

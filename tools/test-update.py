@@ -353,7 +353,8 @@ def run_line(pid, at):
 
 with open(os.path.join(HERE, '..', 'install', 'install.sh'), encoding='utf-8') as handle:
     installer = handle.read().splitlines()
-made = [line for line in installer if line.startswith('BUILD_RUN=')]
+# indented: the driver's build is inside what a staged install (DESTDIR) leaves for the appliance
+made = [line.strip() for line in installer if line.lstrip().startswith('BUILD_RUN=')]
 check('install.sh names its build\'s run once', len(made), 1)
 if made and os.name == 'posix' and shutil.which('sh'):
     said = subprocess.run(['sh', '-c', made[0] + '; printf "%s\\n" "${BUILD_RUN}"'], capture_output=True,
@@ -374,7 +375,7 @@ def where(start):
 
 
 copied, compiling, made_it = (where('/bin/cp "${SRCTREE}"'), where('echo "compiling '),
-                              where('if ! ( cd "${BUILDROOT}" && /usr/bin/make'))
+                              where('if ! ( cd "${BUILDROOT}" && /usr/bin/env -u CC'))
 check('the follower says "compiling" after its copy, before the build', 0 < copied < compiling < made_it, True)
 if compiling >= 0 and os.name == 'posix' and shutil.which('sh'):
     tree = os.path.join(STATE, 'tree')
@@ -698,6 +699,13 @@ check('U11: one module, changed: the reboot is asked for, as before', record.get
 module(NPUEP, 'npuep as the boot loaded it')
 r, record, asked, _ = update(tarball('exit 0'))
 check('U11: one module, the same: nothing waits for a reboot, as before', record.get('reboot'), False)
+
+# A DESTDIR left in the environment the update runs in - a shell's, configd's - is not handed to the
+# installer, which would stage every file under it and install nothing.
+os.environ['DESTDIR'] = os.path.join(STATE, 'stage')
+r, record, asked, _ = update(tarball('[ -z "${DESTDIR+set}" ] || exit 9'))
+del os.environ['DESTDIR']
+check('a DESTDIR in the environment: not handed to install.sh, and the update done', record.get('status'), 'done')
 
 # #521: on a branch, the commit the check found is what is downloaded, never a tag - a tag can be moved
 # between the check and the download, and what is installed would not be the commit recorded.
@@ -1203,7 +1211,7 @@ up.time.sleep = real_sleep
 with open(os.path.join(HERE, '..', 'install', 'install.sh'), encoding='utf-8') as handle:
     INSTALL_SH = handle.read()
 RECORD = INSTALL_SH[INSTALL_SH.index('REV=; RDATE=; RSRC=unknown; REL='):]
-RECORD = RECORD[:RECORD.index('install -d -m 0755 "${PREFIX}/share/os-xgs-npu"')]
+RECORD = RECORD[:RECORD.index('install -d -m 0755 "${DESTDIR}${PREFIX}/share/os-xgs-npu"')]
 ARCHIVED = 'd' * 40 + ' 2026-11-07T10:50:43+04:00\n'
 
 

@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 UNINSTALL = os.path.join(HERE, '..', 'install', 'uninstall.sh')
 MODULES = ('npuep.ko', 'npuep.ko.kernel', 'npuep.ko.prev', 'npuep.ko.prev.kernel',
            'octep.ko', 'octep.ko.kernel', 'octep.ko.prev', 'octep.ko.prev.kernel')
-MOVED = re.compile(r'(?<![\w.}$/-])(/usr/sbin/service|/sbin/nextboot|/boot/|/conf/|/tmp/|/usr/local/|/var/)')
+MOVED = re.compile(r'(?<![\w.}$/-])(\$\{DESTDIR\})?(/usr/sbin/service|/sbin/nextboot|/boot/|/conf/|/tmp/|/usr/local/|/var/)')
 
 
 class Uninstall(unittest.TestCase):
@@ -83,7 +83,7 @@ class Uninstall(unittest.TestCase):
             text = f.read()
         stand_in = {'/usr/sbin/service': os.path.join(self.bin, 'service'),
                     '/sbin/nextboot': os.path.join(self.bin, 'nextboot')}
-        text = MOVED.sub(lambda m: stand_in.get(m.group(1), self.root + m.group(1)), text)
+        text = MOVED.sub(lambda m: (m.group(1) or '') + stand_in.get(m.group(2), self.root + m.group(2)), text)
         script = self.path('uninstall.sh')
         with open(script, 'w', encoding='utf-8', newline='\n') as f:
             f.write(text)

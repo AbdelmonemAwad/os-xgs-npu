@@ -391,8 +391,9 @@ class Wiring(unittest.TestCase):
     def test_uninstall_sh(self):
         with open(UNINSTALL, encoding='utf-8') as f:
             text = f.read()
-        self.assertIn('"${PREFIX}/share/os-xgs-npu/manifest.sources"', text)
-        self.assertIn('rm -rf /var/db/os-xgs-npu/set-aside', text)
+        # under ${DESTDIR}, empty but for a staged install
+        self.assertIn('"${DESTDIR}${PREFIX}/share/os-xgs-npu/manifest.sources"', text)
+        self.assertIn('rm -rf "${DESTDIR}/var/db/os-xgs-npu/set-aside"', text)
 
 
 if __name__ == '__main__':

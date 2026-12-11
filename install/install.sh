@@ -32,7 +32,50 @@ set -e
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 PREFIX=${PREFIX:-/usr/local}
 
-if [ "$(id -u)" != "0" ]; then
+# A staged install (DESTDIR, the standard convention for one: the GNU Coding Standards' "DESTDIR:
+# Support for Staged Installs", and FreeBSD's ports stage the same way): every file this writes goes
+# under ${DESTDIR}, where it lies under / on the appliance, and nothing is run on the machine this runs
+# on - no service restarted, no module built or loaded, no hardware touched, nothing of OPNsense's
+# configuration read or written. The steps left are named at the end, for the install on the appliance
+# itself, which takes them. Away from an appliance the board is named as board.sh reads it,
+# XGS_PLANAR_SERIAL. Unset or empty, as always: an install on this machine, as root.
+DESTDIR=$(printf '%s' "${DESTDIR:-}" | /usr/bin/sed 's|/*$||')
+case ${DESTDIR} in
+''|/*) ;;
+*) echo "DESTDIR is a directory's absolute path, not '${DESTDIR}'"; exit 1 ;;
+esac
+if [ -n "${DESTDIR}" ]; then
+    # made when it is not there, and nothing done to one that is
+    [ -d "${DESTDIR}" ] || install -d -m 0755 "${DESTDIR}"
+    if [ "$(cd "${DESTDIR}" && pwd -P)" = / ]; then
+        echo "DESTDIR names this machine's own root; leave it unset to install here"
+        exit 1
+    fi
+fi
+LEFT=
+# True on this machine. In a staged install false, and the step is noted for the end.
+on_this_machine() { # <the step, as the end of a staged install names it>
+    [ -n "${DESTDIR}" ] || return 0
+    LEFT="${LEFT}   - $1
+"
+    return 1
+}
+
+# The C tools this installer builds, with ${CC}, ${CPPFLAGS}, ${CFLAGS} and ${LDFLAGS} where they are
+# given and `cc -O` as ever where they are not; nothing strips them, so CFLAGS=-g keeps their debugging
+# information.
+build_tool() { # <the file it goes to> <its source> [libraries]
+    _bt_out=$1 _bt_src=$2
+    shift 2
+    { [ -z "${DESTDIR}" ] || install -d -m 0755 "${_bt_out%/*}"; } &&
+        ${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:--O} ${LDFLAGS:-} -o "${_bt_out}" "${_bt_src}" "$@" 2> /dev/null
+}
+have_cc() {
+    set -- ${CC:-cc}
+    command -v "$1" > /dev/null 2>&1
+}
+
+if [ -z "${DESTDIR}" ] && [ "$(id -u)" != "0" ]; then
     echo "run this as root"
     exit 1
 fi
@@ -58,7 +101,7 @@ case ${RC} in
 0)
     ;;
 2)
-    /bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board || true
+    on_this_machine "an image's eMMC pieces settled" && /bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board || true
     VERSION=${BOARD%% *}
     MODEL="XGS $(echo "${VERSION}" | /usr/bin/sed 's/[Rr][0-9]*$//; s/W$/w/')"
     case "$(echo "${BOARD}" | /usr/bin/awk '{print $2}')" in
@@ -73,12 +116,13 @@ case ${RC} in
     exit 1
     ;;
 *)
-    /bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board || true
+    on_this_machine "an image's eMMC pieces settled" && /bin/sh "${SRC}/install/image-fchemmc.sh" settle unknown-board || true
     echo "== board ${BOARD%% *}: not one this project has been run on - nothing installed =="
+    [ -z "${DESTDIR}" ] || echo "   a staged install names its appliance as board.sh reads it: XGS_PLANAR_SERIAL"
     exit 1
     ;;
 esac
-/bin/sh "${SRC}/install/image-fchemmc.sh" settle || true
+on_this_machine "an image's eMMC pieces settled" && /bin/sh "${SRC}/install/image-fchemmc.sh" settle || true
 FAMILY=$(echo "${BOARD}" | /usr/bin/awk '{print $2}')
 # A model this project has not been run on installs as everything else does, and says so first.
 case "${BOARD}" in
@@ -92,7 +136,7 @@ esac
 # the other depending on the release, and matching only the packed form once made the boot hook skip
 # on the very machine it was written for.
 A300=0
-if /usr/sbin/pciconf -l 2>/dev/null |
+if [ -z "${DESTDIR}" ] && /usr/sbin/pciconf -l 2>/dev/null |
     grep -qE 'chip=0xa300177d|vendor=0x177d[[:space:]]+device=0xa300'; then
     A300=1
 fi
@@ -105,17 +149,22 @@ if [ "${FAMILY}" = octeontx ]; then
     # small C tool built here with the appliance's own cc (docs/findings/the-sensors-answer-on-the-host-bus.md).
     # os-fanctl and anything else that wants the readings asks it for `json`. The CPU's own die
     # sensor, amdtemp, is set further down through OPNsense's own setting, on both families.
-    if [ -f "${SRC}/tools/sensors/xgs3300-sensors.c" ] && command -v cc > /dev/null 2>&1; then
-        if cc -O -o "${PREFIX}/sbin/xgs3300-sensors" "${SRC}/tools/sensors/xgs3300-sensors.c" 2> /dev/null; then
-            chmod 0755 "${PREFIX}/sbin/xgs3300-sensors"
-            echo "   sensors: ${PREFIX}/sbin/xgs3300-sensors built ($("${PREFIX}/sbin/xgs3300-sensors" 2> /dev/null | tr '
+    if [ -f "${SRC}/tools/sensors/xgs3300-sensors.c" ] && have_cc; then
+        if build_tool "${DESTDIR}${PREFIX}/sbin/xgs3300-sensors" "${SRC}/tools/sensors/xgs3300-sensors.c"; then
+            chmod 0755 "${DESTDIR}${PREFIX}/sbin/xgs3300-sensors"
+            if on_this_machine "the sensors read once"; then
+                echo "   sensors: ${PREFIX}/sbin/xgs3300-sensors built ($("${PREFIX}/sbin/xgs3300-sensors" 2> /dev/null | tr '
 ' ';' | cut -c1-80))"
+            else
+                echo "   sensors: ${DESTDIR}${PREFIX}/sbin/xgs3300-sensors built"
+            fi
         else
             echo "   NOTE: the sensor tool did not build; the CPLD's readings are not available until it does"
         fi
     fi
     echo "== board ${BOARD%% *}, OCTEON TX: the ARMADA pieces are not installed here, and are removed if present =="
-    if [ "${A300}" = 0 ]; then
+    # A staged install reads no PCI bus (A300 stays 0 above), so it has nothing to say of it.
+    if [ "${A300}" = 0 ] && [ -z "${DESTDIR}" ]; then
         # Not a reason to stop: nothing below needs the coprocessor running, and 08-octep brings it up
         # at boot. But it is worth knowing before that boot, not after it.
         echo "   NOTE: the coprocessor is not on the PCI bus right now"
@@ -133,10 +182,14 @@ else
     # appliance ran. Lit now as well.
     case "${BOARD}" in
     "201 "*)
-        if [ -f "${SRC}/tools/statusled/xgs-statusled.c" ] && command -v cc > /dev/null 2>&1 &&
-            cc -O -o "${PREFIX}/sbin/xgs-statusled" "${SRC}/tools/statusled/xgs-statusled.c" 2> /dev/null; then
-            chmod 0755 "${PREFIX}/sbin/xgs-statusled"
-            echo "   status light: $("${PREFIX}/sbin/xgs-statusled" green 2>&1)"
+        if [ -f "${SRC}/tools/statusled/xgs-statusled.c" ] && have_cc &&
+            build_tool "${DESTDIR}${PREFIX}/sbin/xgs-statusled" "${SRC}/tools/statusled/xgs-statusled.c"; then
+            chmod 0755 "${DESTDIR}${PREFIX}/sbin/xgs-statusled"
+            if on_this_machine "the status light lit green"; then
+                echo "   status light: $("${PREFIX}/sbin/xgs-statusled" green 2>&1)"
+            else
+                echo "   status light: ${DESTDIR}${PREFIX}/sbin/xgs-statusled built"
+            fi
         else
             echo "   NOTE: the status light's tool did not build; the light blinks on until it does"
         fi
@@ -156,32 +209,32 @@ manifest_set_aside
 # connector (library/OPNsense/Auth/TacacsPlus.php) asks the server through FreeBSD's own libtacplus,
 # which OPNsense's PHP has no binding to, so a small C tool does it, built here with the appliance's
 # own cc as the sensor tool is (tools/tacacs/xgs-tacauth.c). Without it the type answers with an error.
-if [ -f "${SRC}/tools/tacacs/xgs-tacauth.c" ] && command -v cc > /dev/null 2>&1 &&
-    cc -O -o "${PREFIX}/sbin/xgs-tacauth" "${SRC}/tools/tacacs/xgs-tacauth.c" -ltacplus -lmd 2> /dev/null; then
-    chmod 0755 "${PREFIX}/sbin/xgs-tacauth"
-    echo "   TACACS+: ${PREFIX}/sbin/xgs-tacauth built"
+if [ -f "${SRC}/tools/tacacs/xgs-tacauth.c" ] && have_cc &&
+    build_tool "${DESTDIR}${PREFIX}/sbin/xgs-tacauth" "${SRC}/tools/tacacs/xgs-tacauth.c" -ltacplus -lmd; then
+    chmod 0755 "${DESTDIR}${PREFIX}/sbin/xgs-tacauth"
+    echo "   TACACS+: ${DESTDIR}${PREFIX}/sbin/xgs-tacauth built"
 else
     echo "   NOTE: the TACACS+ tool did not build; System: Access: Servers' TACACS+ type answers with an error until it does"
 fi
-install -d -m 0755 "${PREFIX}/opnsense/mvc/app/library/OPNsense/Auth"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/mvc/app/library/OPNsense/Auth"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/library/OPNsense/Auth/TacacsPlus.php" \
-    "${PREFIX}/opnsense/mvc/app/library/OPNsense/Auth/TacacsPlus.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/library/OPNsense/Auth/TacacsPlus.php"
 
 # The board reader itself goes on every appliance, because the hooks ask it at every boot.
-install -d -m 0755 "${PREFIX}/opnsense/scripts/xgs"
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/board.sh" "${PREFIX}/opnsense/scripts/xgs/board.sh"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/scripts/xgs"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/board.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/board.sh"
 # Which disk the system is on: the kernel follower treats fchemmc as the boot needs it where it is the
 # XGS 87's eMMC (install/kernel-follow.sh, "the eMMC as the system disk").
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/system-disk.sh" "${PREFIX}/opnsense/scripts/xgs/system-disk.sh"
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/status.py" "${PREFIX}/opnsense/scripts/xgs/status.py"
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/offload.sh" "${PREFIX}/opnsense/scripts/xgs/offload.sh"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/system-disk.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/system-disk.sh"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/status.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/status.py"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/offload.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/offload.sh"
 # The public keys a release's manifest must be signed with for update.py to install it (its SIGNED
 # RELEASES): the set the tree holds, and no other - a key the tree dropped goes with this install. Put
 # in place before update.py, and whole: made beside the set they replace and renamed over it. Until
 # 2026-11-07 update.py came first and the keys were taken away and written after it, so an install that
 # stopped between the two - a full disk - left an update.py with no key at all, and every check after
 # it said so until an install by hand (the release check's review, K10).
-KEYS="${PREFIX}/opnsense/scripts/xgs/release-keys"
+KEYS="${DESTDIR}${PREFIX}/opnsense/scripts/xgs/release-keys"
 rm -rf "${KEYS}.new" "${KEYS}.old"
 install -d -m 0755 "${KEYS}.new"
 install -m 0644 "${SRC}"/src/opnsense/scripts/xgs/release-keys/*.pub "${KEYS}.new/"
@@ -193,40 +246,40 @@ rm -rf "${KEYS}.old"
 # of it. The copy itself is written beside the one there and renamed over it either way: install(1) on
 # FreeBSD 14.3 and 15.x has no other way ("Temporary files are no longer optional"). K20 of the release check
 # before 0.1.0-alpha.15.1 took -S for that copy, and its "a full disk left no update.py" did not hold there.
-install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/update.py" "${PREFIX}/opnsense/scripts/xgs/update.py"
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/assign.php" "${PREFIX}/opnsense/scripts/xgs/assign.php"
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/countdown.py" "${PREFIX}/opnsense/scripts/xgs/countdown.py"
+install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/update.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/update.py"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/assign.php" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/assign.php"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/countdown.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/countdown.py"
 # The settings page's apply, the readers of the Ports and IPsec pages, the appliance's settings in
 # OPNsense's own pages, the runner other plugins use to reach the coprocessor (npu-run.sh) and the
 # coprocessor's console it finds by its address (console-dev.sh), and the driver's settings put where
 # it reads them before the early hooks load it (tunables-kenv.sh).
 for f in apply.php portmap.py ipsec.py reassign.sh defaults.php npu-run.sh console-dev.sh tunables-kenv.sh temperatures.sh watchdog.sh transceivers.py bundle.py flows.py flow_exclude.php lists_cut.py ja4_cut.py hwdrop.py anomaly.py poe.py plugins.py health.py portstats.py models.py portcheck.py fastpath.py recover.sh fastpath-monit.sh ids-ports.sh cp_users.py cp_overlay.py coprocessor.py fpcounters.py console_log.py feeder.py npu-sysrq.sh subnets.py npu-clock.sh npu-log.sh ftw-status.sh ftw-normal.sh ids_mtu.py failclose.py service_aliases.php pppoe_reconnect.php gw_probe.py; do
-    install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/${f}" "${PREFIX}/opnsense/scripts/xgs/${f}"
+    install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/${f}" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/${f}"
 done
 # Jumbo frames through the coprocessor's switch chip at every boot, on both families: the script,
 # its start hook, and the switch tool it puts on the coprocessor (an aarch64 binary for the
 # coprocessor, not for this host - contrib/mvsw).
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/switch-jumbo.sh" "${PREFIX}/opnsense/scripts/xgs/switch-jumbo.sh"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/switch-jumbo.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/switch-jumbo.sh"
 # The switch chip set by hand from the command line - mirroring and an egress limit -
 # each read before it is written and put back as found (switch.sh; its state in
 # /var/db/os-xgs-npu/switch.state).
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/switch.sh" "${PREFIX}/opnsense/scripts/xgs/switch.sh"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/switch.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/switch.sh"
 # The switch's queues for the plugins that ask for them (os-trafficpriority): TCAM entries on port 0,
 # the ports' scheduling, the chip's weights and egress limits, from the settings file a plugin writes,
 # put back as found, and set again at every boot by its start hook (switch_qos.py; its state in
 # /var/db/os-xgs-npu/switch-qos.state).
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/switch_qos.py" "${PREFIX}/opnsense/scripts/xgs/switch_qos.py"
-install -d -m 0755 "${PREFIX}/etc/rc.syshook.d/start" "${PREFIX}/share/os-xgs-npu"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/09-xgs-switch-jumbo" "${PREFIX}/etc/rc.syshook.d/start/09-xgs-switch-jumbo"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/11-xgs-switch-qos" "${PREFIX}/etc/rc.syshook.d/start/11-xgs-switch-qos"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/switch_qos.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/switch_qos.py"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start" "${DESTDIR}${PREFIX}/share/os-xgs-npu"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/09-xgs-switch-jumbo" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/09-xgs-switch-jumbo"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/11-xgs-switch-qos" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/11-xgs-switch-qos"
 # The host's hardware watchdog: armed at the end of every boot when the setting says so, and
 # disarmed at shutdown once the kernel follower's rebuild is over (scripts/xgs/watchdog.sh); armed
 # by this install as well, right after these hooks, below. The hook was 05-xgs-watchdog until 2026-11-06, first of
 # the stop hooks; that one goes, or it would still disarm the timer before the rebuild.
-install -d -m 0755 "${PREFIX}/etc/rc.syshook.d/stop"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/08-xgs-watchdog" "${PREFIX}/etc/rc.syshook.d/start/08-xgs-watchdog"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/23-xgs-watchdog" "${PREFIX}/etc/rc.syshook.d/stop/23-xgs-watchdog"
-rm -f "${PREFIX}/etc/rc.syshook.d/stop/05-xgs-watchdog"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/08-xgs-watchdog" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/08-xgs-watchdog"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/23-xgs-watchdog" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/23-xgs-watchdog"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/05-xgs-watchdog"
 
 # ---------------------------------------------------------------- hardware watchdog
 #
@@ -242,50 +295,53 @@ rm -f "${PREFIX}/etc/rc.syshook.d/stop/05-xgs-watchdog"
 # timer held by another watchdogd, left to it; watchdogd not started. Whatever it answers, and if it
 # cannot be run at all, that is said and the install goes on. With descriptor 9 closed, as every
 # daemon this script starts is: an update's lock is held on it.
-echo "== hardware watchdog =="
-DOGRC=0
-DOG=$(/bin/sh "${PREFIX}/opnsense/scripts/xgs/watchdog.sh" start 2>&1 9>&-) || DOGRC=$?
-if [ -n "${DOG}" ]; then
-    printf '%s\n' "${DOG}" | sed 's/^/   /'
-fi
-if [ "${DOGRC}" != 0 ]; then
-    echo "   watchdog.sh start ended with status ${DOGRC}; the install goes on"
-elif [ -z "${DOG}" ]; then
-    echo "   watchdog.sh start said nothing"
+if on_this_machine "the host's hardware watchdog armed (watchdog.sh start)"; then
+    echo "== hardware watchdog =="
+    DOGRC=0
+    DOG=$(/bin/sh "${PREFIX}/opnsense/scripts/xgs/watchdog.sh" start 2>&1 9>&-) || DOGRC=$?
+    if [ -n "${DOG}" ]; then
+        printf '%s\n' "${DOG}" | sed 's/^/   /'
+    fi
+    if [ "${DOGRC}" != 0 ]; then
+        echo "   watchdog.sh start ended with status ${DOGRC}; the install goes on"
+    elif [ -z "${DOG}" ]; then
+        echo "   watchdog.sh start said nothing"
+    fi
 fi
 
 # A CARP change of master, the coprocessor's hardware following it when XGS: Settings asks (ha_follow).
-install -d -m 0755 "${PREFIX}/etc/rc.syshook.d/carp"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/carp/20-xgs-flows" "${PREFIX}/etc/rc.syshook.d/carp/20-xgs-flows"
-install -m 0644 "${SRC}/contrib/mvsw/mvsw" "${PREFIX}/share/os-xgs-npu/mvsw"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.syshook.d/carp"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/carp/20-xgs-flows" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/carp/20-xgs-flows"
+install -m 0644 "${SRC}/contrib/mvsw/mvsw" "${DESTDIR}${PREFIX}/share/os-xgs-npu/mvsw"
 # Block lists whose additions cut the connections already open (scripts/xgs/lists_cut.py): once a
 # minute, on both families, from /usr/local/etc/cron.d like the kernel follower - OPNsense
 # regenerates /etc/crontab from its own cron jobs and would drop a line put there.
-install -d -m 0755 "${PREFIX}/etc/cron.d"
-install -m 0644 "${SRC}/src/etc/cron.d/xgs-lists" "${PREFIX}/etc/cron.d/xgs-lists"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/cron.d"
+install -m 0644 "${SRC}/src/etc/cron.d/xgs-lists" "${DESTDIR}${PREFIX}/etc/cron.d/xgs-lists"
 # TLS fingerprints whose connections are cut (scripts/xgs/ja4_cut.py): started every minute, it reads
 # the Intrusion Detection's log every two seconds while a fingerprint is listed, and ends at once
 # when none is. With "Cut what the IPS drops" on, a second line reads the scopes of Suricata's rules
 # from its engine analysis, run again only when the rules have changed.
-install -m 0644 "${SRC}/src/etc/cron.d/xgs-ja4" "${PREFIX}/etc/cron.d/xgs-ja4"
+install -m 0644 "${SRC}/src/etc/cron.d/xgs-ja4" "${DESTDIR}${PREFIX}/etc/cron.d/xgs-ja4"
 # Unusual traffic, reported and never blocked (scripts/xgs/anomaly.py): every minute, ending at once
 # while the setting is off.
-install -m 0644 "${SRC}/src/etc/cron.d/xgs-anomaly" "${PREFIX}/etc/cron.d/xgs-anomaly"
+install -m 0644 "${SRC}/src/etc/cron.d/xgs-anomaly" "${DESTDIR}${PREFIX}/etc/cron.d/xgs-anomaly"
 # Captive Portal clients in hardware (scripts/xgs/cp_users.py): every two seconds while the setting
 # is on. The overlay on the portal's accounting (cp_overlay.py) is synced by it, by a boot hook and
 # by a pkg trigger that runs when an update writes the portal's directory, and synced once now.
-install -m 0644 "${SRC}/src/etc/cron.d/xgs-cp" "${PREFIX}/etc/cron.d/xgs-cp"
+install -m 0644 "${SRC}/src/etc/cron.d/xgs-cp" "${DESTDIR}${PREFIX}/etc/cron.d/xgs-cp"
 # Drop when the inspection stops (scripts/xgs/failclose.py): the inspector's knob kept in step with
 # the setting and the Intrusion Detection, every two seconds.
-install -m 0644 "${SRC}/src/etc/cron.d/xgs-failclose" "${PREFIX}/etc/cron.d/xgs-failclose"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/67-xgs-cp-overlay" "${PREFIX}/etc/rc.syshook.d/start/67-xgs-cp-overlay"
-install -d -m 0755 "${PREFIX}/share/pkg/triggers"
-install -m 0644 "${SRC}/src/share/pkg/triggers/os-xgs-npu-cp.ucl" "${PREFIX}/share/pkg/triggers/os-xgs-npu-cp.ucl"
-"${PREFIX}/opnsense/scripts/xgs/cp_overlay.py" sync > /dev/null 2>&1 || true
+install -m 0644 "${SRC}/src/etc/cron.d/xgs-failclose" "${DESTDIR}${PREFIX}/etc/cron.d/xgs-failclose"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/67-xgs-cp-overlay" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/67-xgs-cp-overlay"
+install -d -m 0755 "${DESTDIR}${PREFIX}/share/pkg/triggers"
+install -m 0644 "${SRC}/src/share/pkg/triggers/os-xgs-npu-cp.ucl" "${DESTDIR}${PREFIX}/share/pkg/triggers/os-xgs-npu-cp.ucl"
+on_this_machine "the Captive Portal's accounting overlay synced (cp_overlay.py sync)" &&
+    "${PREFIX}/opnsense/scripts/xgs/cp_overlay.py" sync > /dev/null 2>&1 || true
 # This appliance counted once a day among the ones running the project (scripts/xgs/count.py): a
 # random identifier, its model and its release; off on XGS: Problem Reports.
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/count.py" "${PREFIX}/opnsense/scripts/xgs/count.py"
-install -m 0644 "${SRC}/src/etc/cron.d/xgs-count" "${PREFIX}/etc/cron.d/xgs-count"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/count.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/count.py"
+install -m 0644 "${SRC}/src/etc/cron.d/xgs-count" "${DESTDIR}${PREFIX}/etc/cron.d/xgs-count"
 
 # ---------------------------------------------------------------- the OPNsense integration
 #
@@ -325,7 +381,7 @@ fi
 case ${REV} in *[!0-9a-f]*) REV=; RSRC=unknown ;; esac
 # The release, where this tree is one: v0.1.0-alpha.1 and its like, nothing else.
 case ${REL} in v[0-9]*.[0-9]*.[0-9]*) case ${REL} in *[!0-9A-Za-z.-]*) REL= ;; esac ;; *) REL= ;; esac
-install -d -m 0755 "${PREFIX}/share/os-xgs-npu"
+install -d -m 0755 "${DESTDIR}${PREFIX}/share/os-xgs-npu"
 # The record of what is installed is written at the end, after the driver and the manifest (#661):
 # written here, before them, an install stopped halfway - an XGS 126 restarted under its update -
 # named the new release while its driver, its later boot steps and its manifest were the old one's,
@@ -334,109 +390,110 @@ BUILD_FAILED=0
 echo "   this install: ${REL:-${REV:-an unknown commit}} (${RSRC})"
 manifest_older "${RDATE}"
 # Every release's changes, as CHANGELOG.md has them, for the Releases tab of XGS: About.
-install -m 0644 "${SRC}/CHANGELOG.md" "${PREFIX}/share/os-xgs-npu/CHANGELOG.md"
-install -d -m 0755 "${PREFIX}/etc/inc/plugins.inc.d"
-install -m 0644 "${SRC}/src/etc/inc/plugins.inc.d/xgs.inc" "${PREFIX}/etc/inc/plugins.inc.d/xgs.inc"
+install -m 0644 "${SRC}/CHANGELOG.md" "${DESTDIR}${PREFIX}/share/os-xgs-npu/CHANGELOG.md"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/inc/plugins.inc.d"
+install -m 0644 "${SRC}/src/etc/inc/plugins.inc.d/xgs.inc" "${DESTDIR}${PREFIX}/etc/inc/plugins.inc.d/xgs.inc"
 
-install -d -m 0755 "${PREFIX}/opnsense/service/conf/actions.d"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/service/conf/actions.d"
 install -m 0644 "${SRC}/src/opnsense/service/conf/actions.d/actions_xgs.conf" \
-    "${PREFIX}/opnsense/service/conf/actions.d/actions_xgs.conf"
+    "${DESTDIR}${PREFIX}/opnsense/service/conf/actions.d/actions_xgs.conf"
 
 for d in models/OPNsense/XGS/Menu models/OPNsense/XGS/ACL \
          controllers/OPNsense/XGS/Api controllers/OPNsense/XGS/forms views/OPNsense/XGS; do
-    install -d -m 0755 "${PREFIX}/opnsense/mvc/app/${d}"
+    install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/mvc/app/${d}"
 done
 # Every page's view at once, the partials with them. One line per view left credit.volt - the
 # credit line every page includes since #457 - out of every install, and each page of the menu
 # failed to render with "View 'OPNsense/XGS/credit' was not found" on every box set up by this
 # installer or updated by it; only boxes that had it copied by hand showed the pages.
-install -m 0644 "${SRC}"/src/opnsense/mvc/app/views/OPNsense/XGS/*.volt "${PREFIX}/opnsense/mvc/app/views/OPNsense/XGS/"
+install -m 0644 "${SRC}"/src/opnsense/mvc/app/views/OPNsense/XGS/*.volt "${DESTDIR}${PREFIX}/opnsense/mvc/app/views/OPNsense/XGS/"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml" \
-    "${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/models/OPNsense/XGS/ACL/ACL.xml" \
-    "${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/ACL/ACL.xml"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/ACL/ACL.xml"
 # The model's XML and its class sit beside each other in the vendor directory, not in Menu or ACL:
 # BaseModel finds the XML by the class's own namespace, so XGS.php and XGS.xml are one pair and
 # moving either of them breaks the mount that bringup.sh reads the setting back out of.
 install -m 0644 "${SRC}/src/opnsense/mvc/app/models/OPNsense/XGS/XGS.xml" \
-    "${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/XGS.xml"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/XGS.xml"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/models/OPNsense/XGS/XGS.php" \
-    "${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/XGS.php"
-install -d -m 0755 "${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/Migrations"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/XGS.php"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/Migrations"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/models/OPNsense/XGS/Migrations/M1_1_0.php" \
-    "${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/Migrations/M1_1_0.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/Migrations/M1_1_0.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/models/OPNsense/XGS/Migrations/M1_2_0.php" \
-    "${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/Migrations/M1_2_0.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/Migrations/M1_2_0.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/models/OPNsense/XGS/Migrations/M1_3_0.php" \
-    "${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/Migrations/M1_3_0.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS/Migrations/M1_3_0.php"
 # The model's migrations, as a package's install runs them: 1.1.0 reads into the settings page the
 # tunables a box had set by hand, so the page opens showing what the box does; 1.2.0 turns problem
 # reports to manual and the count off, and asks again; 1.3.0 gives an appliance installed before it
 # failclose 0, what it did until then. Only this model's.
-if [ -x "${PREFIX}/opnsense/mvc/script/run_migrations.php" ]; then
+if on_this_machine "the model's migrations run (run_migrations.php OPNsense/XGS)" &&
+    [ -x "${PREFIX}/opnsense/mvc/script/run_migrations.php" ]; then
     "${PREFIX}/opnsense/mvc/script/run_migrations.php" OPNsense/XGS || true
 fi
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/StatusController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/StatusController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/StatusController.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/SettingsController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/SettingsController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/SettingsController.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/UpdatesController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/UpdatesController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/UpdatesController.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/UpdatesController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/UpdatesController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/UpdatesController.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/PingController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/PingController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/PingController.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/PingController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/PingController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/PingController.php"
 # XGS: Certificate Import, a certificate file read into PEM for System: Trust (plan 01, package 3.5).
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/CertimportController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/CertimportController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/CertimportController.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/CertimportController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/CertimportController.php"
-install -m 0644 "${SRC}/src/opnsense/scripts/xgs/certimport.inc" "${PREFIX}/opnsense/scripts/xgs/certimport.inc"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/CertimportController.php"
+install -m 0644 "${SRC}/src/opnsense/scripts/xgs/certimport.inc" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/certimport.inc"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/forms/general.xml" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/forms/general.xml"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/forms/general.xml"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/StatusController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/StatusController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/StatusController.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/SettingsController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/SettingsController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/SettingsController.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/OffloadController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/OffloadController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/OffloadController.php"
 # A PoE port switched off, on, or off and on again, from the Ports page (under XGS: Settings).
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/PoeController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/PoeController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/PoeController.php"
 # XGS: About - a page controller and its view, no API: the project, its author, its links and
 # addresses, the disclaimer and the licences.
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/AboutController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/AboutController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/AboutController.php"
 # The Ports, Transceivers and IPsec pages: a page controller, an API controller and a view each.
 for p in Ports Transceivers Ipsec Flows; do
     install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/${p}Controller.php" \
-        "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/${p}Controller.php"
+        "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/${p}Controller.php"
     install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/${p}Controller.php" \
-        "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/${p}Controller.php"
+        "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/${p}Controller.php"
 done
 # The dashboard widgets: the coprocessor, its ports, its IPsec engine and the connections it
 # forwards, with one metadata file naming all four for the Lobby's "add widget" list.
-install -d -m 0755 "${PREFIX}/opnsense/www/js/widgets/Metadata"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/Metadata"
 for w in XGSCoprocessor XGSPorts XGSIpsec XGSFlows; do
-    install -m 0644 "${SRC}/src/opnsense/www/js/widgets/${w}.js" "${PREFIX}/opnsense/www/js/widgets/${w}.js"
+    install -m 0644 "${SRC}/src/opnsense/www/js/widgets/${w}.js" "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/${w}.js"
 done
-install -m 0644 "${SRC}/src/opnsense/www/js/widgets/Metadata/XGS.xml" "${PREFIX}/opnsense/www/js/widgets/Metadata/XGS.xml"
+install -m 0644 "${SRC}/src/opnsense/www/js/widgets/Metadata/XGS.xml" "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/Metadata/XGS.xml"
 # Reporting: Health: the coprocessor's load, memory and connections in hardware, collected by
 # OPNsense's own updaterrd.php, which runs every class in these two directories; and how Health
 # names the two files it writes.
-install -d -m 0755 "${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Stats" \
-    "${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Types" "${PREFIX}/opnsense/scripts/health/definitions"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Stats" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Types" "${DESTDIR}${PREFIX}/opnsense/scripts/health/definitions"
 install -m 0644 "${SRC}/src/opnsense/scripts/health/library/OPNsense/RRD/Stats/XGSCoprocessor.php" \
-    "${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Stats/XGSCoprocessor.php"
+    "${DESTDIR}${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Stats/XGSCoprocessor.php"
 for t in XGSCoprocessor XGSFlows; do
     install -m 0644 "${SRC}/src/opnsense/scripts/health/library/OPNsense/RRD/Types/${t}.php" \
-        "${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Types/${t}.php"
+        "${DESTDIR}${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Types/${t}.php"
 done
 for d in system-xgs-coprocessor system-xgs-flows; do
     install -m 0644 "${SRC}/src/opnsense/scripts/health/definitions/${d}.xml" \
-        "${PREFIX}/opnsense/scripts/health/definitions/${d}.xml"
+        "${DESTDIR}${PREFIX}/opnsense/scripts/health/definitions/${d}.xml"
 done
 
 # The menu is cached in a file with a time-to-live, so a new entry can be up to that long in
@@ -446,81 +503,88 @@ done
 # this line named /tmp for as long as it has existed - so it has never removed anything and the
 # menu entry has always waited out the TTL instead. Both paths are given rather than the one, so
 # that a future OPNsense moving tempDir degrades to the old behaviour instead of erroring.
-rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /tmp/opnsense_menu_cache.xml
+rm -f "${DESTDIR}/var/lib/php/tmp/opnsense_menu_cache.xml" "${DESTDIR}/tmp/opnsense_menu_cache.xml"
 # The privileges are cached beside it the same way, so a page added or renamed in ACL.xml is
 # refused, or shown under its old name, until that cache expires - measured on 2026-10-17.
-rm -f /var/lib/php/tmp/opnsense_acl_cache.json
+rm -f "${DESTDIR}/var/lib/php/tmp/opnsense_acl_cache.json"
 # The family's plugins put their pages in the XGS section when this is installed and in their own
 # section when it is not; each writes its menu file itself (scripts/<plugin>/place-menu.sh), so each is
 # told now that the XGS section is here. A plugin installed later reads it for itself.
-for s in "${PREFIX}"/opnsense/scripts/*/place-menu.sh; do
-    [ -f "${s}" ] && /bin/sh "${s}" > /dev/null 2>&1 || true
-done
+if on_this_machine "the family's plugins told the XGS section is here (place-menu.sh)"; then
+    for s in "${PREFIX}"/opnsense/scripts/*/place-menu.sh; do
+        [ -f "${s}" ] && /bin/sh "${s}" > /dev/null 2>&1 || true
+    done
+fi
 
 # The Log File page reads /var/log/xgs, which syslog-ng writes only once it has the filter for it:
 # a template under OPNsense/Syslog/local, the way every package that keeps its own log ships one.
 # xgs_syslog() alone names the log to the GUI and does not create it - measured on 2026-10-17,
 # the page was empty and the lines were in the system log.
-install -d -m 0755 "${PREFIX}/opnsense/service/templates/OPNsense/Syslog/local"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/Syslog/local"
 install -m 0644 "${SRC}/src/opnsense/service/templates/OPNsense/Syslog/local/xgs.conf" \
-    "${PREFIX}/opnsense/service/templates/OPNsense/Syslog/local/xgs.conf"
+    "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/Syslog/local/xgs.conf"
 # The coprocessor's own log, received over the management link (2026-10-28): a source and a file
 # of its own, not a filter on this host's lines, so a file of syslog-ng's include directory rather
 # than a template. It takes effect with the restart below.
-install -d -m 0755 "${PREFIX}/etc/syslog-ng.conf.d"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/syslog-ng.conf.d"
 install -m 0644 "${SRC}/src/etc/syslog-ng.conf.d/xgs-coprocessor.conf" \
-    "${PREFIX}/etc/syslog-ng.conf.d/xgs-coprocessor.conf"
+    "${DESTDIR}${PREFIX}/etc/syslog-ng.conf.d/xgs-coprocessor.conf"
 # And to the remote servers OPNsense sends its log to (2026-11-14): an overlay on the Syslog
 # templates (+TARGETS.D), written with them by the reload below and each time OPNsense writes them,
 # adding a log path from the coprocessor's source to each of OPNsense's remote destinations.
-install -d -m 0755 "${PREFIX}/opnsense/service/templates/OPNsense/Syslog/+TARGETS.D"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/Syslog/+TARGETS.D"
 install -m 0644 "${SRC}/src/opnsense/service/templates/OPNsense/Syslog/+TARGETS.D/xgs.TARGET" \
-    "${PREFIX}/opnsense/service/templates/OPNsense/Syslog/+TARGETS.D/xgs.TARGET"
+    "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/Syslog/+TARGETS.D/xgs.TARGET"
 install -m 0644 "${SRC}/src/opnsense/service/templates/OPNsense/Syslog/xgs-coprocessor-remote.conf" \
-    "${PREFIX}/opnsense/service/templates/OPNsense/Syslog/xgs-coprocessor-remote.conf"
+    "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/Syslog/xgs-coprocessor-remote.conf"
 # IPsec's additions to OPNsense's swanctl.conf (XGS: Settings, plan 01 package 3.4): a template of its own,
 # rendered by apply.php and by the ipsec configure hook in plugins.inc.d/xgs.inc into swanctl/conf.d.
-install -d -m 0755 "${PREFIX}/opnsense/service/templates/OPNsense/XGS"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/XGS"
 install -m 0644 "${SRC}/src/opnsense/service/templates/OPNsense/XGS/+TARGETS" \
-    "${PREFIX}/opnsense/service/templates/OPNsense/XGS/+TARGETS"
+    "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/XGS/+TARGETS"
 install -m 0644 "${SRC}/src/opnsense/service/templates/OPNsense/XGS/xgs-swanctl.conf" \
-    "${PREFIX}/opnsense/service/templates/OPNsense/XGS/xgs-swanctl.conf"
+    "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/XGS/xgs-swanctl.conf"
 
 # A bridge's link acted on as an Ethernet port's (issue 911): devd reads its directory at start.
-install -d -m 0755 "${PREFIX}/etc/devd"
-install -m 0644 "${SRC}/src/etc/devd/xgs-bridge.conf" "${PREFIX}/etc/devd/xgs-bridge.conf"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/devd"
+install -m 0644 "${SRC}/src/etc/devd/xgs-bridge.conf" "${DESTDIR}${PREFIX}/etc/devd/xgs-bridge.conf"
 # Every daemon this script starts or restarts is started with descriptor 9 closed (9>&-). An update
 # hands this script its lock on 9 (scripts/xgs/update.py, take_apply_lock), so that the update is
 # running for as long as the installer is; a daemon that inherited it held the lock on after the
 # update had ended - devd and cron did, measured on an XGS 3300 on 2026-11-06 - and the next update
 # was refused as already running until they were restarted (the review's U17). Run by hand, this
 # script has no 9, and closing it changes nothing.
-/usr/sbin/service devd restart > /dev/null 2>&1 9>&- || true
+on_this_machine "devd restarted" && /usr/sbin/service devd restart > /dev/null 2>&1 9>&- || true
 
 # configd reads actions.d once, at start. "configctl configd reload" re-reads templates and NOT
 # the action list, so a new action stays invisible until the daemon is restarted - measured, it
 # answers "Action not allowed or missing" until then. configd is the configuration daemon and not
 # the datapath, so a restart costs nothing that is carrying traffic.
-if [ -x /usr/sbin/service ] && [ -f "${PREFIX}/opnsense/service/conf/actions.d/actions_xgs.conf" ]; then
+if on_this_machine "configd restarted" && [ -x /usr/sbin/service ] &&
+    [ -f "${PREFIX}/opnsense/service/conf/actions.d/actions_xgs.conf" ]; then
     /usr/sbin/service configd restart > /dev/null 2>&1 9>&- || true
 fi
 # syslog-ng's configuration written again from the templates, the log filter above among them.
-/usr/local/sbin/configctl template reload OPNsense/Syslog > /dev/null 2>&1 || true
-/usr/local/sbin/configctl syslog restart > /dev/null 2>&1 || true
+if on_this_machine "syslog-ng's configuration written and syslog restarted"; then
+    /usr/local/sbin/configctl template reload OPNsense/Syslog > /dev/null 2>&1 || true
+    /usr/local/sbin/configctl syslog restart > /dev/null 2>&1 || true
+fi
 
 # XGS: Settings "Inspect, then hardware" (discovery 4): an overlay on the Intrusion Detection's
 # templates (+TARGETS.D), which adds oxips0 to what Suricata reads while the setting is on - and
 # adds nothing while it is off. Written twice the first time: suricata.yaml includes what conf.d
 # holds when it is written, and it is written before the overlay.
-install -d -m 0755 "${PREFIX}/opnsense/service/templates/OPNsense/IDS/+TARGETS.D"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/IDS/+TARGETS.D"
 install -m 0644 "${SRC}/src/opnsense/service/templates/OPNsense/IDS/+TARGETS.D/xgs.TARGET" \
-    "${PREFIX}/opnsense/service/templates/OPNsense/IDS/+TARGETS.D/xgs.TARGET"
+    "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/IDS/+TARGETS.D/xgs.TARGET"
 install -m 0644 "${SRC}/src/opnsense/service/templates/OPNsense/IDS/xgs-inspector.yaml" \
-    "${PREFIX}/opnsense/service/templates/OPNsense/IDS/xgs-inspector.yaml"
-if [ ! -f /usr/local/etc/suricata/conf.d/xgs-inspector.yaml ]; then
+    "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/IDS/xgs-inspector.yaml"
+if on_this_machine "the Intrusion Detection's templates written"; then
+    if [ ! -f /usr/local/etc/suricata/conf.d/xgs-inspector.yaml ]; then
+        /usr/local/sbin/configctl template reload OPNsense/IDS > /dev/null 2>&1 || true
+    fi
     /usr/local/sbin/configctl template reload OPNsense/IDS > /dev/null 2>&1 || true
 fi
-/usr/local/sbin/configctl template reload OPNsense/IDS > /dev/null 2>&1 || true
 
 # The coprocessor pages in Arabic: since 2026-10-22 their Arabic is in opnsense-arabic's catalogue
 # with the rest of the GUI (docs/octep/coprocessor-section.md), and nothing is merged from here.
@@ -528,13 +592,13 @@ fi
 # its pkg trigger and its record - so that nothing merges an old copy again.
 echo "== GUI translations =="
 echo "   in opnsense-arabic's catalogue; nothing merged from here"
-if [ -e "${PREFIX}/opnsense/scripts/xgs/merge_ui_translations.py" ] ||
-    [ -e "${PREFIX}/etc/rc.syshook.d/start/63-xgs-i18n" ]; then
-    rm -rf "${PREFIX}/opnsense/scripts/xgs/i18n"
-    rm -f "${PREFIX}/opnsense/scripts/xgs/merge_ui_translations.py" \
-        "${PREFIX}/etc/rc.syshook.d/start/63-xgs-i18n" \
-        "${PREFIX}/share/pkg/triggers/os-xgs-npu.ucl" \
-        /var/db/os-xgs-npu/i18n-owned.json
+if [ -e "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/merge_ui_translations.py" ] ||
+    [ -e "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/63-xgs-i18n" ]; then
+    rm -rf "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/i18n"
+    rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/merge_ui_translations.py" \
+        "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/63-xgs-i18n" \
+        "${DESTDIR}${PREFIX}/share/pkg/triggers/os-xgs-npu.ucl" \
+        "${DESTDIR}/var/db/os-xgs-npu/i18n-owned.json"
     echo "   the earlier merge, its hook and its trigger removed"
 fi
 
@@ -545,76 +609,85 @@ fi
 # the early hook that writes each boot down as it begins, so one that goes before the look at boot
 # is judged at the next.
 echo "== problem reports =="
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/reporter.py" "${PREFIX}/opnsense/scripts/xgs/reporter.py"
-install -d -m 0755 "${PREFIX}/etc/rc.syshook.d/early" "${PREFIX}/etc/rc.syshook.d/start" "${PREFIX}/etc/rc.syshook.d/stop" \
-    "${PREFIX}/opnsense/mvc/app/library/OPNsense/System/Status"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/05-xgs-report" "${PREFIX}/etc/rc.syshook.d/early/05-xgs-report"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/65-xgs-report" "${PREFIX}/etc/rc.syshook.d/start/65-xgs-report"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/90-xgs-report" "${PREFIX}/etc/rc.syshook.d/stop/90-xgs-report"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/reporter.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/reporter.py"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop" \
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/library/OPNsense/System/Status"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/05-xgs-report" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/05-xgs-report"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/65-xgs-report" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/65-xgs-report"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/90-xgs-report" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/90-xgs-report"
 # What the host's chipset recorded as the cause of the last reset, read early in every boot and kept
 # for the report of a restart without a shutdown (scripts/xgs/reset_reason.py, #454).
-install -m 0755 "${SRC}/src/opnsense/scripts/xgs/reset_reason.py" "${PREFIX}/opnsense/scripts/xgs/reset_reason.py"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/06-xgs-reset-reason" "${PREFIX}/etc/rc.syshook.d/start/06-xgs-reset-reason"
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/reset_reason.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/reset_reason.py"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/06-xgs-reset-reason" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/06-xgs-reset-reason"
 # What the modules in the cages are, told to the driver at every boot, so their ports report the
 # module's medium (scripts/xgs/transceivers.py apply, then collect; #533).
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/64-xgs-transceivers" "${PREFIX}/etc/rc.syshook.d/start/64-xgs-transceivers"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/64-xgs-transceivers" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/64-xgs-transceivers"
 # The PoE ports the owner switched off, switched off again at every boot (scripts/xgs/poe.py).
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/66-xgs-poe" "${PREFIX}/etc/rc.syshook.d/start/66-xgs-poe"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/66-xgs-poe" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/66-xgs-poe"
 # The coprocessor's console kept in /var/log/xgs/npu-console.log from every boot on, and stopped at an
 # orderly shutdown (scripts/xgs/console_log.py, #771). Until 2026-10-27 neither the script nor its two
 # hooks was installed here, so only a box that had them copied by hand logged its coprocessor's
 # console, and a support bundle from any other had none of it. Started again now, so the new script
 # runs before the next boot.
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/68-xgs-console-log" "${PREFIX}/etc/rc.syshook.d/start/68-xgs-console-log"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/06-xgs-console-log" "${PREFIX}/etc/rc.syshook.d/stop/06-xgs-console-log"
-/usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/console_log.py" stop > /dev/null 2>&1 || true
-sleep 1
-/usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/console_log.py" start > /dev/null 2>&1 9>&- || true
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/68-xgs-console-log" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/68-xgs-console-log"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/06-xgs-console-log" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/06-xgs-console-log"
+if on_this_machine "the coprocessor's console logger started again (console_log.py)"; then
+    /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/console_log.py" stop > /dev/null 2>&1 || true
+    sleep 1
+    /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/console_log.py" start > /dev/null 2>&1 9>&- || true
+fi
 # The coprocessor's own watchdog feeder looked after from the host every 20 s, and put right when it
 # has stopped, before the coprocessor's watchdog resets it (scripts/xgs/feeder.py, #768). Started
 # again now, as the logger is, so the script just installed is the one running. Its stop hook was
 # 07-xgs-feeder until 2026-11-06, before the kernel follower's rebuild; that one goes.
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/69-xgs-feeder" "${PREFIX}/etc/rc.syshook.d/start/69-xgs-feeder"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/22-xgs-feeder" "${PREFIX}/etc/rc.syshook.d/stop/22-xgs-feeder"
-rm -f "${PREFIX}/etc/rc.syshook.d/stop/07-xgs-feeder"
-/usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/feeder.py" stop > /dev/null 2>&1 || true
-sleep 1
-/usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/feeder.py" start > /dev/null 2>&1 9>&- || true
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/69-xgs-feeder" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/69-xgs-feeder"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/22-xgs-feeder" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/22-xgs-feeder"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/07-xgs-feeder"
+if on_this_machine "the coprocessor's watchdog feeder started again (feeder.py)"; then
+    /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/feeder.py" stop > /dev/null 2>&1 || true
+    sleep 1
+    /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/feeder.py" start > /dev/null 2>&1 9>&- || true
+fi
 # The status light lit green at the end of every boot on the XGS 126 and 136 (#735); the hook asks
 # board.sh and does nothing on any other board, or where the tool above was not built.
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/70-xgs-statusled" "${PREFIX}/etc/rc.syshook.d/start/70-xgs-statusled"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/70-xgs-statusled" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/70-xgs-statusled"
 # The coprocessor's clock set from this host's at the end of every boot (scripts/xgs/npu-clock.sh),
 # and every ten minutes from cron (xgs.inc); set once now as well.
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/71-xgs-npu-clock" "${PREFIX}/etc/rc.syshook.d/start/71-xgs-npu-clock"
-/bin/sh "${PREFIX}/opnsense/scripts/xgs/npu-clock.sh" > /dev/null 2>&1 9>&- || true
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/71-xgs-npu-clock" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/71-xgs-npu-clock"
+on_this_machine "the coprocessor's clock set (npu-clock.sh)" &&
+    /bin/sh "${PREFIX}/opnsense/scripts/xgs/npu-clock.sh" > /dev/null 2>&1 9>&- || true
 # The coprocessor's own log sent to this host from the end of every boot (scripts/xgs/npu-log.sh),
 # and every ten minutes from cron (xgs.inc). The redirect to syslog-ng is a rule of the plugin's
 # firewall hook, so the ruleset is loaded again first, and the forwarder told once now.
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/72-xgs-npu-log" "${PREFIX}/etc/rc.syshook.d/start/72-xgs-npu-log"
-/usr/local/sbin/configctl filter reload > /dev/null 2>&1 || true
-/bin/sh "${PREFIX}/opnsense/scripts/xgs/npu-log.sh" > /dev/null 2>&1 9>&- || true
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/72-xgs-npu-log" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/72-xgs-npu-log"
+if on_this_machine "the firewall's rules loaded again and the coprocessor's log forwarder told (npu-log.sh)"; then
+    /usr/local/sbin/configctl filter reload > /dev/null 2>&1 || true
+    /bin/sh "${PREFIX}/opnsense/scripts/xgs/npu-log.sh" > /dev/null 2>&1 9>&- || true
+fi
 # What the coprocessor runs - its vendor build, its fast path's build - read once at the end of every
 # boot (scripts/xgs/coprocessor.py), for the problem reports and the support bundle.
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/73-xgs-coprocessor" "${PREFIX}/etc/rc.syshook.d/start/73-xgs-coprocessor"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/73-xgs-coprocessor" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/73-xgs-coprocessor"
 # The XGS 3300's fail-to-wire relay pair put back to normal at every boot where it is found in bypass
 # or with a trigger latched (scripts/xgs/ftw-normal.sh, read by ftw-status.sh); on any other board the
 # hook does nothing, and with xgs.ftw.boot=0 from the loader nothing at all.
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/10-xgs-ftw" "${PREFIX}/etc/rc.syshook.d/start/10-xgs-ftw"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/10-xgs-ftw" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/10-xgs-ftw"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/ReportsController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/ReportsController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/ReportsController.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/ReportsController.php" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/ReportsController.php"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/ReportsController.php"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/forms/reporting.xml" \
-    "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/forms/reporting.xml"
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/forms/reporting.xml"
 install -m 0644 "${SRC}/src/opnsense/mvc/app/library/OPNsense/System/Status/XGSReporterStatus.php" \
-    "${PREFIX}/opnsense/mvc/app/library/OPNsense/System/Status/XGSReporterStatus.php"
-install -d -m 0700 /var/db/os-xgs-npu/reports
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/library/OPNsense/System/Status/XGSReporterStatus.php"
+install -d -m 0700 "${DESTDIR}/var/db/os-xgs-npu/reports"
 # The cron entry is in the crontab only once OPNsense writes it again from every plugin's jobs.
-if /usr/local/bin/php -r 'require_once("config.inc"); require_once("util.inc"); require_once("system.inc"); require_once("plugins.inc"); system_cron_configure();' > /dev/null 2>&1 9>&-; then
-    echo "   crontab written again: problems are looked for every five minutes"
+if on_this_machine "OPNsense's crontab written again, with the plugin's jobs"; then
+    if /usr/local/bin/php -r 'require_once("config.inc"); require_once("util.inc"); require_once("system.inc"); require_once("plugins.inc"); system_cron_configure();' > /dev/null 2>&1 9>&-; then
+        echo "   crontab written again: problems are looked for every five minutes"
+    fi
+    MODE=$(/usr/local/bin/php -r 'require_once("config.inc"); echo $config["OPNsense"]["XGS"]["reporting"]["mode"] ?? "manual";' 2> /dev/null)
+    echo "   sending: ${MODE:-manual} - XGS: Problem Reports shows what is sent, and changes it"
 fi
-MODE=$(/usr/local/bin/php -r 'require_once("config.inc"); echo $config["OPNsense"]["XGS"]["reporting"]["mode"] ?? "manual";' 2> /dev/null)
-echo "   sending: ${MODE:-manual} - XGS: Problem Reports shows what is sent, and changes it"
 
 # The appliance's own settings in OPNsense's own pages, once each and never over the owner's choice:
 # today the CPU's temperature sensor (System: Settings: Miscellaneous, Thermal Sensors). Earlier
@@ -624,16 +697,18 @@ echo "   sending: ${MODE:-manual} - XGS: Problem Reports shows what is sent, and
 # hook that sets them again at the first boot after a factory reset, which takes their record with
 # /conf (74-xgs-defaults).
 echo "== appliance settings =="
-/usr/local/bin/php "${PREFIX}/opnsense/scripts/xgs/defaults.php" | sed 's/^/   /' || true
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/74-xgs-defaults" "${PREFIX}/etc/rc.syshook.d/start/74-xgs-defaults"
-if [ "${OCTEONTX}" = 1 ] && [ "$(/usr/local/bin/php -r 'require_once("config.inc"); echo $config["system"]["thermal_hardware"] ?? "";' 2> /dev/null)" = amdtemp ] &&
+if on_this_machine "the appliance's settings in OPNsense's own pages (defaults.php)"; then
+    /usr/local/bin/php "${PREFIX}/opnsense/scripts/xgs/defaults.php" | sed 's/^/   /' || true
+fi
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/74-xgs-defaults" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/74-xgs-defaults"
+if [ -z "${DESTDIR}" ] && [ "${OCTEONTX}" = 1 ] && [ "$(/usr/local/bin/php -r 'require_once("config.inc"); echo $config["system"]["thermal_hardware"] ?? "";' 2> /dev/null)" = amdtemp ] &&
     grep -qx 'amdtemp_load="YES"' /boot/loader.conf.local 2> /dev/null; then
     sed -i '' '/^amdtemp_load="YES"$/d' /boot/loader.conf.local
     echo "   amdtemp_load taken out of loader.conf.local - OPNsense's setting loads it now"
 fi
 # The plugin's cron entry (xgs_cron: the coprocessor's temperatures, every minute) is in the crontab
 # only once OPNsense writes the crontab again from every plugin's jobs.
-if /usr/local/bin/php -r 'require_once("config.inc"); require_once("util.inc"); require_once("system.inc"); require_once("plugins.inc"); system_cron_configure();' > /dev/null 2>&1 9>&-; then
+if [ -z "${DESTDIR}" ] && /usr/local/bin/php -r 'require_once("config.inc"); require_once("util.inc"); require_once("system.inc"); require_once("plugins.inc"); system_cron_configure();' > /dev/null 2>&1 9>&-; then
     echo "   crontab written again: the coprocessor's temperatures are fed every minute"
 fi
 
@@ -648,54 +723,56 @@ fi
 # so its assignment is made by the bootup hook, which starts it. The rule that admits the coprocessor comes
 # from the plugin's own firewall hook at every reload; the coprocessor's end is told its address at
 # every boot by the bootup hook. Idempotent.
-install -d -m 0755 "${PREFIX}/opnsense/scripts/npuctl"
-install -m 0755 "${SRC}/src/opnsense/scripts/npuctl/mgmt-link.sh" "${PREFIX}/opnsense/scripts/npuctl/mgmt-link.sh"
-install -m 0755 "${SRC}/src/opnsense/scripts/npuctl/mgmt-link.php" "${PREFIX}/opnsense/scripts/npuctl/mgmt-link.php"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl"
+install -m 0755 "${SRC}/src/opnsense/scripts/npuctl/mgmt-link.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/mgmt-link.sh"
+install -m 0755 "${SRC}/src/opnsense/scripts/npuctl/mgmt-link.php" "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/mgmt-link.php"
 # verify.sh on both families: since #892 it checks npuep where the ARMADA endpoint is and octep where
 # the OCTEON TX one is, and the problem form asks every owner for its output (issue 912).
-install -m 0755 "${SRC}/install/verify.sh" "${PREFIX}/opnsense/scripts/npuctl/verify.sh"
+install -m 0755 "${SRC}/install/verify.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/verify.sh"
 
 if [ "${OCTEONTX}" = 0 ]; then
     echo "== tools =="
-    install -m 0755 "${SRC}/src/opnsense/scripts/npuctl/mcp2210.py" "${PREFIX}/opnsense/scripts/npuctl/"
-    install -m 0755 "${SRC}/src/opnsense/scripts/npuctl/npuhs.py" "${PREFIX}/opnsense/scripts/npuctl/"
-    if /sbin/ifconfig mvmgmt0 > /dev/null 2>&1; then
+    install -m 0755 "${SRC}/src/opnsense/scripts/npuctl/mcp2210.py" "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/"
+    install -m 0755 "${SRC}/src/opnsense/scripts/npuctl/npuhs.py" "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/"
+    if ! on_this_machine "the management link mvmgmt0 assigned (mgmt-link.sh assign; the early hook does it at the first boot that has it)"; then
+        :
+    elif /sbin/ifconfig mvmgmt0 > /dev/null 2>&1; then
         echo "== the management link to the coprocessor =="
         sh "${PREFIX}/opnsense/scripts/npuctl/mgmt-link.sh" assign 2>&1 9>&- | sed 's/^/   /'
     else
         echo "== the management link to the coprocessor: no mvmgmt0 yet - assigned at the first boot that has it =="
     fi
     install -m 0755 "${SRC}/src/opnsense/scripts/npuctl/bridge-pathcost.sh" \
-        "${PREFIX}/opnsense/scripts/npuctl/bridge-pathcost.sh"
+        "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/bridge-pathcost.sh"
 else
-    rm -f "${PREFIX}/opnsense/scripts/npuctl/mcp2210.py" \
-          "${PREFIX}/opnsense/scripts/npuctl/npuhs.py" \
-          "${PREFIX}/opnsense/scripts/npuctl/bridge-pathcost.sh"
+    rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/mcp2210.py" \
+          "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/npuhs.py" \
+          "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/bridge-pathcost.sh"
 fi
 
 # ---------------------------------------------------------------- the boot hooks
 
 echo "== boot hooks =="
-install -d -m 0755 "${PREFIX}/etc/rc.syshook.d/early"
-install -d -m 0755 "${PREFIX}/etc/rc.syshook.d/start"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start"
 if [ "${OCTEONTX}" = 0 ]; then
-    install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/06-npuctl" "${PREFIX}/etc/rc.syshook.d/early/06-npuctl"
-    install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/07-npuep" "${PREFIX}/etc/rc.syshook.d/early/07-npuep"
+    install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/06-npuctl" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/06-npuctl"
+    install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/07-npuep" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/07-npuep"
     # The gate written again after syslogd, when the early hook's write was refused (issue 406).
-    install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/07-npuep-gate" "${PREFIX}/etc/rc.syshook.d/start/07-npuep-gate"
+    install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/07-npuep-gate" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/07-npuep-gate"
     # The management link assigned at a boot that has it and no assignment, before OPNsense configures
     # its interfaces - see the file (the review's A4).
-    install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/31-xgs-mgmt-link" "${PREFIX}/etc/rc.syshook.d/early/31-xgs-mgmt-link"
+    install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/31-xgs-mgmt-link" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/31-xgs-mgmt-link"
 else
-    rm -f "${PREFIX}/etc/rc.syshook.d/early/06-npuctl" "${PREFIX}/etc/rc.syshook.d/early/07-npuep" \
-        "${PREFIX}/etc/rc.syshook.d/start/07-npuep-gate" "${PREFIX}/etc/rc.syshook.d/early/31-xgs-mgmt-link"
+    rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/06-npuctl" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/07-npuep" \
+        "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/07-npuep-gate" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/31-xgs-mgmt-link"
 fi
 # 08-octep looks for its own PCI id and exits on a machine without it, so it is safe on both.
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/08-octep" "${PREFIX}/etc/rc.syshook.d/early/08-octep"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/08-octep" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/08-octep"
 # The front ports assigned by their names at the first boot that has them, with a countdown any key
 # stops. On both boards; on a box whose front ports are set up already it marks itself done and
 # changes nothing.
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/30-xgs-assign" "${PREFIX}/etc/rc.syshook.d/early/30-xgs-assign"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/30-xgs-assign" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/30-xgs-assign"
 
 # The upgrade hook, and the cron entry beside it.
 #
@@ -706,33 +783,33 @@ install -m 0755 "${SRC}/src/etc/rc.syshook.d/early/30-xgs-assign" "${PREFIX}/etc
 # The cron entry is the layer that needs nobody's cooperation: every five minutes it compares the
 # kernel the next boot will use with the stamp beside the installed module, which is two file reads
 # when there is nothing to do. Both are inert on a machine with no octep module installed.
-install -d -m 0755 "${PREFIX}/etc/rc.syshook.d/upgrade"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/upgrade/20-octep" "${PREFIX}/etc/rc.syshook.d/upgrade/20-octep"
-install -d -m 0755 "${PREFIX}/etc/cron.d"
-install -m 0644 "${SRC}/src/etc/cron.d/octep" "${PREFIX}/etc/cron.d/octep"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.syshook.d/upgrade"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/upgrade/20-octep" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/upgrade/20-octep"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/cron.d"
+install -m 0644 "${SRC}/src/etc/cron.d/octep" "${DESTDIR}${PREFIX}/etc/cron.d/octep"
 
 # The bring-up log's rotation. The early hook and bringup.sh write /var/log/octep-bringup.log
 # themselves, before syslogd exists, and nothing else ever truncates it; newsyslog(8) reads this
 # directory through the include in /etc/newsyslog.conf, so the entry needs no edit of a system file.
-install -d -m 0755 "${PREFIX}/etc/newsyslog.conf.d"
-install -m 0644 "${SRC}/src/etc/newsyslog.conf.d/octep" "${PREFIX}/etc/newsyslog.conf.d/octep"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/newsyslog.conf.d"
+install -m 0644 "${SRC}/src/etc/newsyslog.conf.d/octep" "${DESTDIR}${PREFIX}/etc/newsyslog.conf.d/octep"
 
 # And the one that does not depend on which path asked for the reboot - see the file. rc.reboot,
 # rc.halt and rc.shutdown all run `rc.syshook stop` before anything is torn down, so this is the
 # layer that caught the update neither of the two above did.
-install -d -m 0755 "${PREFIX}/etc/rc.syshook.d/stop"
-install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/20-octep" "${PREFIX}/etc/rc.syshook.d/stop/20-octep"
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/20-octep" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/20-octep"
 
 # The OCTEON TX bring-up is a sequence rather than a kldload, so it lives in its own script and
 # the hook calls it. That also makes it runnable by hand, which is how it gets changed.
-install -d -m 0755 "${PREFIX}/opnsense/scripts/octep"
-install -m 0755 "${SRC}/src/opnsense/scripts/octep/bringup.sh" "${PREFIX}/opnsense/scripts/octep/bringup.sh"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/scripts/octep"
+install -m 0755 "${SRC}/src/opnsense/scripts/octep/bringup.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/bringup.sh"
 # What bringup.sh asks about an expansion module: the coprocessor's own platform database, read
 # through its console, and the ports beyond the panel's twelve joined to it by address.
-install -m 0755 "${SRC}/src/opnsense/scripts/octep/npu-platform.sh" "${PREFIX}/opnsense/scripts/octep/npu-platform.sh"
-install -m 0755 "${SRC}/src/opnsense/scripts/octep/boot-fallback.sh" "${PREFIX}/opnsense/scripts/octep/boot-fallback.sh"
-install -m 0755 "${SRC}/src/opnsense/scripts/octep/fetch-prebuilt.py" "${PREFIX}/opnsense/scripts/octep/fetch-prebuilt.py"
-install -m 0755 "${SRC}/src/opnsense/scripts/octep/ports.py" "${PREFIX}/opnsense/scripts/octep/ports.py"
+install -m 0755 "${SRC}/src/opnsense/scripts/octep/npu-platform.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/npu-platform.sh"
+install -m 0755 "${SRC}/src/opnsense/scripts/octep/boot-fallback.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/boot-fallback.sh"
+install -m 0755 "${SRC}/src/opnsense/scripts/octep/fetch-prebuilt.py" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/fetch-prebuilt.py"
+install -m 0755 "${SRC}/src/opnsense/scripts/octep/ports.py" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/ports.py"
 
 # The kernel follower, and the sources fetcher it drives.
 #
@@ -748,9 +825,9 @@ install -m 0755 "${SRC}/src/opnsense/scripts/octep/ports.py" "${PREFIX}/opnsense
 # itself: rc.syshook.d/stop/20-octep, which every orderly reboot passes through whatever asked for
 # it; rc.syshook.d/upgrade/20-octep, for the firmware upgrade path that calls that level; and cron,
 # which needs nobody's cooperation at all.
-install -m 0755 "${SRC}/install/kernel-follow.sh" "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"
-install -m 0755 "${SRC}/install/fchemmc-guard.sh" "${PREFIX}/opnsense/scripts/octep/fchemmc-guard.sh"
-install -m 0755 "${SRC}/contrib/npuep/fetch-sources.sh" "${PREFIX}/opnsense/scripts/octep/fetch-sources.sh"
+install -m 0755 "${SRC}/install/kernel-follow.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"
+install -m 0755 "${SRC}/install/fchemmc-guard.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/fchemmc-guard.sh"
+install -m 0755 "${SRC}/contrib/npuep/fetch-sources.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/fetch-sources.sh"
 
 # ---------------------------------------------------------------- the driver's sources
 
@@ -769,7 +846,7 @@ install -m 0755 "${SRC}/contrib/npuep/fetch-sources.sh" "${PREFIX}/opnsense/scri
 # hand, and every source the Makefile builds is checked for after the copy.
 # The tree is replaced, not added to, so a file the repository drops does not linger here.
 echo "== driver sources =="
-install -d -m 0750 /var/db/os-xgs-npu
+install -d -m 0750 "${DESTDIR}/var/db/os-xgs-npu"
 copy_driver() { # <repository directory> <installed directory>
     rm -rf "$2"
     install -d -m 0755 "$2"
@@ -792,11 +869,11 @@ copy_driver() { # <repository directory> <installed directory>
     echo "   $2"
 }
 # The OCTEON TX driver's sources, for the follower to build octep.ko from on the appliance.
-copy_driver "${SRC}/contrib/octep" "${PREFIX}/share/os-xgs-npu/octep"
+copy_driver "${SRC}/contrib/octep" "${DESTDIR}${PREFIX}/share/os-xgs-npu/octep"
 # The ARMADA driver's sources the same way, for the same follower: it builds npuep.ko from here on
 # the appliance that has one. Laid down on both families, because the follower decides which module
 # it is following from what is installed, and the sources cost nothing where they are not used.
-copy_driver "${SRC}/contrib/npuep" "${PREFIX}/share/os-xgs-npu/npuep"
+copy_driver "${SRC}/contrib/npuep" "${DESTDIR}${PREFIX}/share/os-xgs-npu/npuep"
 # The eMMC controller's driver (contrib/fchemmc, #1205): the XGS 87's AMD FCH SD/eMMC controller,
 # PCI 1022:7906, which the kernel's own sdhci_pci takes by its class and leaves unusable. Its sources
 # go only where such a controller is on the bus - the kernel follower builds fchemmc.ko from them,
@@ -807,7 +884,9 @@ copy_driver "${SRC}/contrib/npuep" "${PREFIX}/share/os-xgs-npu/npuep"
 # (install/kernel-follow.sh, "the eMMC as the system disk"); nothing here differs for it.
 # A system that has fchemmc and runs from an eMMC keeps it whatever pciconf answers: it boots only with
 # what the branch below would take away.
-if { [ -f /boot/modules/fchemmc.ko ] &&
+if ! on_this_machine "the eMMC controller's driver laid down or taken away, by what the appliance's PCI bus has"; then
+    :
+elif { [ -f /boot/modules/fchemmc.ko ] &&
     /bin/sh "${SRC}/src/opnsense/scripts/xgs/system-disk.sh" -e > /dev/null 2>&1; } ||
     /usr/sbin/pciconf -l 2>/dev/null |
     grep -qE 'chip=0x79061022|vendor=0x1022[[:space:]]+device=0x7906'; then
@@ -828,7 +907,7 @@ fi
 # tarball for the image's kernel into kernel-sources/ in this checkout - under any name with the
 # commit in it - closes that circle, and fetch-sources.sh uses it in preference to the network from
 # then on, including after an update.
-SRCPOOL="${PREFIX}/share/os-xgs-npu/kernel-sources"
+SRCPOOL="${DESTDIR}${PREFIX}/share/os-xgs-npu/kernel-sources"
 install -d -m 0755 "${SRCPOOL}"
 for a in "${SRC}"/kernel-sources/*.tar.gz "${SRC}"/kernel-sources/*.tgz; do
     [ -f "${a}" ] || continue
@@ -846,8 +925,8 @@ fi
 # ---------------------------------------------------------------- the front panel script
 
 # The front panel is a host UART and belongs to neither coprocessor, so it gets its own directory.
-install -d -m 0755 "${PREFIX}/opnsense/scripts/panel"
-install -m 0755 "${SRC}/src/opnsense/scripts/panel/panel.sh" "${PREFIX}/opnsense/scripts/panel/panel.sh"
+install -d -m 0755 "${DESTDIR}${PREFIX}/opnsense/scripts/panel"
+install -m 0755 "${SRC}/src/opnsense/scripts/panel/panel.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/panel/panel.sh"
 
 # ---------------------------------------------------------------- the ARMADA path-cost timer
 
@@ -863,14 +942,15 @@ install -m 0755 "${SRC}/src/opnsense/scripts/panel/panel.sh" "${PREFIX}/opnsense
 # configuration and would drop the line.
 if [ "${OCTEONTX}" = 0 ]; then
     echo "== path cost timer =="
-    install -m 0644 "${SRC}/src/etc/cron.d/npuctl" "${PREFIX}/etc/cron.d/npuctl"
-    echo "   installed ${PREFIX}/etc/cron.d/npuctl (once a minute)"
+    install -m 0644 "${SRC}/src/etc/cron.d/npuctl" "${DESTDIR}${PREFIX}/etc/cron.d/npuctl"
+    echo "   installed ${DESTDIR}${PREFIX}/etc/cron.d/npuctl (once a minute)"
     # And once now, so an install does not have to wait for the first tick.
-    if [ -x "${PREFIX}/opnsense/scripts/npuctl/bridge-pathcost.sh" ]; then
+    if on_this_machine "the bridged front ports' path costs set (bridge-pathcost.sh)" &&
+        [ -x "${PREFIX}/opnsense/scripts/npuctl/bridge-pathcost.sh" ]; then
         "${PREFIX}/opnsense/scripts/npuctl/bridge-pathcost.sh" || true
     fi
 else
-    rm -f "${PREFIX}/etc/cron.d/npuctl"
+    rm -f "${DESTDIR}${PREFIX}/etc/cron.d/npuctl"
 fi
 
 # ---------------------------------------------------------------- the modules
@@ -878,140 +958,142 @@ fi
 # It is not packaged - it is C against this kernel's headers, so it is built on the appliance - but
 # a built module that is never installed is a module somebody has to remember to load by hand, and
 # forgetting is what makes a firewall come up without its ports.
-echo "== kernel module =="
+if on_this_machine "the driver built against the appliance's kernel and put in /boot/modules (the kernel follower)"; then
+    echo "== kernel module =="
 
-# The build's account begins with this line, printed here as well: every run of this installer - an
-# update's, or one started by hand - writes that account, and every run of the follower - the
-# five-minute cron entry and the upgrade and stop hooks too - compiles in the same directory, so XGS:
-# Updates reads the account as its update's only when this line is in its own log (update.py,
-# this_build). Until 2026-11-06 it read whatever account was there, and an XGS 126's update that had
-# stopped during the build sat at 95%, "Building the driver", taken from what later runs had left in
-# the account and the directory (#661).
-BUILD_RUN="the driver's build is logged in /var/db/os-xgs-npu/install-build.log (installer $$, $(date -u +%Y-%m-%dT%H:%M:%SZ))"
-echo "   ${BUILD_RUN}"
+    # The build's account begins with this line, printed here as well: every run of this installer - an
+    # update's, or one started by hand - writes that account, and every run of the follower - the
+    # five-minute cron entry and the upgrade and stop hooks too - compiles in the same directory, so XGS:
+    # Updates reads the account as its update's only when this line is in its own log (update.py,
+    # this_build). Until 2026-11-06 it read whatever account was there, and an XGS 126's update that had
+    # stopped during the build sat at 95%, "Building the driver", taken from what later runs had left in
+    # the account and the directory (#661).
+    BUILD_RUN="the driver's build is logged in /var/db/os-xgs-npu/install-build.log (installer $$, $(date -u +%Y-%m-%dT%H:%M:%SZ))"
+    echo "   ${BUILD_RUN}"
 
-# The kernel's sources fetched once, when no module of this project is installed at all: a first
-# install. The follower is asked with NOFETCH=1 first, so an installer does not start a 350 MB
-# download nobody asked for - right for an update, whose module was built with the sources already
-# here. But on 2026-10-20 an XGS 126 installed from a checkout got no driver: "no sources for
-# abbbe67a45e7 here, and NONET=1 forbids fetching them" (#628), and its front ports never came up
-# (#625). Nothing would have fetched them later either: the cron entry follows a module that is
-# installed, and there was none. NOFETCH=1 given to this installer keeps it from fetching.
-build_fetching() {
-    if [ "${NOFETCH:-0}" = 1 ] || [ -f "/boot/modules/$1.ko" ]; then
-        return 1
-    fi
-    echo "   no $1.ko is installed and the kernel's sources are not here: fetching them once - about"
-    echo "   350 MB from GitHub - and building (NOFETCH=1 given to this installer skips this)"
-    if DRIVER="$1" FORCE=1 sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh" >> /var/db/os-xgs-npu/install-build.log 2>&1; then
-        echo "   fetched, built and installed through the kernel follower:"
-        grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
-        return 0
-    fi
-    echo "   the sources could not be fetched, or the build failed. Why:"
-    tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
-    return 1
-}
-
-if [ "${OCTEONTX}" = 0 ]; then
-    # The OCTEON TX module taken off an ARMADA appliance, as the ARMADA one is taken off an OCTEON TX
-    # appliance below. With an octep.ko here the kernel follower's own runs - its cron entry and its
-    # hooks, which follow the module that is installed and look for octep.ko first - followed it and
-    # never npuep.ko, and XGS: Updates read a build that changed npuep.ko as no change, octep.ko being
-    # the same. An install made between 2026-10-01 and 2026-10-03 put octep.ko on any appliance whose
-    # checkout, or /root/npu/octep-sdp, held one built; until 2026-11-06 nothing took it off again (the
-    # review's U11).
-    rm -f /boot/modules/octep.ko /boot/modules/octep.ko.kernel \
-          /boot/modules/octep.ko.prev /boot/modules/octep.ko.prev.kernel
-    # Through the kernel follower first, as the OCTEON TX module is below: built from the sources
-    # laid down above, against the kernel the next boot will use, stamped, the previous one kept.
-    # Until 2026-10-13 this branch only copied a module built somewhere else, and preferred the
-    # appliance's /root/npu/kmod over the checkout - which took a build from 2026-09-26 over the
-    # one made minutes before from a fresh checkout, both stamped for the same kernel, and said
-    # nothing (issue 372). A build made here, now, needs no such preference.
-    KO=""
-    if { echo "${BUILD_RUN}"; DRIVER=npuep FORCE=1 NOFETCH=1 sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"; } > /var/db/os-xgs-npu/install-build.log 2>&1; then
-        echo "   built and installed through the kernel follower:"
-        grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
-        KO=followed
-    elif [ -f /boot/modules/npuep.ko ] && [ "$(cat /boot/modules/npuep.ko.kernel 2>/dev/null)" = "$(uname -v)" ]; then
-        # The build failed and a module for this kernel is installed: it stays, as the follower
-        # said. Until 2026-10-18 the fall-back below ran here as well and put a stale build from
-        # /root/npu/kmod - four days and a lock fix older, stamped for the same kernel - over the
-        # working one; the next boot panicked on that lock at every start.
-        echo "   THE BUILD FAILED - the module in /boot/modules is untouched and still the last good one."
-        tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
-        KO=kept
-        BUILD_FAILED=1
-    else
-        echo "   the follower built nothing, and no module for this kernel is installed. Why:"
-        tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
-        if build_fetching npuep; then
-            KO=followed
-        else
-            # A module built somewhere else is taken only when its stamp names the running kernel,
-            # and only here, where nothing is installed for it: an appliance with no kernel sources yet.
-            for c in /root/npu/kmod/npuep.ko "${SRC}/contrib/npuep/npuep.ko"; do
-                [ -f "${c}" ] || continue
-                if [ "$(cat "${c}.kernel" 2>/dev/null)" = "$(uname -v)" ]; then
-                    KO="${c}"
-                    break
-                fi
-                echo "   skipped ${c}: its stamp '$(cat "${c}.kernel" 2>/dev/null)' is not the running kernel"
-            done
+    # The kernel's sources fetched once, when no module of this project is installed at all: a first
+    # install. The follower is asked with NOFETCH=1 first, so an installer does not start a 350 MB
+    # download nobody asked for - right for an update, whose module was built with the sources already
+    # here. But on 2026-10-20 an XGS 126 installed from a checkout got no driver: "no sources for
+    # abbbe67a45e7 here, and NONET=1 forbids fetching them" (#628), and its front ports never came up
+    # (#625). Nothing would have fetched them later either: the cron entry follows a module that is
+    # installed, and there was none. NOFETCH=1 given to this installer keeps it from fetching.
+    build_fetching() {
+        if [ "${NOFETCH:-0}" = 1 ] || [ -f "/boot/modules/$1.ko" ]; then
+            return 1
         fi
-    fi
-    if [ "${KO}" = followed ] || [ "${KO}" = kept ]; then
-        :
-    elif [ -n "${KO}" ]; then
-        install -d -m 0755 /boot/modules
-        install -m 0555 "${KO}" /boot/modules/npuep.ko
-        echo "   installed ${KO} as /boot/modules/npuep.ko"
-        # Carry the build's kernel stamp with it, and say so now rather than at the next boot.
-        if [ -f "${KO}.kernel" ]; then
-            install -m 0444 "${KO}.kernel" /boot/modules/npuep.ko.kernel
-            if [ "$(cat "${KO}.kernel")" != "$(uname -v)" ]; then
-                echo "   WARNING: built against a different kernel than the one running."
-                echo "            built  : $(cat "${KO}.kernel")"
-                echo "            running: $(uname -v)"
-                echo "            Rebuild before rebooting: sh contrib/npuep/build.sh"
+        echo "   no $1.ko is installed and the kernel's sources are not here: fetching them once - about"
+        echo "   350 MB from GitHub - and building (NOFETCH=1 given to this installer skips this)"
+        if DRIVER="$1" FORCE=1 sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh" >> /var/db/os-xgs-npu/install-build.log 2>&1; then
+            echo "   fetched, built and installed through the kernel follower:"
+            grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+            return 0
+        fi
+        echo "   the sources could not be fetched, or the build failed. Why:"
+        tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+        return 1
+    }
+
+    if [ "${OCTEONTX}" = 0 ]; then
+        # The OCTEON TX module taken off an ARMADA appliance, as the ARMADA one is taken off an OCTEON TX
+        # appliance below. With an octep.ko here the kernel follower's own runs - its cron entry and its
+        # hooks, which follow the module that is installed and look for octep.ko first - followed it and
+        # never npuep.ko, and XGS: Updates read a build that changed npuep.ko as no change, octep.ko being
+        # the same. An install made between 2026-10-01 and 2026-10-03 put octep.ko on any appliance whose
+        # checkout, or /root/npu/octep-sdp, held one built; until 2026-11-06 nothing took it off again (the
+        # review's U11).
+        rm -f /boot/modules/octep.ko /boot/modules/octep.ko.kernel \
+              /boot/modules/octep.ko.prev /boot/modules/octep.ko.prev.kernel
+        # Through the kernel follower first, as the OCTEON TX module is below: built from the sources
+        # laid down above, against the kernel the next boot will use, stamped, the previous one kept.
+        # Until 2026-10-13 this branch only copied a module built somewhere else, and preferred the
+        # appliance's /root/npu/kmod over the checkout - which took a build from 2026-09-26 over the
+        # one made minutes before from a fresh checkout, both stamped for the same kernel, and said
+        # nothing (issue 372). A build made here, now, needs no such preference.
+        KO=""
+        if { echo "${BUILD_RUN}"; DRIVER=npuep FORCE=1 NOFETCH=1 sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"; } > /var/db/os-xgs-npu/install-build.log 2>&1; then
+            echo "   built and installed through the kernel follower:"
+            grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+            KO=followed
+        elif [ -f /boot/modules/npuep.ko ] && [ "$(cat /boot/modules/npuep.ko.kernel 2>/dev/null)" = "$(uname -v)" ]; then
+            # The build failed and a module for this kernel is installed: it stays, as the follower
+            # said. Until 2026-10-18 the fall-back below ran here as well and put a stale build from
+            # /root/npu/kmod - four days and a lock fix older, stamped for the same kernel - over the
+            # working one; the next boot panicked on that lock at every start.
+            echo "   THE BUILD FAILED - the module in /boot/modules is untouched and still the last good one."
+            tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+            KO=kept
+            BUILD_FAILED=1
+        else
+            echo "   the follower built nothing, and no module for this kernel is installed. Why:"
+            tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+            if build_fetching npuep; then
+                KO=followed
+            else
+                # A module built somewhere else is taken only when its stamp names the running kernel,
+                # and only here, where nothing is installed for it: an appliance with no kernel sources yet.
+                for c in /root/npu/kmod/npuep.ko "${SRC}/contrib/npuep/npuep.ko"; do
+                    [ -f "${c}" ] || continue
+                    if [ "$(cat "${c}.kernel" 2>/dev/null)" = "$(uname -v)" ]; then
+                        KO="${c}"
+                        break
+                    fi
+                    echo "   skipped ${c}: its stamp '$(cat "${c}.kernel" 2>/dev/null)' is not the running kernel"
+                done
+            fi
+        fi
+        if [ "${KO}" = followed ] || [ "${KO}" = kept ]; then
+            :
+        elif [ -n "${KO}" ]; then
+            install -d -m 0755 /boot/modules
+            install -m 0555 "${KO}" /boot/modules/npuep.ko
+            echo "   installed ${KO} as /boot/modules/npuep.ko"
+            # Carry the build's kernel stamp with it, and say so now rather than at the next boot.
+            if [ -f "${KO}.kernel" ]; then
+                install -m 0444 "${KO}.kernel" /boot/modules/npuep.ko.kernel
+                if [ "$(cat "${KO}.kernel")" != "$(uname -v)" ]; then
+                    echo "   WARNING: built against a different kernel than the one running."
+                    echo "            built  : $(cat "${KO}.kernel")"
+                    echo "            running: $(uname -v)"
+                    echo "            Rebuild before rebooting: sh contrib/npuep/build.sh"
+                fi
+            else
+                rm -f /boot/modules/npuep.ko.kernel
+                echo "   no kernel stamp beside it - verify.sh cannot tell whether it matches"
             fi
         else
-            rm -f /boot/modules/npuep.ko.kernel
-            echo "   no kernel stamp beside it - verify.sh cannot tell whether it matches"
+            echo "   none built yet - the end of this run says why, and what to do"
+        fi
+        # The eMMC controller's driver, built by the same run of the follower where its sources are.
+        if [ -d "${PREFIX}/share/os-xgs-npu/fchemmc" ]; then
+            grep '^fchemmc: ' /var/db/os-xgs-npu/install-build.log 2>/dev/null |
+                sed 's/^fchemmc: /   eMMC driver (fchemmc): /'
         fi
     else
-        echo "   none built yet - the end of this run says why, and what to do"
+        rm -f /boot/modules/npuep.ko /boot/modules/npuep.ko.kernel
     fi
-    # The eMMC controller's driver, built by the same run of the follower where its sources are.
-    if [ -d "${PREFIX}/share/os-xgs-npu/fchemmc" ]; then
-        grep '^fchemmc: ' /var/db/os-xgs-npu/install-build.log 2>/dev/null |
-            sed 's/^fchemmc: /   eMMC driver (fchemmc): /'
-    fi
-else
-    rm -f /boot/modules/npuep.ko /boot/modules/npuep.ko.kernel
-fi
 
-# The OCTEON TX module goes through the kernel follower and nowhere else.
-#
-# FORCE=1 because an install has to build even when nothing is installed yet, or when the stamp
-# already matches; NOFETCH=1 because an installer should not start a 350 MB download nobody asked for.
-# The follower builds for the kernel the NEXT boot will use - a staged kernel if there is one - which
-# is the right target for an install too: building for the running kernel in the window between a
-# kernel update and its reboot would undo what the follower had just done.
-#
-# There is deliberately no fallback to a module found in a checkout. An earlier version of this file
-# fell through to contrib/octep/octep.ko when its own build failed, right after printing that the
-# installed module was untouched - and a module built in a checkout with a bare `make` carries no
-# stamp, so the next boot would have loaded it with no kernel check at all.
-if [ "${OCTEONTX}" = 1 ]; then
-    if { echo "${BUILD_RUN}"; FORCE=1 NOFETCH=1 sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"; } > /var/db/os-xgs-npu/install-build.log 2>&1; then
-        echo "   built and installed through the kernel follower:"
-        grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
-    else
-        echo "   no module built - the module in /boot/modules is untouched. Why:"
-        tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
-        build_fetching octep || BUILD_FAILED=1
+    # The OCTEON TX module goes through the kernel follower and nowhere else.
+    #
+    # FORCE=1 because an install has to build even when nothing is installed yet, or when the stamp
+    # already matches; NOFETCH=1 because an installer should not start a 350 MB download nobody asked for.
+    # The follower builds for the kernel the NEXT boot will use - a staged kernel if there is one - which
+    # is the right target for an install too: building for the running kernel in the window between a
+    # kernel update and its reboot would undo what the follower had just done.
+    #
+    # There is deliberately no fallback to a module found in a checkout. An earlier version of this file
+    # fell through to contrib/octep/octep.ko when its own build failed, right after printing that the
+    # installed module was untouched - and a module built in a checkout with a bare `make` carries no
+    # stamp, so the next boot would have loaded it with no kernel check at all.
+    if [ "${OCTEONTX}" = 1 ]; then
+        if { echo "${BUILD_RUN}"; FORCE=1 NOFETCH=1 sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"; } > /var/db/os-xgs-npu/install-build.log 2>&1; then
+            echo "   built and installed through the kernel follower:"
+            grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+        else
+            echo "   no module built - the module in /boot/modules is untouched. Why:"
+            tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+            build_fetching octep || BUILD_FAILED=1
+        fi
     fi
 fi
 
@@ -1026,24 +1108,25 @@ fi
 # coprocessor's boot flash, and nothing this plugin installs there has any business opening it.
 if [ "${OCTEONTX}" = 0 ]; then
     echo "== loader =="
+    [ -z "${DESTDIR}" ] || install -d -m 0755 "${DESTDIR}/boot"
     # The value is written literally. It used to be printf '%cYES%c' 34 34, which in sh(1) prints the
     # first CHARACTER of the argument "34" - so every install wrote hidraw_load=3YES3, the loader read
     # that as not-YES, and hidraw was only ever loaded by 06-npuctl itself. A line in that form is
     # replaced.
-    if grep -q '^hidraw_load="YES"$' /boot/loader.conf.local 2>/dev/null; then
+    if grep -q '^hidraw_load="YES"$' "${DESTDIR}/boot/loader.conf.local" 2>/dev/null; then
         echo "   hidraw_load already present"
     else
-        if [ -f /boot/loader.conf.local ]; then
-            sed -i '' '/^hidraw_load=/d' /boot/loader.conf.local
+        if [ -f "${DESTDIR}/boot/loader.conf.local" ]; then
+            sed -i '' '/^hidraw_load=/d' "${DESTDIR}/boot/loader.conf.local"
         fi
-        echo 'hidraw_load="YES"' >> /boot/loader.conf.local
-        echo "   added hidraw_load to /boot/loader.conf.local"
+        echo 'hidraw_load="YES"' >> "${DESTDIR}/boot/loader.conf.local"
+        echo "   added hidraw_load to ${DESTDIR}/boot/loader.conf.local"
     fi
-    kldstat -q -m hidraw || kldload hidraw 2>/dev/null || true
-elif grep -q '^hidraw_load=' /boot/loader.conf.local 2>/dev/null; then
+    on_this_machine "hidraw loaded" && { kldstat -q -m hidraw || kldload hidraw 2>/dev/null; } || true
+elif grep -q '^hidraw_load=' "${DESTDIR}/boot/loader.conf.local" 2>/dev/null; then
     # An older version of this file put the line on every appliance.
-    sed -i '' '/^hidraw_load=/d' /boot/loader.conf.local
-    echo "== loader: removed the ARMADA hidraw_load line from /boot/loader.conf.local =="
+    sed -i '' '/^hidraw_load=/d' "${DESTDIR}/boot/loader.conf.local"
+    echo "== loader: removed the ARMADA hidraw_load line from ${DESTDIR}/boot/loader.conf.local =="
 fi
 
 # superio(4), on board 201 - the XGS 126 and 136 - whose one fan is on a Nuvoton NCT6779D. Without it
@@ -1055,23 +1138,26 @@ fi
 case "${BOARD}" in
 "201 "*)
     echo "== loader: superio =="
-    if grep -q '^superio_load="YES"$' /boot/loader.conf.local 2>/dev/null; then
+    [ -z "${DESTDIR}" ] || install -d -m 0755 "${DESTDIR}/boot"
+    if grep -q '^superio_load="YES"$' "${DESTDIR}/boot/loader.conf.local" 2>/dev/null; then
         echo "   superio_load already present"
     else
-        if [ -f /boot/loader.conf.local ]; then
-            sed -i '' '/^superio_load=/d' /boot/loader.conf.local
+        if [ -f "${DESTDIR}/boot/loader.conf.local" ]; then
+            sed -i '' '/^superio_load=/d' "${DESTDIR}/boot/loader.conf.local"
         fi
-        echo 'superio_load="YES"' >> /boot/loader.conf.local
-        echo "   added superio_load to /boot/loader.conf.local"
+        echo 'superio_load="YES"' >> "${DESTDIR}/boot/loader.conf.local"
+        echo "   added superio_load to ${DESTDIR}/boot/loader.conf.local"
     fi
     # By file: the module inside superio.ko is isa/superio, so -m superio never finds it.
-    kldstat -q -n superio || kldload superio 2>/dev/null || true
+    on_this_machine "superio loaded" && { kldstat -q -n superio || kldload superio 2>/dev/null; } || true
     ;;
 esac
 
 echo
 echo "== installed =="
-if [ "${OCTEONTX}" = 0 ]; then
+if [ -n "${DESTDIR}" ]; then
+    echo "   in ${DESTDIR}; what is left for the appliance itself is said at the end"
+elif [ "${OCTEONTX}" = 0 ]; then
     echo "   Both hooks run at the next boot: 06 releases the NPU from reset, 07 loads the driver"
     echo "   and waits for the front ports so that OPNsense's interface configuration can see them."
     echo
@@ -1103,10 +1189,10 @@ manifest_finish
 # The record of what is installed, last: with the driver in place and the manifest written. Not when
 # the driver's build failed - the release is not installed while its driver is the one from before,
 # and the Updates page offers it again (the exit at the end says so).
-if [ "${BUILD_FAILED}" != 1 ]; then
+if [ "${BUILD_FAILED}" != 1 ] && on_this_machine "the record of what is installed written (share/os-xgs-npu/installed.json), once the driver is"; then
     printf '{"commit": "%s", "date": "%s", "source": "%s", "release": "%s", "installed_at": %s}\n' \
-        "${REV}" "${RDATE}" "${RSRC}" "${REL}" "$(date +%s)" > "${PREFIX}/share/os-xgs-npu/installed.json.new" &&
-        mv -f "${PREFIX}/share/os-xgs-npu/installed.json.new" "${PREFIX}/share/os-xgs-npu/installed.json"
+        "${REV}" "${RDATE}" "${RSRC}" "${REL}" "$(date +%s)" > "${DESTDIR}${PREFIX}/share/os-xgs-npu/installed.json.new" &&
+        mv -f "${DESTDIR}${PREFIX}/share/os-xgs-npu/installed.json.new" "${DESTDIR}${PREFIX}/share/os-xgs-npu/installed.json"
 fi
 
 # ---------------------------------------------------------------- one thing that is not ours
@@ -1122,7 +1208,7 @@ fi
 # no name. Everything then points at the datapath, which is the one thing that is working.
 #
 # A check that costs five seconds at install time is worth more than the warning in the README.
-if command -v host > /dev/null 2>&1; then
+if [ -z "${DESTDIR}" ] && command -v host > /dev/null 2>&1; then
     if ! host -W 5 opnsense.org 127.0.0.1 > /dev/null 2>&1; then
         echo
         echo "== this box cannot resolve a name =="
@@ -1140,7 +1226,7 @@ fi
 # install or an update is the next morning, so on 2026-10-20 an XGS 3300 updated at 16:41 UTC was not
 # on npuforge.org's counter an hour later. Detached and quiet; count.py reads the owner's setting
 # ("Count this appliance" on XGS: Problem Reports) and sends nothing when it is off.
-/usr/sbin/daemon -f /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/count.py" > /dev/null 2>&1 9>&- || true
+[ -n "${DESTDIR}" ] || /usr/sbin/daemon -f /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/count.py" > /dev/null 2>&1 9>&- || true
 
 # ---------------------------------------------------------------- the plugins, with the update
 
@@ -1149,10 +1235,22 @@ fi
 # it installed (scripts/xgs/plugins.py sync, which says what it skips and why). Only when XGS: Updates
 # runs this installer - an image's first boot has its plugins already, and a hand install chooses its
 # own - and a plugin that does not install is the Plugins tab's to take, never this installer's failure.
-if [ -s "${SRC}/.update-commit" ] && [ -f "${PREFIX}/opnsense/scripts/xgs/plugins.py" ]; then
+if [ -z "${DESTDIR}" ] && [ -s "${SRC}/.update-commit" ] && [ -f "${PREFIX}/opnsense/scripts/xgs/plugins.py" ]; then
     echo
     echo "== the plugins =="
     /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/plugins.py" sync 2>&1 9>&- | sed 's/^/   /' || true
+fi
+
+# ---------------------------------------------------------------- a staged install ends here
+
+# with what it left for the install on the appliance itself
+if [ -n "${DESTDIR}" ]; then
+    echo
+    echo "== staged in ${DESTDIR}: every file, and nothing run here =="
+    echo "   Not an installation an appliance boots by itself: the driver is built on the appliance,"
+    echo "   against its own kernel. Left for \`sh install/install.sh\` there, without DESTDIR:"
+    printf '%s' "${LEFT}"
+    exit 0
 fi
 
 # ---------------------------------------------------------------- the driver, said last

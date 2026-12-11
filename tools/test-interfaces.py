@@ -130,6 +130,14 @@ echo "${WORK} ${LOCK}"
         self.assertEqual(itf.environment(text, pathlib.Path('x.sh')), ['LOCK', 'DRY'])
         py = "import os\nx = os.environ.get('XGS_A', '1')\ny = os.environ['XGS_B']\n"
         self.assertEqual(itf.environment(py, pathlib.Path('x.py')), ['XGS_A', 'XGS_B'])
+        # A value taken from the environment and made over, as install.sh takes DESTDIR, is still the
+        # environment's; one made from something else is the script's own.
+        made = '''#!/bin/sh
+DESTDIR=$(printf '%s' "${DESTDIR:-}" | sed 's|/*$||')
+OUT=$(printf '%s' "${XGS_ROOT}")
+echo "${DESTDIR} ${OUT}"
+'''
+        self.assertEqual(itf.environment(made, pathlib.Path('x.sh')), ['DESTDIR', 'XGS_ROOT'])
 
 
 class Tree(unittest.TestCase):

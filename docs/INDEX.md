@@ -36,7 +36,7 @@
 | 17 | [Questions people ask](guide/faq.md) | | | 2026-10-24 | 2026-12-23 |
 | 18 | [The words these pages use](guide/glossary.md) | | | 2026-10-21 | 2026-12-20 |
 | 19 | [How it works, briefly](guide/how-it-works.md) | | | 2026-10-17 | 2026-12-16 |
-| 20 | [Installing, the pages, updating](guide/installing.md) | | | 2026-11-05 | 2027-01-04 |
+| 20 | [Installing, the pages, updating](guide/installing.md) | | | 2026-12-10 | 2027-02-08 |
 | 21 | [What it cannot do](guide/limitations.md) | | | 2026-10-24 | 2026-12-23 |
 | 22 | [Every badge, as the README carried them until 2026-10-18](guide/measured.md) | | | 2026-10-17 | 2026-12-16 |
 | 23 | [Installing, step by step](guide/step-by-step.md) | | | 2026-10-24 | 2026-12-23 |
