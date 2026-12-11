@@ -15,17 +15,21 @@ until 2026-11-08 it did not look at. And the coprocessor family the machine does
 information and not counted as worth a look, which until 2026-12-07 it was on every appliance - but
 still worth a look where neither family's endpoint is on the bus. And plain FreeBSD, with no OPNsense:
 the boot hooks only OPNsense's boot runs are said not to apply and count for nothing in the chain, and a
-module loaded from outside /boot/modules is judged by what runs, so an XGS 136 whose live checks all pass
-is not told it has no working front ports, as it was until the fix of issue 1229; a stopped fast path is
-not sent to OPNsense's remedy there. On OPNsense a hook or a module missing is the failure of the chain
-it always was. And the CPU temperature on plain FreeBSD: what loads amdtemp at boot is looked for in
-/boot/loader.conf, /boot/loader.conf.d, /boot/loader.conf.local and rc.conf's kld_list, and the owner is
-given kldload and sysrc, where OPNsense's configuration was read and its page named; on OPNsense its
-setting and loader.conf.local alone are looked at, as before.
+module loaded from outside /boot/modules is judged by what runs, so an XGS 136 whose live checks all
+pass is not told it has no working front ports, as it was until the fix of issue 1229; a stopped fast
+path is not sent to OPNsense's remedy there. On OPNsense a hook or a module missing is the failure of
+the chain it always was. And the CPU temperature on plain FreeBSD: what loads amdtemp at boot is looked
+for in /boot/loader.conf, /boot/loader.conf.d, /boot/loader.conf.local and rc.conf's kld_list, and the
+owner is given kldload and sysrc, where OPNsense's configuration was read and its page named; on
+OPNsense its setting and loader.conf.local alone are looked at, as before. And the management port's
+section on a model with no management port, the ARMADA family's: with no port of the host's own beside
+the coprocessor's, no MGMT spoken of - where until 2026-12-11 the section still spoke of one (issue
+1229) -, why said once for information, and the management link in a bridge still said; a port the host
+was given, a USB adapter made MGMT, still checked as MGMT is; every other model as before.
 
     python3 tools/test-verify.py
 
-Regression tests for: #959, #1328, #1331
+Regression tests for: #959, #1328, #1329, #1331
 """
 import hashlib
 import json
@@ -91,8 +95,9 @@ STUBS = {
               'echo "${kld_list}"'),
     # the kernel in /boot read as kernel-follow.sh reads it; the test's stand-in kernel is a text file
     'strings': 'cat "$2" 2>/dev/null',
-    # models.py answers for the model; anything else - subnets.py, the installation's records - is run
-    'python3': ('case "$*" in *models.py*) echo "${FAKE_MODEL:-AMDA0215-0003 rev XGS_3300}"; exit 0 ;; esac; '
+    # models.py answers for the model - FAKE_MODEL's line where the case gives one, an empty one for a model
+    # it does not name; anything else - subnets.py, the installation's records - is run
+    'python3': ('case "$*" in *models.py*) echo "${FAKE_MODEL-AMDA0215-0003 rev XGS_3300}"; exit 0 ;; esac; '
                 'exec "${REAL_PYTHON}" "$@"'),
 }
 
@@ -283,6 +288,81 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out = run(tmp)
     check('the next boot\'s kernel the running one: a healthy 3300 as before',
           (rc, 'ok    octep matches this kernel' in out), (0, True))
+
+    # The management port's section (issue 1229). subnets.py stood in for: it prints what the case gives
+    # for the mode it is asked, --mgmt (every line of the check), --host (the host's own ports alone) or
+    # --link (the management link's alone).
+    with open(sub, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('import os, sys\n'
+                'for flag, var in (("--mgmt", "FAKE_SUB_MGMT"), ("--host", "FAKE_SUB_HOST"), '
+                '("--link", "FAKE_SUB_LINK")):\n'
+                '    if flag in sys.argv[1:] and os.environ.get(var):\n'
+                '        print(os.environ[var])\n')
+    X136 = 'AMDA0201-0003 armada XGS_136 14'
+    X3300 = 'AMDA0202-0004 octeontx XGS_3300 12'
+    UE0 = 'MGMT (ue0) shares a subnet with ports of the coprocessor: LAN (bridge0)'
+    LINK = ('NPUMGMT (mvmgmt0) is the management link to the coprocessor, and is in a bridge, which it never '
+            'is: WAN (bridge1)')
+    MIXED = "note  MGMT is mixed with the coprocessor's ports"
+    PORT_HEAD = "== the management port apart from the coprocessor's ports =="
+    LINK_HEAD = '== the management link to the coprocessor, out of every bridge =='
+    NO_PORT = ("  info  the XGS 136 has no management port: every front port is the coprocessor's, and no other "
+               "port of the host (a USB network adapter, say) is in their bridge or in a subnet they use, so "
+               "there is nothing to keep apart")
+    LINK_OK = 'ok    the management link to the coprocessor is in no bridge'
+    LINK_NOTE = ('note  the management link to the coprocessor is in a bridge, which it never is - take it out of '
+                 'the bridge:')
+    APART = "ok    the host's own ports are apart from the coprocessor's"
+
+    # An XGS 136 with no port of the host's own beside the coprocessor's: no MGMT spoken of, and why said once.
+    rc, out = run(tmp, FAKE_ARMADA='1', FAKE_MODEL=X136, **HB_ALIVE)
+    check('an XGS 136, nothing of the host\'s mixed: no MGMT, nor the management port\'s heading',
+          (MIXED in out, PORT_HEAD in out, APART in out), (False, False, False))
+    check('... the model said to have no management port, once, under the link\'s heading',
+          (out.count(NO_PORT), LINK_HEAD in out), (1, True))
+    check('... the management link in no bridge: ok, the one line counted', (LINK_OK in out, LINK_NOTE in out),
+          (True, False))
+    check('... the line that says why is not counted', (summary(out), out.count('\n  info  ')), (counted(out), 2))
+
+    # The same XGS 136 with its management link in a bridge: still said, with the line subnets.py gives.
+    rc, out = run(tmp, FAKE_ARMADA='1', FAKE_MODEL=X136, FAKE_SUB_MGMT=LINK, FAKE_SUB_LINK=LINK, **HB_ALIVE)
+    check('an XGS 136 with the management link in a bridge: said, the link\'s line under it',
+          (LINK_NOTE in out, '          ' + LINK in out, LINK_OK in out), (True, True, False))
+    check('... and still no MGMT mixed', (MIXED in out, PORT_HEAD in out), (False, False))
+
+    # An XGS 136 installed through a USB network adapter: the first boot made it MGMT (assign.php,
+    # xgs_mgmt_device(); tools/test-assign-mgmt.py), and in LAN's subnet it is issue 911's fault as much as
+    # igb0 is on an XGS 3300. The whole check, as on every other model, and no line saying there is no port.
+    rc, out = run(tmp, FAKE_ARMADA='1', FAKE_MODEL=X136, FAKE_SUB_HOST=UE0, FAKE_SUB_MGMT=UE0 + '\n' + LINK,
+                  FAKE_SUB_LINK=LINK, **HB_ALIVE)
+    check('an XGS 136 with MGMT on a USB adapter in LAN\'s subnet: said, as on an XGS 3300',
+          (PORT_HEAD in out, MIXED in out, '          ' + UE0 in out, '          ' + LINK in out),
+          (True, True, True, True))
+    check('... and not that the host has no port to keep apart',
+          (LINK_HEAD in out, 'has no management port' in out, LINK_NOTE in out), (False, False, False))
+
+    # An XGS 136 where subnets.py cannot be run: the section as before, its heading alone, and nothing said
+    # that was not looked at.
+    os.chmod(sub, 0o644)
+    rc, out = run(tmp, FAKE_ARMADA='1', FAKE_MODEL=X136, **HB_ALIVE)
+    os.chmod(sub, 0o755)
+    check('an XGS 136 without subnets.py: the heading as before, nothing under it',
+          (PORT_HEAD in out, LINK_HEAD in out, 'has no management port' in out, APART in out),
+          (True, False, False, False))
+
+    # Every other model keeps the whole check, and so does a model models.py does not name.
+    rc, out = run(tmp, FAKE_MODEL=X3300, FAKE_SUB_MGMT='MGMT (igb0) shares a subnet with ports of the '
+                  'coprocessor: LAN (bridge0)')
+    check('an XGS 3300 with MGMT in LAN\'s subnet: said as before',
+          (PORT_HEAD in out, MIXED in out, '          MGMT (igb0) shares a subnet' in out, 'info  the XGS' in out),
+          (True, True, True, False))
+    rc, out = run(tmp, FAKE_MODEL=X3300)
+    check('an XGS 3300 with MGMT apart: ok as before', APART in out, True)
+    rc, out = run(tmp, FAKE_ARMADA='1', FAKE_MODEL='', FAKE_SUB_MGMT=UE0, **HB_ALIVE)
+    check('a model models.py does not name: the whole check, as before',
+          (PORT_HEAD in out, MIXED in out, LINK_HEAD in out, 'has no management port' in out),
+          (True, True, False, False))
+    open(sub, 'w').close()
 
     # This project's installation (the review's U13): nothing recorded at all, then a record of each -
     # the release installed, the last update, the digests of what the installer wrote.

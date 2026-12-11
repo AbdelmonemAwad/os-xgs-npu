@@ -7,8 +7,11 @@
 """scripts/xgs/subnets.py against the ifconfig and netstat outputs of the cases issue 911 met: two
 interfaces in one subnet with the route on either, a narrower subnet inside a wider one, three in one
 group, and the addresses that must not count - loopback, a /32 and a point-to-point link. And MGMT
-beside the coprocessor's ports through a VLAN or a LAGG over them, in a subnet or in a bridge.
+beside the coprocessor's ports through a VLAN or a LAGG over them, in a subnet or in a bridge. And the
+virtual interfaces that are no port of the host (issue 1229), --link, the management link alone, and
+--host, the host's own ports alone.
     python3 tools/test-subnets.py"""
+import io
 import os
 import sys
 
@@ -198,6 +201,89 @@ jail_net = [('oxp0', subnets.ipaddress.ip_interface('198.51.100.1/24')),
             ('epair0a', subnets.ipaddress.ip_interface('198.51.100.2/24'))]
 check('a jail\'s epair in a subnet of the coprocessor\'s port is not MGMT',
       subnets.mgmt_mixed(subnets.overlaps(jail_net, {}, NAMES), {}, NAMES, {}), [])
+# The virtual interfaces FreeBSD 15.1 names, none a port of the host (issue 1229), and ZeroTier's tap as
+# FreeBSD's ZeroTier One renames it, zt and the network's ID in base32: until 2026-12-11 a VXLAN tunnel, a
+# discard interface, a netgraph node or a ZeroTier network in a bridge with the coprocessor's ports, or in a
+# subnet one of them uses, was called MGMT. What is a port of the host itself - a radio, a USB adapter or
+# modem, a virtual machine's own port, and a NIC whose name starts as a netgraph node's does (nge) - still is.
+ZT = 'ztrta7pq5nbcdef'
+VIRTUAL = ['vxlan0', 'edsc0', 'disc0', 'me0', 'ngeth0', 'ng0', 'ppp0', 'pppoe0', 'pptp1', 'l2tp2', ZT]
+HOST = ['igb0', 'wlan0', 'ue0', 'umb0', 'vtnet0', 'nge0']
+check('the virtual interfaces are no port of the host', [d for d in VIRTUAL if not subnets.NOT_HOST.match(d)], [])
+check('the host\'s own ports still are', [d for d in HOST if subnets.NOT_HOST.match(d)], [])
+MEMBERS = ''.join('\tmember: %s flags=143<LEARNING>\n' % d for d in ('vxlan0', 'edsc0', 'ngeth0', ZT, 'ue0', 'wlan0'))
+IN_BRIDGE = BRIDGES_TEXT.replace('\tmember: oxp0', MEMBERS + '\tmember: oxp0')
+check('in a bridge with the coprocessor\'s ports: a VXLAN, a discard interface, a netgraph node, a ZeroTier '
+      'network are not MGMT, a USB adapter and a radio are',
+      [(m['device'], m['how']) for m in subnets.mgmt_mixed([], subnets.bridges(IN_BRIDGE), NAMES)],
+      [('ue0', 'bridge'), ('wlan0', 'bridge')])
+# In a subnet a coprocessor port uses, read from `ifconfig -a inet` as the check reads it: a netgraph
+# node set to broadcast (ng_iface's NGM_IFACE_BROADCAST) is no point-to-point link, and its address counts.
+IN_SUBNET = """oxp0: flags=1008843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST,LOWER_UP> metric 0 mtu 1500
+\tinet 192.0.2.1 netmask 0xffffff00 broadcast 192.0.2.255
+vxlan0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1450
+\tinet 192.0.2.2 netmask 0xffffff00 broadcast 192.0.2.255
+disc0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> metric 0 mtu 1500
+\tinet 192.0.2.3 netmask 0xffffff00
+ng0: flags=88c3<UP,BROADCAST,RUNNING,NOARP,SIMPLEX,MULTICAST> metric 0 mtu 1500
+\tinet 192.0.2.4 netmask 0xffffff00 broadcast 192.0.2.255
+ue0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+\tinet 192.0.2.5 netmask 0xffffff00 broadcast 192.0.2.255
+%s: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 2800
+\tinet 192.0.2.6 netmask 0xffffff00 broadcast 192.0.2.255
+""" % ZT
+check('in a subnet of a coprocessor\'s port: a VXLAN, a discard interface, a netgraph node, a ZeroTier network '
+      'are not MGMT, a USB adapter is',
+      [(m['device'], m['how']) for m in subnets.mgmt_mixed(subnets.overlaps(subnets.addresses(IN_SUBNET), {}, NAMES),
+                                                           {}, NAMES, {})],
+      [('ue0', 'subnet')])
+
+# --host and --link (issue 1229), for verify.sh on a model with no management port: --host says the host's own
+# ports mixed with the coprocessor's and not the management link, --link the link in a bridge and nothing else.
+# --mgmt, on the same interfaces, says both.
+ARMADA_BRIDGES = """bridge0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+\tmember: npup2 flags=143<LEARNING,DISCOVER,AUTOEDGE,AUTOPTP>
+\tmember: ue0 flags=143<LEARNING,DISCOVER,AUTOEDGE,AUTOPTP>
+bridge1: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+\tmember: npup1 flags=143<LEARNING,DISCOVER,AUTOEDGE,AUTOPTP>
+\tmember: mvmgmt0 flags=143<LEARNING,DISCOVER,AUTOEDGE,AUTOPTP>
+mvmgmt0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+"""
+
+
+def said(argv, text):
+    answers = {('/sbin/ifconfig', '-a', 'inet'): text, ('/sbin/ifconfig', '-a'): text,
+               ('/usr/bin/netstat', '-rn', '-4'): ''}
+    real = (subnets.run, subnets.portmap, sys.stdout)
+    subnets.run, subnets.portmap = (lambda a: answers.get(tuple(a), '')), None
+    sys.stdout = out = io.StringIO()
+    try:
+        rc = subnets.main(['subnets.py'] + argv)
+    finally:
+        subnets.run, subnets.portmap, sys.stdout = real
+    return rc, out.getvalue().splitlines()
+
+
+LINK_LINE = 'mvmgmt0 is the management link to the coprocessor, and is in a bridge, which it never is: bridge1'
+check('subnets.py --link: the link in a bridge alone', said(['--link'], ARMADA_BRIDGES), (0, [LINK_LINE]))
+check('... where --mgmt says the host\'s port too', said(['--mgmt'], ARMADA_BRIDGES),
+      (0, ['ue0 is in a bridge with ports of the coprocessor: bridge0', LINK_LINE]))
+check('subnets.py --link: nothing when the link is in no bridge',
+      said(['--link'], ARMADA_BRIDGES.replace('\tmember: mvmgmt0 flags=143<LEARNING,DISCOVER,AUTOEDGE,AUTOPTP>\n',
+                                              '')), (0, []))
+check('subnets.py --host: the host\'s port in a bridge alone, not the link', said(['--host'], ARMADA_BRIDGES),
+      (0, ['ue0 is in a bridge with ports of the coprocessor: bridge0']))
+check('subnets.py --host: nothing when no port of the host\'s is beside the coprocessor\'s, the link or not',
+      said(['--host'], ARMADA_BRIDGES.replace('\tmember: ue0 flags=143<LEARNING,DISCOVER,AUTOEDGE,AUTOPTP>\n', '')),
+      (0, []))
+# A USB adapter the first boot made MGMT on an XGS 136, in a subnet a front port uses.
+ARMADA_SUBNET = """npup2: flags=1008843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST,LOWER_UP> metric 0 mtu 1500
+\tinet 192.0.2.1 netmask 0xffffff00 broadcast 192.0.2.255
+ue0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+\tinet 192.0.2.5 netmask 0xffffff00 broadcast 192.0.2.255
+"""
+check('subnets.py --host: the host\'s port in a subnet of a front port\'s', said(['--host'], ARMADA_SUBNET),
+      (0, ['ue0 shares a subnet with ports of the coprocessor: npup2']))
 
 print('all passed' if failures == 0 else '%d failed' % failures)
 sys.exit(1 if failures else 0)

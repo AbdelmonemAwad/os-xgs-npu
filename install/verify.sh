@@ -57,9 +57,15 @@ printf '  %s\n' "$(opnsense-version 2>/dev/null || echo 'opnsense-version unavai
 printf '  board: %s / %s\n' "$(kenv smbios.planar.maker 2>/dev/null)" "$(kenv smbios.planar.product 2>/dev/null)"
 # The model by its assembly number and the board's revision, never its serial number: this output
 # is meant to be pasted where anyone can read it. Two boards of one model can differ (issue 736).
+# The model's family and name are kept for the management port's section below; a model models.py
+# does not name leaves both empty.
+model_family=""
+model_name=""
 set -- $(python3 /usr/local/opnsense/scripts/xgs/models.py 2>/dev/null)
 if [ $# -ge 3 ]; then
-    printf '  model: %s, assembly %s, board revision %s\n' "$(echo "$3" | tr _ ' ')" "$1" \
+    model_family=$2
+    model_name=$(echo "$3" | tr _ ' ')
+    printf '  model: %s, assembly %s, board revision %s\n' "${model_name}" "$1" \
         "$(kenv -q smbios.planar.version 2>/dev/null || echo unknown)"
 fi
 set --
@@ -570,17 +576,49 @@ if [ -x "${SUBNETS}" ]; then
 fi
 
 echo
-echo "== the management port apart from the coprocessor's ports =="
 # MGMT (igb0 on an XGS 3300) reaches the host's CPU on its own; the coprocessor's ports reach it only
 # through the coprocessor. In their bridge, or in a subnet they use, the host has two ways into one
 # network and keeps one route for it, so one of the two answers nothing (issue 911).
-if [ -x "${SUBNETS}" ]; then
-    mixed=$(/usr/local/bin/python3 "${SUBNETS}" --mgmt 2>/dev/null)
-    if [ -z "${mixed}" ]; then
-        ok "the host's own ports are apart from the coprocessor's"
+#
+# The ARMADA family's models - the XGS 87, 107, 116, 126, 136 and 138, and their w twins - have no
+# management port: every front port is the coprocessor's, an npupN (docs/families/front-ports-by-model.md;
+# on the XGS 136, docs/hardware/xgs136.md, "What it is"), and the vendor's sheet gives these desktops a COM
+# port and a Micro-USB port where the 1U models have MGMT as well (tools/device_facts.py, _DESK against
+# _ONEU, and PANELS). The host can still be given a port of its own: the first boot makes MGMT of the
+# device the installer made `lan`, when it is there and is not a front port, before it looks for igb0 by
+# its name, which it does only where the ports are oxp (scripts/xgs/assign.php, xgs_mgmt_device()). An
+# XGS 136 installed through a USB network adapter has MGMT on ue0 (tools/test-assign-mgmt.py), and that is
+# a port to keep apart as much as igb0 is. So on those models subnets.py is asked first whether a port of
+# the host's own is in a bridge or a subnet with the coprocessor's (--host). If one is, the whole check
+# runs below, as on every other model, wording and all. If none is, there is nothing to keep apart, and
+# until 2026-12-11 the section still spoke of a management port the model does not have (issue 1229): it
+# now says once why there is none, with info(), as that asks for nothing, and checks the management link's
+# half alone - the link in a bridge, which an XGS 87's support bundle showed (--link). A model models.py
+# does not name, every other family, and a machine without subnets.py keep the section as it was.
+host_mixed=""
+if [ "${model_family}" = armada ] && [ -x "${SUBNETS}" ]; then
+    host_mixed=$(/usr/local/bin/python3 "${SUBNETS}" --host 2>/dev/null)
+fi
+if [ "${model_family}" = armada ] && [ -x "${SUBNETS}" ] && [ -z "${host_mixed}" ]; then
+    echo "== the management link to the coprocessor, out of every bridge =="
+    info "the ${model_name} has no management port: every front port is the coprocessor's, and no other port of the host (a USB network adapter, say) is in their bridge or in a subnet they use, so there is nothing to keep apart"
+    bridged=$(/usr/local/bin/python3 "${SUBNETS}" --link 2>/dev/null)
+    if [ -z "${bridged}" ]; then
+        ok "the management link to the coprocessor is in no bridge"
     else
-        note "MGMT is mixed with the coprocessor's ports - give it a subnet of its own and keep it out of their bridge:"
-        printf '%s\n' "${mixed}" | sed 's/^/          /'
+        note "the management link to the coprocessor is in a bridge, which it never is - take it out of the bridge:"
+        printf '%s\n' "${bridged}" | sed 's/^/          /'
+    fi
+else
+    echo "== the management port apart from the coprocessor's ports =="
+    if [ -x "${SUBNETS}" ]; then
+        mixed=$(/usr/local/bin/python3 "${SUBNETS}" --mgmt 2>/dev/null)
+        if [ -z "${mixed}" ]; then
+            ok "the host's own ports are apart from the coprocessor's"
+        else
+            note "MGMT is mixed with the coprocessor's ports - give it a subnet of its own and keep it out of their bridge:"
+            printf '%s\n' "${mixed}" | sed 's/^/          /'
+        fi
     fi
 fi
 

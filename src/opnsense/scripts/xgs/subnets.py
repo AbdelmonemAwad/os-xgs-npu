@@ -14,6 +14,11 @@ Interfaces whose IPv4 subnets overlap - for the Ports page, verify.sh and the su
     subnets.py --mgmt    the host's own ports (MGMT) mixed with the coprocessor's - in their bridge or in a
                          subnet they use - as lines for verify.sh; nothing when MGMT is apart. And the
                          coprocessor's management link (NPUMGMT) in a bridge, which it never is
+    subnets.py --host    the host's own ports mixed with the coprocessor's alone, as lines for verify.sh:
+                         --mgmt without the management link. On an ARMADA model, which has no MGMT, a
+                         port the host was given - a USB network adapter - is still one
+    subnets.py --link    the management link in a bridge alone, as lines for verify.sh: on an ARMADA model
+                         where --host says nothing, there is no port of the host's own to keep apart
 
 WHY IT IS WORTH A WARNING. Two interfaces in one subnet share one route, and FreeBSD keeps it on one of
 them: the one whose address was there first. The other's address is up and answers nothing from that
@@ -42,8 +47,23 @@ except ImportError:
 COPROCESSOR = re.compile(r'^(oxp|npup)[0-9]+$')
 # What is not a port of the host itself: the coprocessor's ports, its management links and the
 # inspector's interface, and the virtual ones. MGMT on an XGS 3300 (igb0) is what is left.
+# The virtual ones added for issue 1229, by the names FreeBSD 15.1 gives them, none ever a port of the host:
+# vxlan, a VXLAN tunnel, an Ethernet interface a bridge takes (sys/net/if_vxlan.c, vxlan_name); edsc, the
+# Ethernet discard interface, which edsc(4) offers for a bridge (OPNsense 26.7.11's bridge refused one when
+# tried, 2026-12-11); disc, the discard interface, which takes an address (if_disc.c); me, a
+# minimal-encapsulation tunnel (if_me.c); netgraph's ngeth, an Ethernet node (ng_eiface), and ng, its
+# interface node (ng_iface), point-to-point unless set to broadcast - with a digit after it, as nge0 is a
+# NIC's (nge(4)); and ppp, pppoe, pptp and l2tp, the names OPNsense gives mpd5's links
+# (interfaces_ppps_edit.php, $ppp['if']). me and mpd5's links are point-to-point: addresses() leaves them out
+# and no bridge takes them (if_bridge.c, bridge_ioctl_add()), so naming them changes nothing said; they are
+# named so that the list says what is no port, as gif and gre are.
+# And zt, ZeroTier One's tap (os-zerotier's), which it renames zt and the network's ID in base32 on FreeBSD
+# (osdep/BSDEthernetTap.cpp): an Ethernet interface that takes an address and a bridge, a tunnel as ovpn
+# and wg are.
+# Left out, each a port of the host itself: wlan, the host's own radio; ue, a USB network adapter; umb, a USB
+# modem; vtnet, a virtual machine's own port. And geneve, which FreeBSD 15.1 does not have.
 NOT_HOST = re.compile(r'^(oxp|npup|oxips|mvmgmt|oxmgmt|bridge|vlan|lagg|lo|enc|pflog|pfsync|tun|tap|ovpn|'
-                      r'wg|gif|gre|ipsec|stf|carp|epair)')
+                      r'wg|gif|gre|ipsec|stf|carp|epair|vxlan|edsc|disc|me[0-9]|ngeth|ng[0-9]|ppp|pptp|l2tp|zt)')
 # The coprocessor's management link, this host's end: never bridged (docs/npuep/mvmgmt-in-opnsense.md).
 MGMT_LINK = re.compile(r'^(mvmgmt|oxmgmt)[0-9]+$')
 
@@ -256,6 +276,11 @@ def text_lines(groups):
 
 
 def main(argv):
+    if '--link' in argv[1:]:
+        # the bridges alone: the link in one is said whatever the subnets are
+        for line in mgmt_lines([m for m in mgmt_mixed([]) if m['how'] == 'link']):
+            print(line)
+        return 0
     groups = overlaps()
     if '--text' in argv[1:]:
         for line in text_lines(groups):
@@ -263,6 +288,10 @@ def main(argv):
         return 0
     if '--mgmt' in argv[1:]:
         for line in mgmt_lines(mgmt_mixed(groups)):
+            print(line)
+        return 0
+    if '--host' in argv[1:]:
+        for line in mgmt_lines([m for m in mgmt_mixed(groups) if m['how'] != 'link']):
             print(line)
         return 0
     print(json.dumps({'status': 'ok', 'overlaps': groups, 'mgmt_mixed': mgmt_mixed(groups)}))
