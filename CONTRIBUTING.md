@@ -285,9 +285,13 @@ name check finds; that one is caught by opening the code the sentence is about, 
 a change to a driver should come with a pass over the pages that describe it.
 
 A change comes with the test that shows it works: a `tools/test-*.py` for what runs off an
-appliance, with its own step in checks.yml - which runs only the tests it names - on every pull
+appliance, with its own step in checks.yml - which runs only the tests it names, and
+`python3 tools/run-tests.py --orphans` fails a pull request whose new test has none - on every pull
 request, and for a driver a lab script under `contrib/` - `contrib/octep/test-detach-refusal.sh`, say -
-run on an appliance before the merge. A plugin that relies on how OPNsense behaves - which way a
+run on an appliance before the merge. `make check` (GNU make; `gmake check` on FreeBSD) runs every one
+of those steps on your own machine as the runner does, and the coverage job measures which Python
+statements and branches they reach, with a floor the total may not fall under:
+[docs/testing.md](docs/testing.md). A plugin that relies on how OPNsense behaves - which way a
 counter counts, what a pf table holds - carries a behaviour test for it, run on an appliance by
 `tools/behaviour/run.py`: [docs/behaviour-tests.md](docs/behaviour-tests.md). A fix's test names it
 in a line `Regression tests for: #N` (a comment in a `.sh` or `.mjs` file), and

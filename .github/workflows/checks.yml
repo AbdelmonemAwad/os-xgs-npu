@@ -113,6 +113,13 @@ jobs:
       - name: Every file under src/ is installed and uninstalled
         run: python3 tools/check-install-lists.py
 
+      # A test with no step here is run by nobody: tools/test-fetch-prebuilt.py, the signed module
+      # library's refusals, had none from the day it was written (docs/assurance-case.md said so), and
+      # three others with it. checks.yml is the one list `make check` reads (tools/run-tests.py), so a
+      # test this misses is missed by both. tools/run-tests.py --orphans.
+      - name: Every test has its step
+        run: python3 tools/run-tests.py --orphans
+
       # The project's repositories are family.json's, and the appliance models website/data/devices.json's:
       # every list that names them here - the Plugins tab, the problem reporter's parts, the relay, About,
       # the README's and the site's forms, the site's Worker and pages, the issue forms' Appliance lists,
@@ -245,6 +252,11 @@ jobs:
       - name: The fast path's watcher
         run: python3 tools/test-fastpath.py
 
+      # The fast path's share of the frames that arrived on the front ports, from each driver's counters
+      # in a made-up sysctl tree. tools/test-fastpath-share.py.
+      - name: The fast path's share
+        run: python3 tools/test-fastpath-share.py
+
       # recover.sh on both families with stand-ins for the driver, the coprocessor and OPNsense: a reload
       # of the interfaces that did not finish is a recovery not done, where it was counted done on the
       # heartbeat alone; and on the XGS 3300 a detach the driver refuses for a moment is asked again, six
@@ -294,6 +306,12 @@ jobs:
       # What Suricata does at its own limits, read from suricata.yaml and the files it includes, for XGS: Settings.
       - name: Suricata's exception policy as Settings shows it
         run: python3 tools/test-exception-policy.py
+
+      # The inspector's knob when nothing reads oxips0: drop only with the setting on and the Intrusion
+      # Detection on in IPS mode, pass any other time, so a new install drops nothing.
+      # tools/test-failclose.py.
+      - name: Drop when the inspection stops
+        run: python3 tools/test-failclose.py
 
       # And which connections in hardware either cut drops on the coprocessor first, from each
       # driver's own table: a connection matched wrongly is one dropped for nothing. Each verdict
@@ -431,6 +449,12 @@ jobs:
         run: |
           command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
           python3 tools/test-about.py
+
+      # The signed module library as fetch-prebuilt.py takes it, with a key made for the test: a set only
+      # when the list's signature, the archive's digest, the sources' digest and every stamp check, and
+      # each of them wrong refused. tools/test-fetch-prebuilt.py.
+      - name: The module library's refusals
+        run: python3 tools/test-fetch-prebuilt.py
 
       # Every model's front ports, from scripts/xgs/models.py, against npuep.c's tables and the
       # XGS 3300's and XGS 136's panels that bringup.sh, portmap.py and assign.php fall back to; the
@@ -812,6 +836,13 @@ jobs:
           command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
           python3 tools/test-apply.py
 
+      # XGS: Overview's recommended settings: each the model's own default, and a saved value that
+      # differs listed with whether it waits for a reboot. tools/test-recommended.py.
+      - name: The recommended settings
+        run: |
+          command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
+          python3 tools/test-recommended.py
+
       # XGS: Certificate Import's reading of a certificate file into PEM (scripts/xgs/certimport.inc):
       # DER, PKCS#7 in DER and PEM, PKCS#12 in today's encryption and the old one, PEM with a key, and a
       # wrong password, an empty file and one that is no certificate. tools/test-certimport.py.
@@ -1124,6 +1155,16 @@ jobs:
           python3 tools/check-secrets-policy.py
           python3 tools/test-check-secrets-policy.py
 
+      # `make check`, the suite's one command, against a made-up checks.yml: only a plain tool line run,
+      # a clone or an install never; each test once, and once among the parts; a failure fails; no
+      # GIT_DIR reaches a test; and `make coverage` measuring a test's own Python child, a file no test
+      # runs at 0%, and the floor.
+      # tools/test-run-tests.py.
+      - name: make check runs what checks.yml runs
+        run: |
+          python3 -m pip install --quiet --require-hashes -r tools/requirements-coverage.txt
+          python3 tools/test-run-tests.py
+
       # Every page opens with the day it was last read, and docs/INDEX.md lists them all with it.
       # The catalogue is written from the pages alone, so a page added, or a date moved, without
       # running tools/docs-index.py shows up here - not a month later as a page nobody schedules.
@@ -1237,3 +1278,81 @@ jobs:
       # configuration above and to the release check. tools/test-dependency-alerts.py.
       - name: The dependency policy, its configuration and its release check agree
         run: python3 tools/test-dependency-alerts.py
+
+  # `make check` as a whole, measured. The steps above stay the readable list, one a test; these run the
+  # same tests through the one command anyone runs (GNUmakefile, tools/run-tests.py), so that command
+  # cannot drift from this file, and measure the Python as they go: statements and branches by
+  # coverage.py, every Python process a test starts included. Four parts at once, put together after.
+  suite:
+    name: make check, part ${{ matrix.part }} of 4
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ 1, 2, 3, 4 ]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: What the tests need
+        run: |
+          command -v php > /dev/null || {
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends php-cli > /dev/null
+          }
+          python3 -m pip install --quiet --require-hashes -r tools/requirements-coverage.txt
+          python3 -m pip install --quiet jinja2 pyyaml pyflakes
+
+      # The tests' own gate is the reporter job, each test plainly; a test that fails only here, under
+      # coverage.py's slower clock, fails this part too, and its data is still sent on. ARABIC_LATER as
+      # the privacy job's step sets it, so a page string whose Arabic may follow later on main or from a
+      # fork fails here no more than there.
+      - name: Part ${{ matrix.part }}, under coverage.py
+        env:
+          PART: ${{ matrix.part }}
+          ARABIC_LATER: >-
+            ${{ (github.event_name != 'pull_request' ||
+            github.event.pull_request.head.repo.full_name != github.repository) && '1' || '' }}
+        run: make coverage ARGS="--strict --shard ${PART}/4"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-${{ matrix.part }}
+          path: coverage/.coverage.*
+          include-hidden-files: true
+          retention-days: 7
+
+  coverage:
+    name: coverage
+    needs: suite
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: coverage-*
+          path: coverage
+          merge-multiple: true
+
+      # The floor sits under the total measured when this job was added: 57.7% of statements and branches
+      # together on 2026-12-11, away from CI, with test-switch-qos.py left out and one test failing there
+      # (docs/testing.md). It is raised by hand as tests are added, and never lowered.
+      # Each file's figures go into the run's summary, and the whole report, coverage.json, is kept with
+      # the run.
+      - name: Statements and branches, and the floor
+        run: |
+          python3 -m pip install --quiet --require-hashes -r tools/requirements-coverage.txt
+          python3 tools/run-tests.py --coverage coverage --report-only --fail-under 55
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage
+          path: coverage/coverage.json
+          retention-days: 30

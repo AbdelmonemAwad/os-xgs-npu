@@ -300,7 +300,9 @@ kernels again in the same FreeBSD VM, weekly and at every publication, and compa
 published archive; the published `fchemmc.ko` came out the same in two libraries built two days apart
 ([reproducible-build.md](reproducible-build.md)).
 
-**What does not hold, or is not measured:** `checks.yml` does not run `tools/test-fetch-prebuilt.py` yet;
+**What does not hold, or is not measured:** ~~`checks.yml` does not run `tools/test-fetch-prebuilt.py` yet;~~
+`checks.yml` runs `tools/test-fetch-prebuilt.py` since 2026-12-11, and `tools/run-tests.py --orphans`
+fails a test that no step runs ([testing.md](testing.md));
 the signature says the list was signed by the project's signing, not what GitHub's runner did while it
 built, so the modules are as sound as the runner and the OPNsense sources it fetched - a rebuild checks
 that member for member only, as the libraries published so far are not in the fixed form, and no one
