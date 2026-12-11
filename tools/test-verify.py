@@ -18,11 +18,14 @@ the boot hooks only OPNsense's boot runs are said not to apply and count for not
 module loaded from outside /boot/modules is judged by what runs, so an XGS 136 whose live checks all pass
 is not told it has no working front ports, as it was until the fix of issue 1229; a stopped fast path is
 not sent to OPNsense's remedy there. On OPNsense a hook or a module missing is the failure of the chain
-it always was.
+it always was. And the CPU temperature on plain FreeBSD: what loads amdtemp at boot is looked for in
+/boot/loader.conf, /boot/loader.conf.d, /boot/loader.conf.local and rc.conf's kld_list, and the owner is
+given kldload and sysrc, where OPNsense's configuration was read and its page named; on OPNsense its
+setting and loader.conf.local alone are looked at, as before.
 
     python3 tools/test-verify.py
 
-Regression tests for: #959, #1328
+Regression tests for: #959, #1328, #1331
 """
 import hashlib
 import json
@@ -75,7 +78,17 @@ STUBS = {
                'heartbeat.dead_ms) v="${FAKE_HB_DEAD_MS}" ;; heartbeat.since_answer_ms) v="${FAKE_HB_SINCE}" ;; '
                'gone) v="${FAKE_GONE}" ;; gone_at) v="${FAKE_GONE_AT}" ;; esac ;; esac; '
                '[ -n "$v" ] && { echo "$v"; exit 0; }; exit 1'),
-    'php': 'echo amdtemp',
+    # OPNsense's configuration as config.inc gives it (amdtemp unless the case says otherwise), and
+    # defaults.php's line; each run is written down, as plain FreeBSD has neither
+    'php': ('echo "php $*" >> "${FAKE_CALLS:-/dev/null}"; case "$*" in '
+            '*config.inc*) echo "${FAKE_THERMAL-amdtemp}" ;; '
+            '*defaults.php*) [ -n "${FAKE_DEFAULTS_SAID}" ] && echo "${FAKE_DEFAULTS_SAID}" ;; esac; exit 0'),
+    # FreeBSD's sysrc, asked for kld_list alone: /etc/rc.conf and then /etc/rc.conf.local under the
+    # test's root, sourced as sysrc sources rc_conf_files, and an unset kld_list its "unknown variable"
+    'sysrc': ('echo "sysrc $*" >> "${FAKE_CALLS:-/dev/null}"; [ "$*" = "-n kld_list" ] || exit 2; '
+              'for f in "${FAKE_ROOT}/etc/rc.conf" "${FAKE_ROOT}/etc/rc.conf.local"; do [ -f "$f" ] && . "$f"; done; '
+              '[ -n "${kld_list+set}" ] || { echo "sysrc: unknown variable \'kld_list\'" >&2; exit 1; }; '
+              'echo "${kld_list}"'),
     # the kernel in /boot read as kernel-follow.sh reads it; the test's stand-in kernel is a text file
     'strings': 'cat "$2" 2>/dev/null',
     # models.py answers for the model; anything else - subnets.py, the installation's records - is run
@@ -118,8 +131,11 @@ def run(tmp, **env):
         if os.path.exists(version):
             os.remove(version)
         env['FAKE_NOT_OPNSENSE'] = '1'
+    # what the stand-ins for php and sysrc were asked, this run's alone
+    open(os.path.join(tmp, 'calls'), 'w').close()
     e = dict(os.environ, PATH=stubs + os.pathsep + os.environ.get('PATH', ''), FAKE_UNAME_V=KERNEL,
-             FAKE_OCTEP_LOADED='1', FAKE_PORTS='1', FAKE_TEMP='1', REAL_PYTHON=sys.executable)
+             FAKE_OCTEP_LOADED='1', FAKE_PORTS='1', FAKE_TEMP='1', REAL_PYTHON=sys.executable,
+             FAKE_ROOT=root, FAKE_CALLS=os.path.join(tmp, 'calls'))
     e.update(env)
     out = subprocess.run(['sh', script], capture_output=True, text=True, env=e)
     return out.returncode, out.stdout
@@ -472,6 +488,136 @@ with tempfile.TemporaryDirectory() as tmp:
     check('plain FreeBSD, an XGS 136 whose coprocessor is taken as gone: the failure, and the same words',
           ("FAIL  the driver has taken the coprocessor as gone 5321 s after the host's boot (dev.npuep.0.gone)" in out,
            PLAIN_FIX in out, 'XGS: Settings' in out, PORTS_FAIL in out, rc), (True, True, False, True, 1))
+
+    # The CPU temperature on plain FreeBSD (issue 1229): there is no Thermal Sensors setting there and no
+    # config.inc, which were read all the same, and the owner was sent to OPNsense's page. What loads
+    # amdtemp at its boot is the loader, from amdtemp_load="YES" in /boot/loader.conf, a
+    # /boot/loader.conf.d/*.conf or /boot/loader.conf.local, the last one read deciding - or rc.conf's
+    # kld_list, as sysrc reads it. The hook taken out above is put back, so OPNsense's runs fail nothing.
+    with open(os.path.join(hooks, '06-npuctl'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('#!/bin/sh\n')
+    os.chmod(os.path.join(hooks, '06-npuctl'), 0o755)
+    boot, etc = os.path.join(ROOTDIR, 'boot'), os.path.join(ROOTDIR, 'etc')
+    os.makedirs(os.path.join(boot, 'loader.conf.d'))
+    os.makedirs(etc)
+    PLACES = (os.path.join(boot, 'loader.conf'), os.path.join(boot, 'loader.conf.d', 'amdtemp.conf'),
+              os.path.join(boot, 'loader.conf.local'), os.path.join(etc, 'rc.conf'), os.path.join(etc, 'rc.conf.local'))
+
+    def put(path, text):
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+
+    def clean():
+        for p in PLACES:
+            if os.path.exists(p):
+                os.remove(p)
+
+    def asked(name):
+        with open(os.path.join(tmp, 'calls'), encoding='utf-8') as f:
+            return [line for line in f.read().splitlines() if line.split(' ', 1)[0] == name]
+
+    NOWHERE = ("  note  nothing loads amdtemp at boot - not {0}/boot/loader.conf, {0}/boot/loader.conf.d, "
+               "{0}/boot/loader.conf.local, nor rc.conf's kld_list").format(ROOTDIR)
+    GONE = ' - the reading will be gone after a reboot\n'
+    LASTING = ('        to load it at every boot: sysrc kld_list+=amdtemp - or amdtemp_load="YES" in '
+               '%s/boot/loader.conf\n' % ROOTDIR)
+    SURVIVES = '  ok    amdtemp survives a reboot: %s loads it\n'
+    KLD_LIST = "  ok    amdtemp survives a reboot: rc.conf's kld_list loads it\n"
+    NO_TEMP = '  FAIL  no CPU temperature - load amdtemp (this is an AMD board; coretemp is the wrong driver)\n'
+
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('plain FreeBSD, nothing loading amdtemp at boot: worth a look, each place it was looked for named',
+          (NOWHERE + GONE in out, LASTING in out, rc, out.rstrip().endswith('The chain is intact.')),
+          (True, True, 0, True))
+    check('... and not OPNsense\'s page or defaults.php: php never run, sysrc asked for kld_list alone',
+          ('Thermal Sensors' in out, 'defaults.php' in out, asked('php'), asked('sysrc')),
+          (False, False, [], ['sysrc -n kld_list']))
+
+    put(PLACES[0], '# made by hand\namdtemp_load="YES"\n')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('plain FreeBSD, amdtemp_load="YES" in /boot/loader.conf: it survives a reboot',
+          (SURVIVES % (ROOTDIR + '/boot/loader.conf') in out, 'nothing loads amdtemp' in out, LASTING in out, rc),
+          (True, False, False, 0))
+    put(PLACES[2], 'amdtemp_load="NO"\n')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('... a "NO" in /boot/loader.conf.local, read after it: the last one read decides, nothing loads it',
+          (NOWHERE + GONE in out, 'survives a reboot' in out), (True, False))
+    # The loader keeps an empty quoted value, and a word, as they are, and loads only at "yes"; it passes
+    # over a line with more than a comment after its value (config.parse() in stand/lua/config.lua)
+    put(PLACES[2], 'amdtemp_load=""\n')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('... an empty amdtemp_load="" there instead: not "yes" either, nothing loads it',
+          (NOWHERE + GONE in out, 'survives a reboot' in out), (True, False))
+    put(PLACES[2], 'amdtemp_load="NO" by hand\n')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('... a line the loader passes over, more than a comment after its value: /boot/loader.conf loads it',
+          SURVIVES % (ROOTDIR + '/boot/loader.conf') in out, True)
+    os.remove(PLACES[2])
+    put(PLACES[1], 'amdtemp_load=1  # a word, not "yes"\n')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('... amdtemp_load=1 in a /boot/loader.conf.d/*.conf, read after it: nothing loads it',
+          (NOWHERE + GONE in out, 'survives a reboot' in out), (True, False))
+    clean()
+
+    put(PLACES[2], 'amdtemp_load="YES"\n')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('plain FreeBSD, amdtemp_load="YES" in /boot/loader.conf.local: it survives a reboot',
+          (SURVIVES % (ROOTDIR + '/boot/loader.conf.local') in out, 'nothing loads amdtemp' in out), (True, False))
+    clean()
+
+    put(PLACES[1], '  amdtemp_load = yes   # the loader reads a word as well as a quoted value, in either case\n')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('plain FreeBSD, amdtemp_load=yes in a /boot/loader.conf.d/*.conf: it survives a reboot',
+          SURVIVES % (ROOTDIR + '/boot/loader.conf.d/amdtemp.conf') in out, True)
+    clean()
+
+    put(PLACES[3], 'ifconfig_igb0="DHCP"\nkld_list="if_bridge amdtemp"\n')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('plain FreeBSD, amdtemp in rc.conf\'s kld_list: it survives a reboot',
+          (KLD_LIST in out, 'nothing loads amdtemp' in out, rc), (True, False, 0))
+    put(PLACES[3], 'kld_list="amdsmn"\n')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('... a kld_list without it: nothing loads it', (NOWHERE + GONE in out, KLD_LIST in out), (True, False))
+    put(PLACES[4], 'kld_list="${kld_list} /boot/kernel/amdtemp.ko"\n')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('... added to it in /etc/rc.conf.local, by its path: it survives a reboot', KLD_LIST in out, True)
+    clean()
+
+    rc, out = run(tmp, opnsense=False, **dict(XGS136, FAKE_TEMP='0'))
+    check('plain FreeBSD with no CPU temperature: under its failure, the command that loads it now',
+          (NO_TEMP + '        to load it now: kldload amdtemp\n' in out, out.count('  FAIL  '), PORTS_FAIL in out, rc),
+          (True, 1, False, 1))
+    check('... and nothing loading it at boot, with no reading said to be lost',
+          (NOWHERE + '\n' in out, LASTING in out), (True, True))
+
+    # On OPNsense all of it is as it was: its setting and loader.conf.local alone are looked at.
+    # /boot/loader.conf, which OPNsense writes again, and kld_list, which its boot does not read, count for
+    # nothing, and sysrc is not asked. /boot/loader.conf.d is not looked at on OPNsense either, as before.
+    rc, out = run(tmp, **XGS136)
+    check('OPNsense, its Thermal Sensors setting: as before',
+          ("  ok    amdtemp survives a reboot: OPNsense's Thermal Sensors setting loads it\n" in out,
+           asked('sysrc'), rc, out.rstrip().endswith('The chain is intact.')), (True, [], 0, True))
+    put(PLACES[2], 'amdtemp_load="YES"\n')
+    rc, out = run(tmp, FAKE_THERMAL='', **XGS136)
+    check('OPNsense, no setting, amdtemp_load in loader.conf.local: as before',
+          ('  ok    amdtemp survives a reboot: loader.conf.local loads it\n' in out, asked('sysrc')), (True, []))
+    clean()
+    put(PLACES[0], 'amdtemp_load="YES"\n')
+    put(PLACES[3], 'kld_list="amdtemp"\n')
+    SAID = ('thermal_hardware: set once already, and set to None on System: Settings: Miscellaneous - left as the '
+            'owner has it')
+    rc, out = run(tmp, FAKE_THERMAL='', FAKE_DEFAULTS_SAID=SAID, **XGS136)
+    check('OPNsense, no setting and nothing in loader.conf.local: worth a look, its page, defaults.php, as before',
+          ("  note  amdtemp is loaded by neither OPNsense's Thermal Sensors setting nor loader.conf.local - the reading "
+           "will be gone after a reboot\n        set it on System: Settings: Miscellaneous, Thermal Sensors, Hardware: "
+           "AMD K8, K10 and K11 CPU on-die thermal sensor, then Save\n        %s\n" % SAID) in out, True)
+    check('... /boot/loader.conf and kld_list not counted, sysrc not asked',
+          ('survives a reboot' in out, 'nothing loads amdtemp' in out, 'sysrc' in out, asked('sysrc')),
+          (False, False, False, []))
+    rc, out = run(tmp, FAKE_TEMP='0', **XGS136)
+    check('OPNsense with no CPU temperature: its failure as before, with no kldload line',
+          (NO_TEMP in out, 'kldload amdtemp' in out, PORTS_FAIL in out, rc), (True, False, False, 1))
+    clean()
 
 print('%d failure(s)' % failures)
 sys.exit(1 if failures else 0)
