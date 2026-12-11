@@ -43,7 +43,7 @@ COPROCESSOR = re.compile(r'^(oxp|npup)[0-9]+$')
 # What is not a port of the host itself: the coprocessor's ports, its management links and the
 # inspector's interface, and the virtual ones. MGMT on an XGS 3300 (igb0) is what is left.
 NOT_HOST = re.compile(r'^(oxp|npup|oxips|mvmgmt|oxmgmt|bridge|vlan|lagg|lo|enc|pflog|pfsync|tun|tap|ovpn|'
-                      r'wg|gif|gre|ipsec|stf|carp)')
+                      r'wg|gif|gre|ipsec|stf|carp|epair)')
 # The coprocessor's management link, this host's end: never bridged (docs/npuep/mvmgmt-in-opnsense.md).
 MGMT_LINK = re.compile(r'^(mvmgmt|oxmgmt)[0-9]+$')
 

@@ -187,5 +187,17 @@ check('subnets.py --mgmt says it', lines,
       ['igb1 is in a bridge with ports of the coprocessor: bridge1',
        'igb0 shares a subnet with ports of the coprocessor: vlan0.10'])
 
+# A jail's epair in a bridge with the coprocessor's ports is no host port (issue 1229): it is not MGMT.
+jail = subnets.bridges(BRIDGES_TEXT.replace('\tmember: oxp0', '\tmember: epair0a flags=143<LEARNING>\n'
+                                            '\tmember: oxp0'))
+check('a jail\'s epair in a bridge with the coprocessor\'s ports is not MGMT',
+      [(m['device'], m['how']) for m in subnets.mgmt_mixed([], jail, NAMES)], [])
+# The same epair with an address in a subnet a coprocessor port uses: the subnet check reads NOT_HOST too,
+# so it is no host port there either. The host's own igb0 in that subnet is still said (the case above).
+jail_net = [('oxp0', subnets.ipaddress.ip_interface('198.51.100.1/24')),
+            ('epair0a', subnets.ipaddress.ip_interface('198.51.100.2/24'))]
+check('a jail\'s epair in a subnet of the coprocessor\'s port is not MGMT',
+      subnets.mgmt_mixed(subnets.overlaps(jail_net, {}, NAMES), {}, NAMES, {}), [])
+
 print('all passed' if failures == 0 else '%d failed' % failures)
 sys.exit(1 if failures else 0)
