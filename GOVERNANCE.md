@@ -74,11 +74,15 @@ says. As far as this repository and its pages show, each is held by the develope
 |---|---|---|
 | administration of the GitHub repositories: this one, and the plugins' and the image builder's that [family.json](family.json) lists | the developer | The collaborators of each of them, read on 2026-12-10, are the developer alone. |
 | the release signing key | the developer | Kept as an encrypted CI secret, never in a repository. Its public half is in [release-keys](src/opnsense/scripts/xgs/release-keys/). |
-| the tokens the workflows use | the developer | Encrypted secrets of the repositories that use them ([RELEASING.md](RELEASING.md), [website/README.md](website/README.md)). |
+| the tokens the workflows use | the developer | Encrypted secrets of the repositories that use them ([RELEASING.md](RELEASING.md), [website/README.md](website/README.md), [docs/secrets.md](docs/secrets.md)). |
 | the npuforge.org domain, and the hosting of the site and its Worker | the developer | The site is built from `website/` and deployed as [website/README.md](website/README.md) says; no secret is in the repository. |
 | the problem-report relay, and its GitHub App key | the developer | The key is the relay's secret alone, and can only read and write issues ([relay/README.md](relay/README.md)). |
 | the private reports of vulnerabilities | the developer | GitHub's private reporting, and the address in [SECURITY.md](SECURITY.md). |
 | the private place where unfinished work is kept until its pull request | the developer | Private, and reached by the developer alone. |
+
+Every secret among them - the key, the tokens, the relay's and the site's - is named in
+[docs/secrets.md](docs/secrets.md), with what it is for, where it is kept, what it can reach, when it is
+replaced, and what is done when one may have been exposed. No secret is in a repository.
 
 ## Giving someone more access
 
@@ -89,7 +93,8 @@ given more - triage or write access to a repository, or any resource in that tab
 - **Their identity and their history are reviewed first**: who they are, and what they have
   contributed, reviewed and reported here.
 - **They get the least access their role needs**: only the repositories and resources it needs, at the
-  lowest level that does the work.
+  lowest level that does the work. No secret is shared with them; one they need is made for them
+  ([docs/secrets.md](docs/secrets.md)).
 - **Their access is reviewed when their role changes**, and taken back when it is no longer needed.
 - This page's tables say so in the same change.
 
@@ -114,6 +119,7 @@ gives, and the developer acts on it.
 | a change, what ran and what was seen | its pull request |
 | what each release carries | [CHANGELOG.md](CHANGELOG.md) |
 | how releases are made and signed | [RELEASING.md](RELEASING.md) |
+| the project's secrets: where each is kept, when it is replaced, what is done if one is exposed | [docs/secrets.md](docs/secrets.md) |
 | how to contribute, and the house rules | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | how to report a vulnerability | [SECURITY.md](SECURITY.md) |
 | what the project's security rests on, and what it does not cover | [docs/assurance-case.md](docs/assurance-case.md) |

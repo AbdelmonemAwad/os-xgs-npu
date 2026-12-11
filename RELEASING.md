@@ -95,7 +95,9 @@ The Updates page on every appliance offers it from then on - once it is signed: 
 `update.py` checks the signature (from the release after 0.1.0-alpha.14 on) does not offer a release
 until its three files are up, and installs only the archive its signed manifest names
 ([update.py](src/opnsense/scripts/xgs/update.py), SIGNED RELEASES). A new key is added the same way a
-fix is: in a release signed with a key the appliances already hold.
+fix is: in a release signed with a key the appliances already hold. The key, its passphrase and the
+tokens named here - where each is kept, when it is replaced, and what is done if one may have been
+exposed - are in [docs/secrets.md](docs/secrets.md).
 
 Each issue a pull request in the release says it fixes is told so, once, with a link to the release
 ([tools/release-notice.py](tools/release-notice.py), run by `released.yml` once it is published). A pull request says it

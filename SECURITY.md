@@ -40,7 +40,9 @@ use current, and code scanning reads the code on every pull request. Dependabot 
 dependency a published advisory names, dependency review refuses a pull request that brings in a known
 vulnerability or a licence off the project's list, and a release waits while a finding past the
 policy's threshold is open: the [dependency policy](docs/dependency-policy.md) says what the
-dependencies are, how soon each finding is fixed, and which licences are taken. The
+dependencies are, how soon each finding is fixed, and which licences are taken. How the project's
+secrets are kept, used and replaced, and what is done when one may have been exposed, is in
+[docs/secrets.md](docs/secrets.md). The
 [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/AbdelmonemAwad/os-xgs-npu) grades
 how the repository is kept - weekly, and at every change to `main` - and its findings are on the
 Security tab beside code scanning's.
@@ -69,6 +71,8 @@ decides, who does what and who holds what, is in [GOVERNANCE.md](GOVERNANCE.md).
 - **The problem reporter sends text off the appliance.** Anything it sends that names the machine or
   its networks - an address, a MAC, a serial number, a host name - is a privacy defect: report it here
   as well. What it looks at and what it removes: [docs/problem-reports.md](docs/problem-reports.md).
+- **A secret of the project's, found anywhere** - a token, a key - is a vulnerability: report it here,
+  privately, and not in an issue. It is replaced before anything else ([docs/secrets.md](docs/secrets.md)).
 - **Never send a configuration backup.** It holds keys and passwords. The support bundle on XGS
   Coprocessor: Problem Reports is made without it and cleaned before it is written.
 
