@@ -849,6 +849,15 @@ jobs:
       - name: The eMMC driver for the XGS 87
         run: python3 tools/test-fchemmc.py
 
+      # A published build made again and compared (docs/reproducible-build.md): a made-up release - a
+      # tagged repository, its archive, its release.json signed with a test key - reproduced, and an
+      # archive, a manifest or a signature changed by one byte refused; the module archive's fixed form
+      # accepted and each way out of it refused; an archive made again compared with a library's entry,
+      # member by member; a signed library planned and an unsigned one refused; no driver reading the
+      # build time; and reproduce.yml building in kernel-modules.yml's VM. tools/test-reproduce.py.
+      - name: A published build made again
+        run: python3 tools/test-reproduce.py
+
       # The XGS 87's eMMC as the system disk: system-disk.sh following the root filesystem down to its
       # disk; the kernel follower and the upgrade hook on a made-up /boot, each run asked what the loader
       # would load for the kernel the next boot takes - after an update, at a reboot, at an upgrade with

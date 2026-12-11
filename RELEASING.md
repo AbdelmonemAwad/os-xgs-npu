@@ -91,6 +91,14 @@ done, and the number stays alpha until the owner says otherwise.
    of the key's DER form): `13ed7f86a4a7669bdaee666d01894443e151da4051c1f500cb6406d7888fd33b` since
    2026-11-07.
 
+   Anyone can make a release's archive again and compare it with its `release.json`:
+   `python3 tools/reproduce.py release <tag>` fetches the tag, runs the same `git archive`, writes
+   `release.json` again and checks its signature, and `.github/workflows/reproduce.yml` does it at
+   every publication and every week. Each kernel's set of the module library can be built again the
+   same way with `tools/build-module-set.sh`, which packs it in a fixed form - ustar, root:wheel,
+   every member's time the release commit's, a fixed order, `gzip -n` - though kernel-modules.yml does
+   not use it yet; [docs/reproducible-build.md](docs/reproducible-build.md) says how, and what holds.
+
 The Updates page on every appliance offers it from then on - once it is signed: an appliance whose
 `update.py` checks the signature (from the release after 0.1.0-alpha.14 on) does not offer a release
 until its three files are up, and installs only the archive its signed manifest names
