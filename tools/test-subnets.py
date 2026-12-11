@@ -194,8 +194,8 @@ check('a jail\'s epair in a bridge with the coprocessor\'s ports is not MGMT',
       [(m['device'], m['how']) for m in subnets.mgmt_mixed([], jail, NAMES)], [])
 # The same epair with an address in a subnet a coprocessor port uses: the subnet check reads NOT_HOST too,
 # so it is no host port there either. The host's own igb0 in that subnet is still said (the case above).
-jail_net = [('oxp0', subnets.ipaddress.ip_interface('10.1.1.1/24')),
-            ('epair0a', subnets.ipaddress.ip_interface('10.1.1.2/24'))]
+jail_net = [('oxp0', subnets.ipaddress.ip_interface('198.51.100.1/24')),
+            ('epair0a', subnets.ipaddress.ip_interface('198.51.100.2/24'))]
 check('a jail\'s epair in a subnet of the coprocessor\'s port is not MGMT',
       subnets.mgmt_mixed(subnets.overlaps(jail_net, {}, NAMES), {}, NAMES, {}), [])
 
