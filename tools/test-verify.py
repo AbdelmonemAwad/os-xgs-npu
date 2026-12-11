@@ -25,11 +25,16 @@ OPNsense its setting and loader.conf.local alone are looked at, as before. And t
 section on a model with no management port, the ARMADA family's: with no port of the host's own beside
 the coprocessor's, no MGMT spoken of - where until 2026-12-11 the section still spoke of one (issue
 1229) -, why said once for information, and the management link in a bridge still said; a port the host
-was given, a USB adapter made MGMT, still checked as MGMT is; every other model as before.
+was given, a USB adapter made MGMT, still checked as MGMT is; every other model as before. And which
+copy of the script ran, in its first section - the release recorded for the installed copy while it is
+as its install wrote it, a git checkout's commit, read without writing to the checkout, or unknown -
+and, where neither install.sh's records nor its driver's boot hooks are, a driver called one built and
+loaded by hand or left loaded by uninstall.sh, with no installation from before the records and no XGS:
+Updates named (issue 1229).
 
     python3 tools/test-verify.py
 
-Regression tests for: #959, #1328, #1329, #1331
+Regression tests for: #959, #1328, #1329, #1330, #1331
 """
 import hashlib
 import json
@@ -111,7 +116,9 @@ def check(name, got, want):
     print('%s %s%s' % ('ok  ' if ok else 'FAIL', name, '' if ok else ' - got %r, want %r' % (got, want)))
 
 
-def run(tmp, **env):
+def run(tmp, at=None, **env):
+    """The script with its paths moved under tmp, written to tmp/verify.sh - or to at: the installed copy's
+    place, or a git checkout's install/ - and run there."""
     stubs, root = os.path.join(tmp, 'bin'), os.path.join(tmp, 'root')
     with open(VERIFY, encoding='utf-8') as f:
         text = f.read()
@@ -122,7 +129,7 @@ def run(tmp, **env):
                      ('/usr/local/etc/', root + '/usr/local/etc/'), ('/var/log/', root + '/var/log/'),
                      ('/usr/local/share/', root + '/usr/local/share/'), ('/var/db/', root + '/var/db/')):
         text = text.replace(path, to)
-    script = os.path.join(tmp, 'verify.sh')
+    script = at or os.path.join(tmp, 'verify.sh')
     with open(script, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
     with open(os.path.join(root, 'boot', 'modules', 'octep.ko.kernel'), 'w', encoding='utf-8') as f:
@@ -364,8 +371,41 @@ with tempfile.TemporaryDirectory() as tmp:
           (True, True, False, False))
     open(sub, 'w').close()
 
+    # Where install.sh's installation is not - none of its records, none of its driver's boot hooks - install.sh
+    # never ran, or uninstall.sh took it away and left the driver loaded; a driver then was built and loaded by
+    # hand, or is the one uninstalled, and that is said once. Until 2026-12-11 a module built by hand on plain
+    # FreeBSD was told it came from an installation from before installs kept records, and was sent to XGS:
+    # Updates, a page only OPNsense has (issue 1229).
+    HAND = ('note  no record of the release installed, of an update or of the files installed, and no boot hook '
+            'install.sh writes for the driver: install.sh never ran here, or uninstall.sh took it away. A driver '
+            'loaded now was built and loaded by hand, which keeps no record, or stays loaded from before the '
+            'uninstall')
+    rc, out = run(tmp)
+    check('nothing of install.sh here: said once, as a driver built and loaded by hand or left by uninstall.sh',
+          (HAND in out, out.count('no record of the release installed'), 'no list of the files' in out),
+          (True, 1, False))
+    check('... neither an installation from before the records nor the Updates page named',
+          ('an installation from before' in out, 'XGS: Updates' in out), (False, False))
+    check('... worth a look, not a failure', (rc, out.rstrip().endswith('The chain is intact.')), (0, True))
+    early = os.path.join(tmp, 'root', 'usr', 'local', 'etc', 'rc.syshook.d', 'early')
+    os.makedirs(early)
+    open(os.path.join(early, '20-foreign'), 'w').close()
+    rc, out = run(tmp)
+    check('... a boot hook that is not one of install.sh\'s for the driver: still said', HAND in out, True)
+    os.remove(os.path.join(early, '20-foreign'))
+
     # This project's installation (the review's U13): nothing recorded at all, then a record of each -
-    # the release installed, the last update, the digests of what the installer wrote.
+    # the release installed, the last update, the digests of what the installer wrote. An installation from
+    # before the records still has the boot hook every install.sh wrote, and is told so - each name an
+    # install.sh has given it, the ARMADA family's and the OCTEON TX family's.
+    for hook in ('01-npuctl', '02-npuep', '06-npuctl', '07-npuep', '08-octep'):
+        open(os.path.join(early, hook), 'w').close()
+        rc, out = run(tmp)
+        check('no records, install.sh\'s boot hook %s alone: an installation from before the records' % hook,
+              ('note  no record of the release installed: an installation from before installs kept one' in out,
+               HAND in out), (True, False))
+        os.remove(os.path.join(early, hook))
+    open(os.path.join(early, '08-octep'), 'w').close()
     rc, out = run(tmp)
     check('no records: each said to be missing',
           ('note  no record of the release installed' in out,
@@ -455,6 +495,141 @@ with tempfile.TemporaryDirectory() as tmp:
     check('... and the one as it was not named', '          ' + octep + '\n' in out, False)
     check('... worth a look, not a failure', (rc, out.rstrip().endswith('The chain is intact.')), (0, True))
 
+    # A record of install.sh with its boot hook taken away is still install.sh's, not a driver built by hand -
+    # each of the three records, alone.
+    os.remove(os.path.join(early, '08-octep'))
+    rc, out = run(tmp, FAKE_BOOTED=str(BOOTED))
+    check('a record of install.sh and no boot hook: the record, not a driver built by hand',
+          ('  installed: v0.1.0-alpha.14 - commit 1eca2ab3c4d5' in out, HAND in out), (True, False))
+    kept = {}
+    for p in (os.path.join(share, 'installed.json'), os.path.join(share, 'manifest.sha256'),
+              os.path.join(update, 'apply.json')):
+        with open(p, 'rb') as f:
+            kept[p] = f.read()
+    for p in kept:
+        for q in kept:
+            if os.path.exists(q):
+                os.remove(q)
+        with open(p, 'wb') as f:
+            f.write(kept[p])
+        rc, out = run(tmp, FAKE_BOOTED=str(BOOTED))
+        check('... %s alone, no boot hook: not a driver built by hand' % os.path.basename(p), HAND in out, False)
+    for p, body in kept.items():
+        with open(p, 'wb') as f:
+            f.write(body)
+    open(os.path.join(early, '08-octep'), 'w').close()
+
+    # Which copy of the script ran, in its first section, read each time from where the copy came from
+    # (issue 1229: the output pasted into issue 1227 came from an older copy, and nothing in it said so).
+    def version(out):
+        said = [line[len('  verify.sh: '):] for line in out.splitlines() if line.startswith('  verify.sh: ')]
+        return said[0] if len(said) == 1 else said
+
+    rc, out = run(tmp)
+    check('a copy that is neither installed nor in a checkout: unknown, in the first section',
+          (version(out), out.find('== the appliance ==') < out.find('  verify.sh: ') < out.find('== this project')),
+          ('unknown - neither the installed copy nor in a git checkout', True))
+
+    # The installed copy: the release install.sh recorded, while the copy is as that install wrote it and
+    # the manifest is not newer than the record.
+    copy = os.path.join(tmp, 'root', 'usr', 'local', 'opnsense', 'scripts', 'npuctl', 'verify.sh')
+    os.makedirs(os.path.dirname(copy))
+    listed = os.path.join(share, 'manifest.sha256')
+    INSTALLED_AT = int(time.time())
+    record('installed.json', {'commit': COMMIT, 'date': '2026-11-06T09:00:00Z', 'source': 'update',
+                              'release': 'v0.1.0-alpha.14', 'installed_at': INSTALLED_AT})
+    run(tmp, at=copy)
+    manifest(sub, copy)
+    os.utime(listed, (INSTALLED_AT - 1, INSTALLED_AT - 1))
+    rc, out = run(tmp, at=copy)
+    INSTALLED_COPY = ('v0.1.0-alpha.14 - commit 1eca2ab3c4d5, dated 2026-11-06T09:00:00Z (the installed copy, as '
+                      'that install wrote it)')
+    check('the installed copy as its install wrote it: the release recorded', version(out), INSTALLED_COPY)
+    # install.sh writes the record right after the manifest, most often in the same second
+    os.utime(listed, (INSTALLED_AT, INSTALLED_AT))
+    rc, out = run(tmp, at=copy)
+    check('... the manifest of the record\'s own second: the release recorded', version(out), INSTALLED_COPY)
+    os.utime(listed, (INSTALLED_AT + 300, INSTALLED_AT + 300))
+    rc, out = run(tmp, at=copy)
+    check('... the manifest newer than the record - an install whose build failed: unknown, and why',
+          version(out), 'unknown - the installed copy, written by an install that recorded no release: the record '
+          'is of v0.1.0-alpha.14, installed before it')
+    with open(listed, 'w', encoding='utf-8') as f:
+        f.write('%s %s\n' % ('0' * 64, copy))
+    os.utime(listed, (INSTALLED_AT - 1, INSTALLED_AT - 1))
+    rc, out = run(tmp, at=copy)
+    check('... changed since its install wrote it: unknown',
+          version(out), 'unknown - the installed copy, changed since install.sh wrote it')
+    manifest(sub)
+    os.utime(listed, (INSTALLED_AT - 1, INSTALLED_AT - 1))
+    rc, out = run(tmp, at=copy)
+    check('... not in the manifest: unknown', version(out),
+          'unknown - the installed copy, which the list of the files install.sh wrote does not name')
+    os.remove(listed)
+    rc, out = run(tmp, at=copy)
+    check('... no manifest: unknown', version(out),
+          'unknown - the installed copy, and no list of the files install.sh wrote to hold it to')
+    os.remove(os.path.join(share, 'installed.json'))
+    rc, out = run(tmp, at=copy)
+    check('... no record: unknown', version(out), 'unknown - the installed copy, and no record of the release installed')
+
+    # A git checkout's install/: its commit, the release whose tag is on it, and whether the file changed since;
+    # GIT_DIR of the shell it runs from does not lead it to another repository.
+    GIT_ENV = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE')}
+
+    def git(cwd, *args):
+        return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.org', '-c', 'commit.gpgsign=false',
+                               '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false'] + list(args), cwd=cwd,
+                              env=GIT_ENV, check=True, capture_output=True, text=True).stdout.strip()
+
+    co = os.path.join(tmp, 'checkout')
+    in_co = os.path.join(co, 'install', 'verify.sh')
+    os.makedirs(os.path.dirname(in_co))
+    git(co, 'init', '-q')
+    rc, out = run(tmp, at=in_co)
+    UNREAD = 'unknown - in a git checkout that git here cannot read, or that does not hold this file'
+    check('a checkout with no commit yet: unknown', version(out), UNREAD)
+    with open(os.path.join(co, 'README'), 'w', encoding='utf-8') as f:
+        f.write('another file\n')
+    git(co, 'add', 'README')
+    git(co, 'commit', '-q', '-m', 'zero')
+    rc, out = run(tmp, at=in_co)
+    check('a checkout with a commit that does not hold the file: unknown', version(out), UNREAD)
+    git(co, 'add', 'install/verify.sh')
+    git(co, 'commit', '-q', '-m', 'one')
+    git(co, 'tag', 'v9.8.7')
+    rc, out = run(tmp, at=in_co, GIT_DIR=os.path.join(tmp, 'elsewhere'))
+    TAGGED = 'v9.8.7 - commit %s, dated %s (a git checkout)' % (
+        git(co, 'rev-parse', 'HEAD')[:12], git(co, 'log', '-1', '--format=%cI'))
+    check('a release\'s commit in a checkout, GIT_DIR set in the shell: its tag, commit and date', version(out),
+          TAGGED)
+    # a home directory's work tree, above the checkout, as a shell that keeps its own files in git has it
+    rc, out = run(tmp, at=in_co, GIT_WORK_TREE=tmp)
+    check('... GIT_WORK_TREE set in the shell to a directory above the checkout: the same', version(out), TAGGED)
+    with open(in_co, 'a', encoding='utf-8', newline='\n') as f:
+        f.write('# a line the next commit has and the copy run below has not\n')
+    git(co, 'commit', '-q', '-a', '-m', 'two')
+    rc, out = run(tmp, at=in_co)
+    check('a commit after it, the file changed since: not a release, and changed',
+          version(out), 'a commit, not a release - commit %s, dated %s (a git checkout; this file changed since that '
+          'commit)' % (git(co, 'rev-parse', 'HEAD')[:12], git(co, 'log', '-1', '--format=%cI')))
+    # The copy is written again before each run: its times move ten minutes from the ones the index holds, its
+    # text does not, and git diff would refresh the checkout's index - write it - where this script writes nothing.
+    then = time.time() - 600
+    os.utime(in_co, (then, then))
+    git(co, 'commit', '-q', '-a', '-m', 'three')
+    index = os.path.join(co, '.git', 'index')
+    with open(index, 'rb') as f:
+        before = f.read()
+    stamp = os.stat(index).st_mtime_ns
+    rc, out = run(tmp, at=in_co)
+    check('... and a commit with the file as it is: not a release, not changed',
+          version(out), 'a commit, not a release - commit %s, dated %s (a git checkout)'
+          % (git(co, 'rev-parse', 'HEAD')[:12], git(co, 'log', '-1', '--format=%cI')))
+    with open(index, 'rb') as f:
+        check('... the checkout\'s index not written', (f.read() == before, os.stat(index).st_mtime_ns == stamp),
+              (True, True))
+
     # Plain FreeBSD, with no OPNsense (issue 1229, the output in #1227): an XGS 136 with npuep built and
     # loaded by hand, its endpoint, its fourteen front ports, its interface table and the network agent's
     # count all as they should be. 06-npuctl and 07-npuep are OPNsense's boot hooks, which FreeBSD's own
@@ -491,7 +666,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # On OPNsense nothing changes: both hooks there, each checked; one missing, the failure of the chain it
     # always was.
-    os.makedirs(hooks)
+    os.makedirs(hooks, exist_ok=True)
     for name in ('06-npuctl', '07-npuep'):
         with open(os.path.join(hooks, name), 'w', encoding='utf-8', newline='\n') as f:
             f.write('#!/bin/sh\n')
