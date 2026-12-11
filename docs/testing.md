@@ -40,10 +40,10 @@ is run by nobody, as `tools/test-fetch-prebuilt.py` and three others were until 
 `suite` job runs `make coverage` in four parts at once, and the `coverage` job puts the parts together:
 the totals for `src/`, `tools/` and `website/` and each file's figures go into the run's summary,
 `coverage.json` is kept with the run for 30 days, and a Python total - statements and branches
-together - under 55% fails it. The floor sits under the 57.7% measured on 2026-12-11 (below); it is
-raised by hand as tests are added, and never lowered. The tests' own gate is still the `reporter` job
-and the others, each test run plainly: a test with a timing in it can fail under coverage.py's slower
-clock alone.
+together - under 55% fails it. The floor sits under the 65.1% this job measured on `main` on
+2026-12-11 (below); it is raised by hand as tests are added, and never lowered. The tests' own gate is
+still the `reporter` job and the others, each test run plainly: a test with a timing in it can fail
+under coverage.py's slower clock alone.
 
 ## What the tests reach
 
@@ -65,9 +65,17 @@ under any test; a branch once each way it can go has been taken.
 | C, kernel drivers (`contrib/npuep`, `contrib/octep`, `contrib/fchemmc`) | 37,590 | none: no test runs them away from an appliance | 0% | 0% |
 | C, userland and coprocessor | 1,204 | none yet | 0% | 0% |
 
-Python as a whole: 58.7% of statements (11,984 of 20,431), 55.4% of branches (4,437 of 8,004), 57.7%
-of the two together; `src/` alone 6,754 of 10,769 statements and 2,250 of 3,868 branches. Only Python
-is measured on every pull request; the PHP, JavaScript and shell figures were taken once, by hand.
+Python as a whole, by hand: 58.7% of statements (11,984 of 20,431), 55.4% of branches (4,437 of
+8,004), 57.7% of the two together; `src/` alone 6,754 of 10,769 statements and 2,250 of 3,868
+branches. Only Python is measured on every pull request; the PHP, JavaScript and shell figures were
+taken once, by hand.
+
+On GitHub's runner the same day, the `coverage` job of `main`'s run on d08fc56c - every step run,
+none skipped, none failed - measured more: 65.9% of 23,336 statements, 63.2% of 9,348 branches, 65.1%
+of the two together; `src/` 70.9% of 10,769 statements and 68.5% of 3,868 branches, `tools/` 76.0% of
+10,169 and 71.7% of 4,548, `website/` 0.4%. That is the figure the floor above is set against, and
+each run's summary gives the figure of its day. The table keeps the figures taken by hand, beside the
+other languages measured with them.
 
 The kernel drivers are about half of the code, and none of it runs on GitHub's runner: they run in a
 FreeBSD kernel, against an NPU's coprocessor. So no measurement of the whole project reaches 80% today -

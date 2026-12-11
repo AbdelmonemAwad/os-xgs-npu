@@ -16,7 +16,7 @@
 | | page | pages | read every | reviewed | due |
 |--:|:---|--:|--:|:-:|:-:|
 | | <a name="kind-top"></a>**The hub and the pages beside it** &nbsp;<sub>`docs/`</sub> | **16** | **60 days** | | |
-| 1 | [The documentation](README.md) | | | 2026-10-18 | 2026-12-17 |
+| 1 | [The documentation](README.md) | | | 2026-12-11 | 2027-02-09 |
 | 2 | [How the pages are kept current](REVIEW.md) | | | 2026-11-05 | 2027-01-04 |
 | 3 | [Advisories checked against the appliances](advisories.md) | | | 2026-11-19 | 2027-01-18 |
 | 4 | [The assurance case](assurance-case.md) | | | 2026-12-10 | 2027-02-08 |
