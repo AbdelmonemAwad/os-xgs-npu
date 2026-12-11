@@ -31,7 +31,7 @@ PLACEHOLDER = "Copyright (c) 2026 the os-xgs-npu authors"
 # Which comment leader a file takes, by its name.
 C_LIKE = (".c", ".h")
 HASH = (".py", ".sh", ".yml", ".yaml", ".conf", ".mk", "Makefile")
-HASH_NAMES = ("Makefile",)
+HASH_NAMES = ("Makefile", "GNUmakefile")
 PHP = (".php", ".inc")
 VOLT = (".volt",)
 XML = (".xml",)

@@ -44,16 +44,23 @@ done, and the number stays alpha until the owner says otherwise.
 
 ## How
 
-1. Make sure every change since the last release is merged and its checks passed.
+1. Make sure every change since the last release is merged and its checks passed, and that no
+   dependency finding holds the release back: an alert on the Security tab of critical or high
+   severity, one open longer than its severity's time, or one dismissed, that
+   [docs/advisories.md](docs/advisories.md) does not record
+   ([docs/dependency-policy.md](docs/dependency-policy.md#before-a-release)).
 2. On a branch: `python3 tools/changelog.py --release 0.1.0-alpha.1.1` - this moves what the commits
    since the last tag say into a section of its own, dated today, under the right headings. Read it,
    and correct a line that says less than the change did. Below what it wrote, it names each line a
    later change of the same release may have made untrue - one that says it fixes the same issue, or
    names it - so that line is read against that change.
 3. Open a pull request titled `Release 0.1.0-alpha.1.1` with `CHANGELOG.md` and nothing else.
-4. Merge it once its checks pass. On that push the release workflow (`.github/workflows/release.yml`)
-   finds a version in `CHANGELOG.md` that has no tag yet, tags the merge commit `v0.1.0-alpha.1.1` and
-   makes the release a draft, with that version's section as its notes.
+4. Merge it once its checks pass - `dependencies` among them, which on this pull request reads the
+   repository's Dependabot alerts and fails while one holds the release back. On that push the
+   release workflow (`.github/workflows/release.yml`) finds a version in `CHANGELOG.md` that has no
+   tag yet, makes the release's software bill of materials and checks it
+   ([below](#the-bill-of-materials)), tags the merge commit `v0.1.0-alpha.1.1` and makes the release a
+   draft, with that version's section as its notes and the bill as its first file.
 5. It is signed and published. The release workflow starts the owner's private signing repository,
    `AbdelmonemAwad/os-xgs-npu-release-signing`, as soon as the draft is made - given
    `SIGNING_DISPATCH_TOKEN` here, a fine-grained token with Actions read and write on that repository
@@ -85,17 +92,83 @@ done, and the number stays alpha until the owner says otherwise.
    of the key's DER form): `13ed7f86a4a7669bdaee666d01894443e151da4051c1f500cb6406d7888fd33b` since
    2026-11-07.
 
+   Anyone can make a release's archive again and compare it with its `release.json`:
+   `python3 tools/reproduce.py release <tag>` fetches the tag, runs the same `git archive`, writes
+   `release.json` again and checks its signature, and `.github/workflows/reproduce.yml` does it at
+   every publication and every week. Each kernel's set of the module library can be built again the
+   same way with `tools/build-module-set.sh`, which packs it in a fixed form - ustar, root:wheel,
+   every member's time the release commit's, a fixed order, `gzip -n` - though kernel-modules.yml does
+   not use it yet; [docs/reproducible-build.md](docs/reproducible-build.md) says how, and what holds.
+
 The Updates page on every appliance offers it from then on - once it is signed: an appliance whose
 `update.py` checks the signature (from the release after 0.1.0-alpha.14 on) does not offer a release
 until its three files are up, and installs only the archive its signed manifest names
 ([update.py](src/opnsense/scripts/xgs/update.py), SIGNED RELEASES). A new key is added the same way a
-fix is: in a release signed with a key the appliances already hold.
+fix is: in a release signed with a key the appliances already hold. The key, its passphrase and the
+tokens named here - where each is kept, when it is replaced, and what is done if one may have been
+exposed - are in [docs/secrets.md](docs/secrets.md).
 
 Each issue a pull request in the release says it fixes is told so, once, with a link to the release
 ([tools/release-notice.py](tools/release-notice.py), run by `released.yml` once it is published). A pull request says it
 in a line of its own, `Fix for #N` - several as `Fix for #N, #M` - which GitHub does not take as an
 order to close, so the issue stays open until its reporter says the fix works; GitHub's `Fixes #N` is
 heard too, and closes it on merge. An issue only mentioned in passing is not told.
+
+## The bill of materials
+
+Since release.yml makes one (2026-12-11), every release carries its software bill of materials,
+`os-xgs-npu-<tag>.spdx.json`, in SPDX 2.3's JSON form; a release before that carries none. It is made from
+what the release holds - `git archive` of the commit the tag goes on, the tree the signing repository
+archives - and not from a checkout, by [tools/sbom.py](tools/sbom.py), with nothing but Python's standard
+library. It lists:
+
+- every file of the release's archive, with its SHA-1 and SHA-256, the licence identifier its header
+  names and every copyright line of its header - a file adapted from another project carries that
+  project's line too, as `contrib/fchemmc/fchemmc.c` carries FreeBSD's;
+- the plugin: the files `install/install.sh` copies from `src/` to `/usr/local`;
+- each kernel module - `npuep.ko`, `octep.ko`, `fchemmc.ko` - with the files it is built from and their
+  digest, the one the module library records for every archive and `fetch-prebuilt.py` checks on the
+  appliance;
+- every compiled file the archive carries - today the switch tool, `contrib/mvsw/mvsw`, an AArch64
+  executable - with the source of the same name beside it;
+- what the release relies on and was last verified against, as `compat.json` records it: OPNsense, which
+  the plugin depends on, and the sources of the kernel the modules are built against;
+- the prebuilt modules of the newest published module library that are built from the same driver
+  sources, each archive with the SHA-256 the library's signed list gives it - only when that list's
+  signature verifies with a key in `src/opnsense/scripts/xgs/release-keys/`. A release that changes the
+  drivers has none yet: its modules are built once it is published, into the next library.
+
+release.yml makes the bill before anything is tagged, reads it back against the archive
+(`tools/sbom.py check <bill> --ref <commit>`), and puts it up with the draft, so it is published with the
+release: one of the files GitHub's own attestation of the release names with their SHA-256, as
+`gh release verify <tag>` lists them, beside the three signed ones. A release whose bill cannot be made is
+not tagged. Every pull request makes one from its own tree
+and reads it back the same way (checks.yml, *The software bill of materials*), and `tools/test-sbom.py` holds
+the tool to what a bill names and to refusing one with any one thing wrong. Anyone can check a release's
+bill the same way:
+
+    gh release verify-asset <tag> os-xgs-npu-<tag>.spdx.json -R AbdelmonemAwad/os-xgs-npu
+    python3 tools/sbom.py check os-xgs-npu-<tag>.spdx.json --archive os-xgs-npu-<tag>.tar.gz
+
+Tried on 2026-12-11 against 0.2.0-alpha.3.1, before any release carried one: the bill made from its tag
+listed the 268 files of its published archive - the archive whose SHA-256 GitHub's attestation of the
+release names - each with the digests of its bytes there, and no other; the module library
+modules-20261207T161205Z's list verified with the release key, and the bill named its ten archives, all
+built from that release's driver sources; and the bill made on Windows and on Linux, with
+`SOURCE_DATE_EPOCH` set, was the same byte for byte.
+
+What it does not do yet, each a change only the developer can make:
+
+- **The release key does not sign the bill.** release.json does not name it, so GitHub's attestation of
+  the release alone vouches for it. Naming it there - its name and SHA-256 - is a change to the signing
+  repository's `sign.sh`. An appliance would read such a manifest as before: `update.py` checks the fields
+  it needs (`signed_manifest()`) and passes over any other.
+- **A module library carries no bill of its own.** `tools/sbom.py modules --library modules.json --built
+  built --out modules.spdx.json` makes one from the library's list and archives, each archive with every
+  file in it and the kernel it was built for, and `tools/sbom.py check modules.spdx.json --built built`
+  reads it back. kernel-modules.yml does not run it, and the signing repository refuses a library whose
+  draft holds a file its list does not name: putting it up takes a step in kernel-modules.yml's publish
+  job and that file let through in `sign.sh`.
 
 ## What keeps a fault from coming back
 

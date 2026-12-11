@@ -1,0 +1,228 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
+#
+name: reproduce
+
+# What was published, made again here and compared with it byte for byte (docs/reproducible-build.md):
+#
+#   - release: the newest published release's archive made again with `git archive`, as the signing
+#     makes it, held to the size and SHA-256 of its signed release.json; release.json written again
+#     from the tag and compared byte for byte; its signature checked with the release keys
+#     (tools/reproduce.py release);
+#   - plan, rebuild: the newest module library's kernels built again by tools/build-module-set.sh in
+#     the FreeBSD VM kernel-modules.yml builds in, from the driver sources of the release the library
+#     names, and compared with the published archives - archive for archive where the library is in
+#     the fixed form, member for member where it was published before it (tools/reproduce.py compare).
+#     A pull request that changes the recipe makes the newest kernel alone again;
+#   - report: on the schedule and at a publication, ONE issue, "A published build does not reproduce",
+#     opened or brought up to date when something differs, and closed when both the release and the
+#     library are the same again.
+#
+# It runs on every publication - a release of the driver and a library, both published by the signing
+# repository - every Monday, by hand with a tag, and on a pull request that changes the recipe. It
+# publishes nothing and signs nothing.
+
+on:
+  release:
+    types: [ published ]
+  schedule:
+    - cron: '37 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: A release (v...) or a module library (modules-...); empty for the newest of each
+        type: string
+        default: ''
+  pull_request:
+    paths:
+      - tools/build-module-set.sh
+      - tools/reproduce.py
+      - .github/workflows/kernel-modules.yml
+      - .github/workflows/reproduce.yml
+
+permissions:
+  contents: read
+
+env:
+  FREEBSD: '15.1'
+  # The fingerprint tools/build-module-set.sh prints as TOOLCHAIN=; empty until it is pinned from a run.
+  TOOLCHAIN: ''
+
+jobs:
+  release:
+    name: the release archive
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Make the release again and compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -eu
+          case "${TAG}" in v*) ;; *) TAG= ;; esac
+          status=0
+          python3 tools/reproduce.py release ${TAG:+"${TAG}"} > result-release.txt 2>&1 || status=$?
+          cat result-release.txt
+          exit "${status}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-release
+          path: result-release.txt
+
+  plan:
+    name: the module library to make again
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'modules-')
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      any: ${{ steps.plan.outputs.any }}
+      tag: ${{ steps.plan.outputs.tag }}
+      release: ${{ steps.plan.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Which kernels
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          NEWEST: ${{ github.event_name == 'pull_request' && '--newest-kernel' || '' }}
+        run: |
+          set -eu
+          case "${TAG}" in modules-*) ;; *) TAG= ;; esac
+          python3 tools/reproduce.py library ${TAG:+"${TAG}"} --plan plan.json --freebsd "${FREEBSD}" ${NEWEST}
+
+  rebuild:
+    needs: plan
+    if: needs.plan.outputs.any == 'yes'
+    name: ${{ matrix.archive }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The release's driver sources, as kernel-modules.yml takes them; the recipe the entry was built
+      # with, or this checkout's for a pull request and for a library published before the fixed form.
+      - name: The driver sources of ${{ needs.plan.outputs.release }}, and the recipe
+        env:
+          REF: ${{ needs.plan.outputs.release }}
+          RECIPE: ${{ github.event_name != 'pull_request' && matrix.recipe || '' }}
+          ENTRY_EPOCH: ${{ matrix.epoch }}
+        run: |
+          set -eu
+          printf '%s' "${REF}" | grep -Eq '^v[0-9][0-9A-Za-z.+-]{0,62}$' || { echo "not a release tag: ${REF}"; exit 1; }
+          git fetch --quiet --depth 1 origin "refs/tags/${REF}:refs/tags/${REF}"
+          rm -rf rebuild && mkdir -p rebuild
+          git archive "refs/tags/${REF}" contrib | tar -x -C rebuild
+          if [ -n "${RECIPE}" ]; then
+            printf '%s' "${RECIPE}" | grep -Eq '^[0-9a-f]{40}$' || { echo "not a commit: ${RECIPE}"; exit 1; }
+            git fetch --quiet --depth 1 origin "${RECIPE}"
+            git show "${RECIPE}:tools/build-module-set.sh" > rebuild/recipe.sh
+          else
+            cp tools/build-module-set.sh rebuild/recipe.sh
+          fi
+          epoch=${ENTRY_EPOCH:-$(git log -1 --format=%ct "refs/tags/${REF}^{commit}")}
+          printf '%s' "${epoch}" | grep -Eq '^[0-9]+$' || { echo "not an epoch: ${epoch}"; exit 1; }
+          echo "EPOCH=${epoch}" >> "$GITHUB_ENV"
+          echo "${REF}, epoch ${epoch}, recipe ${RECIPE:-from this checkout}"
+      - name: Build ${{ matrix.archive }} again
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        env:
+          SET_URL: ${{ matrix.url }}
+          KERNEL: ${{ matrix.kernel }}
+          ARCHIVE: ${{ matrix.archive }}
+        with:
+          release: ${{ matrix.freebsd }}
+          envs: 'SET_URL KERNEL ARCHIVE EPOCH TOOLCHAIN'
+          usesh: true
+          run: |
+            set -eu
+            sh rebuild/recipe.sh -k "${KERNEL}" -u "${SET_URL}" -c rebuild/contrib -e "${EPOCH}" \
+              ${TOOLCHAIN:+-t "${TOOLCHAIN}"} -o "$(pwd)/rebuild/${ARCHIVE}"
+      - name: Compare with the published ${{ matrix.archive }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          set -eu
+          status=0
+          python3 tools/reproduce.py compare --tag "${TAG}" --archive "rebuild/${ARCHIVE}" --epoch "${EPOCH}" \
+            --toolchain "${TOOLCHAIN}" > "result-${ARCHIVE}.txt" 2>&1 || status=$?
+          cat "result-${ARCHIVE}.txt"
+          exit "${status}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.archive }}
+          path: |
+            result-${{ matrix.archive }}.txt
+            rebuild/${{ matrix.archive }}
+          if-no-files-found: ignore
+
+  report:
+    needs: [ release, plan, rebuild ]
+    if: always() && github.event_name != 'pull_request'
+    name: one issue, kept current
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: results
+      - name: Open, bring up to date or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE: ${{ needs.release.result }}
+          PLAN: ${{ needs.plan.result }}
+          REBUILD: ${{ needs.rebuild.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          title="A published build does not reproduce"
+          existing=$(TITLE="${title}" gh issue list --state open --author app/github-actions --search "in:title \"${title}\"" --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          bad=no
+          for result in "${RELEASE}" "${PLAN}" "${REBUILD}"; do
+            case "${result}" in failure|cancelled) bad=yes ;; esac
+          done
+          if [ "${bad}" = no ]; then
+            # closed only when both sides were made again and matched
+            if [ -n "${existing}" ] && [ "${RELEASE}" = success ] && [ "${PLAN}" = success ]; then
+              gh issue close "${existing}" --comment "Made again on $(date -u +%F) and the same: ${RUN}"
+            fi
+            exit 0
+          fi
+          {
+            echo "What was published was made again on $(date -u +%F) and did not come out the same, or could not be made ([docs/reproducible-build.md](../blob/main/docs/reproducible-build.md)): ${RUN}"
+            echo
+            echo "the release archive: ${RELEASE}; the library's plan: ${PLAN}; its kernels: ${REBUILD}"
+            echo
+            find results -name 'result-*.txt' | sort | while read -r f; do
+              echo '```'
+              cat "${f}"
+              echo '```'
+            done
+          } > body.md
+          if [ -n "${existing}" ]; then
+            gh issue edit "${existing}" --body-file body.md
+          else
+            gh issue create --title "${title}" --body-file body.md
+          fi

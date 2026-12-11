@@ -27,6 +27,11 @@ never answers by address; nothing sent, nothing received, or too little sent; th
 heal off; nwa.mac_heal_quiet and its floor; nwa.mac_heal_test; a switch that refuses the address; and
 the bound of three, which a cure does not give back and a carrier up does.
 
+And #1222: a carrier up names the port's same address again, counted in nwa.mac_carrier_retells; it is
+not logged as another address or counted in nwa.mac_retells, which restarted the fastpath's programming.
+
+Regression tests for: #1292, #1222
+
 NPUNWA_C names another npunwa.c to cut from - main's, to see a case fail there.
 
 What is not had here: a build against FreeBSD's headers and the rest of the driver (that is done on an
@@ -481,6 +486,9 @@ class MacHeal(unittest.TestCase):
         self.assertEqual(r.macs_of(F1), [(0, 'right'), (1, 'right')])
         self.assertEqual(r.macs_of(PORT3), [(0, 'right'), (0, 'right')])
         self.assertEqual(r.end['carrier_retells'], 2)
+        # #1222: the same address named again at a carrier up is not another address
+        self.assertEqual(r.end['retells'], 0)
+        self.assertFalse([t for t, text in r.logs if 'has another address' in text], r.logs)
         self.assertEqual(r.macs_of(4), [(0, 'right')])
         self.assertNotIn(4, [p for _, p, _ in r.links])
 

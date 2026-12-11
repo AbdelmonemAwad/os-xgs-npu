@@ -67,6 +67,11 @@ jobs:
       - name: The badges' fresh copy, or the last good one (website/test-badges.py)
         run: .venv/bin/python website/test-badges.py
 
+      # A sitemap for each language, each listing that language's pages with their alternates, and
+      # robots.txt naming every one (#566).
+      - name: A sitemap for each language (website/test-sitemap.py)
+        run: .venv/bin/python website/test-sitemap.py
+
       # Each problem report's kind from its labels in whatever order GitHub lists them, and a port
       # check's verdict on its model's page (#686, #812: since 2026-12-07).
       - name: The problem reports on the models' pages (website/test-problem-reports.py)

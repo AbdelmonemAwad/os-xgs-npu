@@ -92,7 +92,7 @@ jobs:
       # offset unchecked can carry the offset past the buffer and make the next call's length wrap: a
       # write past the end, in the kernel. CodeQL found four such texts on 2026-11-01. The drivers build
       # every text with NPU_APPEND (npuep.h) or check the return before adding it (octep), and this
-      # refuses the old way back.
+      # refuses the old way back. Regression tests for: #960
       - name: No snprintf return added unchecked
         run: |
           if grep -n -E '(\+=|-=)[[:space:]]*v?snprintf[[:space:]]*\(' contrib/*/*.c; then
@@ -112,6 +112,13 @@ jobs:
       # by hand: the coprocessor's console logger was, for two days, on the lab's and no one else's.
       - name: Every file under src/ is installed and uninstalled
         run: python3 tools/check-install-lists.py
+
+      # A test with no step here is run by nobody: tools/test-fetch-prebuilt.py, the signed module
+      # library's refusals, had none from the day it was written (docs/assurance-case.md said so), and
+      # three others with it. checks.yml is the one list `make check` reads (tools/run-tests.py), so a
+      # test this misses is missed by both. tools/run-tests.py --orphans.
+      - name: Every test has its step
+        run: python3 tools/run-tests.py --orphans
 
       # The project's repositories are family.json's, and the appliance models website/data/devices.json's:
       # every list that names them here - the Plugins tab, the problem reporter's parts, the relay, About,
@@ -216,6 +223,16 @@ jobs:
       - name: What the install copied, and what the one before it left
         run: python3 tools/test-manifest.py
 
+      # install.sh and uninstall.sh staged with DESTDIR, run whole for each family in a made-up root
+      # that holds every path the two scripts name: every file written under DESTDIR, the machine left
+      # as it was and nothing run on it - no service, configctl, php, module or hardware - the manifest
+      # naming each file as it lies on the appliance, and the steps left for the appliance said at the
+      # end; the C tools built with CC, CPPFLAGS, CFLAGS and LDFLAGS in that order, `cc -O` where none
+      # is given, and never run; a staged install taken away again; and an install with DESTDIR unset,
+      # empty or / still the one on this machine, asking for root. tools/test-destdir.py.
+      - name: A staged install, and the compiler's variables
+        run: python3 tools/test-destdir.py
+
       # bringup.sh with the driver's answers made up: a coprocessor an earlier load of the driver
       # handshook with is said so at once and offered nothing, where it was waited out for a minute and
       # said not to answer; an ordinary one is offered after the warm-up, the rings armed first. And the
@@ -234,6 +251,11 @@ jobs:
       # after the minutes the setting names, never more than three a day. tools/test-fastpath.py.
       - name: The fast path's watcher
         run: python3 tools/test-fastpath.py
+
+      # The fast path's share of the frames that arrived on the front ports, from each driver's counters
+      # in a made-up sysctl tree. tools/test-fastpath-share.py.
+      - name: The fast path's share
+        run: python3 tools/test-fastpath-share.py
 
       # recover.sh on both families with stand-ins for the driver, the coprocessor and OPNsense: a reload
       # of the interfaces that did not finish is a recovery not done, where it was counted done on the
@@ -284,6 +306,12 @@ jobs:
       # What Suricata does at its own limits, read from suricata.yaml and the files it includes, for XGS: Settings.
       - name: Suricata's exception policy as Settings shows it
         run: python3 tools/test-exception-policy.py
+
+      # The inspector's knob when nothing reads oxips0: drop only with the setting on and the Intrusion
+      # Detection on in IPS mode, pass any other time, so a new install drops nothing.
+      # tools/test-failclose.py.
+      - name: Drop when the inspection stops
+        run: python3 tools/test-failclose.py
 
       # And which connections in hardware either cut drops on the coprocessor first, from each
       # driver's own table: a connection matched wrongly is one dropped for nothing. Each verdict
@@ -342,6 +370,43 @@ jobs:
       - name: A front port deaf to its own address on the ARMADA
         run: python3 tools/test-mac-heal.py
 
+      # The next hop each driver gives the coprocessor: npunhop.c's and octep_nhop.c's resolvers cut
+      # out and compiled with stand-ins, every warning fatal - only the neighbour's address in dmac,
+      # the port's own iface and smac (#486), and no next hop through a tunnel's or a PPP link's
+      # interface (#800). tools/test-nhop.py.
+      - name: The drivers' next hops
+        run: python3 tools/test-nhop.py
+
+      # SA_ADD laid out by the vendor version: sfosnum.h compiled and its table read, and each driver
+      # sending the version's length, refusing a version it has no layout for (#760). tools/test-sa-add-layout.py.
+      - name: SA_ADD by the vendor version
+        run: python3 tools/test-sa-add-layout.py
+
+      # The OCTEON TX driver's BAR2 read and written only while BAR0's readiness register holds its
+      # magic, and nowhere else (#1030). tools/test-bar2-guard.py.
+      - name: BAR2 only while the coprocessor is ready
+        run: python3 tools/test-bar2-guard.py
+
+      # A port handed frames, and mirrored ones, only once ether_ifattach() has run (#1027).
+      # tools/test-port-attached.py.
+      - name: Frames only to an attached port
+        run: python3 tools/test-port-attached.py
+
+      # The ARMADA driver's attach and detach: PCIe relaxed ordering and no-snoop cleared (#773), a
+      # queue a CPU at most four (#946), and the coprocessor's memory given back only once bus mastering
+      # is off (#965). tools/test-npuep-attach.py.
+      - name: The ARMADA driver's attach and detach
+        run: python3 tools/test-npuep-attach.py
+
+      # A command on the high ring written within its slot, on both families (#526). tools/test-rpc-post.py.
+      - name: The high ring's slots
+        run: python3 tools/test-rpc-post.py
+
+      # The wait for the GIU's DEV_READY: thirty seconds by the clock, the look after the limit taken,
+      # a long wait said (#1290). tools/test-giu-ready.py.
+      - name: The GIU's DEV_READY
+        run: python3 tools/test-giu-ready.py
+
       # The Overview's graphs: one sample per read of the coprocessor, seven days kept, a failed read
       # a gap. tools/test-health.py.
       - name: The Overview's graphs
@@ -371,6 +436,25 @@ jobs:
       # to kernel.old.
       - name: The updater
         run: python3 tools/test-update.py
+
+      # XGS: Updates and its sibling pages read as text: no view declares a function twice - a second
+      # when() made every date 'Invalid Date' (#621) - and the update's log and state set as text,
+      # never as HTML (#521). tools/test-views.py.
+      - name: The pages' scripts
+        run: python3 tools/test-views.py
+
+      # XGS: About's Releases tab, AboutController's releases() with PHP and no OPNsense: a release's
+      # photographs left out of its text (#807). tools/test-about.py.
+      - name: "XGS: About's releases"
+        run: |
+          command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
+          python3 tools/test-about.py
+
+      # The signed module library as fetch-prebuilt.py takes it, with a key made for the test: a set only
+      # when the list's signature, the archive's digest, the sources' digest and every stamp check, and
+      # each of them wrong refused. tools/test-fetch-prebuilt.py.
+      - name: The module library's refusals
+        run: python3 tools/test-fetch-prebuilt.py
 
       # Every model's front ports, from scripts/xgs/models.py, against npuep.c's tables and the
       # XGS 3300's and XGS 136's panels that bringup.sh, portmap.py and assign.php fall back to; the
@@ -510,6 +594,17 @@ jobs:
       - name: Changelog and release tag
         run: python3 tools/test-changelog.py
 
+      # Every release carries a software bill of materials (SPDX 2.3), which release.yml makes from the
+      # tag's archive: here one is made from this change's own archive, the way release.yml makes it, and
+      # read back - the rules of SPDX 2.3 it follows, each package's verification code, and every file's
+      # digests against git archive, both ways. tools/test-sbom.py holds the tool to what a bill names and
+      # to refusing one that does not match: tools/sbom.py.
+      - name: The software bill of materials
+        run: |
+          python3 tools/test-sbom.py
+          python3 tools/sbom.py release --ref HEAD --out "${RUNNER_TEMP}/os-xgs-npu.spdx.json"
+          python3 tools/sbom.py check "${RUNNER_TEMP}/os-xgs-npu.spdx.json" --ref HEAD
+
       # install/verify.sh on a made-up XGS 3300: its summary blames the front ports only when the chain
       # to them fails (issue 957). And what it says of the installation - the release installed, the
       # last update, the installer's files against their digests (issue 911). And the heartbeat with the
@@ -567,6 +662,17 @@ jobs:
       - name: The device tables are current
         run: python3 tools/devices-table.py --check
 
+      # Each fix of the last six months and its regression test (OpenSSF Best Practices,
+      # regression_tests_added50): a test names its fixes in a line 'Regression tests for: #N', a fix
+      # with none has its reason in tools/regression-fixes.json, and docs/regression-tests.md is what
+      # tools/regression-share.py writes for the day on its first line. A marker naming no fix, or a
+      # fix with neither a test nor a reason, fails here; one naming a pull request newer than every
+      # one CHANGELOG.md lists is a fix not released yet, counted once a release lists it.
+      - name: Each fix and its regression test
+        run: |
+          python3 tools/test-regression-share.py
+          python3 tools/regression-share.py --check
+
       # When a plugin's next release is due, and what its version and changelog block become:
       # tools/plugin-release-pr.py, which every plugin's release-pr.yml runs.
       - name: The plugins' release pull requests
@@ -607,6 +713,11 @@ jobs:
       - name: The build page's Worker routes
         run: node website/worker/test-build.mjs
 
+      # The Worker's project, statistics and counters answers kept at the edge with their max-age, and
+      # handed to a browser as no-cache, on a miss and on a hit (#568).
+      - name: The Worker's answers kept at the edge
+        run: node website/worker/test-cache.mjs
+
       # An owner's board and version as the compatibility page keeps them, from the answers GitHub
       # wrote into the reports (#1041). tools/test-compat-fields.py.
       - name: The compatibility page's board and version
@@ -642,7 +753,10 @@ jobs:
       # either line is taken out; OPNsense's old form is put right with the licence's text kept, and a
       # licence of three clauses or another holder's file is refused (2026-12-02). And the origin lines
       # --origin asks for and --write puts under the author's line, in every kind's comment style (the
-      # same day; not asked by default until every repository carries them). tools/test-check-headers.py.
+      # same day; not asked by default until every repository carries them). Since 2026-12-11 a module,
+      # TOML, UCL, SQL, an HTML template, a patch and the site's _headers are read too, each given its
+      # header in its own style by --write, and an SPDX line naming another author's licence beside
+      # BSD-2-Clause is kept as it is. tools/test-check-headers.py.
       - name: The plugins' source headers
         run: python3 tools/test-check-headers.py
 
@@ -722,6 +836,13 @@ jobs:
           command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
           python3 tools/test-apply.py
 
+      # XGS: Overview's recommended settings: each the model's own default, and a saved value that
+      # differs listed with whether it waits for a reboot. tools/test-recommended.py.
+      - name: The recommended settings
+        run: |
+          command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
+          python3 tools/test-recommended.py
+
       # XGS: Certificate Import's reading of a certificate file into PEM (scripts/xgs/certimport.inc):
       # DER, PKCS#7 in DER and PEM, PKCS#12 in today's encryption and the old one, PEM with a key, and a
       # wrong password, an empty file and one that is no certificate. tools/test-certimport.py.
@@ -782,6 +903,15 @@ jobs:
       # remove it. A build against FreeBSD's headers is not had here. tools/test-fchemmc.py.
       - name: The eMMC driver for the XGS 87
         run: python3 tools/test-fchemmc.py
+
+      # A published build made again and compared (docs/reproducible-build.md): a made-up release - a
+      # tagged repository, its archive, its release.json signed with a test key - reproduced, and an
+      # archive, a manifest or a signature changed by one byte refused; the module archive's fixed form
+      # accepted and each way out of it refused; an archive made again compared with a library's entry,
+      # member by member; a signed library planned and an unsigned one refused; no driver reading the
+      # build time; and reproduce.yml building in kernel-modules.yml's VM. tools/test-reproduce.py.
+      - name: A published build made again
+        run: python3 tools/test-reproduce.py
 
       # The XGS 87's eMMC as the system disk: system-disk.sh following the root filesystem down to its
       # disk; the kernel follower and the upgrade hook on a made-up /boot, each run asked what the loader
@@ -847,6 +977,17 @@ jobs:
           cmp /tmp/mvsw.committed contrib/mvsw/mvsw
           echo "contrib/mvsw/mvsw is what contrib/mvsw/mvsw.c builds: $(sha256sum contrib/mvsw/mvsw | cut -c1-16)"
 
+      # The Makefile adds CFLAGS to its own flags rather than taking them away, and a build asked for
+      # debugging information keeps it: not stripped, its symbols and its DWARF there.
+      - name: The switch tool built with CFLAGS=-g keeps its debugging information
+        run: |
+          cp -r contrib/mvsw /tmp/mvsw-g
+          make -s -C /tmp/mvsw-g -B CFLAGS=-g mvsw
+          aarch64-linux-gnu-readelf -S /tmp/mvsw-g/mvsw > /tmp/mvsw-g/sections
+          grep -q '\.debug_info' /tmp/mvsw-g/sections
+          grep -q '\.symtab' /tmp/mvsw-g/sections
+          echo "CFLAGS=-g: $(grep -c '\.debug_' /tmp/mvsw-g/sections) debugging sections and the symbol table kept"
+
   privacy:
     name: nothing private
     runs-on: ubuntu-latest
@@ -891,7 +1032,8 @@ jobs:
       # And its SPDX line, beside the copyright line, so that a copy of the file says under which
       # licence it came: the check every plugin of the family runs through plugin-headers.yml, on this
       # repository's own files. The pages' controllers, models, views and plugins.inc.d hook had the
-      # copyright line and the licence's text, and no SPDX line, until 2026-12-02.
+      # copyright line and the licence's text, and no SPDX line, until 2026-12-02; the eMMC patch
+      # (contrib/emmc) and the site's _headers had neither, and were not read, until 2026-12-11.
       - name: Every source file carries its SPDX and copyright lines
         run: python3 tools/check-headers.py .
 
@@ -902,6 +1044,78 @@ jobs:
       # way is silent: frames post, counters rise, and the far side discards everything.
       - name: Datapath constants agree with the documents
         run: python3 tools/check-datapath-constants.py
+
+  # Each language held to its style guide by a free tool (CONTRIBUTING.md, "Style guides, and the tools
+  # that hold the code to them"; docs/style.md): FreeBSD style(9) by FreeBSD's own checkstyle9.pl, PEP 8
+  # by ruff, ShellCheck, PSR-12 as OPNsense's core holds it by PHP_CodeSniffer, ESLint and yamllint. The
+  # whole tree to the rules it already meets, and each guide in full on the lines a change adds or alters:
+  # a pull request's merge commit against the base it merges into, HEAD^1, and on main the merged commit
+  # against the one before it. Every tool at one version, and every download checked against its digest:
+  # a release of one with a new rule would otherwise turn main red on a day nothing here changed.
+  # tools/check-style.py, since 2026-12-11.
+  style:
+    name: style
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: PHP, as OPNsense has it
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: none
+
+      # ESLint 10 runs on Node 20.19 or later: the same Node as the relay's test, not whatever the image has.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # checkstyle9.pl is FreeBSD's, at the commit of its last change (2025-01-24), and GPL-2.0: fetched
+      # here and run, never copied into this tree.
+      - name: The checkers, each at one version
+        run: |
+          set -eu
+          t="${RUNNER_TEMP}/style"
+          mkdir -p "${t}"
+          python3 -m pip install --quiet ruff==0.17.7 yamllint==1.38.0
+          curl -fsSL -o "${t}/checkstyle9.pl" \
+            https://raw.githubusercontent.com/freebsd/freebsd-src/ca363716fc492146978c8650b97862f94daab6bf/tools/build/checkstyle9.pl
+          curl -fsSL -o "${t}/phpcs.phar" \
+            https://github.com/PHPCSStandards/PHP_CodeSniffer/releases/download/4.0.4/phpcs.phar
+          curl -fsSL -o "${t}/shellcheck.tar.xz" \
+            https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+          printf '%s  %s\n' \
+            a2a4fcf89a60406df9c471eda4e9ab69cd9dde616ce75412dcc10bbc0e45e0fd "${t}/checkstyle9.pl" \
+            4b010cd21d8bc8a17e2504792e3c77ef8259126f24caf7eafe7eddef1fa871e9 "${t}/phpcs.phar" \
+            8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198 "${t}/shellcheck.tar.xz" | sha256sum -c -
+          tar -xJf "${t}/shellcheck.tar.xz" -C "${t}" --strip-components=1 shellcheck-v0.11.0/shellcheck
+          npm install --silent --no-audit --no-fund --prefix "${t}/eslint" \
+            eslint@10.16.0 @eslint/js@10.0.1 globals@17.15.0 @stylistic/eslint-plugin@6.1.0
+          echo "${t}" >> "${GITHUB_PATH}"
+          {
+            echo "CHECKSTYLE9=${t}/checkstyle9.pl"
+            echo "PHPCS=php ${t}/phpcs.phar"
+            echo "ESLINT_DIR=${t}/eslint"
+          } >> "${GITHUB_ENV}"
+          # each the version named above, and not another that the runner's image carries on its PATH
+          "${t}/shellcheck" --version | grep -x 'version: 0\.11\.0'
+          ruff --version | grep -x 'ruff 0\.17\.7'
+          yamllint --version | grep -x 'yamllint 1\.38\.0'
+          php "${t}/phpcs.phar" --version | grep '^PHP_CodeSniffer version 4\.0\.4 '
+          "${t}/eslint/node_modules/.bin/eslint" --version | grep -x 'v10\.16\.0'
+
+      - name: Every file to its guide, and every changed line to the guide in full
+        run: python3 tools/check-style.py --changed HEAD^1
+
+      # The check on a made-up tree, one file per language: a fault of a whole-tree rule found, one of a
+      # rule held on changed lines passed on an old line and found on a new one, a marked exception passed.
+      # tools/test-check-style.py.
+      - name: The style check's own faults, planted
+        run: python3 tools/test-check-style.py
 
   docs:
     name: docs
@@ -931,6 +1145,26 @@ jobs:
           python3 tools/check-workflow-shell.py
           python3 tools/test-check-workflow-shell.py
 
+      # docs/secrets.md is the rule for the project's secrets, and names every secret a workflow here uses.
+      # A list kept by hand is wrong the day a workflow takes a new secret, or stops using one that is still
+      # set and still has to be replaced; this reads every workflow against it, and refuses a secret written
+      # into a run: script, secrets: inherit, and a workflow with no permissions: at its top.
+      - name: Every secret a workflow uses is in the secrets policy
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 tools/check-secrets-policy.py
+          python3 tools/test-check-secrets-policy.py
+
+      # `make check`, the suite's one command, against a made-up checks.yml: only a plain tool line run,
+      # a clone or an install never; each test once, and once among the parts; a failure fails; no
+      # GIT_DIR reaches a test; and `make coverage` measuring a test's own Python child, a file no test
+      # runs at 0%, and the floor.
+      # tools/test-run-tests.py.
+      - name: make check runs what checks.yml runs
+        run: |
+          python3 -m pip install --quiet --require-hashes -r tools/requirements-coverage.txt
+          python3 tools/test-run-tests.py
+
       # Every page opens with the day it was last read, and docs/INDEX.md lists them all with it.
       # The catalogue is written from the pages alone, so a page added, or a date moved, without
       # running tools/docs-index.py shows up here - not a month later as a page nobody schedules.
@@ -948,6 +1182,18 @@ jobs:
       # What the interfaces page is written by, on made-up controllers, sysctls and script headers.
       - name: The interfaces page's reader of the code
         run: python3 tools/test-interfaces.py
+
+      # docs/advisories.md decides, for each published vulnerability in other people's code, whether it
+      # affects the appliances and why; docs/advisories.openvex.json says the same for tools to read, as
+      # OpenVEX. The file is written from the page, so a decision changed on one and not the other shows
+      # up here. tools/vex.py.
+      - name: The VEX document says what the advisories page says
+        run: python3 tools/vex.py --check
+
+      # The same tool on made-up pages: what it reads, what it refuses, and when the document's version
+      # moves. tools/test-vex.py.
+      - name: The VEX document's tool
+        run: python3 tools/test-vex.py
 
       # Each appliance's completion is weighed by its family page's table, and the README's status
       # board draws it from there at every build of npuforge.org. A page that states a completion -
@@ -994,3 +1240,119 @@ jobs:
       # tools/test-soak-record.py.
       - name: The soak record's files and lines
         run: python3 tools/test-soak-record.py
+
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      vulnerability-alerts: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # What a pull request adds to the dependencies or changes in them - the Actions the workflows use,
+      # the packages the site is built with - read against the GitHub Advisory Database and the licence
+      # list: a known vulnerability of any severity, in any scope, or a licence off the list, fails it.
+      # The thresholds are .github/dependency-review-config.yml's, and docs/dependency-policy.md says why
+      # (since 2026-12-11).
+      - name: A pull request brings in no known vulnerability and no licence off the list
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          config-file: ./.github/dependency-review-config.yml
+
+      # On the pull request that releases a version - it changes CHANGELOG.md, and no tag carries the newest
+      # version there - every Dependabot alert of the repository is read with this job's token: an alert
+      # of critical or high severity open, one of moderate or low severity open past its time, or one
+      # dismissed, holds the release back unless docs/advisories.md records it. On any other pull request
+      # nothing is read.
+      # Run by hand, it reads them as on a release. tools/check-dependency-alerts.py.
+      - name: A release waits for the dependency findings the policy says it waits for
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/check-dependency-alerts.py
+
+      # The same reading on made-up alerts and pull requests, and the policy page's tables held to the
+      # configuration above and to the release check. tools/test-dependency-alerts.py.
+      - name: The dependency policy, its configuration and its release check agree
+        run: python3 tools/test-dependency-alerts.py
+
+  # `make check` as a whole, measured. The steps above stay the readable list, one a test; these run the
+  # same tests through the one command anyone runs (GNUmakefile, tools/run-tests.py), so that command
+  # cannot drift from this file, and measure the Python as they go: statements and branches by
+  # coverage.py, every Python process a test starts included. Four parts at once, put together after.
+  suite:
+    name: make check, part ${{ matrix.part }} of 4
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ 1, 2, 3, 4 ]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: What the tests need
+        run: |
+          command -v php > /dev/null || {
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends php-cli > /dev/null
+          }
+          python3 -m pip install --quiet --require-hashes -r tools/requirements-coverage.txt
+          python3 -m pip install --quiet jinja2 pyyaml pyflakes
+
+      # The tests' own gate is the reporter job, each test plainly; a test that fails only here, under
+      # coverage.py's slower clock, fails this part too, and its data is still sent on. ARABIC_LATER as
+      # the privacy job's step sets it, so a page string whose Arabic may follow later on main or from a
+      # fork fails here no more than there.
+      - name: Part ${{ matrix.part }}, under coverage.py
+        env:
+          PART: ${{ matrix.part }}
+          ARABIC_LATER: >-
+            ${{ (github.event_name != 'pull_request' ||
+            github.event.pull_request.head.repo.full_name != github.repository) && '1' || '' }}
+        run: make coverage ARGS="--strict --shard ${PART}/4"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-${{ matrix.part }}
+          path: coverage/.coverage.*
+          include-hidden-files: true
+          retention-days: 7
+
+  coverage:
+    name: coverage
+    needs: suite
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: coverage-*
+          path: coverage
+          merge-multiple: true
+
+      # The floor sits under the total measured when this job was added: 57.7% of statements and branches
+      # together on 2026-12-11, away from CI, with test-switch-qos.py left out and one test failing there
+      # (docs/testing.md). It is raised by hand as tests are added, and never lowered.
+      # Each file's figures go into the run's summary, and the whole report, coverage.json, is kept with
+      # the run.
+      - name: Statements and branches, and the floor
+        run: |
+          python3 -m pip install --quiet --require-hashes -r tools/requirements-coverage.txt
+          python3 tools/run-tests.py --coverage coverage --report-only --fail-under 55
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage
+          path: coverage/coverage.json
+          retention-days: 30

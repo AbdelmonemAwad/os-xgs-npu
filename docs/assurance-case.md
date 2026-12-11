@@ -295,11 +295,18 @@ before it.
 refused with the release keys alone and with its signature changed by one byte, and with the test key
 trusted, of two entries for the kernel the one built from the installed sources was taken
 ([CHANGELOG.md](../CHANGELOG.md), 0.2.0-alpha.3). [tools/test-fetch-prebuilt.py](../tools/test-fetch-prebuilt.py)
-tests each refusal.
+tests each refusal. [reproduce.yml](../.github/workflows/reproduce.yml) builds the newest library's
+kernels again in the same FreeBSD VM, weekly and at every publication, and compares each with its
+published archive; the published `fchemmc.ko` came out the same in two libraries built two days apart
+([reproducible-build.md](reproducible-build.md)).
 
-**What does not hold, or is not measured:** `checks.yml` does not run `tools/test-fetch-prebuilt.py` yet;
+**What does not hold, or is not measured:** ~~`checks.yml` does not run `tools/test-fetch-prebuilt.py` yet;~~
+`checks.yml` runs `tools/test-fetch-prebuilt.py` since 2026-12-11, and `tools/run-tests.py --orphans`
+fails a test that no step runs ([testing.md](testing.md));
 the signature says the list was signed by the project's signing, not what GitHub's runner did while it
-built, so the modules are as sound as the runner and the OPNsense sources it fetched; the appliance does
+built, so the modules are as sound as the runner and the OPNsense sources it fetched - a rebuild checks
+that member for member only, as the libraries published so far are not in the fixed form, and no one
+has built them outside GitHub yet ([reproducible-build.md](reproducible-build.md#what-does-not-hold-yet)); the appliance does
 not check the archives' build provenance; and the library's path for a system on eMMC was not tried
 before 0.2.0-alpha.3.
 
@@ -397,9 +404,18 @@ defect to report privately ([SECURITY.md](../SECURITY.md#worth-knowing-before-yo
 - Secret scanning refuses a push that carries a credential, Dependabot keeps the Actions current, and the
   OpenSSF Scorecard grades the repository weekly and at every change to `main`
   ([SECURITY.md](../SECURITY.md#how-the-repository-is-kept)).
+- Dependency review refuses a pull request that brings in a dependency with a known vulnerability, or
+  one whose licence is off the project's list, and a release waits while a Dependabot alert past the
+  policy's threshold is open and not recorded ([dependency-policy.md](dependency-policy.md)).
 - [tools/check-private-data.py](../tools/check-private-data.py) refuses, in every pull request, a
   private address outside the ranges kept for documentation, a real MAC address, a private key, a
   GitHub token and a password written into a file.
+- Every release carries a software bill of materials (SPDX 2.3), made by
+  [release.yml](../.github/workflows/release.yml) from `git archive` of the tag's commit and read back
+  against it before the tag is pushed: every file with its digests, the plugin, each module with the
+  sources it is built from, the compiled switch tool, and what the release was last verified against.
+  Every pull request makes one from its own tree and reads it back
+  ([tools/sbom.py](../tools/sbom.py), [RELEASING.md](../RELEASING.md#the-bill-of-materials)).
 
 **What does not hold:** the workflows name the Actions they use by version tag, not by commit, so an
 Action whose tag is moved by its owner runs here as moved; and no check on a pull request compiles the
@@ -407,6 +423,9 @@ drivers, which build only against FreeBSD's kernel headers, so a merge is checke
 the appliance and by CodeQL, which reads them without a build, at some cost in precision
 ([codeql.yml](../.github/workflows/codeql.yml)). [kernel-modules.yml](../.github/workflows/kernel-modules.yml)
 builds them on FreeBSD for the module library, from the newest release's sources, not before a merge.
+The bill of materials is vouched for by GitHub's attestation of the release, not by the release key -
+release.json does not name it - and the module library carries no bill of its own yet: both are changes
+to the signing repository and to kernel-modules.yml, the developer's.
 
 ## Secure design principles, applied
 
@@ -435,13 +454,13 @@ The principles are Saltzer and Schroeder's, the ones the OpenSSF Best Practices 
 | CWE-22: path traversal | an archive unpacked from a release, a plugin or the module library | members only under the archive's one top directory, `..` refused; only the named files taken from a plugin's archive or a library's | [update.py](../src/opnsense/scripts/xgs/update.py), [fetch-prebuilt.py](../src/opnsense/scripts/octep/fetch-prebuilt.py), [tools/test-plugin-install.py](../tools/test-plugin-install.py) | countered |
 | CWE-494, CWE-347: code downloaded without an integrity check; a signature not verified | the updater, the plugins, the module library | Ed25519 signed manifests, SHA-256 and size of each archive; a release dated before what is installed not offered, so none is taken back | [tools/test-update.py](../tools/test-update.py), [tools/test-plugin-install.py](../tools/test-plugin-install.py), CHANGELOG.md 0.2.0-alpha.3 | countered on the releases channel; not on `main`, a branch or a hand install |
 | CWE-200, CWE-359: exposure of private information | problem reports, the support bundle, the repository's own pages | the owner's choice, View, the cleaner on the appliance and in the relay; check-private-data.py on every change | [tools/test-reporter.py](../tools/test-reporter.py), `relay/test.mjs`, [tools/check-private-data.py](../tools/check-private-data.py) | partly: the cleaners match the forms they know |
-| CWE-798, CWE-522: a credential in the code, or shipped | the relay's key; the release key; a token in a file | the key held by the relay alone; the release key kept as an encrypted CI secret, never in a repository; secret scanning; check-private-data.py | [relay/README.md](../relay/README.md), [RELEASING.md](../RELEASING.md#how) | countered |
+| CWE-798, CWE-522: a credential in the code, or shipped | the relay's key; the release key; a token in a file | the key held by the relay alone; the release key kept as an encrypted CI secret, never in a repository; secret scanning; check-private-data.py | [relay/README.md](../relay/README.md), [RELEASING.md](../RELEASING.md#how), [secrets.md](secrets.md) | countered |
 | CWE-285, CWE-862: missing or wrong authorization | a page or an API action reached with a lesser privilege | the plugin's privileges; read-only refused on every save | [tools/test-readonly-acl.py](../tools/test-readonly-acl.py), [tools/test-readonly-saves.py](../tools/test-readonly-saves.py) - both read the source, nothing is run | countered for what they cover |
 | CWE-79: cross-site scripting | what a page shows of the backend's answers | most values set as text | - | not countered by a check |
 | CWE-352: cross-site request forgery | the plugin's actions | POST only; OPNsense's own handling | - | not tested by this project |
 | CWE-400, CWE-770: resource exhaustion | reports, downloads, the coprocessor's connection table | limits per appliance and at the relay; a size limit on every release file read; the soak reads how full the table is | [relay/README.md](../relay/README.md), [update.py](../src/opnsense/scripts/xgs/update.py), [RELEASING.md](../RELEASING.md#what-keeps-a-fault-from-coming-back) | partly: a flood beyond the soak's load is not measured |
 | CWE-693: a protection mechanism that fails | the hardware path past pf; inspection that stops | the revision barrier; pf asked first; "Drop when the inspection stops" | [octep/ruleset-reload.md](octep/ruleset-reload.md), [findings/the-revision-barrier-on-the-armada.md](findings/the-revision-barrier-on-the-armada.md), [failclose.py](../src/opnsense/scripts/xgs/failclose.py) | countered for the barrier; inspection fails open by default on an appliance installed before 2026-11-14 |
-| CWE-829: functionality from outside the project | the Actions the workflows run | Dependabot; tokens limited | [SECURITY.md](../SECURITY.md#how-the-repository-is-kept) | partly: Actions are named by tag, not commit |
+| CWE-829: functionality from outside the project | the Actions the workflows run | Dependabot; dependency review on every pull request, and the alerts read before a release; tokens limited | [SECURITY.md](../SECURITY.md#how-the-repository-is-kept), [dependency-policy.md](dependency-policy.md) | partly: Actions are named by tag, not commit |
 
 ## Keeping this page true
 

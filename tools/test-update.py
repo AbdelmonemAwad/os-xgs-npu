@@ -24,6 +24,12 @@ it a stand-in.
 And since 2026-11-17 (svc-4-18) the driver's line on the Status tab: whether the module the kernel
 follower follows is built for the kernel the next boot takes - staged by an update or in /boot - and
 what the follower last found or did, from the follower's own files, made up in a temporary directory.
+
+And the fixes whose cases came later: a branch build downloaded by the commit the check found, never by
+a tag (#521); a diverged build offered the newer release or commit, a branch's too (#541); and a reboot
+asked for when a boot step changed and the driver did not (#802).
+
+Regression tests for: #521, #541, #802, #1300
 """
 import datetime
 import hashlib
@@ -203,6 +209,37 @@ up.installed = build('2026-10-19T10:00:00+00:00')
 check('the API says behind of a build dated before the release: offered all the same',
       up.run_check().get('update_available'), True)
 
+# #541 on a branch: an appliance following main whose build has diverged from main's newest passing
+# commit - a test build - is offered that commit when the build is dated before it, and not when after.
+BRANCH_SHA = 'c' * 40
+
+
+def branch_github(compare_status):
+    """GitHub's answers to a branch's check: the branch's commits, their check runs, the comparison."""
+    def get(url, direct=False):
+        if '/check-runs' in url:
+            return {'check_runs': [{'status': 'completed', 'conclusion': 'success'}]}
+        if '/compare/' in url:
+            return {'status': compare_status, 'ahead_by': 3, 'behind_by': 5, 'commits': []}
+        if '/commits?sha=main' in url:
+            return [{'sha': BRANCH_SHA, 'html_url': '',
+                     'commit': {'committer': {'date': '2026-10-21T18:00:00Z'}, 'message': 'a change'}}]
+        raise AssertionError('unexpected request ' + url)
+    return get
+
+
+up.BRANCH = 'main'
+up.get = branch_github('diverged')
+up.installed = build('2026-10-19T10:00:00+00:00')
+r = up.run_check()
+check('#541, main: diverged, built before the newest passing commit: offered',
+      (r.get('status'), r.get('update_available'), r.get('target', {}).get('sha')), ('ok', True, BRANCH_SHA))
+up.installed = build('2026-10-22T01:00:00+00:00')
+r = up.run_check()
+check('#541, main: diverged, built after it: not offered, said to be newer',
+      (r.get('update_available'), r.get('newer_than_target')), (False, True))
+up.BRANCH = ''
+
 # apply() after a check that failed: an earlier answer offered an update, the check made now fails,
 # and nothing is downloaded.
 up.get = github('ahead')
@@ -316,7 +353,8 @@ def run_line(pid, at):
 
 with open(os.path.join(HERE, '..', 'install', 'install.sh'), encoding='utf-8') as handle:
     installer = handle.read().splitlines()
-made = [line for line in installer if line.startswith('BUILD_RUN=')]
+# indented: the driver's build is inside what a staged install (DESTDIR) leaves for the appliance
+made = [line.strip() for line in installer if line.lstrip().startswith('BUILD_RUN=')]
 check('install.sh names its build\'s run once', len(made), 1)
 if made and os.name == 'posix' and shutil.which('sh'):
     said = subprocess.run(['sh', '-c', made[0] + '; printf "%s\\n" "${BUILD_RUN}"'], capture_output=True,
@@ -337,7 +375,7 @@ def where(start):
 
 
 copied, compiling, made_it = (where('/bin/cp "${SRCTREE}"'), where('echo "compiling '),
-                              where('if ! ( cd "${BUILDROOT}" && /usr/bin/make'))
+                              where('if ! ( cd "${BUILDROOT}" && /usr/bin/env -u CC'))
 check('the follower says "compiling" after its copy, before the build', 0 < copied < compiling < made_it, True)
 if compiling >= 0 and os.name == 'posix' and shutil.which('sh'):
     tree = os.path.join(STATE, 'tree')
@@ -661,6 +699,76 @@ check('U11: one module, changed: the reboot is asked for, as before', record.get
 module(NPUEP, 'npuep as the boot loaded it')
 r, record, asked, _ = update(tarball('exit 0'))
 check('U11: one module, the same: nothing waits for a reboot, as before', record.get('reboot'), False)
+
+# A DESTDIR left in the environment the update runs in - a shell's, configd's - is not handed to the
+# installer, which would stage every file under it and install nothing.
+os.environ['DESTDIR'] = os.path.join(STATE, 'stage')
+r, record, asked, _ = update(tarball('[ -z "${DESTDIR+set}" ] || exit 9'))
+del os.environ['DESTDIR']
+check('a DESTDIR in the environment: not handed to install.sh, and the update done', record.get('status'), 'done')
+
+# #521: on a branch, the commit the check found is what is downloaded, never a tag - a tag can be moved
+# between the check and the download, and what is installed would not be the commit recorded.
+up.BRANCH = 'main'
+up.run_check = lambda: {'status': 'ok', 'update_available': True,
+                        'target': {'sha': SHA, 'date': '2026-11-06T00:00:00Z', 'tag': 'v0.1.0-alpha.9'}}
+r, record, asked, log = update(GOOD)
+check('#521: a branch build with a tag beside it: done', record.get('status'), 'done')
+check('#521: ... downloaded by its commit alone', asked, [up.TARBALL + SHA])
+check('#521: ... and the log names the commit', 'commit ' + SHA[:12] in log, True)
+up.BRANCH = ''
+up.run_check = lambda: {'status': 'ok', 'update_available': True,
+                        'target': {'sha': SHA, 'date': '2026-11-06T00:00:00Z', 'tag': ''}}
+
+# #802: a reboot is asked for when a boot step changed, not only the driver. npuep.ko is the same as
+# the boot found it in every case here; the boot hooks are this project's ones in HOOK_DIRS.
+EARLY, START = up.HOOK_DIRS
+os.makedirs(EARLY, exist_ok=True)
+os.makedirs(START, exist_ok=True)
+HOOK = os.path.join(EARLY, '08-xgs-x')
+module(HOOK, 'the boot step the boot ran')
+r, record, asked, log = update(tarball("printf 'the boot step as this build made it' > '%s'" % HOOK))
+check('#802: a boot step changed, the driver not: the reboot is asked for',
+      (record.get('driver_changed'), record.get('reboot'), record.get('hooks_changed')),
+      (False, True, ['08-xgs-x']))
+check('#802: ... and the log says how many', '1 of its boot steps changed' in log, True)
+module(HOOK, 'the boot step the boot ran')
+r, record, asked, log = update(GOOD)
+check('#802: nothing changed: nothing waits for a reboot',
+      (record.get('reboot'), record.get('hooks_changed')), (False, []))
+ADDED = os.path.join(START, '20-npu-added')
+r, record, asked, log = update(tarball("printf 'a new step' > '%s'" % ADDED))
+check('#802: a boot step added since the boot: changed', (record.get('reboot'), record.get('hooks_changed')),
+      (True, ['20-npu-added']))
+os.unlink(ADDED)
+OTHER = os.path.join(START, '50-other')
+module(OTHER, 'another package\'s step')
+r, record, asked, log = update(tarball("printf 'rewritten' > '%s'" % OTHER))
+check('#802: another package\'s step changed: not this project\'s, no reboot',
+      (record.get('reboot'), record.get('hooks_changed')), (False, []))
+os.unlink(OTHER)
+# An update made by an older update.py left no 'reboot' in its record: the steps are compared at status.
+for path in (up.LOADED, up.APPLY):
+    if os.path.exists(path):
+        os.unlink(path)
+module(HOOK, 'the boot step the boot ran')
+up.boot_snapshot()
+with open(HOOK, 'w') as f:
+    f.write('the boot step an older update wrote')
+up.write_json(up.APPLY, {'status': 'done', 'sha': SHA, 'started_at': int(time.time()) - 5,
+                         'finished_at': int(time.time()), 'driver_changed': False})
+saved = (up.driver, up.plugins_runner)
+up.driver, up.plugins_runner = (lambda: {}), (lambda: None)
+try:
+    s = up.status()
+finally:
+    up.driver, up.plugins_runner = saved
+check('#802: an older record, a boot step changed: a reboot pending',
+      (s.get('pending_reboot'), s.get('boot_steps_changed')), (True, ['08-xgs-x']))
+os.unlink(HOOK)
+for path in (up.LOADED, up.APPLY):
+    if os.path.exists(path):
+        os.unlink(path)
 
 # The review's U14: a download that fails is tried again - three tries, 30 and 90 s apart - and goes on
 # once one gets through.
@@ -1103,7 +1211,7 @@ up.time.sleep = real_sleep
 with open(os.path.join(HERE, '..', 'install', 'install.sh'), encoding='utf-8') as handle:
     INSTALL_SH = handle.read()
 RECORD = INSTALL_SH[INSTALL_SH.index('REV=; RDATE=; RSRC=unknown; REL='):]
-RECORD = RECORD[:RECORD.index('install -d -m 0755 "${PREFIX}/share/os-xgs-npu"')]
+RECORD = RECORD[:RECORD.index('install -d -m 0755 "${DESTDIR}${PREFIX}/share/os-xgs-npu"')]
 ARCHIVED = 'd' * 40 + ' 2026-11-07T10:50:43+04:00\n'
 
 

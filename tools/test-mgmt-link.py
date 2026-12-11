@@ -17,6 +17,8 @@ else - nothing reconfigured or reloaded, nothing on the XGS 3300. mgmt-link.php 
 keeps the assignment in a file, so that a second run is the boot after.
 
     python3 tools/test-mgmt-link.py
+
+Regression tests for: #1017, #1024
 """
 import json
 import os

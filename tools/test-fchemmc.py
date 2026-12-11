@@ -901,7 +901,7 @@ class Wiring(unittest.TestCase):
         for gone in ('/boot/modules/fchemmc.ko', '/boot/modules/fchemmc.ko.kernel', '/boot/loader.conf.d/fchemmc.conf',
                      '/var/db/os-xgs-npu/build-fchemmc', '/var/db/os-xgs-npu/fchemmc-follow.said'):
             self.assertIn(gone, text)
-        self.assertIn('rm -rf "${PREFIX}/share/os-xgs-npu"', text)
+        self.assertIn('rm -rf "${DESTDIR}${PREFIX}/share/os-xgs-npu"', text)
 
     def test_the_follower_runs_it_after_the_module_it_follows(self):
         text = read(FOLLOW)

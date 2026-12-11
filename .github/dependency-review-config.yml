@@ -1,0 +1,41 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
+#
+# What the dependency review of every pull request refuses (checks.yml, the job "dependencies"). Why
+# each value is what it is: docs/dependency-policy.md, whose tables tools/test-dependency-alerts.py
+# holds this file to. Kept to plain "key: value" lines and "  - item" lists, which that test reads.
+#
+# A known vulnerability of any severity, in any scope, fails the pull request that brings it in.
+fail-on-severity: low
+fail-on-scopes:
+  - runtime
+  - development
+  - unknown
+vulnerability-check: true
+# A dependency's licence is one of these, as SPDX names them; an expression one of them satisfies is
+# taken. A licence GitHub does not know is listed in the run's log without failing it, and read by hand.
+license-check: true
+allow-licenses:
+  - 0BSD
+  - Apache-2.0
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - BlueOak-1.0.0
+  - CC0-1.0
+  - HPND
+  - ISC
+  - MIT
+  - MIT-CMU
+  - MPL-2.0
+  - PSF-2.0
+  - Python-2.0
+  - Unlicense
+  - Zlib
+# An advisory that reaches nothing here is let through only once docs/advisories.md records it under
+# its own GHSA heading, by an "allow-ghsas:" list of its identifier added below in the same pull
+# request; tools/check-dependency-alerts.py fails while one listed has no record. None so far.
+comment-summary-in-pr: never

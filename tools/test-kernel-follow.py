@@ -23,6 +23,8 @@ stand-ins in copies of the scripts, uname answers the kernel that is running, an
 variable they have.
 
     python3 tools/test-kernel-follow.py
+
+Regression tests for: #1039
 """
 import os
 import subprocess
@@ -284,6 +286,30 @@ class Rebuilt(StandIns):
         self.assertEqual(self.read('nextboot.args').splitlines(), ['-k kernel.old unmarked', '-D marked'])
         self.assertFalse(os.path.exists(armed))
         self.assertFalse(os.path.exists(self.path('pinned')))
+
+    def test_the_build_takes_none_of_the_callers_compiler_variables(self):
+        """make takes CC, CPPFLAGS, CFLAGS and LDFLAGS from the environment, and install.sh hands those to the
+        C tools it builds: on 2026-12-11 CFLAGS='-O -g' given to it for them built a different octep.ko on an
+        XGS 3300. The module is built with none of the four, whatever its caller's environment holds."""
+        script = self.copy(SCRIPT, 'kernel-follow.sh', (
+            ('/usr/bin/logger', self.stub('logger', 'exit 0')),
+            ('/sbin/sysctl', self.stub('sysctl', 'exit 1')),
+            ('/var/db/os-xgs-npu/build.log', self.path('build.log')),
+            # make as a build that compiled every source, noting the four variables it was given
+            ('/usr/bin/make', self.stub('make', 'echo "CC=${CC-unset} CPPFLAGS=${CPPFLAGS-unset} '
+                                                'CFLAGS=${CFLAGS-unset} LDFLAGS=${LDFLAGS-unset}" > "%s"\n'
+                                                'for a in "$@"; do case "$a" in SYSDIR=*) s=${a#SYSDIR=} ;; '
+                                                'esac; done\nln -s "$s/x86" machine\nfor c in *.c; do '
+                                                ': > "${c%%.c}.o"; done\n: > octep.ko' % self.path('make.env')))))
+        env = self.env(OCTEP_FOLLOW_LOCKED='1', UNAME=self.stub('uname', 'echo "%s"' % OLD),
+                       FETCH=self.stub('fetch-here.sh', 'echo "SYSDIR=%s"' % self.path('sys')),
+                       NEXTBOOT=self.stub('nextboot', 'exit 0'),
+                       CC='gcc13', CPPFLAGS='-DTOOLS', CFLAGS='-O -g', LDFLAGS='-s')
+        done = subprocess.run(['/bin/sh', script], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.read('make.env').strip(),
+                         'CC=unset CPPFLAGS=unset CFLAGS=unset LDFLAGS=unset')
+        self.assertEqual(self.read('modules/octep.ko.kernel').strip(), KERNEL)
 
 
 class AtUpgrade(StandIns):

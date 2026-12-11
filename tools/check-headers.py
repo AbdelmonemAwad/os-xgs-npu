@@ -19,16 +19,21 @@ with it, and a file that never had them says nothing.
 
 Which files are source is add-copyright.py's to say (its kind()): Python, shell, PHP, Volt, XML, C,
 YAML, the Makefile, configuration, and a file with a shebang or under cron.d, newsyslog.conf.d or
-rc.syshook.d - and, here too, JavaScript and CSS. Pages, images, data and translations are not, and
-nor is a file the tree does not track. --exclude leaves out the files a glob matches (fnmatch, against
-the path from the tree's root): another author's file, kept under its own notice. A file that is not
-UTF-8 is said and not read.
+rc.syshook.d - and, here too, JavaScript (.js, .mjs) and CSS, TOML, UCL, SQL, an HTML page or
+template, a patch, and the site's _headers (OWN_KINDS, since 2026-12-11). A patch's header is plain
+lines before its first diff header, where patch(1) and git apply read nothing. Pages, images, data
+and translations are not, and nor is a file the tree does not track. --exclude leaves out the files
+a glob matches (fnmatch, against the path from the tree's root): another author's file, kept under
+its own notice. A file that is not UTF-8 is said and not read.
 
 The plugins began with OPNsense's header, "Copyright (C) 2026 Abdelmonem Awad" over the licence's
 whole text, and no SPDX line. --write gives such a file the SPDX line right above its author's line,
 in the same comment style, and the author's line this project's "(c)"; the licence's text stays.
-It adds both lines, as add-copyright.py does, to a file with neither. A file whose licence text is not
-the two clauses of BSD-2-Clause is not given that SPDX line, and is said to be put right by hand.
+It adds both lines, as add-copyright.py does, to a file with neither - an SQL file in "--" comments, a
+patch in plain lines, an HTML template in its template's comment and a plain page in HTML's. A file
+whose licence text is not the two clauses of BSD-2-Clause is not given that SPDX line, and is said to
+be put right by hand. The check takes any SPDX expression, so a file whose licence is not
+BSD-2-Clause alone - a template made from another author's, "MIT AND BSD-2-Clause" - keeps its own.
 
 THE ORIGIN LINES (2026-12-02). Under its author's line, in the same comment style, a file says where it
 comes from and that its notice travels with it, wrapped at 100 characters:
@@ -64,7 +69,13 @@ AUTHOR = re.compile(r'Copyright \(c\) \d{4}(?:\s*[-,]\s*\d{4})* Abdelmonem Awad'
 AUTHOR_OLD = re.compile(r'Copyright \(C\)( \d{4}(?:\s*[-,]\s*\d{4})* Abdelmonem Awad)')
 WHOLE_TEXT = 'Redistribution and use in source and binary forms'
 THIRD_CLAUSE = re.compile(r'^\W*3\.', re.M)
-C_LIKE_TOO = ('.js', '.css')
+# The source files add-copyright.py's kind() does not know, by their suffix or their name, and the
+# comment style of each: 'sql' is "--", 'patch' plain lines before the first diff header, 'html' a
+# template's comment or HTML's, as the file is one or the other.
+OWN_KINDS = {'.js': 'c', '.mjs': 'c', '.css': 'c', '.toml': 'hash', '.ucl': 'hash', '.sql': 'sql',
+             '.patch': 'patch', '.diff': 'patch', '.html': 'html'}
+OWN_NAMES = {'_headers': 'hash'}
+TEMPLATE = re.compile(r'\{[%{#]')
 ORIGIN = 'check-headers.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)'
 # The origin lines: their text, and how the check finds them in a header read without its comment leaders.
 ORIGIN_TEXT = ('Origin: {repo} (https://github.com/AbdelmonemAwad/{repo}). Any copy, port, translation or rewrite '
@@ -78,7 +89,7 @@ ORIGIN_REQUIRED = False
 WIDTH = 100
 REPO_NAME = re.compile(r'^[A-Za-z0-9._-]+$')
 # a comment's leader at the start of a line, and its closing at the end, in every style kind() knows
-LEADER = re.compile(r'^\s*(?:/\*+-?|\*+|//+|#+-?|\{#-?|<!--)?')
+LEADER = re.compile(r'^\s*(?:/\*+-?|\*+|//+|#+-?|\{#-?|<!--|--+)?')
 CLOSER = re.compile(r'(?:\*+/|-?#\}|--!?>)\s*$')
 
 
@@ -93,9 +104,30 @@ AC = load_add_copyright()
 
 
 def kind(path):
-    if path.endswith(C_LIKE_TOO):
-        return 'c'
+    base = os.path.basename(path)
+    if any(path.lower().startswith(d) for d in AC.SKIP_DIRS):
+        return None
+    if base in OWN_NAMES:
+        return OWN_NAMES[base]
+    suffix = os.path.splitext(base)[1].lower()
+    if suffix in OWN_KINDS:
+        return OWN_KINDS[suffix]
     return AC.kind(path)
+
+
+def fresh(text, k):
+    """add-copyright.py's header for a file with neither line, and this one's for the kinds it does
+    not know; None if neither has one."""
+    if k == 'html':
+        k = 'volt' if TEMPLATE.search(text) else 'xml'
+    new = AC.transform('', text, k)
+    if new is not None or AC.HOLDER in text:
+        return new
+    if k == 'sql':
+        return '\n'.join(['-- ' + SPDX, '-- ' + AC.HOLDER, '--', text])
+    if k == 'patch':
+        return '\n'.join([SPDX, AC.HOLDER, '', text])
+    return None
 
 
 def head(text):
@@ -198,7 +230,7 @@ def put_right(text, k):
     if k == 'c' and lacks == ['SPDX line', 'copyright line'] and lines and lines[0].startswith('#!'):
         new = '\n'.join(lines[:1] + ['/*', ' * ' + SPDX, ' * ' + AC.HOLDER, ' */'] + lines[1:])
     else:
-        new = AC.transform('', text, k)
+        new = fresh(text, k)
     if new is None or missing(new):
         return None, 'add-copyright.py has no header for it'
     return new, None

@@ -66,7 +66,7 @@ class StopOrder(unittest.TestCase):
         with open(os.path.join(ROOT, 'install', 'install.sh'), encoding='utf-8') as f:
             text = f.read()
         for old in ('05-xgs-watchdog', '07-xgs-feeder'):
-            self.assertIn('rm -f "${PREFIX}/etc/rc.syshook.d/stop/%s"' % old, text)
+            self.assertIn('rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/%s"' % old, text)
             self.assertNotIn('src/etc/rc.syshook.d/stop/%s"' % old, text)
 
 
@@ -103,11 +103,12 @@ class EarlyOrder(unittest.TestCase):
         other = text.index('\nelse\n', armada)
         end = text.index('\nfi\n', other)
         path = 'etc/rc.syshook.d/early/%s"' % link_hook()
-        self.assertIn('install -m 0755 "${SRC}/src/%s "${PREFIX}/%s' % (path, path), text[armada:other])
-        self.assertIn('"${PREFIX}/%s' % path, text[other:end])
+        # under ${DESTDIR}, empty but for a staged install
+        self.assertIn('install -m 0755 "${SRC}/src/%s "${DESTDIR}${PREFIX}/%s' % (path, path), text[armada:other])
+        self.assertIn('"${DESTDIR}${PREFIX}/%s' % path, text[other:end])
         self.assertNotIn('install ', text[other:end])
         with open(os.path.join(ROOT, 'install', 'uninstall.sh'), encoding='utf-8') as f:
-            self.assertIn('rm -f "${PREFIX}/%s' % path, f.read())
+            self.assertIn('rm -f "${DESTDIR}${PREFIX}/%s' % path, f.read())
 
 
 @unittest.skipUnless(POSIX, 'the hooks run under /bin/sh')

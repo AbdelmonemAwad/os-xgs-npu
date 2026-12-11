@@ -23,6 +23,8 @@ so a second of the scripts' is one read of the channel here. What the page would
 own reader's answer. Nothing here comes from an appliance.
 
     python3 tools/test-offload-gate.py
+
+Regression tests for: #1231
 """
 import importlib.util
 import os

@@ -15,8 +15,19 @@
 set -e
 
 PREFIX=${PREFIX:-/usr/local}
+# A staged install taken away (DESTDIR, as install.sh takes it): every file under ${DESTDIR}, and
+# nothing run on the machine this runs on.
+DESTDIR=$(printf '%s' "${DESTDIR:-}" | /usr/bin/sed 's|/*$||')
+case ${DESTDIR} in
+''|/*) ;;
+*) echo "DESTDIR is a directory's absolute path, not '${DESTDIR}'"; exit 1 ;;
+esac
+if [ -n "${DESTDIR}" ] && [ "$(cd "${DESTDIR}" 2> /dev/null && pwd -P)" = / ]; then
+    echo "DESTDIR names this machine's own root; leave it unset to uninstall here"
+    exit 1
+fi
 
-if [ "$(id -u)" != "0" ]; then
+if [ -z "${DESTDIR}" ] && [ "$(id -u)" != "0" ]; then
     echo "run this as root"
     exit 1
 fi
@@ -26,8 +37,10 @@ fi
 # predates that node. The driver refuses kldunload itself since that node; one from before does not.
 # Otherwise it can be unloaded, and the coprocessor reset after the unload, never before: a reset under a
 # loaded driver can stop the host (reload.sh, #780). Until 2026-11-28 this said to reset it first.
-npuep_v=$(sysctl -n dev.npuep.0.ipsec.interposed 2>/dev/null || { a=$(sysctl -n dev.npuep.0.ipsec.accepted_encrypt 2>/dev/null || echo 0); [ "${a:-0}" -gt 0 ] 2>/dev/null && echo 1 || echo 0; })
-if kldstat -q -m pci/npuep && [ "${npuep_v}" = 1 ]; then
+npuep_v=$([ -n "${DESTDIR}" ] || sysctl -n dev.npuep.0.ipsec.interposed 2>/dev/null || { a=$(sysctl -n dev.npuep.0.ipsec.accepted_encrypt 2>/dev/null || echo 0); [ "${a:-0}" -gt 0 ] 2>/dev/null && echo 1 || echo 0; })
+if [ -n "${DESTDIR}" ]; then
+    :
+elif kldstat -q -m pci/npuep && [ "${npuep_v}" = 1 ]; then
     echo "== npuep is loaded and stays loaded until the next reboot (an outbound IPsec association has its ESP transform) =="
     echo "   do not kldunload it: a restart of the appliance takes it away"
 elif kldstat -q -m pci/npuep; then
@@ -36,7 +49,7 @@ elif kldstat -q -m pci/npuep; then
     echo "   (then reset the coprocessor - after the unload, never before: a reset under a loaded"
     echo "    driver can stop the host)"
 fi
-if kldstat -q -m pci/octep; then
+if [ -z "${DESTDIR}" ] && kldstat -q -m pci/octep; then
     echo "== octep is loaded and stays loaded until the next reboot =="
     echo "   do not kldunload it on a machine whose front ports matter"
 fi
@@ -44,7 +57,7 @@ fi
 # The coprocessor's log forwarder started again, sending nothing, while the management link's
 # script is still here (scripts/xgs/npu-log.sh): with the redirect gone every line it sent would be
 # refused by the default rule, and logged.
-if [ -f "${PREFIX}/opnsense/scripts/xgs/npu-log.sh" ]; then
+if [ -z "${DESTDIR}" ] && [ -f "${PREFIX}/opnsense/scripts/xgs/npu-log.sh" ]; then
     /bin/sh "${PREFIX}/opnsense/scripts/xgs/npu-log.sh" stop > /dev/null 2>&1 || true
 fi
 
@@ -52,34 +65,34 @@ fi
 # model table and the link to the coprocessor are still here - two minutes at most. The settings file
 # goes first, and below with the state whatever this does, so nothing sets them again. What cannot be
 # put back stays in the chip until the coprocessor next boots, which erases the switch's registers.
-if [ -f /var/db/os-xgs-npu/switch-qos.state ] && [ -f "${PREFIX}/opnsense/scripts/xgs/switch_qos.py" ]; then
+if [ -z "${DESTDIR}" ] && [ -f /var/db/os-xgs-npu/switch-qos.state ] && [ -f "${PREFIX}/opnsense/scripts/xgs/switch_qos.py" ]; then
     if ! timeout 120 "${PREFIX}/bin/python3" "${PREFIX}/opnsense/scripts/xgs/switch_qos.py" clear > /dev/null 2>&1; then
         echo "== the switch's queues a plugin asked for were not all put back: they stay in the switch until"
         echo "   the coprocessor next boots; its settings file and state are removed all the same =="
     fi
 fi
-rm -f /var/db/os-xgs-npu/switch-qos.json
+rm -f "${DESTDIR}/var/db/os-xgs-npu/switch-qos.json"
 
 # The boot, upgrade and cron hooks.
-rm -f "${PREFIX}/etc/rc.syshook.d/early/06-npuctl"
-rm -f "${PREFIX}/etc/rc.syshook.d/early/07-npuep"
-rm -f "${PREFIX}/etc/rc.syshook.d/early/08-octep"
-rm -f "${PREFIX}/etc/rc.syshook.d/early/30-xgs-assign"
-rm -f "${PREFIX}/etc/rc.syshook.d/early/31-xgs-mgmt-link"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/06-npuctl"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/07-npuep"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/08-octep"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/30-xgs-assign"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/31-xgs-mgmt-link"
 # its mark: a later install asks again only on a box whose front ports are still unassigned
-rm -f /conf/os-xgs-npu-assign
-rm -f "${PREFIX}/etc/rc.syshook.d/upgrade/20-octep"
-rm -f "${PREFIX}/etc/rc.syshook.d/stop/20-octep"
-rm -f "${PREFIX}/etc/cron.d/npuctl"
-rm -f "${PREFIX}/etc/cron.d/octep"
-rm -f "${PREFIX}/etc/newsyslog.conf.d/octep"
+rm -f "${DESTDIR}/conf/os-xgs-npu-assign"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/upgrade/20-octep"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/20-octep"
+rm -f "${DESTDIR}${PREFIX}/etc/cron.d/npuctl"
+rm -f "${DESTDIR}${PREFIX}/etc/cron.d/octep"
+rm -f "${DESTDIR}${PREFIX}/etc/newsyslog.conf.d/octep"
 
 # The modules, their stamps, and the previous module the kernel follower keeps, with its stamp, for
 # either driver: until 2026-11-06 npuep.ko.prev and its stamp were left behind (the review's U12).
-rm -f /boot/modules/npuep.ko /boot/modules/npuep.ko.kernel
-rm -f /boot/modules/npuep.ko.prev /boot/modules/npuep.ko.prev.kernel
-rm -f /boot/modules/octep.ko /boot/modules/octep.ko.kernel
-rm -f /boot/modules/octep.ko.prev /boot/modules/octep.ko.prev.kernel
+rm -f "${DESTDIR}/boot/modules/npuep.ko" "${DESTDIR}/boot/modules/npuep.ko.kernel"
+rm -f "${DESTDIR}/boot/modules/npuep.ko.prev" "${DESTDIR}/boot/modules/npuep.ko.prev.kernel"
+rm -f "${DESTDIR}/boot/modules/octep.ko" "${DESTDIR}/boot/modules/octep.ko.kernel"
+rm -f "${DESTDIR}/boot/modules/octep.ko.prev" "${DESTDIR}/boot/modules/octep.ko.prev.kernel"
 # The eMMC controller's driver of the XGS 87 (contrib/fchemmc), its loader line and what the follower
 # keeps of its builds. A loaded fchemmc stays until the next reboot, which gives the controller back to
 # the kernel's own sdhci_pci.
@@ -91,21 +104,26 @@ rm -f /boot/modules/octep.ko.prev /boot/modules/octep.ko.prev.kernel
 # (install/fchemmc-guard.sh): nothing builds fchemmc for a new kernel once the plugin is gone, and the
 # guard then keeps every boot on a kernel that has one.
 EMMCROOT=0
-if [ -f "${PREFIX}/opnsense/scripts/xgs/system-disk.sh" ] &&
+if [ -n "${DESTDIR}" ]; then
+    # the system disk of the root at ${DESTDIR} is not this machine's to read: what keeps an eMMC root
+    # booting stays
+    EMMCROOT=1
+    echo "== ${DESTDIR}: whether its system disk is the eMMC is not read here - fchemmc and its loader line stay =="
+elif [ -f "${PREFIX}/opnsense/scripts/xgs/system-disk.sh" ] &&
     /bin/sh "${PREFIX}/opnsense/scripts/xgs/system-disk.sh" -e > /dev/null 2>&1; then
     EMMCROOT=1
     echo "== the system disk is the eMMC: fchemmc and its loader line stay, or the next boot would find no system disk =="
     echo "   after a kernel update the appliance stays on the last kernel that has it, until the plugin is installed again"
 else
-    rm -f /boot/modules/fchemmc.ko /boot/modules/fchemmc.ko.kernel /boot/modules/fchemmc.ko.new \
-        /boot/modules/fchemmc.ko.kernel.new
-    rm -f /boot/loader.conf.d/fchemmc.conf /boot/loader.conf.d/fchemmc-good.conf
-    rm -rf /boot/fchemmc-guard /boot/kernel.emmc-good
-    rm -f "${PREFIX}/etc/rc.syshook.d/early/04-fchemmc-guard" "${PREFIX}/etc/rc.syshook.d/stop/79-fchemmc-guard"
+    rm -f "${DESTDIR}/boot/modules/fchemmc.ko" "${DESTDIR}/boot/modules/fchemmc.ko.kernel" "${DESTDIR}/boot/modules/fchemmc.ko.new" \
+        "${DESTDIR}/boot/modules/fchemmc.ko.kernel.new"
+    rm -f "${DESTDIR}/boot/loader.conf.d/fchemmc.conf" "${DESTDIR}/boot/loader.conf.d/fchemmc-good.conf"
+    rm -rf "${DESTDIR}/boot/fchemmc-guard" "${DESTDIR}/boot/kernel.emmc-good"
+    rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/04-fchemmc-guard" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/79-fchemmc-guard"
 fi
-rm -rf /var/db/os-xgs-npu/build-fchemmc
-rm -rf /var/db/os-xgs-npu/prebuilt
-rm -f /var/db/os-xgs-npu/build-fchemmc.log /var/db/os-xgs-npu/fchemmc-follow.said
+rm -rf "${DESTDIR}/var/db/os-xgs-npu/build-fchemmc"
+rm -rf "${DESTDIR}/var/db/os-xgs-npu/prebuilt"
+rm -f "${DESTDIR}/var/db/os-xgs-npu/build-fchemmc.log" "${DESTDIR}/var/db/os-xgs-npu/fchemmc-follow.said"
 
 # And the fall-back to kernel.old the follower armed for them, taken back: with the modules gone nothing
 # needs the next boot to take the kernel before, and the follower that would have let it go is going too.
@@ -115,7 +133,9 @@ rm -f /var/db/os-xgs-npu/build-fchemmc.log /var/db/os-xgs-npu/fchemmc-follow.sai
 # nextboot holds one fall-back for the whole host, and os-kernelfollow arms the same one for modules of
 # its own: while it holds a mark of its own, the fall-back stays. And only while nextboot.conf still
 # sends the next boot to kernel.old - one set since for another kernel is not this package's.
-if [ -f /var/run/octep-follow.armed ] && [ "${EMMCROOT}" = 1 ]; then
+if [ -n "${DESTDIR}" ]; then
+    :
+elif [ -f /var/run/octep-follow.armed ] && [ "${EMMCROOT}" = 1 ]; then
     echo "== a fall-back to /boot/kernel.old the kernel follower armed stays: the system disk is the eMMC =="
 elif [ -f /var/run/octep-follow.armed ]; then
     if [ -f /var/run/kernelfollow.armed ] || [ -f /var/db/os-kernelfollow/pinned ]; then
@@ -125,229 +145,231 @@ elif [ -f /var/run/octep-follow.armed ]; then
         echo "== the fall-back to /boot/kernel.old the kernel follower armed is taken back: the next boot takes /boot/kernel =="
     fi
 fi
-rm -f /var/run/octep-follow.armed /var/run/octep-follow.pinned
+rm -f "${DESTDIR}/var/run/octep-follow.armed" "${DESTDIR}/var/run/octep-follow.pinned"
 
 # The scripts.
-rm -f "${PREFIX}/opnsense/scripts/npuctl/mcp2210.py"
-rm -f "${PREFIX}/opnsense/scripts/npuctl/npuhs.py"
-rm -f "${PREFIX}/opnsense/scripts/npuctl/bridge-pathcost.sh" /var/run/xgs-bridge-pathcost
-rm -f "${PREFIX}/opnsense/scripts/npuctl/verify.sh"
-rm -f "${PREFIX}/opnsense/scripts/npuctl/mgmt-link.sh" "${PREFIX}/opnsense/scripts/npuctl/mgmt-link.php"
-rmdir "${PREFIX}/opnsense/scripts/npuctl" 2>/dev/null || true
-rm -f "${PREFIX}/opnsense/scripts/octep/bringup.sh"
-rm -f "${PREFIX}/opnsense/scripts/octep/npu-platform.sh"
-rm -f "${PREFIX}/opnsense/scripts/octep/boot-fallback.sh" /var/db/os-xgs-npu/boot-fallback
-rm -f "${PREFIX}/opnsense/scripts/octep/fetch-prebuilt.py"
-rm -f "${PREFIX}/opnsense/scripts/octep/ports.py"
-rm -f /var/db/os-xgs-npu/npu-platform.txt /var/db/os-xgs-npu/ports.json /var/db/os-xgs-npu/coprocessor.json
-rm -f "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"
-rm -f "${PREFIX}/opnsense/scripts/octep/fchemmc-guard.sh"
-rm -f "${PREFIX}/opnsense/scripts/octep/fetch-sources.sh"
-rmdir "${PREFIX}/opnsense/scripts/octep" 2>/dev/null || true
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/mcp2210.py"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/npuhs.py"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/bridge-pathcost.sh" "${DESTDIR}/var/run/xgs-bridge-pathcost"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/verify.sh"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/mgmt-link.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl/mgmt-link.php"
+rmdir "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl" 2>/dev/null || true
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/bringup.sh"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/npu-platform.sh"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/boot-fallback.sh" "${DESTDIR}/var/db/os-xgs-npu/boot-fallback"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/fetch-prebuilt.py"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/ports.py"
+rm -f "${DESTDIR}/var/db/os-xgs-npu/npu-platform.txt" "${DESTDIR}/var/db/os-xgs-npu/ports.json" "${DESTDIR}/var/db/os-xgs-npu/coprocessor.json"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/fchemmc-guard.sh"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/fetch-sources.sh"
+rmdir "${DESTDIR}${PREFIX}/opnsense/scripts/octep" 2>/dev/null || true
 
 # The board reader both appliances' hooks ask, the status reader, and the gate writer.
-rm -f "${PREFIX}/opnsense/scripts/xgs/board.sh"
-rm -f "${PREFIX}/opnsense/scripts/xgs/system-disk.sh"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/board.sh"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/system-disk.sh"
 # XGS: Certificate Import's reading of a certificate file; its controllers go with the directory below.
-rm -f "${PREFIX}/opnsense/scripts/xgs/certimport.inc"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/certimport.inc"
 # The ready-made service aliases script; the aliases it added stay in Firewall: Aliases, which rules may use.
-rm -f "${PREFIX}/opnsense/scripts/xgs/service_aliases.php"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/service_aliases.php"
 # The scheduled PPPoE reconnect; its cron job goes with the plugin hook that gives it.
-rm -f "${PREFIX}/opnsense/scripts/xgs/pppoe_reconnect.php"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/pppoe_reconnect.php"
 # The gateway quality alerts and what they remember between looks.
-rm -f "${PREFIX}/opnsense/scripts/xgs/gw_probe.py" /var/db/os-xgs-npu/gw-probe.json
-rm -f "${PREFIX}/opnsense/scripts/xgs/status.py"
-rm -f "${PREFIX}/opnsense/scripts/xgs/offload.sh"
-rm -f "${PREFIX}/opnsense/scripts/xgs/update.py"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/gw_probe.py" "${DESTDIR}/var/db/os-xgs-npu/gw-probe.json"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/status.py"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/offload.sh"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/update.py"
 # and the sets install.sh makes beside it while it puts a new one in place, should an install have stopped there
-rm -rf "${PREFIX}/opnsense/scripts/xgs/release-keys" "${PREFIX}/opnsense/scripts/xgs/release-keys.new" \
-    "${PREFIX}/opnsense/scripts/xgs/release-keys.old"
-rm -f "${PREFIX}/opnsense/scripts/xgs/assign.php"
-rm -f "${PREFIX}/opnsense/scripts/xgs/countdown.py"
-rm -f /var/db/os-xgs-npu/labels /var/db/os-xgs-npu/switch-jumbo.state
+rm -rf "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/release-keys" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/release-keys.new" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/release-keys.old"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/assign.php"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/countdown.py"
+rm -f "${DESTDIR}/var/db/os-xgs-npu/labels" "${DESTDIR}/var/db/os-xgs-npu/switch-jumbo.state"
 # The Captive Portal's own accounting file back as OPNsense shipped it, before the script that knows
 # the original goes; then its watcher, the hook and the trigger that put it on, and its state.
-[ -x "${PREFIX}/opnsense/scripts/xgs/cp_overlay.py" ] && "${PREFIX}/opnsense/scripts/xgs/cp_overlay.py" remove > /dev/null 2>&1
-rm -f "${PREFIX}/opnsense/scripts/xgs/cp_users.py" "${PREFIX}/opnsense/scripts/xgs/cp_overlay.py" \
-    "${PREFIX}/etc/cron.d/xgs-cp" "${PREFIX}/etc/rc.syshook.d/start/67-xgs-cp-overlay" \
-    "${PREFIX}/share/pkg/triggers/os-xgs-npu-cp.ucl"
-rm -rf /var/db/os-xgs-npu/cp
-rm -f "${PREFIX}/opnsense/scripts/xgs/apply.php" "${PREFIX}/opnsense/scripts/xgs/portmap.py" \
-    "${PREFIX}/opnsense/scripts/xgs/ipsec.py" "${PREFIX}/opnsense/scripts/xgs/reassign.sh" \
-    "${PREFIX}/opnsense/scripts/xgs/defaults.php" "${PREFIX}/etc/rc.syshook.d/start/74-xgs-defaults" \
-    "${PREFIX}/opnsense/scripts/xgs/npu-run.sh" "${PREFIX}/opnsense/scripts/xgs/console-dev.sh" \
-    "${PREFIX}/opnsense/scripts/xgs/tunables-kenv.sh" \
-    "${PREFIX}/opnsense/scripts/xgs/temperatures.sh" "${PREFIX}/opnsense/scripts/xgs/transceivers.py" \
-    "${PREFIX}/opnsense/scripts/xgs/bundle.py" "${PREFIX}/opnsense/scripts/xgs/flows.py" \
-    "${PREFIX}/opnsense/scripts/xgs/flow_exclude.php" \
-    "${PREFIX}/opnsense/scripts/xgs/lists_cut.py" \
-    "${PREFIX}/etc/cron.d/xgs-lists" \
-    "${PREFIX}/opnsense/scripts/xgs/ja4_cut.py" "${PREFIX}/opnsense/scripts/xgs/hwdrop.py" \
-    "${PREFIX}/opnsense/scripts/xgs/poe.py"     "${PREFIX}/opnsense/scripts/xgs/plugins.py" \
-    "${PREFIX}/opnsense/scripts/xgs/health.py" "${PREFIX}/opnsense/scripts/xgs/models.py" \
-    "${PREFIX}/opnsense/scripts/xgs/portcheck.py" "${PREFIX}/opnsense/scripts/xgs/fastpath.py" \
-    "${PREFIX}/opnsense/scripts/xgs/recover.sh" "${PREFIX}/opnsense/scripts/xgs/portstats.py" \
-    "${PREFIX}/opnsense/scripts/xgs/fastpath-monit.sh" "${PREFIX}/opnsense/scripts/xgs/ids-ports.sh" \
-    "${PREFIX}/opnsense/scripts/xgs/coprocessor.py" "${PREFIX}/opnsense/scripts/xgs/fpcounters.py" \
-    "${PREFIX}/etc/cron.d/xgs-ja4" \
-    "${PREFIX}/opnsense/scripts/xgs/anomaly.py" "${PREFIX}/opnsense/scripts/xgs/ids_mtu.py" \
-    "${PREFIX}/etc/cron.d/xgs-anomaly" \
-    "${PREFIX}/opnsense/scripts/xgs/failclose.py" "${PREFIX}/etc/cron.d/xgs-failclose" \
-    "${PREFIX}/opnsense/scripts/xgs/count.py" \
-    "${PREFIX}/etc/cron.d/xgs-count"
-rm -f /var/db/os-xgs-npu/transceivers.json /var/db/os-xgs-npu/fastpath.json /var/db/os-xgs-npu/sensor-flags \
-    /var/db/os-xgs-npu/memory-sensor /var/db/os-xgs-npu/kernel-follow.said /var/db/os-xgs-npu/port-chips-read \
-    /var/db/os-xgs-npu/kernel-follow.result /var/db/os-xgs-npu/kernel-follow.result.new
-rm -rf /var/db/os-xgs-npu/lists /var/db/os-xgs-npu/ja4 /var/db/os-xgs-npu/anomaly /var/db/os-xgs-npu/appliance-id
+[ -z "${DESTDIR}" ] && [ -x "${PREFIX}/opnsense/scripts/xgs/cp_overlay.py" ] && "${PREFIX}/opnsense/scripts/xgs/cp_overlay.py" remove > /dev/null 2>&1
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/cp_users.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/cp_overlay.py" \
+    "${DESTDIR}${PREFIX}/etc/cron.d/xgs-cp" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/67-xgs-cp-overlay" \
+    "${DESTDIR}${PREFIX}/share/pkg/triggers/os-xgs-npu-cp.ucl"
+rm -rf "${DESTDIR}/var/db/os-xgs-npu/cp"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/apply.php" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/portmap.py" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ipsec.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/reassign.sh" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/defaults.php" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/74-xgs-defaults" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/npu-run.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/console-dev.sh" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/tunables-kenv.sh" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/temperatures.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/transceivers.py" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/bundle.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/flows.py" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/flow_exclude.php" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/lists_cut.py" \
+    "${DESTDIR}${PREFIX}/etc/cron.d/xgs-lists" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ja4_cut.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/hwdrop.py" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/poe.py"     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/plugins.py" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/health.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/models.py" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/portcheck.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/fastpath.py" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/recover.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/portstats.py" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/fastpath-monit.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ids-ports.sh" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/coprocessor.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/fpcounters.py" \
+    "${DESTDIR}${PREFIX}/etc/cron.d/xgs-ja4" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/anomaly.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ids_mtu.py" \
+    "${DESTDIR}${PREFIX}/etc/cron.d/xgs-anomaly" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/failclose.py" "${DESTDIR}${PREFIX}/etc/cron.d/xgs-failclose" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/count.py" \
+    "${DESTDIR}${PREFIX}/etc/cron.d/xgs-count"
+rm -f "${DESTDIR}/var/db/os-xgs-npu/transceivers.json" "${DESTDIR}/var/db/os-xgs-npu/fastpath.json" "${DESTDIR}/var/db/os-xgs-npu/sensor-flags" \
+    "${DESTDIR}/var/db/os-xgs-npu/memory-sensor" "${DESTDIR}/var/db/os-xgs-npu/kernel-follow.said" "${DESTDIR}/var/db/os-xgs-npu/port-chips-read" \
+    "${DESTDIR}/var/db/os-xgs-npu/kernel-follow.result" "${DESTDIR}/var/db/os-xgs-npu/kernel-follow.result.new"
+rm -rf "${DESTDIR}/var/db/os-xgs-npu/lists" "${DESTDIR}/var/db/os-xgs-npu/ja4" "${DESTDIR}/var/db/os-xgs-npu/anomaly" "${DESTDIR}/var/db/os-xgs-npu/appliance-id"
 # The hardware watchdog: disarmed before its script goes, or nothing would ever stop watchdogd.
-[ -f "${PREFIX}/opnsense/scripts/xgs/watchdog.sh" ] && /bin/sh "${PREFIX}/opnsense/scripts/xgs/watchdog.sh" stop > /dev/null 2>&1
+[ -z "${DESTDIR}" ] && [ -f "${PREFIX}/opnsense/scripts/xgs/watchdog.sh" ] && /bin/sh "${PREFIX}/opnsense/scripts/xgs/watchdog.sh" stop > /dev/null 2>&1
 # Its stop hook by both names: 23-xgs-watchdog, and 05-xgs-watchdog on an install from before 2026-11-06.
-rm -f "${PREFIX}/opnsense/scripts/xgs/watchdog.sh" "${PREFIX}/etc/rc.syshook.d/start/08-xgs-watchdog" \
-    "${PREFIX}/etc/rc.syshook.d/stop/23-xgs-watchdog" "${PREFIX}/etc/rc.syshook.d/stop/05-xgs-watchdog"
-rm -f "${PREFIX}/opnsense/scripts/xgs/switch-jumbo.sh" "${PREFIX}/etc/rc.syshook.d/start/09-xgs-switch-jumbo"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/watchdog.sh" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/08-xgs-watchdog" \
+    "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/23-xgs-watchdog" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/05-xgs-watchdog"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/switch-jumbo.sh" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/09-xgs-switch-jumbo"
 # The carp hook. OPNsense's own carp hooks stay in their directory.
-rm -f "${PREFIX}/etc/rc.syshook.d/carp/20-xgs-flows"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/carp/20-xgs-flows"
 # The hand-set switch tool and its state. What it set stays in the chip until the coprocessor next
 # boots, which erases the switch's registers; nothing is left to set it again.
-rm -f "${PREFIX}/opnsense/scripts/xgs/switch.sh" /var/db/os-xgs-npu/switch.state
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/switch.sh" "${DESTDIR}/var/db/os-xgs-npu/switch.state"
 # The switch's queues the plugins asked for (put back above), its start hook, the plugin's settings
 # file and the state.
-rm -f "${PREFIX}/opnsense/scripts/xgs/switch_qos.py" "${PREFIX}/etc/rc.syshook.d/start/11-xgs-switch-qos" \
-    /var/db/os-xgs-npu/switch-qos.json /var/db/os-xgs-npu/switch-qos.state /var/db/os-xgs-npu/switch-qos.state.new
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/switch_qos.py" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/11-xgs-switch-qos" \
+    "${DESTDIR}/var/db/os-xgs-npu/switch-qos.json" "${DESTDIR}/var/db/os-xgs-npu/switch-qos.state" "${DESTDIR}/var/db/os-xgs-npu/switch-qos.state.new"
 # The dashboard widgets. A dashboard that still lists one shows an empty panel until it is removed.
-rm -f "${PREFIX}/opnsense/www/js/widgets/XGSCoprocessor.js" "${PREFIX}/opnsense/www/js/widgets/XGSPorts.js" \
-    "${PREFIX}/opnsense/www/js/widgets/XGSIpsec.js" "${PREFIX}/opnsense/www/js/widgets/XGSFlows.js" \
-    "${PREFIX}/opnsense/www/js/widgets/Metadata/XGS.xml"
+rm -f "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/XGSCoprocessor.js" "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/XGSPorts.js" \
+    "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/XGSIpsec.js" "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/XGSFlows.js" \
+    "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/Metadata/XGS.xml"
 # Reporting: Health's collector and descriptions. The figures already written stay in /var/db/rrd,
 # OPNsense's own, until they are deleted there (Reporting: Health, or Reporting: Settings).
-rm -f "${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Stats/XGSCoprocessor.php" \
-    "${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Types/XGSCoprocessor.php" \
-    "${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Types/XGSFlows.php" \
-    "${PREFIX}/opnsense/scripts/health/definitions/system-xgs-coprocessor.xml" \
-    "${PREFIX}/opnsense/scripts/health/definitions/system-xgs-flows.xml" \
-    /var/db/os-xgs-npu/health-history.json
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Stats/XGSCoprocessor.php" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Types/XGSCoprocessor.php" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/health/library/OPNsense/RRD/Types/XGSFlows.php" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/health/definitions/system-xgs-coprocessor.xml" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/health/definitions/system-xgs-flows.xml" \
+    "${DESTDIR}/var/db/os-xgs-npu/health-history.json"
 # Offloaded Flows' record of the connections that left hardware (scripts/xgs/flows.py).
-rm -f /var/db/os-xgs-npu/flows-seen.json /var/db/os-xgs-npu/flows-gone.json
+rm -f "${DESTDIR}/var/db/os-xgs-npu/flows-seen.json" "${DESTDIR}/var/db/os-xgs-npu/flows-gone.json"
 # The GUI translations' merge, its hook and its trigger, from a version before 2026-10-22 (since
 # then the Arabic is in opnsense-arabic's catalogue). The strings already merged stay in the
 # catalogues until a catalogue is written again.
-rm -rf "${PREFIX}/opnsense/scripts/xgs/i18n"
-rm -f "${PREFIX}/etc/rc.syshook.d/start/64-xgs-transceivers" "${PREFIX}/etc/rc.syshook.d/start/66-xgs-poe"
+rm -rf "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/i18n"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/64-xgs-transceivers" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/66-xgs-poe"
 # The coprocessor's console logger stopped, then its script and its two hooks (#771); its log in
 # /var/log/xgs stays, as the system's own logs do. And the ARMADA start gate, which was left behind.
-[ -f "${PREFIX}/opnsense/scripts/xgs/console_log.py" ] && \
+[ -z "${DESTDIR}" ] && [ -f "${PREFIX}/opnsense/scripts/xgs/console_log.py" ] && \
     /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/console_log.py" stop > /dev/null 2>&1
-rm -f "${PREFIX}/opnsense/scripts/xgs/console_log.py" "${PREFIX}/etc/rc.syshook.d/start/68-xgs-console-log" \
-    "${PREFIX}/etc/rc.syshook.d/stop/06-xgs-console-log" "${PREFIX}/etc/rc.syshook.d/start/07-npuep-gate"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/console_log.py" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/68-xgs-console-log" \
+    "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/06-xgs-console-log" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/07-npuep-gate"
 # The coprocessor's watchdog feeder no longer looked after (#768): the watcher stopped, then its
 # script, its two hooks (the stop hook by both names: 22-xgs-feeder, and 07-xgs-feeder on an install
 # from before 2026-11-06) and what it kept.
-[ -f "${PREFIX}/opnsense/scripts/xgs/feeder.py" ] && \
+[ -z "${DESTDIR}" ] && [ -f "${PREFIX}/opnsense/scripts/xgs/feeder.py" ] && \
     /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/feeder.py" stop > /dev/null 2>&1
-rm -f "${PREFIX}/opnsense/scripts/xgs/feeder.py" "${PREFIX}/etc/rc.syshook.d/start/69-xgs-feeder" \
-    "${PREFIX}/etc/rc.syshook.d/stop/22-xgs-feeder" "${PREFIX}/etc/rc.syshook.d/stop/07-xgs-feeder" \
-    /var/db/os-xgs-npu/feeder.json \
-    "${PREFIX}/opnsense/scripts/xgs/npu-sysrq.sh"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/feeder.py" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/69-xgs-feeder" \
+    "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/22-xgs-feeder" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/07-xgs-feeder" \
+    "${DESTDIR}/var/db/os-xgs-npu/feeder.json" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/npu-sysrq.sh"
 # The check of interfaces sharing a subnet (issue 911).
-rm -f "${PREFIX}/opnsense/scripts/xgs/subnets.py"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/subnets.py"
 # The XGS 126 and 136's status light tool, which install.sh builds on the appliance, and its start hook
 # (#735); the light keeps what it was last set to. The XGS 3300's sensor tool stays: os-fanctl reads it.
-rm -f "${PREFIX}/sbin/xgs-statusled" "${PREFIX}/etc/rc.syshook.d/start/70-xgs-statusled"
+rm -f "${DESTDIR}${PREFIX}/sbin/xgs-statusled" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/70-xgs-statusled"
 # TACACS+ (plan 01, package 3.10): the connector and its tool. A server of this type left in System:
 # Access: Servers then has no connector, and OPNsense passes over it.
-rm -f "${PREFIX}/sbin/xgs-tacauth" "${PREFIX}/opnsense/mvc/app/library/OPNsense/Auth/TacacsPlus.php"
+rm -f "${DESTDIR}${PREFIX}/sbin/xgs-tacauth" "${DESTDIR}${PREFIX}/opnsense/mvc/app/library/OPNsense/Auth/TacacsPlus.php"
 # The coprocessor's clock no longer set from this host: the script and its start hook; the cron
 # entry goes with xgs.inc.
-rm -f "${PREFIX}/opnsense/scripts/xgs/npu-clock.sh" "${PREFIX}/etc/rc.syshook.d/start/71-xgs-npu-clock"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/npu-clock.sh" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/71-xgs-npu-clock"
 # The coprocessor's log no longer received: the script, its start hook and syslog-ng's source for it
 # (syslog-ng is restarted below); the log kept so far stays in /var/log/xgs/coprocessor.
-rm -f "${PREFIX}/opnsense/scripts/xgs/npu-log.sh" "${PREFIX}/etc/rc.syshook.d/start/72-xgs-npu-log" \
-    "${PREFIX}/etc/syslog-ng.conf.d/xgs-coprocessor.conf"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/npu-log.sh" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/72-xgs-npu-log" \
+    "${DESTDIR}${PREFIX}/etc/syslog-ng.conf.d/xgs-coprocessor.conf"
 # and its way to the remote servers: the overlay, and what it wrote, which names that source and
 # would stop syslog-ng without it
 # IPsec's additions to swanctl.conf: the template and what it wrote; strongSwan forgets them at its next
 # reload, which OPNsense's own IPsec apply does.
-rm -f "${PREFIX}/opnsense/service/templates/OPNsense/XGS/+TARGETS" \
-    "${PREFIX}/opnsense/service/templates/OPNsense/XGS/xgs-swanctl.conf" \
-    "${PREFIX}/etc/swanctl/conf.d/xgs.conf"
-rmdir "${PREFIX}/opnsense/service/templates/OPNsense/XGS" 2>/dev/null || true
-rm -f "${PREFIX}/opnsense/service/templates/OPNsense/Syslog/+TARGETS.D/xgs.TARGET" \
-    "${PREFIX}/opnsense/service/templates/OPNsense/Syslog/xgs-coprocessor-remote.conf" \
-    "${PREFIX}/etc/syslog-ng.conf.d/xgs-coprocessor-remote.conf"
-rmdir "${PREFIX}/opnsense/service/templates/OPNsense/Syslog/+TARGETS.D" 2>/dev/null || true
+rm -f "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/XGS/+TARGETS" \
+    "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/XGS/xgs-swanctl.conf" \
+    "${DESTDIR}${PREFIX}/etc/swanctl/conf.d/xgs.conf"
+rmdir "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/XGS" 2>/dev/null || true
+rm -f "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/Syslog/+TARGETS.D/xgs.TARGET" \
+    "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/Syslog/xgs-coprocessor-remote.conf" \
+    "${DESTDIR}${PREFIX}/etc/syslog-ng.conf.d/xgs-coprocessor-remote.conf"
+rmdir "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/Syslog/+TARGETS.D" 2>/dev/null || true
 # The coprocessor's software no longer read at boot; its record, coprocessor.json, went above.
-rm -f "${PREFIX}/etc/rc.syshook.d/start/73-xgs-coprocessor"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/73-xgs-coprocessor"
 # The XGS 3300's fail-to-wire relay no longer read, nor put back to normal at boot: the two scripts,
 # the start hook and the last outcome kept. The relay keeps what it was last set to.
-rm -f "${PREFIX}/opnsense/scripts/xgs/ftw-status.sh" "${PREFIX}/opnsense/scripts/xgs/ftw-normal.sh" \
-    "${PREFIX}/etc/rc.syshook.d/start/10-xgs-ftw" /var/db/os-xgs-npu/ftw-normal.state
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ftw-status.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ftw-normal.sh" \
+    "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/10-xgs-ftw" "${DESTDIR}/var/db/os-xgs-npu/ftw-normal.state"
 # A bridge's link no longer acted on: OPNsense's own devd rules again, for Ethernet and 802.11 only.
-rm -f "${PREFIX}/etc/devd/xgs-bridge.conf"
-/usr/sbin/service devd restart > /dev/null 2>&1 || true
-rm -f "${PREFIX}/opnsense/scripts/xgs/merge_ui_translations.py" "${PREFIX}/etc/rc.syshook.d/start/63-xgs-i18n" \
-    "${PREFIX}/share/pkg/triggers/os-xgs-npu.ucl"
-rm -f "${PREFIX}/share/os-xgs-npu/installed.json" "${PREFIX}/share/os-xgs-npu/manifest.sha256" \
-    "${PREFIX}/share/os-xgs-npu/manifest.sources"
+rm -f "${DESTDIR}${PREFIX}/etc/devd/xgs-bridge.conf"
+[ -n "${DESTDIR}" ] || /usr/sbin/service devd restart > /dev/null 2>&1 || true
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/merge_ui_translations.py" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/63-xgs-i18n" \
+    "${DESTDIR}${PREFIX}/share/pkg/triggers/os-xgs-npu.ucl"
+rm -f "${DESTDIR}${PREFIX}/share/os-xgs-npu/installed.json" "${DESTDIR}${PREFIX}/share/os-xgs-npu/manifest.sha256" \
+    "${DESTDIR}${PREFIX}/share/os-xgs-npu/manifest.sources"
 # What an install set aside of the installation before it (install/manifest.sh): the plugin's own files.
-rm -rf /var/db/os-xgs-npu/set-aside
-rm -rf /var/db/os-xgs-npu/update
+rm -rf "${DESTDIR}/var/db/os-xgs-npu/set-aside"
+rm -rf "${DESTDIR}/var/db/os-xgs-npu/update"
 # The problem reporter: the script, its hooks, its place in OPNsense's status, and its queue. Its
 # cron entry goes when the crontab is next written without xgs.inc, below.
-rm -f "${PREFIX}/opnsense/scripts/xgs/reporter.py" "${PREFIX}/etc/rc.syshook.d/start/65-xgs-report" \
-    "${PREFIX}/etc/rc.syshook.d/stop/90-xgs-report" "${PREFIX}/etc/rc.syshook.d/early/05-xgs-report" \
-    "${PREFIX}/opnsense/mvc/app/library/OPNsense/System/Status/XGSReporterStatus.php"
-rm -rf /var/db/os-xgs-npu/reports
-rm -f "${PREFIX}/opnsense/scripts/xgs/reset_reason.py" "${PREFIX}/etc/rc.syshook.d/start/06-xgs-reset-reason" \
-    /var/db/os-xgs-npu/reset-reason.json
-rmdir "${PREFIX}/opnsense/scripts/xgs" 2>/dev/null || true
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/reporter.py" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/65-xgs-report" \
+    "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/90-xgs-report" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/05-xgs-report" \
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/library/OPNsense/System/Status/XGSReporterStatus.php"
+rm -rf "${DESTDIR}/var/db/os-xgs-npu/reports"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/reset_reason.py" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/06-xgs-reset-reason" \
+    "${DESTDIR}/var/db/os-xgs-npu/reset-reason.json"
+rmdir "${DESTDIR}${PREFIX}/opnsense/scripts/xgs" 2>/dev/null || true
 
 # The GUI integration. This was missing until the settings page was added, and it mattered more
 # than it looked: with the scripts gone and these left behind, the menu still offers two pages, one
 # of which writes to a driver that is no longer installed. The menu cache is dropped as well, or
 # the entries stay in the sidebar until it expires.
-rm -rf "${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS"
-rm -rf "${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS"
-rm -rf "${PREFIX}/opnsense/mvc/app/views/OPNsense/XGS"
-rm -f "${PREFIX}/opnsense/service/conf/actions.d/actions_xgs.conf"
-rm -f "${PREFIX}/opnsense/service/templates/OPNsense/Syslog/local/xgs.conf"
-/usr/local/sbin/configctl template reload OPNsense/Syslog > /dev/null 2>&1 || true
-/usr/local/sbin/configctl syslog restart > /dev/null 2>&1 || true
+rm -rf "${DESTDIR}${PREFIX}/opnsense/mvc/app/models/OPNsense/XGS"
+rm -rf "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS"
+rm -rf "${DESTDIR}${PREFIX}/opnsense/mvc/app/views/OPNsense/XGS"
+rm -f "${DESTDIR}${PREFIX}/opnsense/service/conf/actions.d/actions_xgs.conf"
+rm -f "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/Syslog/local/xgs.conf"
+if [ -z "${DESTDIR}" ]; then
+    /usr/local/sbin/configctl template reload OPNsense/Syslog > /dev/null 2>&1 || true
+    /usr/local/sbin/configctl syslog restart > /dev/null 2>&1 || true
+fi
 # The Intrusion Detection's overlay ("Inspect, then hardware") and what it wrote, then suricata.yaml
 # written again without it - it names every file conf.d held when it was written, and Suricata does
 # not start with an include that is missing. Restarted only if it was reading oxips0.
 INSPECTED=0
-grep -q oxips0 /usr/local/etc/suricata/conf.d/xgs-inspector.yaml 2>/dev/null && INSPECTED=1
-rm -f "${PREFIX}/opnsense/service/templates/OPNsense/IDS/+TARGETS.D/xgs.TARGET" \
-    "${PREFIX}/opnsense/service/templates/OPNsense/IDS/xgs-inspector.yaml" \
-    /usr/local/etc/suricata/conf.d/xgs-inspector.yaml /var/run/os-xgs-npu.oxips0
-rmdir "${PREFIX}/opnsense/service/templates/OPNsense/IDS/+TARGETS.D" 2>/dev/null || true
-/usr/local/sbin/configctl template reload OPNsense/IDS > /dev/null 2>&1 || true
-if [ "${INSPECTED}" = "1" ]; then
+grep -q oxips0 "${DESTDIR}/usr/local/etc/suricata/conf.d/xgs-inspector.yaml" 2>/dev/null && INSPECTED=1
+rm -f "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/IDS/+TARGETS.D/xgs.TARGET" \
+    "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/IDS/xgs-inspector.yaml" \
+    "${DESTDIR}/usr/local/etc/suricata/conf.d/xgs-inspector.yaml" "${DESTDIR}/var/run/os-xgs-npu.oxips0"
+rmdir "${DESTDIR}${PREFIX}/opnsense/service/templates/OPNsense/IDS/+TARGETS.D" 2>/dev/null || true
+[ -n "${DESTDIR}" ] || /usr/local/sbin/configctl template reload OPNsense/IDS > /dev/null 2>&1 || true
+if [ -z "${DESTDIR}" ] && [ "${INSPECTED}" = "1" ]; then
     /usr/local/sbin/configctl ids restart > /dev/null 2>&1 || true
 fi
-rm -f /var/db/os-xgs-npu/inspector-vf
-rm -f "${PREFIX}/etc/inc/plugins.inc.d/xgs.inc"
+rm -f "${DESTDIR}/var/db/os-xgs-npu/inspector-vf"
+rm -f "${DESTDIR}${PREFIX}/etc/inc/plugins.inc.d/xgs.inc"
 # The crontab written again without xgs.inc's entry, which would otherwise run a script that is gone.
-/usr/local/bin/php -r 'require_once("config.inc"); require_once("util.inc"); require_once("system.inc"); require_once("plugins.inc"); system_cron_configure();' > /dev/null 2>&1 || true
-rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /tmp/opnsense_menu_cache.xml
+[ -n "${DESTDIR}" ] || /usr/local/bin/php -r 'require_once("config.inc"); require_once("util.inc"); require_once("system.inc"); require_once("plugins.inc"); system_cron_configure();' > /dev/null 2>&1 || true
+rm -f "${DESTDIR}/var/lib/php/tmp/opnsense_menu_cache.xml" "${DESTDIR}/tmp/opnsense_menu_cache.xml"
 # The family's plugins back in their own sections, now that the XGS section is gone with this
 # package's menu file: each one's place-menu.sh reads that and writes its menu file again.
 for s in "${PREFIX}"/opnsense/scripts/*/place-menu.sh; do
-    [ -f "${s}" ] && /bin/sh "${s}" > /dev/null 2>&1 || true
+    [ -z "${DESTDIR}" ] && [ -f "${s}" ] && /bin/sh "${s}" > /dev/null 2>&1 || true
 done
 # The crontab written again without the plugin's job, now that xgs.inc is gone.
-/usr/local/bin/php -r 'require_once("config.inc"); require_once("util.inc"); require_once("system.inc"); require_once("plugins.inc"); system_cron_configure();' \
+[ -n "${DESTDIR}" ] || /usr/local/bin/php -r 'require_once("config.inc"); require_once("util.inc"); require_once("system.inc"); require_once("plugins.inc"); system_cron_configure();' \
     > /dev/null 2>&1 || true
 # The driver's build tree.
-rm -rf "${PREFIX}/share/os-xgs-npu"
+rm -rf "${DESTDIR}${PREFIX}/share/os-xgs-npu"
 
 # The front panel script.
-rm -f "${PREFIX}/opnsense/scripts/panel/panel.sh"
-rmdir "${PREFIX}/opnsense/scripts/panel" 2>/dev/null || true
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/panel/panel.sh"
+rmdir "${DESTDIR}${PREFIX}/opnsense/scripts/panel" 2>/dev/null || true
 
-echo "removed, including the modules in /boot/modules and the build tree in ${PREFIX}/share/os-xgs-npu."
+echo "removed, including the modules in ${DESTDIR}/boot/modules and the build tree in ${DESTDIR}${PREFIX}/share/os-xgs-npu."
 echo "Kernel sources fetched into /usr/src-<series>-<sha> are left where they are."
-echo "On an ARMADA appliance, hidraw_load was left in /boot/loader.conf.local, and on an XGS 126 or 136"
+echo "On an ARMADA appliance, hidraw_load was left in ${DESTDIR}/boot/loader.conf.local, and on an XGS 126 or 136"
 echo "superio_load, which os-fanctl needs to read the fan."
 echo "Settings made in OPNsense's own pages (Thermal Sensors) are left; they are the owner's now."
 echo "A loaded module stays loaded until the next reboot."

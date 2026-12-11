@@ -15,7 +15,10 @@ until 2026-11-08 it did not look at. And the coprocessor family the machine does
 information and not counted as worth a look, which until 2026-12-07 it was on every appliance - but
 still worth a look where neither family's endpoint is on the bus.
 
-    python3 tools/test-verify.py"""
+    python3 tools/test-verify.py
+
+Regression tests for: #959
+"""
 import hashlib
 import json
 import os

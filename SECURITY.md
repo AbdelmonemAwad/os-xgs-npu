@@ -30,13 +30,27 @@ checks it:
 - **An image** - ready-made, or from the build page - carries a statement GitHub signs when it is
   built: that xgs-image-builder's own workflow made it, from which commit, in which run:
   `gh attestation verify <the image>.img.xz -R AbdelmonemAwad/xgs-image-builder`
+- **What a release holds** is listed in its software bill of materials, `os-xgs-npu-<tag>.spdx.json`
+  (SPDX 2.3), a file of every release since the release workflow makes one (2026-12-11): every file of
+  its archive with its SHA-1 and SHA-256, the plugin, each kernel module with the sources it is built
+  from, the one compiled file the archive carries, and the OPNsense release and kernel sources it was last
+  verified against. GitHub's attestation of the release covers it as it covers the others:
+  `gh release verify-asset <tag> os-xgs-npu-<tag>.spdx.json -R AbdelmonemAwad/os-xgs-npu`. What it lists,
+  how to read it against the archive, and what it does not cover yet:
+  [RELEASING.md](RELEASING.md#the-bill-of-materials).
 
 ## How the repository is kept
 
 <a href="https://scorecard.dev/viewer/?uri=github.com/AbdelmonemAwad/os-xgs-npu"><img src="https://img.shields.io/ossf-scorecard/github.com/AbdelmonemAwad/os-xgs-npu?label=OpenSSF%20Scorecard" alt="OpenSSF Scorecard"></a>
 
 Secret scanning refuses a push that carries a credential, Dependabot keeps the Actions the workflows
-use current, and code scanning reads the code on every pull request. The
+use current, and code scanning reads the code on every pull request. Dependabot raises an alert for each
+dependency a published advisory names, dependency review refuses a pull request that brings in a known
+vulnerability or a licence off the project's list, and a release waits while a finding past the
+policy's threshold is open: the [dependency policy](docs/dependency-policy.md) says what the
+dependencies are, how soon each finding is fixed, and which licences are taken. How the project's
+secrets are kept, used and replaced, and what is done when one may have been exposed, is in
+[docs/secrets.md](docs/secrets.md). The
 [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/AbdelmonemAwad/os-xgs-npu) grades
 how the repository is kept - weekly, and at every change to `main` - and its findings are on the
 Security tab beside code scanning's.
@@ -65,6 +79,8 @@ decides, who does what and who holds what, is in [GOVERNANCE.md](GOVERNANCE.md).
 - **The problem reporter sends text off the appliance.** Anything it sends that names the machine or
   its networks - an address, a MAC, a serial number, a host name - is a privacy defect: report it here
   as well. What it looks at and what it removes: [docs/problem-reports.md](docs/problem-reports.md).
+- **A secret of the project's, found anywhere** - a token, a key - is a vulnerability: report it here,
+  privately, and not in an issue. It is replaced before anything else ([docs/secrets.md](docs/secrets.md)).
 - **Never send a configuration backup.** It holds keys and passwords. The support bundle on XGS
   Coprocessor: Problem Reports is made without it and cleaned before it is written.
 
@@ -73,4 +89,8 @@ decides, who does what and who holds what, is in [GOVERNANCE.md](GOVERNANCE.md).
 A published vulnerability in code these appliances run but this project does not write - OPNsense, its
 FreeBSD, the coprocessor's own Linux - is checked against the appliances when it names a part they
 have, and the result is written down in [docs/advisories.md](docs/advisories.md): which part runs the
-code, whether anything can reach it, and what was tried on the lab appliances.
+code, whether anything can reach it, and what was tried on the lab appliances. The same decisions are
+published for tools to read as an OpenVEX document,
+[docs/advisories.openvex.json](docs/advisories.openvex.json): one statement for each advisory, whether
+it affects the appliances, and why. `tools/vex.py` writes it from that page, and the checks fail
+when the two say different things.

@@ -34,6 +34,11 @@ RELEASING.md export-ignore
 SECURITY.md export-ignore
 tools/*.py export-ignore
 tools/sfos-capture.sh export-ignore
+# a module library's build, run in CI and by whoever makes a library again, never on an appliance (2026-12-11)
+tools/build-module-set.sh export-ignore
+# `make check` and the coverage.py it measures with, run from a checkout like the tools (2026-12-11)
+GNUmakefile export-ignore
+tools/requirements-coverage.txt export-ignore
 # what the code relies on in OPNsense, which only the checks and upstream.yml read (2026-12-01)
 contract.json export-ignore
 # The two READMEs below are left out too since 2026-10-30: nothing on an appliance reads them, and an
