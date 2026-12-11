@@ -13,11 +13,16 @@ release installed, the last update, the installer's files against their digests 
 answers its heartbeat, or the driver has taken the coprocessor as gone - a failure of the chain, which
 until 2026-11-08 it did not look at. And the coprocessor family the machine does not have, said for
 information and not counted as worth a look, which until 2026-12-07 it was on every appliance - but
-still worth a look where neither family's endpoint is on the bus.
+still worth a look where neither family's endpoint is on the bus. And plain FreeBSD, with no OPNsense:
+the boot hooks only OPNsense's boot runs are said not to apply and count for nothing in the chain, and a
+module loaded from outside /boot/modules is judged by what runs, so an XGS 136 whose live checks all pass
+is not told it has no working front ports, as it was until the fix of issue 1229; a stopped fast path is
+not sent to OPNsense's remedy there. On OPNsense a hook or a module missing is the failure of the chain
+it always was.
 
     python3 tools/test-verify.py
 
-Regression tests for: #959
+Regression tests for: #959, #1328
 """
 import hashlib
 import json
@@ -35,22 +40,34 @@ KERNEL = 'FreeBSD 15.1-RELEASE-p6 stable/26.7-n284176-c962f76493b6 SMP'
 # The stand-ins read what the case wants from the environment.
 STUBS = {
     'uname': 'case "$1" in -v) echo "${FAKE_UNAME_V}" ;; *) echo "FreeBSD 15.1-RELEASE-p6" ;; esac',
-    'opnsense-version': 'echo "OPNsense 26.7.8_1 (amd64)"',
+    # on PATH, as the first section runs it; whether this is OPNsense is decided by the file being there
+    'opnsense-version': '[ "${FAKE_NOT_OPNSENSE}" = 1 ] && exit 127; echo "OPNsense 26.7.8_1 (amd64)"',
     'kenv': 'exit 0',
-    'dmesg': 'exit 0',
+    'dmesg': '[ -n "${FAKE_DMESG}" ] && printf \'%s\\n\' "${FAKE_DMESG}"; exit 0',
     'pciconf': ('[ "${FAKE_NO_ENDPOINT}" = 1 ] && exit 0; '
                 '[ "${FAKE_ARMADA}" = 1 ] && { echo "none0@pci0:2:0:0: class=0x058000 rev=0x00 hdr=0x00 '
                 'vendor=0x11ab device=0x7080"; exit 0; }; '
                 'echo "none0@pci0:3:0:0: class=0x0b4000 rev=0x00 hdr=0x00 vendor=0x177d device=0xa300"'),
     # as the kernel answers: the driver's module is pci/octep (DRIVER_MODULE), asked for with -m
-    'kldstat': '[ "$2" = -m ] && [ "$3" = pci/octep ] && [ "${FAKE_OCTEP_LOADED}" = 1 ] && exit 0; exit 1',
+    'kldstat': ('[ "$2" = -m ] && [ "$3" = pci/octep ] && [ "${FAKE_OCTEP_LOADED}" = 1 ] && exit 0; '
+                '[ "$2" = -m ] && [ "$3" = pci/npuep ] && [ "${FAKE_NPUEP_LOADED}" = 1 ] && exit 0; exit 1'),
+    # FAKE_NPUP=14 adds the ARMADA driver's npup1..npup14
     'ifconfig': ('[ "$1" = -l ] || exit 1; ports=""; [ "${FAKE_PORTS}" = 1 ] && '
                  'ports="oxp0 oxp1 oxp2 oxp3 oxp4 oxp5 oxp6 oxp7 oxp8 oxp9 oxp10 oxp11"; '
+                 'i=1; while [ "${i}" -le "${FAKE_NPUP:-0}" ]; do ports="${ports} npup${i}"; i=$((i + 1)); done; '
                  'echo "${ports} igb0 lo0"'),
     'sysctl': ('[ "$1" = -n ] && [ "$2" = kern.boottime ] && [ -n "${FAKE_BOOTED}" ] '
                '&& { echo "{ sec = ${FAKE_BOOTED}, usec = 0 } Fri Nov  6 08:00:00 2026"; exit 0; }; '
                '[ "$1" = -n ] && [ "$2" = dev.cpu.0.temperature ] && [ "${FAKE_TEMP}" = 1 ] '
                '&& { echo 46.0C; exit 0; }; '
+               # the ARMADA driver attached with FAKE_NPUP front ports: a receive counter for each, the
+               # endpoint answering, the interface table confirmed
+               '[ "$1" = -N ] && [ "$2" = dev.npuep.0.giu.rx_port ] && { i=0; while [ "${i}" -lt "${FAKE_NPUP:-0}" ]; '
+               'do echo "dev.npuep.0.giu.rx_port.${i}"; i=$((i + 1)); done; exit 0; }; '
+               '[ "$1" = -n ] && [ "${FAKE_NPUP:-0}" -gt 0 ] && case "$2" in '
+               'dev.npuep.0.%desc) echo "the NPU endpoint"; exit 0 ;; '
+               'dev.npuep.0.doorbells) printf \'%s\\n\' doorbells "0 1 2 3" "00000000 00000001"; exit 0 ;; '
+               'dev.npuep.0.iftable) echo confirmed; exit 0 ;; esac; '
                # the heartbeat and the gone flag, either driver's, as the case sets them; unset is a node
                # the driver does not have
                '[ "$1" = -n ] || exit 1; v=""; case "$2" in dev.octep.0.*|dev.npuep.0.*) case "${2#dev.*.0.}" in '
@@ -62,7 +79,7 @@ STUBS = {
     # the kernel in /boot read as kernel-follow.sh reads it; the test's stand-in kernel is a text file
     'strings': 'cat "$2" 2>/dev/null',
     # models.py answers for the model; anything else - subnets.py, the installation's records - is run
-    'python3': ('case "$*" in *models.py*) echo "AMDA0215-0003 rev XGS_3300"; exit 0 ;; esac; '
+    'python3': ('case "$*" in *models.py*) echo "${FAKE_MODEL:-AMDA0215-0003 rev XGS_3300}"; exit 0 ;; esac; '
                 'exec "${REAL_PYTHON}" "$@"'),
 }
 
@@ -82,6 +99,7 @@ def run(tmp, **env):
         text = f.read()
     for path, to in (('/usr/sbin/pciconf', stubs + '/pciconf'), ('/usr/local/bin/php', stubs + '/php'),
                      ('/usr/local/bin/python3', stubs + '/python3'), ('/boot/', root + '/boot/'),
+                     ('/usr/local/sbin/', root + '/usr/local/sbin/'),
                      ('/usr/local/opnsense/', root + '/usr/local/opnsense/'),
                      ('/usr/local/etc/', root + '/usr/local/etc/'), ('/var/log/', root + '/var/log/'),
                      ('/usr/local/share/', root + '/usr/local/share/'), ('/var/db/', root + '/var/db/')):
@@ -91,6 +109,15 @@ def run(tmp, **env):
         f.write(text)
     with open(os.path.join(root, 'boot', 'modules', 'octep.ko.kernel'), 'w', encoding='utf-8') as f:
         f.write(env.pop('stamp', KERNEL) + '\n')
+    # OPNsense unless the case says not: its opnsense-version, the file the script decides by
+    version = os.path.join(root, 'usr', 'local', 'sbin', 'opnsense-version')
+    if env.pop('opnsense', True):
+        os.makedirs(os.path.dirname(version), exist_ok=True)
+        open(version, 'w').close()
+    else:
+        if os.path.exists(version):
+            os.remove(version)
+        env['FAKE_NOT_OPNSENSE'] = '1'
     e = dict(os.environ, PATH=stubs + os.pathsep + os.environ.get('PATH', ''), FAKE_UNAME_V=KERNEL,
              FAKE_OCTEP_LOADED='1', FAKE_PORTS='1', FAKE_TEMP='1', REAL_PYTHON=sys.executable)
     e.update(env)
@@ -331,6 +358,120 @@ with tempfile.TemporaryDirectory() as tmp:
           (True, True))
     check('... and the one as it was not named', '          ' + octep + '\n' in out, False)
     check('... worth a look, not a failure', (rc, out.rstrip().endswith('The chain is intact.')), (0, True))
+
+    # Plain FreeBSD, with no OPNsense (issue 1229, the output in #1227): an XGS 136 with npuep built and
+    # loaded by hand, its endpoint, its fourteen front ports, its interface table and the network agent's
+    # count all as they should be. 06-npuctl and 07-npuep are OPNsense's boot hooks, which FreeBSD's own
+    # boot does not run: they were two failures of the chain, and the summary said the ports did not work.
+    ROOTDIR = os.path.join(tmp, 'root')
+    hooks = os.path.join(ROOTDIR, 'usr', 'local', 'etc', 'rc.syshook.d', 'early')
+    npuep = os.path.join(ROOTDIR, 'boot', 'modules', 'npuep.ko')
+    open(npuep, 'w').close()
+    XGS136 = dict(HB_ALIVE, FAKE_ARMADA='1', FAKE_NPUEP_LOADED='1', FAKE_NPUP='14', FAKE_MODEL='AMDA0201-0003 rev XGS_136',
+                  FAKE_DMESG='npuep0: nwa: 14 of 14 ports up, 14 told their own address')
+    NOT_CHECKED = ("  note  not OPNsense, so 06-npuctl and 07-npuep, OPNsense's boot hooks, are not checked: "
+                   "FreeBSD's own boot does not run them\n"
+                   "        what loads npuep here is this system's own startup, or kldload by hand - not loader.conf, "
+                   "which cannot load it on this hardware (contrib/npuep/Makefile)\n")
+    LIVE = ('ok    npuep is loaded', 'ok    the endpoint attached', 'ok    the endpoint is answering',
+            "ok    the coprocessor's fast path answers its heartbeat",
+            'ok    14 interfaces npup1..npup14, every front port this model has',
+            "ok    the coprocessor's interface table was programmed and read back", 'ok    all 14 ports were commanded up')
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('plain FreeBSD, every live check passing: as #1227 saw it, no OPNsense',
+          ('  opnsense-version unavailable' in out, '  model: XGS 136, assembly AMDA0201-0003' in out,
+           all(line in out for line in LIVE)), (True, True, True))
+    check('... no failure from the hooks, and the front ports not blamed: the chain intact',
+          ('FAIL' in out, 'rc.syshook.d' in out, PORTS_FAIL in out, rc, out.rstrip().endswith('The chain is intact.')),
+          (False, False, False, 0, True))
+    check('... the hooks said not to apply, with what loads the module there instead', NOT_CHECKED in out, True)
+    check('... a note, counted as worth a look', summary(out), counted(out))
+
+    # #1227's run had no CPU temperature too: a failure, and not of the front ports.
+    rc, out = run(tmp, opnsense=False, **dict(XGS136, FAKE_TEMP='0'))
+    check('plain FreeBSD with no CPU temperature: the one failure named, the front ports not blamed',
+          (out.count('  FAIL  '), 'FAIL  no CPU temperature' in out, PORTS_FAIL in out, ELSEWHERE in out, rc),
+          (1, True, False, True, 1))
+
+    # On OPNsense nothing changes: both hooks there, each checked; one missing, the failure of the chain it
+    # always was.
+    os.makedirs(hooks)
+    for name in ('06-npuctl', '07-npuep'):
+        with open(os.path.join(hooks, name), 'w', encoding='utf-8', newline='\n') as f:
+            f.write('#!/bin/sh\n')
+        os.chmod(os.path.join(hooks, name), 0o755)
+    rc, out = run(tmp, **XGS136)
+    check('OPNsense, both hooks there: each checked, and the chain intact',
+          ('ok    06-npuctl present and executable' in out, 'ok    07-npuep present and executable' in out,
+           'not OPNsense' in out, all(line in out for line in LIVE), rc, out.rstrip().endswith('The chain is intact.')),
+          (True, True, False, True, 0, True))
+    # An install.sh run on plain FreeBSD puts the hooks in place; nothing there runs them, so they stay unchecked.
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('plain FreeBSD with the hooks there: still not checked',
+          (NOT_CHECKED in out, 'present and executable' in out, rc), (True, False, 0))
+    os.remove(os.path.join(hooks, '06-npuctl'))
+    rc, out = run(tmp, **XGS136)
+    check('OPNsense, a hook missing: its failure, and the front ports blamed, as before',
+          ('  FAIL  %s/usr/local/etc/rc.syshook.d/early/06-npuctl missing or not executable\n' % ROOTDIR in out,
+           'ok    07-npuep present and executable' in out, out.count('  FAIL  '), PORTS_FAIL in out, rc),
+          (True, True, 1, True, 1))
+
+    # /boot/modules is where OPNsense's hooks load the modules from. On plain FreeBSD a module can be loaded
+    # from anywhere - contrib/npuep/build.sh builds npuep in place and installs nothing - so one missing
+    # there is worth a look, and the verdict rests on whether the driver is loaded and what it does. It
+    # was a failure of the chain there, beside "npuep is loaded"; on OCTEON TX no live check ran at all.
+    os.remove(npuep)
+    NO_NPUEP = '  note  %s/boot/modules/npuep.ko missing - there is none there for the next boot to load\n' % ROOTDIR
+    rc, out = run(tmp, opnsense=False, **XGS136)
+    check('plain FreeBSD, npuep loaded from a build directory, none in /boot/modules: worth a look, the chain intact',
+          (NO_NPUEP in out, all(line in out for line in LIVE), 'FAIL' in out, 'the boot hook will skip' in out, rc,
+           out.rstrip().endswith('The chain is intact.')), (True, True, False, False, 0, True))
+    rc, out = run(tmp, opnsense=False, **dict(XGS136, FAKE_NPUEP_LOADED='0'))
+    check('plain FreeBSD, npuep neither loaded nor in /boot/modules: the live check fails the chain',
+          (NO_NPUEP in out, '  FAIL  npuep is NOT loaded and there is no module in %s/boot/modules to load\n' % ROOTDIR
+           in out, out.count('  FAIL  '), PORTS_FAIL in out, rc), (True, True, 1, True, 1))
+    rc, out = run(tmp, **XGS136)
+    check('OPNsense, no npuep.ko in /boot/modules: as before',
+          ('  FAIL  %s/boot/modules/npuep.ko missing - the boot hook will skip and there will be no front ports\n'
+           % ROOTDIR in out, PORTS_FAIL in out, rc), (True, True, 1))
+    open(npuep, 'w').close()
+
+    os.remove(octep)
+    NO_OCTEP = '  note  %s/boot/modules/octep.ko missing - there is none there for the next boot to load\n' % ROOTDIR
+    rc, out = run(tmp, opnsense=False, **HB_ALIVE)
+    check('plain FreeBSD, octep loaded from elsewhere, none in /boot/modules: its live checks run, the chain intact',
+          (NO_OCTEP in out, 'ok    octep is loaded' in out, 'ok    12 front-port interfaces' in out,
+           "ok    the coprocessor's fast path answers its heartbeat" in out, 'FAIL' in out, '08-octep' in out, rc,
+           out.rstrip().endswith('The chain is intact.')), (True, True, True, True, False, False, 0, True))
+    rc, out = run(tmp, opnsense=False, **dict(HB_ALIVE, FAKE_PORTS='0'))
+    check('... its ports checked: none there, a failure of the chain',
+          ('  FAIL  no oxp interfaces - see the octep messages in the log\n' in out, PORTS_FAIL in out, rc), (True, True, 1))
+    rc, out = run(tmp, opnsense=False, FAKE_OCTEP_LOADED='0')
+    check('plain FreeBSD, octep neither loaded nor in /boot/modules: the live check fails the chain',
+          (NO_OCTEP in out, '  FAIL  octep is NOT loaded and there is no module in %s/boot/modules to load\n' % ROOTDIR
+           in out, out.count('  FAIL  '), PORTS_FAIL in out, rc), (True, True, 1, True, 1))
+    rc, out = run(tmp, **HB_ALIVE)
+    check('OPNsense, no octep.ko in /boot/modules: as before, and nothing more checked',
+          ('  FAIL  %s/boot/modules/octep.ko missing - 08-octep will skip and there will be no front ports\n'
+           % ROOTDIR in out, 'octep is loaded' in out, 'heartbeat' in out, PORTS_FAIL in out, rc),
+          (True, False, False, True, 1))
+    open(octep, 'w').close()
+
+    # The fast path stopped, on plain FreeBSD: the same failure of the chain, and not OPNsense's remedy.
+    # fastpath.py is run by OPNsense's cron, and recover.sh needs OPNsense's reload of its interfaces.
+    PLAIN_FIX = ("        nothing passes the front ports. Nothing here takes it up again: fastpath.py, which does on "
+                 "OPNsense, is run by OPNsense's cron, and recover.sh needs OPNsense's reload of its interfaces "
+                 "(rc.reload_all), which plain FreeBSD does not have\n")
+    rc, out = run(tmp, opnsense=False, **dead)
+    check('plain FreeBSD, the fast path dead: a failure of the chain, as on OPNsense',
+          ("FAIL  the coprocessor's fast path stopped answering its heartbeat (dev.octep.0.heartbeat.state: dead)"
+           in out, PORTS_FAIL in out, rc), (True, True, 1))
+    check('... told that nothing here takes it up again, and not sent to XGS: Settings or recover.sh',
+          (PLAIN_FIX in out, 'XGS: Settings' in out, 'scripts/xgs/recover.sh' in out), (True, False, False))
+    rc, out = run(tmp, opnsense=False, **dict(XGS136, FAKE_HB_STATE='dead', FAKE_GONE='1', FAKE_GONE_AT='5321'))
+    check('plain FreeBSD, an XGS 136 whose coprocessor is taken as gone: the failure, and the same words',
+          ("FAIL  the driver has taken the coprocessor as gone 5321 s after the host's boot (dev.npuep.0.gone)" in out,
+           PLAIN_FIX in out, 'XGS: Settings' in out, PORTS_FAIL in out, rc), (True, True, False, True, 1))
 
 print('%d failure(s)' % failures)
 sys.exit(1 if failures else 0)
