@@ -608,11 +608,13 @@ jobs:
       # install/verify.sh on a made-up XGS 3300: its summary blames the front ports only when the chain
       # to them fails (issue 957). And what it says of the installation - the release installed, the
       # last update, the installer's files against their digests (issue 911). And the heartbeat with the
-      # fast path and the driver's gone, on either family: alive, dead, gone, late, the node missing. And
-      # plain FreeBSD, where OPNsense's boot hooks are said not to apply and count for nothing in the chain,
-      # a module loaded from outside /boot/modules is judged by what runs, a stopped fast path is not
-      # sent to OPNsense's remedy, and what loads amdtemp at boot is looked for in the loader's files and
-      # rc.conf's kld_list, while on OPNsense all of it is as before (issue 1229). tools/test-verify.py.
+      # fast path and the driver's gone, on either family: alive, dead, gone, late, the node missing. And plain
+      # FreeBSD, where OPNsense's boot hooks are said not to apply and count for nothing in the chain, a module
+      # loaded from outside /boot/modules is judged by what runs, a stopped fast path is not sent to OPNsense's
+      # remedy, and what loads amdtemp at boot is looked for in the loader's files and rc.conf's kld_list, while
+      # on OPNsense all of it is as before (issue 1229). And which copy of the script ran, and a driver built by
+      # hand, or left loaded by uninstall.sh, where install.sh's records and hooks are not (issue 1229).
+      # tools/test-verify.py.
       - name: The verify summary
         run: python3 tools/test-verify.py
 

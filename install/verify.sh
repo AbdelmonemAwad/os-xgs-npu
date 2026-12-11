@@ -69,6 +69,86 @@ if [ $# -ge 3 ]; then
         "$(kenv -q smbios.planar.version 2>/dev/null || echo unknown)"
 fi
 set --
+# Which copy of this script ran: read each time from where the copy came from, never written into it,
+# where a number would be wrong from the first change after it. The output pasted into issue 1227, from
+# an ARMADA appliance, had no heartbeat line, which every copy since 2026-11-08 (#1144) prints there, so
+# it came from an older copy - and nothing in it said which (issue 1229). The installed copy,
+# /usr/local/opnsense/scripts/npuctl/verify.sh, is of the release install.sh recorded
+# (share/os-xgs-npu/installed.json) only while it is as that install wrote it - its digest the one the
+# manifest lists - and while the manifest is not newer than the record: an install whose driver's build
+# failed writes its files and the manifest, and keeps the record of the release before it. Newer, not as
+# new: install.sh writes the record right after the manifest, most often in the same second. A copy in a
+# git checkout's install/ is of the checkout's commit, with the release where a release's tag is on that
+# commit, and says so where the file differs from that commit's - compared by digest, as git would store
+# it, not by git diff, which writes the checkout's index when the file's times have moved. Anything else
+# - a copy taken elsewhere, a tree git cannot read - is unknown.
+here=$(CDPATH='' cd -P "$(dirname "$0")" 2>/dev/null && pwd -P)
+installed=$(CDPATH='' cd -P /usr/local/opnsense/scripts/npuctl 2>/dev/null && pwd -P)
+version=
+if [ -n "${here}" ] && [ -n "${installed}" ] && [ "${here}/${0##*/}" = "${installed}/verify.sh" ]; then
+    version=$(/usr/local/bin/python3 -c '
+import hashlib, json, os, sys
+
+MANIFEST = "/usr/local/share/os-xgs-npu/manifest.sha256"
+try:
+    with open("/usr/local/share/os-xgs-npu/installed.json", encoding="utf-8") as f:
+        inst = json.load(f)
+except (OSError, ValueError):
+    inst = None
+inst = inst if isinstance(inst, dict) else {}
+try:
+    at = int(inst.get("installed_at") or 0)
+except (TypeError, ValueError):
+    at = 0
+listed = written = None
+try:
+    with open(MANIFEST, encoding="utf-8") as f:
+        for line in f:
+            digest, _, name = line.strip().partition(" ")
+            if name.strip() == "/usr/local/opnsense/scripts/npuctl/verify.sh":
+                listed = digest
+    written = int(os.stat(MANIFEST).st_mtime)
+except OSError:
+    pass
+try:
+    with open(sys.argv[1], "rb") as f:
+        mine = hashlib.sha256(f.read()).hexdigest()
+except OSError:
+    mine = None
+recorded = inst.get("release") or str(inst.get("commit") or "")[:12]
+if not inst.get("commit"):
+    print("unknown - the installed copy, and no record of the release installed")
+elif written is None:
+    print("unknown - the installed copy, and no list of the files install.sh wrote to hold it to")
+elif listed is None:
+    print("unknown - the installed copy, which the list of the files install.sh wrote does not name")
+elif listed != mine:
+    print("unknown - the installed copy, changed since install.sh wrote it")
+elif written > at:
+    print("unknown - the installed copy, written by an install that recorded no release: the record is of %s, "
+          "installed before it" % recorded)
+else:
+    print("%s - commit %s, dated %s (the installed copy, as that install wrote it)" % (
+        inst.get("release") or "a commit, not a release", str(inst["commit"])[:12], inst.get("date") or "unknown"))
+' "${here}/${0##*/}" 2>/dev/null)
+    [ -n "${version}" ] || version="unknown - the installed copy, whose records /usr/local/bin/python3 could not read"
+elif [ -n "${here}" ] && [ -e "${here}/../.git" ]; then
+    in_git() { (unset GIT_DIR GIT_WORK_TREE; git -C "${here}/.." "$@") 2>/dev/null; }
+    rel="${here##*/}/${0##*/}"
+    if commit=$(in_git rev-parse --verify -q HEAD) && in_git ls-files --error-unmatch -- "${rel}" >/dev/null; then
+        tag=$(in_git describe --tags --exact-match --match 'v[0-9]*' HEAD)
+        dated=$(in_git log -1 --format=%cI HEAD)
+        if [ "$(in_git hash-object -- "${rel}")" = "$(in_git rev-parse -q --verify "HEAD:${rel}")" ]; then
+            edited=""
+        else
+            edited="; this file changed since that commit"
+        fi
+        version="${tag:-a commit, not a release} - commit $(printf '%.12s' "${commit}"), dated ${dated:-unknown} (a git checkout${edited})"
+    else
+        version="unknown - in a git checkout that git here cannot read, or that does not hold this file"
+    fi
+fi
+printf '  verify.sh: %s\n' "${version:-unknown - neither the installed copy nor in a git checkout}"
 
 # What of this project is installed, what its last update did, and whether its files are still the ones
 # its installer wrote. Until 2026-11-06 none of it was here (issue 911; the review's U13): a run pasted
@@ -77,11 +157,23 @@ set --
 # update, and the digests install.sh writes of what it installed - compared as a problem report compares
 # them (scripts/xgs/reporter.py, modified_files), and named only. An address in the update's reason is
 # masked, as this output is pasted where anyone can read it.
+#
+# Where install.sh's installation is not, none of that applies. Every install.sh, from the first, has
+# written an early boot hook for the driver (01-npuctl in the first; 02-npuep, 06-npuctl, 07-npuep or
+# 08-octep since), each since 2026-10-16 the record and each since 2026-10-17 the manifest, and XGS:
+# Updates keeps its own record of an update. So where none of the three records and none of those hooks
+# is here, install.sh never ran here, or uninstall.sh has taken its installation away: uninstall.sh
+# removes the three records and the hooks of today (06-npuctl, 07-npuep, 08-octep), and does not unload
+# a driver it finds loaded. A driver loaded then was built and loaded by hand - contrib/npuep's make
+# install, or kldload ./octep.ko - which keeps no record, or is the one uninstalled. That is said once,
+# and neither an installation from before the records nor the Updates page is named. Until 2026-12-11 a
+# module built by hand on plain FreeBSD, with no OPNsense and so no Updates page, was told both (issue
+# 1229).
 echo
 echo "== this project: the release installed, its last update, its files =="
 booted=$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ sec = \([0-9]*\),.*/\1/p')
 records=$(/usr/local/bin/python3 -c '
-import hashlib, json, re, sys, time
+import glob, hashlib, json, os, re, sys, time
 
 def load(path):
     try:
@@ -103,6 +195,15 @@ def at(stamp):
         return "a time not recorded"
 
 booted = number(sys.argv[1] if sys.argv[1:] else 0)
+kept = [p for p in ("/usr/local/share/os-xgs-npu/installed.json", "/usr/local/share/os-xgs-npu/manifest.sha256",
+                    "/var/db/os-xgs-npu/update/apply.json") if os.path.exists(p)]
+hooks = [p for p in glob.glob("/usr/local/etc/rc.syshook.d/early/*") if re.search(r"/[0-9]+-(npuctl|npuep|octep)$", p)]
+if not kept and not hooks:
+    print("note no record of the release installed, of an update or of the files installed, and no boot hook "
+          "install.sh writes for the driver: install.sh never ran here, or uninstall.sh took it away. A driver "
+          "loaded now was built and loaded by hand, which keeps no record, or stays loaded from before the "
+          "uninstall")
+    sys.exit(0)
 inst = load("/usr/local/share/os-xgs-npu/installed.json") or {}
 how = {"git": "from a git checkout", "update": "by XGS: Updates", "image": "with its image"}
 if inst.get("commit"):
