@@ -486,23 +486,72 @@ if [ -n "$t" ]; then
     ok "CPU temperature readable: $t"
 else
     bad "no CPU temperature - load amdtemp (this is an AMD board; coretemp is the wrong driver)"
+    # Plain FreeBSD is given the command that loads it now (issue 1229); OPNsense's lines are as they were.
+    [ "$opnsense" = 1 ] || printf '        %s\n' "to load it now: kldload amdtemp"
 fi
-# What loads amdtemp at boot: OPNsense's own setting (System: Settings: Miscellaneous, Thermal
-# Sensors), which the installer sets and then takes the old loader.conf.local line out for - or that
-# line, on an appliance installed before, or by hand. Either survives a reboot.
-thermal=$(/usr/local/bin/php -r 'require_once("config.inc"); echo $config["system"]["thermal_hardware"] ?? "";' 2>/dev/null)
-if [ "$thermal" = amdtemp ]; then
-    ok "amdtemp survives a reboot: OPNsense's Thermal Sensors setting loads it"
-elif grep -q '^amdtemp_load=' /boot/loader.conf.local 2>/dev/null; then
-    ok "amdtemp survives a reboot: loader.conf.local loads it"
+if [ "$opnsense" = 1 ]; then
+    # What loads amdtemp at boot: OPNsense's own setting (System: Settings: Miscellaneous, Thermal
+    # Sensors), which the installer sets and then takes the old loader.conf.local line out for - or that
+    # line, on an appliance installed before, or by hand. Either survives a reboot. On OPNsense these two
+    # alone are looked at, as before issue 1229. Not /boot/loader.conf: OPNsense writes it again from its
+    # own parts - rc.loader empties it first, at ": > ${LOADERCONF}", run by system_login_configure() at
+    # mwexecf('/usr/local/etc/rc.loader') (src/etc/rc.loader:41 and src/etc/inc/system.inc:1263 in
+    # OPNsense core 26.7), and the file's own first lines send a change of the owner's to
+    # loader.conf.local, "as it is not rewritten" (rc.loader.d/00-banner). Not rc.conf's kld_list: its
+    # boot, /etc/rc, does not run rc.d/kld, which reads it. And not /boot/loader.conf.d, which was not
+    # looked at before either - though OPNsense's src sets loader_conf_dirs="/boot/loader.conf.d" as
+    # FreeBSD does (stand/defaults/loader.conf, stable/26.7) and no part of core's rc.loader.d changes it.
+    thermal=$(/usr/local/bin/php -r 'require_once("config.inc"); echo $config["system"]["thermal_hardware"] ?? "";' 2>/dev/null)
+    if [ "$thermal" = amdtemp ]; then
+        ok "amdtemp survives a reboot: OPNsense's Thermal Sensors setting loads it"
+    elif grep -q '^amdtemp_load=' /boot/loader.conf.local 2>/dev/null; then
+        ok "amdtemp survives a reboot: loader.conf.local loads it"
+    else
+        note "amdtemp is loaded by neither OPNsense's Thermal Sensors setting nor loader.conf.local - the reading will be gone after a reboot"
+        # The lasting way, and what the appliance's settings know of it - the save that took the setting
+        # out, which the next install or update sets again unless it was its own page's (defaults.php).
+        # Until 2026-11-07 this said only that nothing loaded it (issue 890).
+        printf '        %s\n' "set it on System: Settings: Miscellaneous, Thermal Sensors, Hardware: AMD K8, K10 and K11 CPU on-die thermal sensor, then Save"
+        said=$(/usr/local/bin/php /usr/local/opnsense/scripts/xgs/defaults.php --check 2>/dev/null | grep '^thermal_hardware:')
+        [ -n "$said" ] && printf '        %s\n' "$said"
+    fi
 else
-    note "amdtemp is loaded by neither OPNsense's Thermal Sensors setting nor loader.conf.local - the reading will be gone after a reboot"
-    # The lasting way, and what the appliance's settings know of it - the save that took the setting
-    # out, which the next install or update sets again unless it was its own page's (defaults.php).
-    # Until 2026-11-07 this said only that nothing loaded it (issue 890).
-    printf '        %s\n' "set it on System: Settings: Miscellaneous, Thermal Sensors, Hardware: AMD K8, K10 and K11 CPU on-die thermal sensor, then Save"
-    said=$(/usr/local/bin/php /usr/local/opnsense/scripts/xgs/defaults.php --check 2>/dev/null | grep '^thermal_hardware:')
-    [ -n "$said" ] && printf '        %s\n' "$said"
+    # Plain FreeBSD has neither that setting nor config.inc, which was read here all the same, and the
+    # owner was sent to OPNsense's page alone (issue 1229). What loads amdtemp at its boot is the loader,
+    # from amdtemp_load="YES" in /boot/loader.conf, a /boot/loader.conf.d/*.conf or /boot/loader.conf.local,
+    # read in that order (loader_conf_files, loader_conf_dirs, local_loader_conf_files in
+    # stand/defaults/loader.conf), the last one read deciding. config.parse() keeps a value quoted, an
+    # empty one too, or a single word, with nothing after it but a comment - QVALEXPR = '"([^"]*)"', then
+    # WORDEXPR = "([-%w%d][-%w%d_.]*)", then isValidComment() - and passes over a line with anything more
+    # (stand/lua/config.lua:68, :70 and :351); loadModule() loads at v.load:lower() == "yes" (:382, in
+    # freebsd-src main at af942daf31). So any other value, "" or "1" as much as "NO", undoes a "YES" read
+    # before it; each value found is marked with "=" so an empty one is told from none. Or rc.d/kld,
+    # which loads each word of rc.conf's kld_list, at "for _kld in $kld_list" (libexec/rc/rc.d/kld:48).
+    # kld_list is asked of sysrc -n, which reads /etc/rc.conf and /etc/rc.conf.local as rc does and,
+    # given no value, changes nothing.
+    loader=""
+    for f in /boot/loader.conf /boot/loader.conf.d/*.conf /boot/loader.conf.local; do
+        v=$(sed -n -e 's/^[[:space:]]*amdtemp_load[[:space:]]*=[[:space:]]*"\([^"]*\)"[[:space:]]*\(#.*\)\{0,1\}$/=\1/p' \
+            -e 's/^[[:space:]]*amdtemp_load[[:space:]]*=[[:space:]]*\([-[:alnum:]][-[:alnum:]_.]*\)[[:space:]]*\(#.*\)\{0,1\}$/=\1/p' \
+            "$f" 2>/dev/null | tail -1)
+        case "$v" in
+            "") ;;
+            =[Yy][Ee][Ss]) loader="$f" ;;
+            *) loader="" ;;
+        esac
+    done
+    kld=0
+    for k in $(sysrc -n kld_list 2>/dev/null); do
+        case "$k" in amdtemp|amdtemp.ko|*/amdtemp.ko) kld=1 ;; esac
+    done
+    if [ -n "$loader" ]; then
+        ok "amdtemp survives a reboot: $loader loads it"
+    elif [ "$kld" = 1 ]; then
+        ok "amdtemp survives a reboot: rc.conf's kld_list loads it"
+    else
+        note "nothing loads amdtemp at boot - not /boot/loader.conf, /boot/loader.conf.d, /boot/loader.conf.local, nor rc.conf's kld_list${t:+ - the reading will be gone after a reboot}"
+        printf '        %s\n' "to load it at every boot: sysrc kld_list+=amdtemp - or amdtemp_load=\"YES\" in /boot/loader.conf"
+    fi
 fi
 
 echo
