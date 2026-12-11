@@ -408,6 +408,12 @@ defect to report privately ([SECURITY.md](../SECURITY.md#worth-knowing-before-yo
 - [tools/check-private-data.py](../tools/check-private-data.py) refuses, in every pull request, a
   private address outside the ranges kept for documentation, a real MAC address, a private key, a
   GitHub token and a password written into a file.
+- Every release carries a software bill of materials (SPDX 2.3), made by
+  [release.yml](../.github/workflows/release.yml) from `git archive` of the tag's commit and read back
+  against it before the tag is pushed: every file with its digests, the plugin, each module with the
+  sources it is built from, the compiled switch tool, and what the release was last verified against.
+  Every pull request makes one from its own tree and reads it back
+  ([tools/sbom.py](../tools/sbom.py), [RELEASING.md](../RELEASING.md#the-bill-of-materials)).
 
 **What does not hold:** the workflows name the Actions they use by version tag, not by commit, so an
 Action whose tag is moved by its owner runs here as moved; and no check on a pull request compiles the
@@ -415,6 +421,9 @@ drivers, which build only against FreeBSD's kernel headers, so a merge is checke
 the appliance and by CodeQL, which reads them without a build, at some cost in precision
 ([codeql.yml](../.github/workflows/codeql.yml)). [kernel-modules.yml](../.github/workflows/kernel-modules.yml)
 builds them on FreeBSD for the module library, from the newest release's sources, not before a merge.
+The bill of materials is vouched for by GitHub's attestation of the release, not by the release key -
+release.json does not name it - and the module library carries no bill of its own yet: both are changes
+to the signing repository and to kernel-modules.yml, the developer's.
 
 ## Secure design principles, applied
 

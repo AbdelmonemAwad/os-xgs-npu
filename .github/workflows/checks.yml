@@ -560,6 +560,17 @@ jobs:
       - name: Changelog and release tag
         run: python3 tools/test-changelog.py
 
+      # Every release carries a software bill of materials (SPDX 2.3), which release.yml makes from the
+      # tag's archive: here one is made from this change's own archive, the way release.yml makes it, and
+      # read back - the rules of SPDX 2.3 it follows, each package's verification code, and every file's
+      # digests against git archive, both ways. tools/test-sbom.py holds the tool to what a bill names and
+      # to refusing one that does not match: tools/sbom.py.
+      - name: The software bill of materials
+        run: |
+          python3 tools/test-sbom.py
+          python3 tools/sbom.py release --ref HEAD --out "${RUNNER_TEMP}/os-xgs-npu.spdx.json"
+          python3 tools/sbom.py check "${RUNNER_TEMP}/os-xgs-npu.spdx.json" --ref HEAD
+
       # install/verify.sh on a made-up XGS 3300: its summary blames the front ports only when the chain
       # to them fails (issue 957). And what it says of the installation - the release installed, the
       # last update, the installer's files against their digests (issue 911). And the heartbeat with the
