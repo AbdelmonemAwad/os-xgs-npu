@@ -936,6 +936,8 @@ def system_block():
         'kernel': kernel_row(version, build),
         'module': module_stamp(),
         'os-xgs-npu': installed('os-xgs-npu'),
+        # an update that stopped before it finished: what it copied is in the modified files below
+        'update_unfinished': update_unfinished(),
         'plugins': plugins,
         'modified': modified_files(),
         'uptime': int(time.time()) - boot if boot else None,
@@ -953,6 +955,11 @@ def system_table(system):
     soft = cop.get('software') or {}
     module = system.get('module') or {}
     own = system.get('os-xgs-npu') or {}
+    stopped = system.get('update_unfinished') or {}
+    if stopped:
+        stopped = '; an update to %s started %s and did not finish' % (
+            ('%s (%s)' % (stopped['tag'], stopped['sha'])) if stopped.get('tag') else stopped.get('sha', ''),
+            iso(stopped.get('started_at')))
     def pci(kind):
         return '; '.join('%s: %s (%s rev %s)' % (d['device'], d['model'] or 'unnamed', d['id'], d['revision'])
                          for d in system.get('pci') or [] if d['class'] == kind) or 'none seen'
@@ -992,8 +999,9 @@ def system_table(system):
         ('Kernel', system.get('kernel', '')),
         ('Driver module', ('%s.ko, built for the running kernel: %s' % (
             module['module'], 'yes' if module.get('matches') else 'NO')) if module else 'not installed'),
-        ('os-xgs-npu', ' '.join(filter(None, [own.get('commit', ''), own.get('date', ''),
-                                              ('(%s)' % own['source']) if own.get('source') else ''])) or 'unknown'),
+        ('os-xgs-npu', (' '.join(filter(None, [own.get('commit', ''), own.get('date', ''),
+                                               ('(%s)' % own['source']) if own.get('source') else ''])) or 'unknown')
+         + (stopped or '')),
         ('Plugins', ', '.join('%s %s' % (name, (rec or {}).get('commit', ''))
                               for name, rec in sorted((system.get('plugins') or {}).items())) or 'none'),
         ('Modified files', 'not recorded' if system.get('modified') is None else
@@ -1309,23 +1317,59 @@ def from_php(parts, cursor, first_run):
     return problems
 
 
+# An update from XGS: Updates that the appliance restarted under: its record still 'running', and
+# started before this boot. update.py calls it failed only when its page is opened (settled(), #661);
+# until 2026-12-13 nothing here said it at all. A report sent in between named the files that update
+# had already copied as modified, under the release from before - the XGS 116r2 of #1237 named four
+# files of 0.2.0-alpha.3.1 under 0.2.0-alpha.3's image. A record of this boot is left alone: its
+# update may be running.
+STOPPED_MESSAGE = ('the update stopped before it finished - the appliance restarted under it - and '
+                   'nothing after that step was done')
+TAG_FORM = re.compile(r'^v[0-9][0-9A-Za-z.-]{0,40}$')
+
+
+def update_unfinished():
+    """The update that stopped before it finished, as apply.json and check.json say it - its commit,
+    its release where the last check named one, and when it started - or None."""
+    record = load_json('/var/db/os-xgs-npu/update/apply.json')
+    if record.get('status') != 'running':
+        return None
+    try:
+        started = int(record.get('started_at') or 0)
+    except (TypeError, ValueError):
+        return None
+    boot = boot_time()
+    if not started or not boot or started >= boot:
+        return None
+    sha = str(record.get('sha') or '')
+    if not re.match(r'^[0-9a-f]{7,40}$', sha):
+        return None
+    target = load_json('/var/db/os-xgs-npu/update/check.json').get('target') or {}
+    tag = str(target.get('tag') or '') if target.get('sha') == sha else ''
+    return {'sha': sha[:12], 'tag': tag if TAG_FORM.match(tag) else '', 'started_at': started}
+
+
 def from_update(cursor):
     record = load_json('/var/db/os-xgs-npu/update/apply.json')
-    if record.get('status') != 'failed':
+    stopped = update_unfinished()
+    if record.get('status') != 'failed' and not stopped:
         return []
     # One failed attempt is one sighting. apply.json keeps it until the next attempt, and until
     # 2026-11-04 every collect read it again: one failed download was "seen 7 time(s)" between two
-    # collects half an hour apart, its times the collects' and not its own (#971).
-    attempt = '%s %s' % (record.get('sha') or record.get('target') or '',
-                         record.get('finished_at') or record.get('started_at') or '')
-    if cursor.get('update_failed') == attempt:
+    # collects half an hour apart, its times the collects' and not its own (#971). An update that
+    # stopped is the same attempt when its page later calls it failed: kept by its start, which
+    # settled() leaves as it was.
+    sha = record.get('sha') or record.get('target') or ''
+    begun = '%s %s' % (sha, record.get('started_at') or '')
+    attempt = begun if stopped else '%s %s' % (sha, record.get('finished_at') or record.get('started_at') or '')
+    if cursor.get('update_failed') in (attempt, begun):
         return []
     cursor['update_failed'] = attempt
     log = read('/var/db/os-xgs-npu/update/apply.log').splitlines()[-EVIDENCE_LINES:]
     target = str(record.get('target') or record.get('sha') or '')[:12]
     # urllib gives its reason in angle brackets - "<urlopen error [Errno 51] Network is unreachable>" -
     # and the strip of tags below took it whole: #971's title ended at "the download failed: ".
-    message = re.sub(r'<urlopen error (.*?)>', r'\1', str(record.get('message', '')))
+    message = re.sub(r'<urlopen error (.*?)>', r'\1', STOPPED_MESSAGE if stopped else str(record.get('message', '')))
     return [{
         'part': 'os-xgs-npu', 'kind': 'update-failed',
         'title': 'update to %s failed: %s' % (target or 'the checked version',
