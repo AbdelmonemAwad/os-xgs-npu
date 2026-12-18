@@ -335,13 +335,13 @@ DAD_AFTER = re.compile(r'^(\S+): manual intervention required$')
 # whose buffer this pass did not see begin.
 TAKEN_AS_GONE = re.compile(r'^octep\d+: the coprocessor is taken as gone\b')
 BOOT_MARK = '---<<BOOT>>---'
-BUFFER_SECONDS = 10	# syslog-ng writes this boot's buffer within this of its first line
+BUFFER_SECONDS = 10  # syslog-ng writes this boot's buffer within this of its first line
 BRINGUP_LOG = '/var/log/octep-bringup.log'
-BRINGUP_SCAN = 256 * 1024	# bytes of the bring-up's log read from its end
+BRINGUP_SCAN = 256 * 1024  # bytes of the bring-up's log read from its end
 BRINGUP_LINE = re.compile(r'^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d) (.*)$')
 BRINGUP_READY = re.compile(r'^front ports ready after (\d+)s\b')
 BRINGUP_RETAKE = 'it is taken up again here'
-BRINGUP_TO_SYSLOG = 600	# the bring-up's end at most this long before syslog-ng's start
+BRINGUP_TO_SYSLOG = 600  # the bring-up's end at most this long before syslog-ng's start
 
 SYSLOG = re.compile(r'^<(\d{1,3})>1 (\S+) \S+ (\S+) \S+ \S+ (?:\[[^\]]*\] )?(.*)$')
 KERNEL_TEXT = re.compile(r'^(?:<(\d{1,3})>)?(?:\[\d+\] )?(.*)$')
@@ -1177,7 +1177,7 @@ def taken_up_again_at_boot(buffer_at):
     for raw in text.splitlines():
         match = BRINGUP_LINE.match(raw)
         if not match:
-            continue		# a line that goes on over two, or the first, cut by the seek
+            continue  # a line that goes on over two, or the first, cut by the seek
         try:
             at = time.mktime(time.strptime(match.group(1), '%Y-%m-%dT%H:%M:%S'))
         except (ValueError, OverflowError):
