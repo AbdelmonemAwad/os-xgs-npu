@@ -269,8 +269,9 @@ npuips_input(if_t ifp, struct mbuf *m)
  *
  * The stack calls if_init with the interface's softc, not with the interface: ether_ioctl does so for
  * every address given to it (SIOCSIFADDR). oxips0 has no softc, so the interface is the one this file
- * made. Taken for the interface, that NULL was a write through a null pointer, and an address given to
- * oxips0 stopped the kernel (#1334).
+ * made. Taken for the interface, that NULL had if_setdrvflagbits read the flags at 0x74 to change
+ * them, a read through a null pointer that faulted, and an address given to oxips0 stopped the kernel
+ * (#1334).
  */
 static void
 npuips_if_init(void *arg __unused)

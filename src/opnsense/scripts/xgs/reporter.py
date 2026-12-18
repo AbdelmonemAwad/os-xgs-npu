@@ -1846,6 +1846,12 @@ GENERIC_FRAMES = re.compile(r'^(?:kdb_\w+|vpanic|panic|trap|trap_\w+|calltrap|db
 # A frame of the coprocessor's drivers: octep, and the npuep module's parts - npurpc, npuflow, npupf,
 # npugiu, npunwa, npunhop - which a match on "npuep" alone missed (#468).
 DRIVER_FRAME = re.compile(r'\b(?:octep|npu(?:ep|rpc|flow|pf|giu|nwa|nhop|mgmt|ctl)|mvmgmt)\w*\(\) at ')
+# A backtrace's lines in the message buffer, each with the uptime the kernel puts before it there
+# ("[11178] "): a frame, as ddb.txt's are told (from_crash), and what ddb writes between frames - the
+# trap or system call they crossed ("--- trap 0xc, rip = ...") and, on arm64, a frame's own registers
+# on the lines under it.
+BACKTRACE_FRAME = re.compile(r'^(?:\[\d+\] )?\S+\(\) at ')
+BACKTRACE_BETWEEN = re.compile(r'^(?:\[\d+\] )?(?:--- |\s)')
 
 
 def msgbuf_evidence(lines, before=10, block_max=40, tail=15, frames=20):
@@ -1855,10 +1861,12 @@ def msgbuf_evidence(lines, before=10, block_max=40, tail=15, frames=20):
     already has, and a page fault reported with them only could not say what faulted or what had
     happened just before it (#755).
 
-    Where the buffer holds the backtrace the panic wrote ("KDB: stack backtrace:"), it is that
-    backtrace from its heading, with its first `frames` frames, in place of the last lines: those began
-    below the function that faulted and the one that called it, and a restart without a dump was
-    reported without either (#1334). With tail=0 - a dump whose ddb.txt has the backtrace - neither."""
+    Where the trap is followed by the backtrace the panic wrote ("KDB: stack backtrace:"), it is that
+    backtrace from its heading, its first `frames` frames and the lines between them, in place of the
+    last lines: those began below the function that faulted and the one that called it, and a restart
+    without a dump was reported without either (#1334). `frames` counts frames as from_crash counts
+    ddb.txt's. A panic with no trap before it keeps the buffer's last lines, as before. With tail=0 -
+    a dump whose ddb.txt has the backtrace - neither."""
     trap = None
     for i, line in enumerate(lines):
         if re.search(r'Fatal trap \d+', line):
@@ -1874,7 +1882,16 @@ def msgbuf_evidence(lines, before=10, block_max=40, tail=15, frames=20):
     if tail:
         for i in range(end, len(lines)):
             if 'KDB: stack backtrace:' in lines[i]:
-                return lines[start:end] + lines[i:i + 1 + frames]
+                trace, taken = [lines[i]], 0
+                for line in lines[i + 1:]:
+                    if not BACKTRACE_FRAME.match(line) and not BACKTRACE_BETWEEN.match(line):
+                        break
+                    trace.append(line)
+                    if BACKTRACE_FRAME.match(line):
+                        taken += 1
+                        if taken == frames:
+                            break
+                return lines[start:end] + trace
     return lines[start:end] + lines[max(end, len(lines) - tail):]
 
 
@@ -2301,9 +2318,10 @@ def from_reset():
                         if orderly else 'The boot that started at %s ended without an orderly shutdown. %s%s') % (
                 iso(previous), why, said),
             'evidence': evidence,
-            # A panic's lines whole, as a dump's are kept (CRASH_EVIDENCE_LINES): cut to the usual 30
-            # from the front, #1334 kept the backtrace's end and lost its reset reason, the system
-            # log's last lines and what the kernel said before the trap. At most 1 + 20 + 71 lines.
+            # A panic's lines whole: cut to the usual 30 from the front, #1334 kept the backtrace's end
+            # and lost its reset reason, the system log's last lines and what the kernel said before the
+            # trap. At most 1 + 20 + 50 + 1 + 20 frames and the lines between them; a dump's are kept to
+            # CRASH_EVIDENCE_LINES instead (from_crash).
             'evidence_lines': len(evidence) if panicked else EVIDENCE_LINES,
             'signature': 'unexpected reset ' + ('panic in shutdown' if orderly else 'dump' if dumped else
                                                 'panic' if panicked else 'warm' if kept else 'cold')
