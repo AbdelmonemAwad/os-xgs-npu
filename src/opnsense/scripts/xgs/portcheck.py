@@ -83,19 +83,28 @@ echo finished
 '''
 
 
-def run(argv, timeout=90, why=False):
+# npu-run.sh's exit when it did not ask the coprocessor at all: its console was another caller's for
+# longer than NPU_RUN_WAIT, or kept for the watch over the coprocessor (npu-run.sh, ONE AT A TIME)
+NOT_ASKED = 75
+
+
+def run(argv, timeout=90, why=False, code=False):
     """What argv printed; with why, also the last line it gave as its reason on stderr - npu-run.sh
-    says there why the coprocessor was not asked or did not answer."""
+    says there why the coprocessor was not asked or did not answer; with code, also its exit status
+    (None when it did not end by itself)."""
     try:
         out = subprocess.run(argv, capture_output=True, text=True, errors='replace', timeout=timeout, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
-        return ('', 'no answer within %d seconds' % timeout) if why else ''
+        said = ('', 'no answer within %d seconds' % timeout)
+        return (said + (None,) if code else said) if why else ''
     except (OSError, subprocess.SubprocessError) as failure:
-        return ('', str(failure)) if why else ''
+        said = ('', str(failure))
+        return (said + (None,) if code else said) if why else ''
     if not why:
         return out.stdout
-    said = [l.strip() for l in out.stderr.splitlines() if l.strip()]
-    return out.stdout, said[-1] if said else ''
+    lines = [l.strip() for l in out.stderr.splitlines() if l.strip()]
+    said = (out.stdout, lines[-1] if lines else '')
+    return said + (out.returncode,) if code else said
 
 
 def board():
@@ -166,7 +175,15 @@ def behind_the_switch(table):
 
 def check_armada(assembly):
     table = {p['device']: p for p in models.ports(assembly)}
-    text, reason = run(['/bin/sh', NPU_RUN, '60', ARMADA_READ % NWA], timeout=120, why=True)
+    text, reason, rc = run(['/bin/sh', NPU_RUN, '60', ARMADA_READ % NWA], timeout=120, why=True, code=True)
+    if rc == NOT_ASKED:
+        # The coprocessor was not asked: another caller had its console. Until 2026-12-18 this was read
+        # as "the coprocessor did not answer", and an XGS 126w's first boot filed lockf's "already
+        # locked" as a coprocessor that does not answer (#1337). Not asked is no answer either way:
+        # the problem reporter asks again at its next look.
+        return {'verdict': 'not_asked', 'why': 'console_busy', 'ports': [], 'board_labels': 0,
+                'lines': ['the coprocessor was not asked - its console was another caller\'s: %s'
+                          % (reason or 'npu-run.sh gave up waiting for it')]}
     said = text.splitlines()
     soc = [l.split() for l in said if l.startswith('soc ')]
     addrs = {}
