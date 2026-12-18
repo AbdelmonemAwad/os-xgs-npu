@@ -48,7 +48,7 @@ the check passes it. What it does is keep a copy that only renames from drawing 
 | A port check while another caller holds the coprocessor's console ([1339](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1339)) | XGS 136 | `not_asked`, `console_busy` after 5 s; the holder finished |
 | `oxips0` given an address and the address taken away ([1341](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1341)) | both | both commands returned 0, no kernel stop |
 | A driver rebuild with no kernel sources to be had ([1345](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1345)) | XGS 136 | rc 1, the module built for `/boot/kernel` kept, no `/boot/nextboot.conf` |
-| `verify.sh` | XGS 136 | 15 passed, 0 failed |
+| `verify.sh` | both | XGS 136: 15 passed, 0 failed; XGS 3300: 10 passed, 0 failed |
 | 30 minutes of connections through the XGS 3300 by `soak.sh`, for [1341](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1341)'s change to `octep_dp.c` | second XGS 3300 | PASS: 19,881,255 connections, 599,584 of them made in hardware, no port frozen, the table's peak 427 of 2,000,000; the path carried 544 and 621 Mbit/s before and 476 and 578 after, over its floor of 420 |
 
 ## What it settles, and what not
