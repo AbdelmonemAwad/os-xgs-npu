@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-17 -->
+<!-- reviewed: 2026-12-18 -->
 # How it works, briefly
 
 *Moved here from the [README](../../README.md) on 2026-10-18, word for word, when the README was
@@ -18,11 +18,12 @@ conversation:
 | `nwa` | a mailbox for per-port state — link, speed, media, admin up | [docs/npuep/netagent.md](../npuep/netagent.md) |
 | `rpc` | the control channel that fills in the forwarding tables | [docs/npuep/rpc.md](../npuep/rpc.md) |
 
-The datapath carries every front port on **one** pair of DMA queues. What separates them is a
-two-byte tag in front of each frame: the driver writes it on transmit to choose the egress port,
-and reads it on receive to decide which interface a frame belongs to. Ports come in two families
-and they do not follow one rule — ten behind an internal switch carry `0x8000 + n*0x100`, four
-that are separate MACs on the SoC carry `0x0001`..`0x0004`.
+The datapath carries every front port on **one** set of DMA queues, shared by all the ports: as many
+each way as the host has CPUs, at most four (two on the XGS 87 and 107). What separates the
+ports is a two-byte tag in front of each frame: the driver writes it on transmit to choose the
+egress port, and reads it on receive to decide which interface a frame belongs to. Ports come in
+two families and they do not follow one rule — ten behind an internal switch carry
+`0x8000 + n*0x100`, four that are separate MACs on the SoC carry `0x0001`..`0x0004`.
 
 **OCTEON TX differs on the receive side and it matters.** There the host owns eight output rings,
 the fast path chooses between them by hashing the frame, and the host does not get to pick - so all

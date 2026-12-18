@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-24 -->
+<!-- reviewed: 2026-12-18 -->
 # Installing, step by step
 
 *For anyone with a Sophos XGS 136 or XGS 3300 who wants OPNsense on it with every port working,

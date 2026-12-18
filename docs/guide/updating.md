@@ -1,12 +1,14 @@
-<!-- reviewed: 2026-10-19 -->
+<!-- reviewed: 2026-12-18 -->
 # Updating an appliance, step by step
 
 On 2026-10-19 all three appliances on the bench were updated to
 [v0.1.0-alpha.2](https://github.com/AbdelmonemAwad/os-xgs-npu/releases/tag/v0.1.0-alpha.2) from
 their own **XGS: Updates** page, in the browser, and photographed along the way. The XGS 136 and
 the first XGS 3300 were offered the release as usual. The second XGS 3300 at first was not, for a
-reason this page shows. Each update, from **Update** to done, took 16 or 17 seconds; the driver is
-built on the appliance itself.
+reason this page shows. Each update, from **Update** to done, took 16 or 17 seconds; the driver was
+built on the appliance itself. Since 0.2.0-alpha.3 it is taken first from the project's signed
+library of prebuilt modules, when the library holds one for the kernel and the driver's sources,
+and built on the appliance otherwise.
 
 The page does for this plugin what OPNsense's own **System: Firmware** does for OPNsense, which does not
 list the plugin. Nothing on it reboots by itself.
@@ -48,7 +50,9 @@ Six steps, each lit as it starts and ticked as it ends:
 - **Unpack**;
 - **Install** - the plugin, its pages and its boot hooks;
 - **Kernel sources** - the sources of the kernel this appliance runs;
-- **Build the driver** - counted in source files, 9 of 9;
+- **Build the driver** - counted in source files, 9 of 9 for the XGS 3300's `octep` and 10 of 10
+  for the XGS 136's `npuep`; a driver taken from the signed library compiles nothing, and the step
+  passes with no count;
 - **Finish** - and the appliance plugins brought along last: while one is updated or installed, the
   line under the bar names it, as the Plugins tab does - "Finishing - Updating 1 of 2: os-netreport" -
   and the bar moves on a step as each one ends.
@@ -117,7 +121,9 @@ minutes.
 It is not offered while a plugin is being updated or installed - by the Plugins tab, or one the
 update brought along that took longer than the update waits for it: a reboot then would cut the
 plugin's installer in the middle. The row names the plugin in its place - "Updating 1 of 1:
-os-netreport" - and **Reboot now** is back once the plugin is done.
+os-netreport" - and **Reboot now** is back once the plugin is done. It is held back for 15 minutes
+at most, as long as an update waits for one plugin: past that, **Reboot now** is offered again with
+the plugin still named beside it.
 
 ![The reboot asks](../images/screens/update-2026-10-19/14-xgs3300-old-reboot-asks.png)
 
@@ -184,8 +190,12 @@ one installed was published would have been taken for an older one and never off
 ## The appliance plugins
 
 The **Plugins** tab updates the appliance plugins - Arabic, right-to-left, fan control, the front panel, link
-health, the network report, the hardware watchdog, the kernel follower, block lists, port guard and
-fallback crypto, those installed - each with its own updater, by hand.
+health, the network report, the hardware watchdog, the kernel follower, block lists, port guard,
+fallback crypto, traffic priority, application control, user identity, quotas, the web application
+firewall, configuration audit, who is online, file types, hotspot policy, PIM multicast routing,
+sFlow export, clientless access and the OpenWISP connector, those installed - each with its own
+updater, by hand. A plugin of the family that is not installed is listed too, with its latest
+release, and its **Install** installs it the way an update does.
 **Check for updates** asks for each one's latest release; a plugin with one ahead of it gets its
 **Update**, and **Update all** takes them all, one after the other. Each update has its own bar and
 steps - queued, ask GitHub, download, unpack, install, updated - with its clock and its installer's
@@ -203,5 +213,6 @@ family's rack models, which have one. A plugin its owner took away is not brough
 appliance keeps a list of the plugins it has had. An install that failed - GitHub refused it, say -
 is not one of them, and the next update tries it again (since 0.1.0-alpha.8.4; until then the
 failed install's own record put it on the list, and it was not tried again). The installer's log
-says what became of each, and the reboot is offered only once they are done. A file
+says what became of each, and the reboot is offered once they are done, or after 15 minutes at
+the most ([6. The reboot](#6-the-reboot)). A file
 `/var/db/os-xgs-npu/plugins-auto` holding `off` stops it; the Plugins tab works as before.

@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-17 -->
+<!-- reviewed: 2026-12-18 -->
 # Background, and what the two appliances are
 
 *Moved here from the [README](../../README.md) on 2026-10-18, word for word, when the README was

@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-01 -->
+<!-- reviewed: 2026-12-18 -->
 # Families
 
 Six coprocessor families, read out of the vendor's own `xgs-host-startup.sh`, which probes for one
@@ -66,7 +66,7 @@ at a glance which families can be worked on and which can only be described.
 
 | family | hardware | fast path binary | U-Boot | coprocessor rootfs | state |
 |---|---|---|---|---|---|
-| ARMADA | **XGS 136** | `usfp` 1.9 MB | 4 platforms, both BSPs | complete | all fourteen ports carry traffic; board powered off, work deferred |
+| ARMADA | **XGS 136** | `usfp` 1.9 MB | 4 platforms, both BSPs | complete | all fourteen ports carry traffic; ~~board powered off, work deferred~~ on the bench and running, with connections forwarded in hardware and IPsec in the coprocessor's engine ([armada.md](armada.md)) |
 | OCTEON TX | **XGS 3300** | `usfp` 2.9 MB, two builds | `xgs1us`, both BSPs | complete, plus a 591 MB image of the running v22.0.2 | ports raise and link, the control plane works in both facilities, and traffic crosses in both directions - frames leave a front port for a machine off the appliance, and frames entering a copper panel port arrive on a FreeBSD interface with that port's own address. The 88E6193X is programmed, all eight copper ports run at a gigabit, and the SFP cages' lasers are enabled over the CPLD |
 | OCTEON TX2 | none | `usfp` 6.8 MB, symbols and DWARF | 4 platforms | the v21 BSP rootfs, holding the `octtx2` fast path and its `OCTEONTX2` module tree; none from a running board | described only |
 | OCTEON TX2 98XX | none | `usfp` 6.9 MB, symbols and DWARF, distinct binary | both BSPs | the v21 BSP rootfs, holding the `octtx2-98xx` fast path and its `OCTEONTX2-98XX` module tree; none from a running board | described only |

@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-24 -->
+<!-- reviewed: 2026-12-18 -->
 # Questions people ask
 
 Short answers, each with the page that says it in full.
@@ -38,7 +38,8 @@ project, GitHub's build, the tools to write the stick and open the console - is 
 
 ## How stable is it?
 
-It is an alpha: the releases are numbered 0.1.0-alpha, and it comes with no warranty. Try a release on
+It is an alpha: the releases are numbered 0.1.0-alpha and, since 2026-11-20, 0.2.0-alpha, and it
+comes with no warranty. Try a release on
 an appliance you can reach before you trust it with a network you depend on. What is not finished, for
 each appliance, is in its family page's table - [ARMADA](../families/armada.md#where-this-stands) and
 [OCTEON TX](../families/octeon-tx-reference.md).
@@ -51,20 +52,21 @@ host stays with it: a connection the traffic shaper or the captive portal names 
 a captive portal zone runs in hardware since 2026-10-24 if XGS: Settings **Captive Portal clients in
 hardware** is on, each login a live user of the coprocessor whose connections leave hardware when its
 session ends ([measured](../measurements/cp-hardware-2026-10-24.md)) - and Suricata sees a connection before it goes into hardware - how it starts, and nothing after. **Suricata's inline IPS and the offload
-work together since 2026-10-23, as an experiment**: XGS: Settings **Inspect, then hardware**, off by
-default, has OPNsense's Intrusion Detection in IPS mode see every frame of a new connection in hardware
-until it has let its first megabyte through, drop what its rules drop, and leave the rest to the
+work together since 2026-10-23, as an experiment**: XGS: Settings **Inspect, then hardware**, on in
+a new install since 2026-11-14, has OPNsense's Intrusion Detection in IPS mode see every frame of a
+new connection in hardware until it has let a quarter more than Suricata's own stream depth through
+(the depth is 1 MiB by default), drop what its rules drop, and leave the rest to the
 hardware - measured with the service itself on both appliances ([measured](../measurements/inspect-2026-10-23.md#the-setting-and-the-intrusion-detection-service)).
-Without it, what the IPS must see in full goes in
-**Never offloaded** on XGS: Settings, or acceleration stays off. Whether the two can work together is
-under research: the coprocessor's fast path has a verdict that sends a connection's start to an
+It does nothing while the Intrusion Detection is off or in IDS mode. Without it, what the IPS must
+see in full goes in **Never offloaded** on XGS: Settings, or acceleration stays off. How the two
+work together: the coprocessor's fast path has a verdict that sends a connection's start to an
 inspector and carries the rest itself, found on 2026-10-22 and tried on
-2026-10-23: it hands the frames to a PCIe virtual function that the vendor's host makes and OPNsense
-does not, so they are lost until the drivers make one
+2026-10-23: it hands the frames to a PCIe virtual function that the vendor's host makes, and they
+were lost until the drivers made one too
 ([the discoveries](../findings/discoveries-2026-10-22.md#inspection-then-hardware),
 [measured](../measurements/inspect-2026-10-23.md)). On the XGS 3300 the driver made one the same day,
 and Suricata inspected connections in hardware through it - their first megabyte, then the hardware
-carried the rest. That is an experiment, off unless asked for ([measured](../measurements/inspect-2026-10-23.md#then-made-on-the-xgs-3300)); the XGS 136
+carried the rest ([measured](../measurements/inspect-2026-10-23.md#then-made-on-the-xgs-3300)); the XGS 136
 has it too since the same evening ([measured](../measurements/inspect-2026-10-23.md#then-made-on-the-xgs-136)),
 and the setting above since later that evening.
 [What works](what-works.md), [the shaper, measured](../measurements/shaper-3300-2026-10-20.md),
@@ -90,8 +92,8 @@ An image from [the image builder](https://npuforge.org/build/) - a ready one, pu
 On OPNsense 26.7 itself - the version the images install - 0.1.0-alpha.10 and alpha.11 stop the
 firewall's reload at boot once the coprocessor's management link is assigned: the plugin asks OPNsense
 for a method only 26.7.3 and later have, and the boot ends at a single-user prompt
-([issue 969](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/969)). The fix is merged and comes
-with the next release. On an appliance already stopped there, at that prompt:
+([issue 969](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/969)). The fix came with
+0.1.0-alpha.12, on 2026-11-02. On an appliance already stopped there, at that prompt:
 
     mount -u /
     sed -i '' 's/registerDestinationNatRule(/registerForwardRule(/' /usr/local/etc/inc/plugins.inc.d/xgs.inc
@@ -101,8 +103,9 @@ The boot then goes on. Update OPNsense (System: Firmware) and the plugin (XGS: U
 
 ## How do I report a problem, or my appliance?
 
-With problem reports switched on, the plugin files what goes wrong on its own - [problem
-reports](../problem-reports.md). An appliance of a model nobody has reported yet, and what works on it:
+The plugin finds what goes wrong and keeps each report in XGS: Problem Reports until you press its
+**Send** - or sends it as it is found, if you choose that, or never looks, if you switch it off -
+[problem reports](../problem-reports.md). An appliance of a model nobody has reported yet, and what works on it:
 [the compatibility form](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new?template=appliance.yml).
 Anything else: [an issue](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new/choose), or
 [write to the project](../../website/pages/contact.md).
