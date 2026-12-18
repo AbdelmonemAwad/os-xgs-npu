@@ -265,81 +265,149 @@ class Handshake(Copy):
 
 
 class Gone(Copy):
-    """A coprocessor that resets under the bring-up (2026-12-18): a host restart leaves it running, and
-    a host back within its minute makes the handshake with its old boot, which then resets; the driver
-    takes it as gone at its next read of BAR2. Until then the wait for the fast path went on to its end,
-    140 s, and the boot came up without its front ports."""
+    """A coprocessor the driver takes as gone under the bring-up (2026-12-18, the second XGS 3300): its
+    readiness register had no magic five seconds after a handshake made as its boot began to wait for
+    the host, and nothing was reset - only a new boot of it takes a handshake again. Until then the
+    wait for the fast path went on to its end, 140 s, and the boot came up without its front ports."""
 
-    def bring_up(self, booting, waits=True):
-        """bringup.sh against a handshake already completed and a driver that takes the coprocessor as
-        gone at its first request for the RPC facility; booting as 08-octep runs it or not, and the
-        console saying (waits) or not that the coprocessor's new boot waits for the host."""
+    def bring_up(self, booting, boot=1, waiting=0, unready=0, configure_gones=True, asks=(1,), extra=None):
+        """bringup.sh against a handshake already completed. The readiness register has no magic for
+        the first unready rescans; a request for the RPC facility then takes the coprocessor as gone
+        (configure_gones) or is never answered. The console's reads end as boot and waiting say (0
+        its new boot waits, 4 a new boot is seen, 1 neither); booting as 08-octep runs it or not."""
         with open(self.path('hs'), 'w') as f:
             f.write(DONE + '\n')
+        for name, value in (('unready', unready), ('console-boot', boot), ('console-waiting', waiting)):
+            with open(self.path(name), 'w') as f:
+                f.write('%d\n' % value)
+        gone, writes = self.path('gone'), self.path('writes')
         sysctl = self.stub('sysctl', (
             'if [ "$1" = -n ]; then\n'
             '\tcase "$2" in\n'
             '\tdev.octep.0.sdp.hs_state) cat "{hs}" ;;\n'
             '\tdev.octep.0.gone) [ -e "{gone}" ] && echo 1 || echo 0 ;;\n'
-            '\tdev.octep.0.gone_at) echo 31 ;;\n'
+            '\tdev.octep.0.ready)\n'
+            '\t\tn=$(grep -c "^dev.octep.0.rescan=1$" "{writes}" 2>/dev/null)\n'
+            '\t\t[ "${{n:-0}}" -gt "$(cat "{unready}")" ] && echo 1 || echo 0 ;;\n'
             '\t*) exit 1 ;;\n'
             '\tesac\n'
             '\texit 0\n'
             'fi\n'
             'for w in "$@"; do\n'
             '\techo "$w" >> "{writes}"\n'
-            '\tcase "$w" in dev.octep.0.rpc.configure=1) : > "{gone}" ;; esac\n'
-            'done').format(hs=self.path('hs'), gone=self.path('gone'), writes=self.path('writes')))
+            '\t{gones}\n'
+            'done').format(hs=self.path('hs'), gone=gone, writes=writes, unready=self.path('unready'),
+                           gones=('case "$w" in dev.octep.0.rpc.configure=1) : > "%s" ;; esac' % gone)
+                           if configure_gones else ':'))
         xgs = self.path('xgs')
         os.makedirs(xgs)
         self.stub(os.path.join('xgs', 'console-dev.sh'), 'echo /dev/null')
-        lockf = self.stub('lockf', 'echo "console read" >> "%s"; exit %d'
-                          % (self.path('writes'), 0 if waits else 1))
-        kldunload = self.stub('kldunload', 'echo "kldunload $*" >> "%s"' % self.path('writes'))
-        temp = self.path('console')
+        # npu-run.sh answers each call with the next of asks (its exit codes), the last one repeated
+        with open(self.path('asks'), 'w') as f:
+            f.write(''.join('%d\n' % a for a in asks))
+        self.stub(os.path.join('xgs', 'npu-run.sh'),
+                  'echo "npu-run $2" >> "{w}"\nn=$(grep -c "^npu-run" "{w}")\n'
+                  'rc=$(sed -n "${{n}}p" "{a}")\n[ -n "$rc" ] || rc=$(tail -1 "{a}")\n'
+                  'echo "said $rc" >&2\nexit $rc'.format(w=writes, a=self.path('asks')))
+        lockf = self.stub('lockf', 'for a; do m=$a; done\necho "console read $m" >> "%s"\nexit $(cat "%s/console-$m")'
+                          % (writes, self.dir))
+        kldunload = self.stub('kldunload', 'echo "kldunload $*" >> "%s"' % writes)
+        env = dict(FASTPATH_WAIT='140', **({'BOOTING': '1'} if booting else {}))
+        env.update(extra or {})
         return self.run_copy((('/sbin/sysctl', sysctl),
                               ('/usr/bin/uname', self.stub('uname', 'echo "%s"' % KERNEL)),
                               ('/usr/bin/logger', self.stub('logger', 'exit 0')),
                               ('XGS=/usr/local/opnsense/scripts/xgs', 'XGS=' + xgs),
-                              ('/usr/bin/mktemp -t octep-console', 'echo ' + temp),
+                              ('/usr/bin/mktemp -t octep-console', 'echo ' + self.path('console')),
                               ('/bin/stty', 'true'),
                               ('/usr/bin/lockf', lockf),
                               ('/usr/local/bin/python3', 'true'),
                               ('${KLDSTAT} -q -n octep.ko.prev', 'false'),
-                              ('/sbin/kldunload', kldunload)),
-                             extra=dict(FASTPATH_WAIT='140', **({'BOOTING': '1'} if booting else {})))
+                              ('/sbin/kldunload', kldunload)), extra=env)
 
-    def test_at_boot_it_is_taken_up_again_once_and_the_bring_up_starts_over(self):
+    def test_at_boot_a_boot_that_goes_on_is_restarted_from_its_console_and_the_bring_up_starts_over(self):
         done, writes, sleeps = self.bring_up(booting=True)
         log = self.read('log')
-        self.assertIn('the coprocessor reset, 1s into the wait for its fast path, 31s into the host', log)
-        self.assertIn('its new boot waits for the host after', log)
+        self.assertIn('the coprocessor was taken as gone, 1s into the wait for its fast path (#768); it is '
+                      'taken up again here', log)
+        self.assertIn('its console showed no new boot in 10s', log)
+        self.assertEqual([w for w in writes if w.startswith(('console read', 'npu-run', 'kldunload'))],
+                         ['console read boot',
+                          'npu-run busybox reboot -f || reboot -f || echo b > /proc/sysrq-trigger',
+                          'console read waiting', 'kldunload octep.ko'])
         self.assertIn('octep.ko unloaded; the bring-up starts over', log)
-        self.assertEqual(writes.count('console read'), 1)
-        self.assertEqual(writes.count('kldunload octep.ko'), 1)
         # the run started over finds it gone again here (the stand-in keeps it so) and stops there
-        self.assertIn('reset again, right after the handshake, under the bring-up that had taken it up once', log)
+        self.assertIn('taken as gone again, right after the handshake, under the bring-up that had taken it '
+                      'up once', log)
         self.assertEqual(done.returncode, 1)
         self.assertNotIn('the rpc facility never configured', log)
         self.assertEqual(sleeps, ['1'], 'it waited on for a facility a gone coprocessor does not give')
 
-    def test_a_console_that_says_nothing_still_gives_its_new_boot_time(self):
-        done, writes, sleeps = self.bring_up(booting=True, waits=False)
+    def test_a_console_without_its_prompt_is_asked_again(self):
+        """The third boot of 2026-12-18: asked 30 s after the handshake, its console showed no Linux
+        prompt and nothing was sent; the new boot was then waited for 150 s in vain."""
+        done, writes, sleeps = self.bring_up(booting=True, asks=(69, 69, 1))
         log = self.read('log')
-        self.assertIn('its console did not say that its new boot waits for the host', log)
+        self.assertEqual(len([w for w in writes if w.startswith('npu-run')]), 3)
+        self.assertEqual(sleeps.count('10'), 2)
+        self.assertIn('its console, asked 3 time(s): said 1', log)
         self.assertEqual(writes.count('kldunload octep.ko'), 1)
-        self.assertEqual(len(sleeps), 2)
-        self.assertGreaterEqual(int(sleeps[1]), 40)
+
+    def test_a_console_that_never_shows_its_prompt_is_asked_nine_times(self):
+        done, writes, sleeps = self.bring_up(booting=True, asks=(69,), waiting=1)
+        self.assertEqual(len([w for w in writes if w.startswith('npu-run')]), 9)
+        self.assertIn('its console, asked 9 time(s): said 69', self.read('log'))
+        self.assertFalse([w for w in writes if w.startswith('kldunload')])
+
+    def test_a_new_boot_of_its_own_is_waited_for_and_not_restarted(self):
+        done, writes, sleeps = self.bring_up(booting=True, boot=4)
+        log = self.read('log')
+        self.assertIn('its console shows a new boot of its own', log)
+        self.assertFalse([w for w in writes if w.startswith('npu-run')])
+        self.assertEqual(writes.count('kldunload octep.ko'), 1)
+
+    def test_a_new_boot_that_never_waits_is_left_to_the_recovery(self):
+        done, writes, sleeps = self.bring_up(booting=True, waiting=1)
+        log = self.read('log')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('its new boot was not seen waiting for the host in 150s; left to recover.sh', log)
+        self.assertFalse([w for w in writes if w.startswith('kldunload')])
 
     def test_outside_a_boot_it_is_left_to_the_recovery_at_once(self):
         done, writes, sleeps = self.bring_up(booting=False)
         log = self.read('log')
         self.assertEqual(done.returncode, 1)
-        self.assertIn('the coprocessor reset, 1s into the wait for its fast path, and the driver took it as '
-                      'gone (#768); recover.sh takes it up again', log)
-        self.assertNotIn('console read', writes)
-        self.assertFalse([w for w in writes if w.startswith('kldunload')])
+        self.assertIn('the coprocessor was taken as gone, 1s into the wait for its fast path (#768); '
+                      'recover.sh takes it up again', log)
+        self.assertFalse([w for w in writes if w.startswith(('console read', 'npu-run', 'kldunload'))])
         self.assertEqual(sleeps, ['1'])
+
+    def test_no_magic_leaves_bar2_alone_until_it_is_back(self):
+        """The 2026-12-18 boot: the request for the facility made while the register had no magic was
+        what took the coprocessor as gone."""
+        done, writes, sleeps = self.bring_up(booting=True, unready=3, configure_gones=False,
+                                             extra={'FASTPATH_WAIT': '6'})
+        log = self.read('log')
+        self.assertIn('its readiness register has no magic 1s into the wait; BAR2 is left alone until it has',
+                      log)
+        self.assertIn('its readiness register has its magic again after 3s', log)
+        self.assertEqual(writes.count('dev.octep.0.rpc.configure=1'), 3)
+        configures = [k for k, w in enumerate(writes) if w == 'dev.octep.0.rpc.configure=1']
+        rescans = [k for k, w in enumerate(writes) if w == 'dev.octep.0.rescan=1']
+        self.assertGreater(configures[0], rescans[3])
+        self.assertFalse([w for w in writes if w.startswith(('console read', 'kldunload'))])
+        self.assertIn('the rpc facility never configured', log)
+
+    def test_a_register_long_without_its_magic_is_a_reset(self):
+        done, writes, sleeps = self.bring_up(booting=True, unready=1000, boot=4,
+                                             extra={'UNREADY_LIMIT': '5'})
+        log = self.read('log')
+        self.assertIn('the coprocessor was taken as gone, its readiness register without its magic for 5s',
+                      log)
+        self.assertNotIn('dev.octep.0.rpc.configure=1', writes)
+        self.assertEqual(writes.count('kldunload octep.ko'), 1)
+        self.assertIn('taken as gone again, its readiness register without its magic for 5s, under the '
+                      'bring-up that had taken it up once', log)
 
 
 def switch(p):
