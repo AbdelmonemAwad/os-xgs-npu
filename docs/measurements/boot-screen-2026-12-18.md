@@ -58,4 +58,6 @@ the check passes it. What it does is keep a copy that only renames from drawing 
 - **One boot each.** A boot that fails a stage was not seen on these two; the page on the boot screen
   says what such a boot shows, and that was tested by `tools/test-bootscreen.py`, not on an appliance.
 - **The XGS 3300's coprocessor reset under the bring-up on both of its boots** (15:47 and 15:57 UTC).
-  The boot recovered by itself both times; the cause is open.
+  The boot recovered by itself both times; the cause is open. The driver's line for the reset still
+  goes into a problem report as a failure, though the boot recovered
+  ([1346](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1346)).
