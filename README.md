@@ -181,6 +181,11 @@ Two of the six coprocessor families answer now, on silicon that shares nothing.
   appliance as before. An appliance that restarted on its own onto a kernel that refuses its module
   goes back to kernel.old once, its front ports up, and builds the module for the new kernel
   ([what changed](CHANGELOG.md), [measured on the second XGS 3300](docs/measurements/xgs3300.md#a-kernel-update-must-not-cost-the-front-ports)).
+- **The boot as eight stages on the console.** Since 0.2.0-alpha.4 the serial console shows a boot as
+  eight stages, each with its bar, PASS or FAIL and its time, the coprocessor's drawn from its own
+  family's bring-up, and the screen is written the same; every line of every boot is kept, and
+  **XGS: Boot Records** shows them
+  ([boot-screen.md](docs/boot-screen.md), [measured on both](docs/measurements/boot-screen-2026-12-18.md)).
 - **It installs like part of OPNsense.** One section of the menu, every page in Arabic and English, the
   front ports assigned at the first boot, updates from this repository, and
   [xgs-image-builder](https://github.com/AbdelmonemAwad/xgs-image-builder) for an image with all of it
@@ -194,10 +199,11 @@ Two of the six coprocessor families answer now, on silicon that shares nothing.
 <a href="docs/guide/the-pages.md"><img src="docs/images/screens/en/01-xgs-overview.png" alt="XGS: Overview on an XGS 3300: the front panel drawn with each port's link, cards for the coprocessor, hardware offloading, the IPsec engine, the front ports, the switch chip and the last restart, and the board's limits" width="100%"></a>
 
 **XGS: Overview** on the second XGS 3300, photographed on the appliance itself on 2026-10-19, full
-screen in the dark theme. Every page - ~~the nine~~ ~~the ten~~ ~~the eleven~~ the twelve of the **XGS** section
+screen in the dark theme. Every page - ~~the nine~~ ~~the ten~~ ~~the eleven~~ ~~the twelve~~ the fifteen of the **XGS** section
 (**About** since 2026-10-20, with the project, its author, its addresses and the disclaimer;
 **Coprocessor Console** since 2026-10-25; **Coprocessor Log** since 2026-10-28, the coprocessor's own
-log kept on the host, not photographed yet; the plugins' updates a tab of **Updates**), the dashboard and
+log kept on the host, not photographed yet; **Coprocessor Ping** since 2026-11-15 and **Boot Records** since
+2026-12-18, not photographed yet; the plugins' updates a tab of **Updates**), the dashboard and
 ~~the four plugins'~~ the nine plugins', in the XGS section since 2026-10-25 - is photographed the same
 way, each with what it is for, in
 **[docs/guide/the-pages.md](docs/guide/the-pages.md)**; every image in the repository, the appliances'
@@ -427,8 +433,8 @@ Every badge links to the page that holds its number, and the page names the modu
 <td><a href="docs/measurements/rpc-bounds-2026-10-19.md#xgs-3300"><img alt="posted commands: each kept in its slot, an oversize one refused" src="https://img.shields.io/badge/posted%20commands-kept%20in%20their%20slot%2C%20an%20oversize%20one%20refused-brightgreen.svg?style=flat-square"></a></td>
 </tr>
 <tr>
-<td><a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/717"><img alt="open: a stream given back to the host and not taken up again, issue 717 (issue 531 closed: the slow minutes were the bench PC's)" src="https://img.shields.io/badge/open-a%20given--back%20stream%20left%20to%20the%20host%20%28%23717%29-orange.svg?style=flat-square"></a></td>
-<td><a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/361"><img alt="open: an idle ring a burst finds, issue 361" src="https://img.shields.io/badge/open-an%20idle%20ring%20a%20burst%20finds%20%28%23361%29-orange.svg?style=flat-square"></a><br><a href="docs/measurements/coprocessor-stop-capture-2026-10-31.md"><img alt="open: the coprocessor's kernel failed once after a cold start, its trace not seen; the next stop now keeps what it can, issue 819" src="https://img.shields.io/badge/open-coprocessor%20oops%20after%20a%20cold%20start%20%28%23819%29-orange.svg?style=flat-square"></a></td>
+<td><a href="docs/guide/limitations.md"><img alt="partial: a stream given back to the host is taken up again by the driver; the fast path's own rule for a retransmission still gives some back, issue 717 closed (issue 531 closed: the slow minutes were the bench PC's)" src="https://img.shields.io/badge/partial-the%20fast%20path%27s%20rule%20gives%20some%20streams%20back%20%28%23717%29-yellow.svg?style=flat-square"></a></td>
+<td><a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/361"><img alt="handled: an idle ring a burst finds is emptied by the receive watchdog, its cause still unknown, issue 361 closed" src="https://img.shields.io/badge/handled-an%20idle%20ring%20emptied%20by%20the%20watchdog%2C%20cause%20unknown%20%28%23361%29-yellow.svg?style=flat-square"></a><br><a href="docs/measurements/coprocessor-stop-capture-2026-10-31.md"><img alt="closed: every coprocessor stop reported came from one appliance, the lab's first XGS 3300, whose coprocessor memory fails; the next stop still keeps what it can, issue 819" src="https://img.shields.io/badge/closed-coprocessor%20stops%20from%20one%20appliance%27s%20memory%20%28%23819%29-yellow.svg?style=flat-square"></a></td>
 </tr>
 </table>
 
