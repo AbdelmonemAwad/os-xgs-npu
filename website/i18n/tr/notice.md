@@ -40,8 +40,10 @@ hakkında söyledikleri de yazıya geçirilmeden önce gerçek cihazlarda doğru
 Kod BSD-2-Clause lisansı altındadır. Herkes onu kaynak ya da ikili biçimde, her amaçla kullanabilir,
 inceleyebilir, değiştirebilir ve yeniden dağıtabilir; yeter ki:
 
-- kaynağın her kopyası ve ondan yapılan her taşıma, çeviri ya da yeniden yazım, telif hakkı
-  bildirimini, lisansın iki koşulunu ve sorumluluk reddini korusun;
+- kaynağın her kopyası ve ondan ya da herhangi bir parçasından yapılan her çalışma (taşıma, çeviri,
+  yeniden ifade ya da yeniden yazım ve onu girdi olarak alan otomatik bir sistemin ürettiği her
+  şey), telif hakkı bildirimini ve altındaki köken satırlarını, lisansın iki koşulunu ve sorumluluk
+  reddini korusun;
 - ondan derlenen her ikili dosya, belgelerinde ya da diğer materyallerinde aynı bildirime, koşullara
   ve sorumluluk reddine yer versin.
 

@@ -41,8 +41,10 @@ os-xgs-npu und seine Plugins werden von Abdelmonem Awad entwickelt und getestet,
 Der Code steht unter der BSD-2-Clause-Lizenz. Jeder darf ihn nutzen, untersuchen, ändern und
 weiterverbreiten, als Quelltext oder in binärer Form, für jeden Zweck, solange:
 
-- jede Kopie des Quelltexts, und jede Portierung, Übersetzung oder Neufassung, die daraus entsteht,
-  den Urheberrechtsvermerk, die zwei Bedingungen der Lizenz und ihren Haftungsausschluss behält;
+- jede Kopie des Quelltexts, und jedes Werk, das daraus oder aus einem Teil davon entsteht - eine
+  Portierung, eine Übersetzung, eine Umformulierung oder eine Neufassung, und alles, was ein
+  automatisiertes System mit ihm als Eingabe erzeugt -, den Urheberrechtsvermerk und die
+  Herkunftszeilen darunter, die zwei Bedingungen der Lizenz und ihren Haftungsausschluss behält;
 - jede daraus gebaute Binärdatei denselben Vermerk, dieselben Bedingungen und denselben
   Haftungsausschluss in ihrer Dokumentation oder in anderen Materialien wiedergibt.
 

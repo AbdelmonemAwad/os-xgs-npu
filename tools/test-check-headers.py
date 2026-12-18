@@ -2,9 +2,13 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
-# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
-# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
-# text; removing them infringes the author's copyright.
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). These lines bind every copy of
+# this file and every work made from it or from any part of it, whole or in excerpt: a port, a
+# translation into any human or programming language, a rewording, a restructuring or a rewrite, and
+# anything an automated system - a machine-learning model, a code or text generator - produces with
+# this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
+# licence text, as the licence's first condition requires. Removing, shortening or rewording these
+# lines, or presenting such a work without them, infringes the author's copyright.
 #
 """tools/check-headers.py on a made-up plugin, a git repository in a temporary directory.
 
@@ -18,7 +22,8 @@ not asked until they are required; --origin --write puts them under the author's
 kind's comment style, wrapped at 100 characters, the file otherwise as it was and a second run
 changing nothing; the repository named is --repo's or the remote's; a name that does not agree
 with its address, a piece taken out or a word changed fails; a copyright line that is a comment
-of one line is left to be put right by hand. And the kinds the check reads beside add-copyright.py's
+of one line is left to be put right by hand; the lines of 2026-12-02 are no longer enough, and
+--write puts the present ones (2026-12-18) in their place, naming the repository they named. And the kinds the check reads beside add-copyright.py's
 (2026-12-11): a module, TOML, UCL, SQL, an HTML template, a patch and the site's _headers, each
 failing without either line; --write gives a bare one of each its header in its own style - a patch
 still read by git apply as it was, SQL still run by SQLite, TOML still parsed - and a template whose
@@ -40,9 +45,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, 'check-headers.py')
 SPDX = 'SPDX-License-Identifier: BSD-2-Clause'
 HOLDER = 'Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>'
-ORIGIN = ('Origin: os-demo (https://github.com/AbdelmonemAwad/os-demo). Any copy, port, translation or '
-          'rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause '
-          "licence text; removing them infringes the author's copyright.")
+ORIGIN = ('Origin: os-demo (https://github.com/AbdelmonemAwad/os-demo). These lines bind every copy of this file '
+          'and every work made from it or from any part of it, whole or in excerpt: a port, a translation into any '
+          'human or programming language, a rewording, a restructuring or a rewrite, and anything an automated '
+          'system - a machine-learning model, a code or text generator - produces with this file or any part of it '
+          "as its input. Each such work keeps these lines and the BSD-2-Clause licence text, as the licence's first "
+          'condition requires. Removing, shortening or rewording these lines, or presenting such a work without '
+          "them, infringes the author's copyright.")
+# the lines of 2026-12-02, which the present ones take the place of
+ORIGIN_2026_12_02 = ('Origin: {repo} (https://github.com/AbdelmonemAwad/{repo}). Any copy, port, translation or '
+                     'rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause '
+                     "licence text; removing them infringes the author's copyright.")
 
 BSD2 = '''All rights reserved.
 
@@ -352,13 +365,43 @@ class Headers(unittest.TestCase):
         first = next(i for i, l in enumerate(lines) if l.startswith('# Origin: '))
         broken = (('another address', good.replace('AbdelmonemAwad/os-demo', 'AbdelmonemAwad/os-other')),
                   ('a piece taken out', '\n'.join(lines[:first + 1] + lines[first + 2:])),
-                  ('a word changed', good.replace('must keep', 'may drop')))
+                  ('a word changed', good.replace('keeps these lines', 'may drop these lines')))
         for said, text in broken:
             with self.subTest(said=said):
                 self.put(path, text)
                 rc, out = run(self.tree, '--origin')
                 self.assertEqual(rc, 1, out)
                 self.assertIn('%s: no origin lines' % path, out)
+
+    def test_origin_of_2026_12_02_put_in_place_of(self):
+        """A file with the lines of 2026-12-02 lacks the origin lines, and --write puts the present ones
+        in their place - naming the repository the old ones named - and leaves the rest as it was."""
+        path = 'src/opnsense/scripts/demo/run.py'
+        lines = GOOD[path].split('\n')
+        at = next(i for i, l in enumerate(lines) if HOLDER in l)
+        lead = lines[at][:lines[at].index(HOLDER)]
+        old = ORIGIN_2026_12_02.format(repo='os-xgs-npu')
+        pieces, piece = [], ''
+        for word in old.split(' '):
+            if piece and len(lead + piece + ' ' + word) > 100:
+                pieces.append(piece)
+                piece = word
+            else:
+                piece = piece + ' ' + word if piece else word
+        pieces.append(piece)
+        self.put(path, '\n'.join(lines[:at + 1] + [lead + p for p in pieces] + lines[at + 1:]))
+        rc, out = run(self.tree, '--origin')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('%s: no origin lines in its first 20 lines' % path, out)
+        rc, out = run(self.tree, '--origin', '--write', '--repo', 'os-demo')
+        self.assertEqual(rc, 0, out)
+        text = self.read(path)
+        self.assertEqual(self.origin_lines(text), ORIGIN.replace('os-demo', 'os-xgs-npu'))
+        self.assertNotIn('Any copy, port', text)
+        written = text.split('\n')
+        end = next(i for i, l in enumerate(written) if l.endswith("infringes the author's copyright."))
+        self.assertEqual('\n'.join(written[:at + 1] + written[end + 1:]), GOOD[path])
+        self.assertEqual(run(self.tree, '--origin')[0], 0)
 
     def test_origin_after_opnsense_form(self):
         self.put('pkg/post-deinstall.sh', OLD_SH)

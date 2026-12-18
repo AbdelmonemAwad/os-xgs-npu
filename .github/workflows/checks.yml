@@ -1,9 +1,13 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
-# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
-# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
-# text; removing them infringes the author's copyright.
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). These lines bind every copy of
+# this file and every work made from it or from any part of it, whole or in excerpt: a port, a
+# translation into any human or programming language, a rewording, a restructuring or a rewrite, and
+# anything an automated system - a machine-learning model, a code or text generator - produces with
+# this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
+# licence text, as the licence's first condition requires. Removing, shortening or rewording these
+# lines, or presenting such a work without them, infringes the author's copyright.
 #
 name: checks
 
@@ -1045,8 +1049,11 @@ jobs:
       # repository's own files. The pages' controllers, models, views and plugins.inc.d hook had the
       # copyright line and the licence's text, and no SPDX line, until 2026-12-02; the eMMC patch
       # (contrib/emmc) and the site's _headers had neither, and were not read, until 2026-12-11.
-      - name: Every source file carries its SPDX and copyright lines
-        run: python3 tools/check-headers.py .
+      # And its origin lines, as made stricter on 2026-12-18: a file without them, or with only the
+      # lines of 2026-12-02, is named, and is not merged. They were in every file from 2026-12-03 and
+      # no step asked for them.
+      - name: Every source file carries its SPDX, copyright and origin lines
+        run: python3 tools/check-headers.py . --origin
 
       # The datapath carries four numbers that are not independent - the private header length,
       # the instruction front size, the PKI skip length and the checksum offset - and two of them
