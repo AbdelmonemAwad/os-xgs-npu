@@ -320,10 +320,11 @@ rm -rf "${DESTDIR}/var/db/os-xgs-npu/reports"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/reset_reason.py" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/06-xgs-reset-reason" \
     "${DESTDIR}/var/db/os-xgs-npu/reset-reason.json"
 # The boot screen (docs/boot-screen.md): its lines in rc, the loader's setting and the boot menu's
-# entry taken out first, by the script itself while it is still there; then the script, its helper,
-# its hook, its settings and the boot records it kept.
+# entry taken out first, by the script itself while it is still there, on this machine only - a
+# staged tree never had them, since install.sh puts them in place on this machine only; then the
+# script, its helper, its hook, its settings and the boot records it kept.
 BS="${DESTDIR}${PREFIX}/opnsense/scripts/xgs/bootscreen.py"
-[ -f "${BS}" ] && [ -x /usr/local/bin/python3 ] && /usr/local/bin/python3 -I "${BS}" remove "${DESTDIR}" > /dev/null 2>&1 || true
+[ -z "${DESTDIR}" ] && [ -f "${BS}" ] && [ -x /usr/local/bin/python3 ] && /usr/local/bin/python3 -I "${BS}" remove > /dev/null 2>&1 || true
 rm -f "${BS}" "${DESTDIR}${PREFIX}/etc/rc.xgs-bootscreen" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/95-xgs-bootscreen" \
     "${DESTDIR}${PREFIX}/etc/xgs-bootscreen.conf"
 rm -rf "${DESTDIR}/var/db/xgs-bootrecords"

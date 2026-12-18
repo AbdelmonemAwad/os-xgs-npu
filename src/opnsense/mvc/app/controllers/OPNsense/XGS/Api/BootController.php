@@ -27,6 +27,7 @@
  * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
+ */
 
 namespace OPNsense\XGS\Api;
 
@@ -61,11 +62,17 @@ class BootController extends ApiControllerBase
         return ['status' => 'failed', 'message' => $message];
     }
 
+    /**
+     * The boots recorded, newest first, with this boot's and the settings, for the page's cards and table.
+     */
     public function listAction()
     {
         return $this->run('list');
     }
 
+    /**
+     * One boot's record: its stages, or one of its parts (console, kernel, bootlog, dmesg, timed).
+     */
     public function showAction($id = '', $part = '')
     {
         if (!preg_match(self::RECORD, $id)) {
@@ -77,6 +84,9 @@ class BootController extends ApiControllerBase
         return $this->run('show', [$id, $part === '' ? '-' : $part]);
     }
 
+    /**
+     * One boot's record as text, JSON or HTML, cleaned as the problem reports are, for a download.
+     */
     public function exportAction()
     {
         if (!$this->request->isPost()) {
@@ -90,6 +100,9 @@ class BootController extends ApiControllerBase
         return $this->run('export', [$id, $kind]);
     }
 
+    /**
+     * Keep a boot's record past the limits, or let it go with the others (on or off).
+     */
     public function keepAction()
     {
         if (!$this->request->isPost()) {
@@ -103,6 +116,9 @@ class BootController extends ApiControllerBase
         return $this->run('keep', [$id, $on]);
     }
 
+    /**
+     * Delete a boot's record; this boot's own is refused by bootscreen.py.
+     */
     public function deleteAction()
     {
         if (!$this->request->isPost()) {
@@ -115,6 +131,9 @@ class BootController extends ApiControllerBase
         return $this->run('delete', [$id]);
     }
 
+    /**
+     * The settings read (GET), or written (POST): how a boot is shown, how many are kept and for how long.
+     */
     public function settingsAction()
     {
         if (!$this->request->isPost()) {
