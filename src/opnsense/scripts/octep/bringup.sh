@@ -138,7 +138,7 @@ with open(out, "wb") as f:
 sys.exit(0 if want in buf else 1)
 ' "${dev}" "$1" "${got}" "${WAITING}" > /dev/null 2>&1
 	rc=$?
-	/usr/local/bin/python3 ${XGS}/console_log.py keep "${got}" bringup.sh > /dev/null 2>&1
+	/usr/local/bin/python3 ${XGS}/console_log.py keep "${got}" "${0##*/}" > /dev/null 2>&1
 	rm -f "${got}"
 	return ${rc}
 }
