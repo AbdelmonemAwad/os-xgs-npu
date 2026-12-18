@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-17 -->
+<!-- reviewed: 2026-12-18 -->
 # What works
 
 *Moved here from the [README](../../README.md) on 2026-10-18, word for word, when the README was
@@ -49,8 +49,10 @@ a gigabit link between an XGS 3300 and an XGS 136 at MTU 9000 ran at 982 and 952
 IPsec tunnel ([the MTU page](../measurements/mtu-2026-10-17.md)).
 
 **IPsec runs on the coprocessor's engine, both ways, from OPNsense's own IPsec configuration.** One
-row in System > Settings > Tunables, `hw.npuep.ipsec_on` = 1 - the XGS 3300's `hw.octep.ipsec_on` on
-this family, read when the driver loads - and the associations strongSwan installs on a front port
+setting, XGS: Settings - **IPsec in the coprocessor's engine**, on in a new install since
+2026-11-14 - writes the loader tunable `hw.npuep.ipsec_on` = 1 in System > Settings > Tunables (the
+XGS 3300's `hw.octep.ipsec_on` on its family), read when the driver loads, so a change takes effect
+at the next reboot - and the associations strongSwan installs on a front port
 are encrypted and decrypted by the engine: 898 and 890 Mbit/s through a tunnel to an XGS 3300, after
 a boot with nothing set by hand ([the bench](../measurements/bench-2026-10-17.md),
 [issue 418](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/418)). The host's AMD `ccp(4)`
@@ -79,7 +81,7 @@ oxp10  PortF3   the two 1G SFP cages, also behind the switch
 oxp11  PortF4
 ```
 
-Twelve interfaces, twelve distinct addresses, in the board file's own `lifport` order. **What is done and what is not** is a weighted table in [octeon-tx-reference.md](../families/octeon-tx-reference.md#where-this-stands) - the short version is 85% - and every number behind it, with how it was taken, is in [docs/measurements/xgs3300.md](../measurements/xgs3300.md). **Traffic is
+Twelve interfaces, twelve distinct addresses, in the board file's own `lifport` order. **What is done and what is not** is a weighted table in [octeon-tx-reference.md](../families/octeon-tx-reference.md#where-this-stands) - the short version is 97% - and every number behind it, with how it was taken, is in [docs/measurements/xgs3300.md](../measurements/xgs3300.md). **Traffic is
 proven on the three that have cables in them** - a 10G cage and two copper panel ports - and the
 other nine are bound, addressed and presented the same way.
 
@@ -105,7 +107,9 @@ hundredths of a core busy. (The 75 to 195 was a defect of the host's receive pat
 host can do: it carries that stream at 755 to 797 since
 [a visit is not a pass](../findings/a-visit-is-not-a-pass.md), as fast as the flow table does. What the
 setting buys now is the host's processor - most of a core at a gigabit against a few hundredths
-of one - and not a connection's rate.) That is `dev.octep.0.ipsec.flows`, off by default, and its top
+of one - and not a connection's rate.) That is `dev.octep.0.ipsec.flows`, 0 in the driver unless a
+tunable sets it, and 1 in a new install since 2026-11-14: XGS: Settings - **Outbound tunnel flows
+forwarded by the coprocessor** writes `hw.octep.ipsec_flows`, taken at the next reboot. Its top
 value is
 a decision rather than a default: the fast path forwards a frame that arrives *in the clear* on the
 tunnel's port if it matches a connection that is in hardware - read in its code, then measured,
@@ -117,7 +121,7 @@ taken up in place with tunnels on it). A front port's MTU is any value from 72 t
 ([the MTU is the LIF's](../findings/the-mtu-is-the-lifs.md)); the ten ports behind the switch
 chip ~~have the switch's own frame limit still to read~~ are capped by the switch itself at 2,048
 bytes, read the same evening (Port Control 2's jumbo mode; the uplink to the coprocessor takes
-10,240), and raising a port is one write of that field, ~~not made yet~~ made on all ten at every boot since 2026-10-17 - see the ARMADA section above. Behind `dev.octep.0.ipsec.on` and the loader tunable `hw.octep.ipsec_on`, off by default.
+10,240), and raising a port is one write of that field, ~~not made yet~~ made on all ten at every boot since 2026-10-17 - see the ARMADA section above. Behind `dev.octep.0.ipsec.on` and the loader tunable `hw.octep.ipsec_on`: off in the driver unless the tunable sets it, and on in a new install since 2026-11-14, through XGS: Settings - **IPsec in the coprocessor's engine**.
 The pages are [the kernel drives the coprocessor](../findings/the-kernel-drives-the-coprocessor.md),
 [one encryptor per association](../findings/one-encryptor-per-association.md) and
 [the flow carries the association](../findings/the-flow-carries-the-association.md).
@@ -243,8 +247,8 @@ That is the whole path working as a firewall would use it: a DHCP exchange is br
 unicast reply back, through the switch, the coprocessor's fast path and the PCIe ring, and into the
 host's own network stack. Everything below is how, and each step was a separate fault.
 
-**The management link carries IP.** `octep0` is an ordinary FreeBSD interface and ping across PCIe
-runs at 0% loss. That is one interface, not the front ports.
+**The management link carries IP.** `oxmgmt0` - named `octep0` until 2026-10-23 - is an ordinary
+FreeBSD interface and ping across PCIe runs at 0% loss. That is one interface, not the front ports.
 
 **The host programs an SDP datapath ring and frames cross it.** The ring pair is allocated and
 programmed, the coprocessor's own fast path runs beside it, and frames posted by the host arrive:
@@ -370,7 +374,8 @@ RX_WIRE +10   FROM_WIRE_TO_KN_FORCED +10   TX_KN +10
 FROM_WIRE_DROP_LIF_INDEX_INVALID +0   RX_BAD_PORT_TYPE +0
 ```
 
-**And the frames land.** `oxp3` is panel port 1, with panel port 1's own MAC read from NetAgent
+**And the frames land.** `oxp2` is panel port 1 - it was `oxp3` in the first run, before the
+ports were made in the board file's order - with panel port 1's own MAC read from NetAgent
 through that same tag, and it counts the packets that arrive on it. See
 [docs/families/octeon-tx.md](../families/octeon-tx.md) for the measurements and the order the
 bring-up has to happen in, which turns out to matter a great deal.

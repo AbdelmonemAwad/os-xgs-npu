@@ -1176,6 +1176,20 @@ class ReporterTest(unittest.TestCase):
             self.look(bound='oxp2', extra=[0x105]), # the agent has a front tag the table has not: news
         ), [1, 0, 1, 0, 1, 1, 0, 1])
 
+    def test_a_coprocessor_not_asked_is_asked_again_at_the_next_look(self):
+        # #1337: an XGS 126w's first boot found the console another caller's, and its one look of the
+        # boot was sent as "the coprocessor did not answer". Not asked: nothing sent, nothing kept, and
+        # the next look of the same boot asks again and says what it finds.
+        self.machine.boot += 60
+        busy = dict(self.look(verdict='not_asked'), why='console_busy')
+        self.untested(busy, self.look())
+        self.assertEqual(self.reporter.from_untested_model(), [])
+        self.reporter.queue_saved()
+        self.assertEqual(self.reporter.load('untested.json', {}), {})
+        found = self.reporter.from_untested_model()
+        self.assertEqual(len(found), 1)
+        self.assertIn('they agree', found[0]['summary'])
+
     def test_a_disk_copied_into_another_appliance_says_its_agreement_there(self):
         # The state is the disk's: a second unit of the model booted from a copy has confirmed nothing.
         self.assertEqual(self.port_checks(self.look()), [1])
