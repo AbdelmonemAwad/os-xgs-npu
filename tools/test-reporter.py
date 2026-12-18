@@ -18,6 +18,7 @@ Regression tests for: #1020, #1039, #1130, #1199, #1221, #1285, #1294
 """
 
 import base64
+import datetime
 import importlib.util
 import json
 import os
@@ -487,6 +488,65 @@ class ReporterTest(unittest.TestCase):
         # port line at error level, as before
         self.write(self.log, self.line(13, 'kernel', '<3>[2600] npup5: manual intervention required',
                                        when='2026-10-17T08:41:00+00:00'), 'a')
+        self.assertEqual(self.collect()['found'], 1)
+
+    def test_a_coprocessor_taken_up_again_at_boot_is_not_a_driver_problem(self):
+        # 2026-12-18, the second XGS 3300: two boots whose coprocessor reset under the bring-up, which
+        # took it up again and ended "front ports ready after 216s"; the driver's line for the reset,
+        # written by syslog-ng from the message buffer 13 s later, went into a report each time (#1346)
+        gone = ('[31] octep0: the coprocessor is taken as gone: its readiness register in BAR0 lost its '
+                'magic: it is being reset, and BAR2 is not touched in that (#768). Nothing more is read from '
+                'it or sent to it, so that its reset cannot stop the host, until the driver is brought up '
+                'again (fastpath.py) or the appliance restarted')
+
+        def stamp(when):
+            return datetime.datetime.fromisoformat(when).timestamp()
+
+        def bringup(when, *lines):
+            # what 08-octep and bringup.sh write, in local time as date(1) does there
+            base = stamp(when)
+            self.write('/var/log/octep-bringup.log', ''.join(
+                '%s %s\n' % (time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(base + at)), text)
+                for at, text in lines), 'a')
+
+        def boot(when, line=gone, after=0):
+            at = datetime.datetime.fromtimestamp(stamp(when) + after, datetime.timezone.utc).isoformat()
+            self.write(self.log, self.line(13, 'kernel', '---<<BOOT>>---', when=when)
+                       + self.line(13, 'kernel', line, when=at), 'a')
+
+        retaken = ((-216, 'loaded /boot/modules/octep.ko'),
+                   (-170, 'the coprocessor was taken as gone, its readiness register without its magic for 20s '
+                          '(#768); it is taken up again here, as recover.sh does'),
+                   (-81, 'octep.ko unloaded; the bring-up starts over'),
+                   (-13, 'up: 16 front-port interfaces'),
+                   (-13, 'front ports ready after 216s - OPNsense can configure them'))
+        self.write(self.log, self.line(11, 'fanctl', 'restore failed before install'), 'a')
+        self.assertEqual(self.collect()['found'], 0)
+        bringup('2026-10-17T09:00:00+00:00', *retaken)
+        boot('2026-10-17T09:00:00+00:00')
+        self.assertEqual(self.collect()['found'], 0)
+        # a bring-up that did not finish: the line is a failure, as before
+        bringup('2026-10-17T10:00:00+00:00', (-216, 'loaded /boot/modules/octep.ko'), retaken[1],
+                (-13, 'bring-up did not finish after 216s; carrying on so the firewall still boots'))
+        boot('2026-10-17T10:00:00+00:00')
+        self.assertEqual(self.collect()['found'], 1)
+        # front ports ready with no retake in the bring-up's time: a reset it did not take up
+        bringup('2026-10-17T11:00:00+00:00', (-100, 'loaded /boot/modules/octep.ko'),
+                (-13, 'front ports ready after 87s - OPNsense can configure them'))
+        boot('2026-10-17T11:00:00+00:00')
+        self.assertEqual(self.collect()['found'], 1)
+        # a boot that took it up again, and the same line once the boot is done: a failure
+        bringup('2026-10-17T12:00:00+00:00', *retaken)
+        boot('2026-10-17T12:00:00+00:00', after=600)
+        self.assertEqual(self.collect()['found'], 1)
+        # nor npuep's, which no bring-up takes up again
+        bringup('2026-10-17T13:00:00+00:00', *retaken)
+        boot('2026-10-17T13:00:00+00:00', line='[31] npuep0: the coprocessor is taken as gone: its fast '
+             'path stopped answering the heartbeat. Nothing more is read from it, so that its reset and boot '
+             'cannot stop the host, until the driver is brought up again (fastpath.py) or the appliance restarted')
+        self.assertEqual(self.collect()['found'], 1)
+        # nor one whose message buffer this pass did not see begin
+        self.write(self.log, self.line(13, 'kernel', gone, when='2026-10-17T14:00:00+00:00'), 'a')
         self.assertEqual(self.collect()['found'], 1)
 
     def test_a_slow_dev_ready_is_said_not_reported(self):
