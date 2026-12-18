@@ -186,9 +186,9 @@ class Copy(unittest.TestCase):
         except FileNotFoundError:
             return ''
 
-    def run_copy(self, replacements):
+    def run_copy(self, replacements, extra=None):
         """The script with each command or path in replacements put in its stand-in's place, run with
-        sleep a stand-in that only keeps what it was asked to wait."""
+        sleep a stand-in that only keeps what it was asked to wait, and extra in its environment."""
         os.makedirs(self.path('bin'))
         self.stub(os.path.join('bin', 'sleep'), 'echo "$1" >> "%s"' % self.path('sleeps'))
         with open(SCRIPT, encoding='utf-8') as f:
@@ -204,6 +204,9 @@ class Copy(unittest.TestCase):
         env.update(PATH=self.path('bin') + os.pathsep + os.environ.get('PATH', ''),
                    MODULE=self.path('octep.ko'), LOGFILE=self.path('log'), FASTPATH_WAIT='0',
                    KLDSTAT=self.stub('kldstat', 'exit 0'), KLDLOAD=self.stub('kldload', 'exit 1'))
+        for name in ('BOOTING', 'OCTEP_RETAKEN'):
+            env.pop(name, None)
+        env.update(extra or {})
         done = subprocess.run(['/bin/sh', script], env=env, capture_output=True, text=True, timeout=60)
         return done, self.read('writes').splitlines(), self.read('sleeps').splitlines()
 
@@ -259,6 +262,84 @@ class Handshake(Copy):
         # and on to the fast path, which no stand-in here answers
         self.assertEqual(done.returncode, 1)
         self.assertIn('the rpc facility never configured', log)
+
+
+class Gone(Copy):
+    """A coprocessor that resets under the bring-up (2026-12-18): a host restart leaves it running, and
+    a host back within its minute makes the handshake with its old boot, which then resets; the driver
+    takes it as gone at its next read of BAR2. Until then the wait for the fast path went on to its end,
+    140 s, and the boot came up without its front ports."""
+
+    def bring_up(self, booting, waits=True):
+        """bringup.sh against a handshake already completed and a driver that takes the coprocessor as
+        gone at its first request for the RPC facility; booting as 08-octep runs it or not, and the
+        console saying (waits) or not that the coprocessor's new boot waits for the host."""
+        with open(self.path('hs'), 'w') as f:
+            f.write(DONE + '\n')
+        sysctl = self.stub('sysctl', (
+            'if [ "$1" = -n ]; then\n'
+            '\tcase "$2" in\n'
+            '\tdev.octep.0.sdp.hs_state) cat "{hs}" ;;\n'
+            '\tdev.octep.0.gone) [ -e "{gone}" ] && echo 1 || echo 0 ;;\n'
+            '\tdev.octep.0.gone_at) echo 31 ;;\n'
+            '\t*) exit 1 ;;\n'
+            '\tesac\n'
+            '\texit 0\n'
+            'fi\n'
+            'for w in "$@"; do\n'
+            '\techo "$w" >> "{writes}"\n'
+            '\tcase "$w" in dev.octep.0.rpc.configure=1) : > "{gone}" ;; esac\n'
+            'done').format(hs=self.path('hs'), gone=self.path('gone'), writes=self.path('writes')))
+        xgs = self.path('xgs')
+        os.makedirs(xgs)
+        self.stub(os.path.join('xgs', 'console-dev.sh'), 'echo /dev/null')
+        lockf = self.stub('lockf', 'echo "console read" >> "%s"; exit %d'
+                          % (self.path('writes'), 0 if waits else 1))
+        kldunload = self.stub('kldunload', 'echo "kldunload $*" >> "%s"' % self.path('writes'))
+        temp = self.path('console')
+        return self.run_copy((('/sbin/sysctl', sysctl),
+                              ('/usr/bin/uname', self.stub('uname', 'echo "%s"' % KERNEL)),
+                              ('/usr/bin/logger', self.stub('logger', 'exit 0')),
+                              ('XGS=/usr/local/opnsense/scripts/xgs', 'XGS=' + xgs),
+                              ('/usr/bin/mktemp -t octep-console', 'echo ' + temp),
+                              ('/bin/stty', 'true'),
+                              ('/usr/bin/lockf', lockf),
+                              ('/usr/local/bin/python3', 'true'),
+                              ('${KLDSTAT} -q -n octep.ko.prev', 'false'),
+                              ('/sbin/kldunload', kldunload)),
+                             extra=dict(FASTPATH_WAIT='140', **({'BOOTING': '1'} if booting else {})))
+
+    def test_at_boot_it_is_taken_up_again_once_and_the_bring_up_starts_over(self):
+        done, writes, sleeps = self.bring_up(booting=True)
+        log = self.read('log')
+        self.assertIn('the coprocessor reset, 1s into the wait for its fast path, 31s into the host', log)
+        self.assertIn('its new boot waits for the host after', log)
+        self.assertIn('octep.ko unloaded; the bring-up starts over', log)
+        self.assertEqual(writes.count('console read'), 1)
+        self.assertEqual(writes.count('kldunload octep.ko'), 1)
+        # the run started over finds it gone again here (the stand-in keeps it so) and stops there
+        self.assertIn('reset again, right after the handshake, under the bring-up that had taken it up once', log)
+        self.assertEqual(done.returncode, 1)
+        self.assertNotIn('the rpc facility never configured', log)
+        self.assertEqual(sleeps, ['1'], 'it waited on for a facility a gone coprocessor does not give')
+
+    def test_a_console_that_says_nothing_still_gives_its_new_boot_time(self):
+        done, writes, sleeps = self.bring_up(booting=True, waits=False)
+        log = self.read('log')
+        self.assertIn('its console did not say that its new boot waits for the host', log)
+        self.assertEqual(writes.count('kldunload octep.ko'), 1)
+        self.assertEqual(len(sleeps), 2)
+        self.assertGreaterEqual(int(sleeps[1]), 40)
+
+    def test_outside_a_boot_it_is_left_to_the_recovery_at_once(self):
+        done, writes, sleeps = self.bring_up(booting=False)
+        log = self.read('log')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('the coprocessor reset, 1s into the wait for its fast path, and the driver took it as '
+                      'gone (#768); recover.sh takes it up again', log)
+        self.assertNotIn('console read', writes)
+        self.assertFalse([w for w in writes if w.startswith('kldunload')])
+        self.assertEqual(sleeps, ['1'])
 
 
 def switch(p):

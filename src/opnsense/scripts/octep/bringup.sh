@@ -83,6 +83,93 @@ sc() { /sbin/sysctl "$@" > /dev/null 2>&1; }
 scn() { /sbin/sysctl -n "$1" 2>/dev/null; }
 fail() { log "$1"; exit 1; }
 
+# ------------------------------------------- a coprocessor that resets under this bring-up
+
+# A HOST RESTART DOES NOT RESTART THE COPROCESSOR. It resets itself, by its own watchdog, about a
+# minute after the host stopped: 59 s after the shutdown hooks ended, on the second XGS 3300 on
+# 2026-12-18. A host that is back sooner makes its handshake with the coprocessor's old boot, which
+# resets under it a few seconds later; the driver takes the coprocessor as gone at its next read of
+# BAR2 (#768) and asks nothing more of it. That host was back in 54 s, from the end of the shutdown
+# to the handshake, once its boot no longer wrote the kernel's messages to its serial console at
+# 38,400 baud; it had taken 71 to 75 s, and the handshake had been made with the new boot. Until
+# 2026-12-18 the wait for the fast path below went on to its end then, 140 s for a facility a gone
+# coprocessor never gives, and the boot came up without its front ports until recover.sh took the
+# coprocessor up again after the boot.
+#
+# At boot (BOOTING=1, from 08-octep) that is now done here, as recover.sh does it: the coprocessor's
+# console is read until its new boot waits for the host - it says so about 30 s into that boot - the
+# driver is unloaded and loaded again, and this script starts over, once. Outside a boot it is left to
+# recover.sh, which fastpath.py starts, as before - the console then has its logger, and a recovery
+# holds the locks this does not take - and this ends at once instead of waiting the rest out.
+: ${RETAKE_WAIT:=150}
+: ${RETAKE_LEAST:=45}
+WAITING='Waiting for USFP application to connect'
+XGS=/usr/local/opnsense/scripts/xgs
+
+gone() { [ "$(scn ${S}.gone)" = "1" ]; }
+
+# The coprocessor's console read until its new boot says it waits for the host, for $1 seconds at
+# most: 0 when it said so, 1 when it did not or the console could not be read. Read as console_log.py
+# and npu-run.sh read it - 115200, raw, under the console's lock - and what was read is kept in the
+# console's log as npu-run.sh's reads are (console_log.py keep): its logger does not run yet at this
+# point of a boot.
+console_waits() {
+	dev=$(/bin/sh ${XGS}/console-dev.sh 2>/dev/null) || return 1
+	[ -c "${dev}" ] || return 1
+	got=$(/usr/bin/mktemp -t octep-console) || return 1
+	/bin/stty -f "${dev}.init" speed 115200 raw -echo > /dev/null 2>&1
+	/usr/bin/lockf -k -t 5 /var/run/xgs-npu-console.lock /usr/local/bin/python3 -I -c '
+import os, select, sys, termios, time, tty
+dev, secs, out, want = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4].encode()
+fd = os.open(dev, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
+tty.setraw(fd, termios.TCSANOW)
+attrs = termios.tcgetattr(fd)
+attrs[4] = attrs[5] = termios.B115200
+termios.tcsetattr(fd, termios.TCSANOW, attrs)
+buf, end = b"", time.time() + secs
+while time.time() < end and want not in buf:
+    if select.select([fd], [], [], 1.0)[0]:
+        try:
+            buf += os.read(fd, 4096)
+        except BlockingIOError:
+            pass
+with open(out, "wb") as f:
+    f.write(buf)
+sys.exit(0 if want in buf else 1)
+' "${dev}" "$1" "${got}" "${WAITING}" > /dev/null 2>&1
+	rc=$?
+	/usr/local/bin/python3 ${XGS}/console_log.py keep "${got}" bringup.sh > /dev/null 2>&1
+	rm -f "${got}"
+	return ${rc}
+}
+
+# The coprocessor gone under this bring-up ($1 says where): taken up again at boot, the first time; a
+# failure otherwise, said as what it is.
+retake() {
+	if [ "${BOOTING:-0}" != "1" ] || [ "${OCTEP_RETAKEN:-0}" = "1" ]; then
+		[ "${OCTEP_RETAKEN:-0}" = "1" ] &&
+			fail "the coprocessor reset again, $1, under the bring-up that had taken it up once; left to recover.sh"
+		fail "the coprocessor reset, $1, and the driver took it as gone (#768); recover.sh takes it up again"
+	fi
+	log "the coprocessor reset, $1, $(scn ${S}.gone_at)s into the host's boot: a host restart leaves it running, and its own watchdog resets it about a minute after the host stopped. The driver took it as gone (#768), so it is taken up again here, as recover.sh does"
+	T=$(/bin/date +%s)
+	if console_waits "${RETAKE_WAIT}"; then
+		log "its new boot waits for the host after $(( $(/bin/date +%s) - T ))s"
+	else
+		E=$(( $(/bin/date +%s) - T ))
+		[ "${E}" -lt "${RETAKE_LEAST}" ] && sleep $((RETAKE_LEAST - E))
+		log "its console did not say that its new boot waits for the host (read for ${E}s); the driver is loaded again $(( $(/bin/date +%s) - T ))s after, and the handshake waits for that boot"
+	fi
+	ko=octep.ko
+	${KLDSTAT} -q -n octep.ko.prev && ko=octep.ko.prev
+	/sbin/kldunload "${ko}" 2> /dev/null ||
+		fail "the driver did not unload; left to recover.sh, after the boot"
+	log "${ko} unloaded; the bring-up starts over"
+	OCTEP_RETAKEN=1
+	export OCTEP_RETAKEN
+	exec /bin/sh "$0"
+}
+
 # ---------------------------------------------------------------------- the module
 
 # REFUSE A MODULE BUILT AGAINST A DIFFERENT KERNEL, and do not merely warn about it.
@@ -282,6 +369,7 @@ case "$(scn ${S}.sdp.hs_state)" in
 completed*) log "handshake completed" ;;
 *) fail "the handshake did not complete after ${i} offers; the coprocessor is not answering" ;;
 esac
+gone && retake "right after the handshake"
 
 # ---------------------------------------------------------- wait for the fast path
 
@@ -299,6 +387,8 @@ if ! scn ${S}.rpc.state | grep -q 'reconfig_done 1'; then
 			log "rpc facility configured after ${i}s"
 			break
 		fi
+		# A gone coprocessor gives no facility: nothing to wait the rest out for (see retake).
+		gone && retake "${i}s into the wait for its fast path"
 	done
 fi
 scn ${S}.rpc.state | grep -q 'reconfig_done 1' ||
@@ -330,6 +420,7 @@ while [ ${i} -lt "${NWA_WAIT}" ]; do
 		log "netagent answering after ${i}s"
 		break
 	fi
+	gone && retake "${i}s into the wait for its NetAgent"
 	i=$((i + 1))
 	sleep 1
 done
