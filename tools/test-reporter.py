@@ -1179,7 +1179,8 @@ class ReporterTest(unittest.TestCase):
     def test_a_coprocessor_not_asked_is_asked_again_at_the_next_look(self):
         # #1337: an XGS 126w's first boot found the console another caller's, and its one look of the
         # boot was sent as "the coprocessor did not answer". Not asked: nothing sent, nothing kept, and
-        # the next look of the same boot asks again and says what it finds.
+        # the next look of the same boot asks again and says what it finds. The board is the class's
+        # OCTEON TX one: only the ARMADA check gives not_asked today, but the reporter takes it alike.
         self.machine.boot += 60
         busy = dict(self.look(verdict='not_asked'), why='console_busy')
         self.untested(busy, self.look())
