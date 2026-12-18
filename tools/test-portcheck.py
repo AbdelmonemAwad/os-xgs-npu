@@ -16,7 +16,7 @@ front ports are all behind the switch (#880, #1177). Nothing here comes from an 
 
     python3 tools/test-portcheck.py
 
-Regression tests for: #1221, #1337
+Regression tests for: #1221, #1339
 """
 import importlib.util
 import os
