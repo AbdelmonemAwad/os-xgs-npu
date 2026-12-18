@@ -1697,6 +1697,11 @@ def from_untested_model():
         result = portcheck.check()
     except Exception:		# a check that cannot run says nothing; the driver's own report covers it
         return []
+    # A coprocessor not asked, because another caller had its console, is not this boot's look: nothing
+    # is sent and nothing kept, and the next look asks again. Until 2026-12-18 it was sent as "the
+    # coprocessor did not answer" and the boot's look was spent on it (#1337).
+    if result.get('verdict') == 'not_asked':
+        return []
     # Every other verdict - not read, two interfaces on one address, disagrees - keeps what the last
     # agreement sent confirmed: the same table agreeing again after it is not news.
     # A model whose front ports are all behind the switch (portcheck.py's "switch_only": its coprocessor
