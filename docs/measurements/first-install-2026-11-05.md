@@ -1,3 +1,4 @@
+<!-- reviewed: 2026-12-18 -->
 # A first install reported as a driver that failed, and a reporter that no longer does, 2026-11-05
 
 [818](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/818): an XGS 2300 reported "the octep driver is
