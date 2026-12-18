@@ -156,5 +156,7 @@ link to the switch to list: the check says the coprocessor answered so, and that
 behind the switch (since 2026-11-25; until then it said the coprocessor could not be read, #880, #1177).
 
 On a model marked research and development the problem reporter runs it once a boot, ten minutes in,
-and files what it says as an issue - one for each model and verdict - when reporting is on. The first
+and files what it says as an issue - one for each model and verdict - when reporting is on. A check
+that could not ask the coprocessor, its console another caller's, files nothing and is run again at
+the next look of the same boot (since 2026-12-18, #1337). The first
 owner of a model is who confirms its table, or shows where it is wrong.

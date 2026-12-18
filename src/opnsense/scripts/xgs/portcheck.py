@@ -83,15 +83,16 @@ echo finished
 '''
 
 
-# npu-run.sh's exit when it did not ask the coprocessor at all: its console was another caller's for
-# longer than NPU_RUN_WAIT, or kept for the watch over the coprocessor (npu-run.sh, ONE AT A TIME)
+# npu-run.sh's exit when its console was busy: another caller's for longer than NPU_RUN_WAIT, or kept
+# for the watch over the coprocessor (npu-run.sh, ONE AT A TIME). Its 69, no Linux prompt on the
+# console, sends nothing either, but is a coprocessor that did not answer (no_answer)
 NOT_ASKED = 75
 
 
 def run(argv, timeout=90, why=False, code=False):
     """What argv printed; with why, also the last line it gave as its reason on stderr - npu-run.sh
-    says there why the coprocessor was not asked or did not answer; with code, also its exit status
-    (None when it did not end by itself)."""
+    says there why the coprocessor was not asked or did not answer; with code (given with why), also
+    its exit status (None when it did not end by itself or could not be started)."""
     try:
         out = subprocess.run(argv, capture_output=True, text=True, errors='replace', timeout=timeout, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
