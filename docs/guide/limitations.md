@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-24 -->
+<!-- reviewed: 2026-12-18 -->
 # What it cannot do
 
 *Moved here from the [README](../../README.md) on 2026-10-18, word for word, when the README was
@@ -37,8 +37,9 @@ reset line, and that pulse is a real reset rather than a release — so **a puls
 reload brings everything back with no power cycle.** Verified, twice in a row: fourteen
 interfaces, the forwarding tables read back and confirmed, `nwa: 14 of 14 ports up`, and a front
 port brought up with no address counted forty frames off the wire in twelve seconds. A cold power
-cycle works too. A warm reboot runs the same hook, so it very probably does as well — still
-untested end to end, but no longer resting on an untested mechanism.
+cycle works too. A warm reboot runs the same hook, and it does as well: the XGS 136's update
+reboots of 2026-11-16, 2026-11-30 and 2026-12-08 each came back with the module loaded, the same
+five front ports with link, and `install/verify.sh` passing ([compat.json](../../compat.json)).
 
 **Once the engine has taken an outbound IPsec association, the module stays loaded until the
 appliance restarts** (since 2026-11-28, [issue 1230](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1230)). A reload had taken it away while
@@ -65,10 +66,12 @@ a configuration read to a device that is not answering comes back as all-ones in
 left outstanding. Measured after the fix, the endpoint answers config space the instant the pulse
 ends, so the guard costs nothing and only the facility table needs waiting for.
 
-**The interfaces are assigned in OPNsense, and they have to be.** All twelve carry traffic and can
-be bridged; one of them is this appliance's WAN. Until a front port is assigned it is outside the
-firewall's own configuration and pf has no rules for it, so an unassigned port that looks up and
-carries nothing is usually that and not the driver.
+**The interfaces are assigned in OPNsense, and they have to be.** All fourteen carry traffic and
+can be bridged; one of them is this appliance's WAN. The first boot from the disk assigns them by
+the names on the chassis, WAN on Port1 and the rest one LAN bridge, unless a key is pressed during
+its countdown ([step by step](step-by-step.md#8-the-first-boot-from-the-disk)). Until a front
+port is assigned it is outside the firewall's own configuration and pf has no rules for it, so an
+unassigned port that looks up and carries nothing is usually that and not the driver.
 
 **A bridged front port needs promiscuous mode, and gets it by itself.** The port's hardware filter
 admits unicast only for the address it owns, and a bridge member receives replies addressed to the

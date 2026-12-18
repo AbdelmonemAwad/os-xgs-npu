@@ -9,7 +9,7 @@
 > does what is [GOVERNANCE.md](../GOVERNANCE.md), and [the README](../README.md#documentation)
 > names the rest. What the security rests on is [assurance-case.md](assurance-case.md), below.
 
-**280 pages** in 10 kinds. The next one due is [How it was found](the-road.md), on 2026-12-11.
+**280 pages** in 10 kinds. The next one due is [How the pages are kept current](REVIEW.md), on 2027-01-04.
 
 **Jump to:** [The hub and the pages beside it](#kind-top) &middot; [The guide - what the README used to carry](#kind-guide) &middot; [The coprocessor families](#kind-families) &middot; [The appliances as objects](#kind-hardware) &middot; [The ARMADA driver](#kind-npuep) &middot; [The OCTEON TX driver](#kind-octep) &middot; [OCTEON TX provenance](#kind-octeontx) &middot; [The measurements](#kind-measurements) &middot; [The findings, dated](#kind-findings) &middot; [Images](#kind-images)
 
@@ -23,30 +23,30 @@
 | 5 | [Behaviour tests](behaviour-tests.md) | | | 2026-12-01 | 2027-01-30 |
 | 6 | [Dependencies: what reads them, and what a finding waits for](dependency-policy.md) | | | 2026-12-11 | 2027-02-09 |
 | 7 | [Every interface, as the code has it](interfaces.md) | | | 2026-12-10 | 2027-02-08 |
-| 8 | [Problem reports](problem-reports.md) | | | 2026-10-24 | 2026-12-23 |
-| 9 | [Where the knowledge in this tree came from](provenance.md) | | | 2026-10-21 | 2026-12-20 |
+| 8 | [Problem reports](problem-reports.md) | | | 2026-12-18 | 2027-02-16 |
+| 9 | [Where the knowledge in this tree came from](provenance.md) | | | 2026-12-18 | 2027-02-16 |
 | 10 | [Regression tests for the fixes of the last six months](regression-tests.md) | | | 2026-12-11 | 2027-02-09 |
 | 11 | [Making a published build again](reproducible-build.md) | | | 2026-12-11 | 2027-02-09 |
 | 12 | [Secrets and credentials](secrets.md) | | | 2026-12-11 | 2027-02-09 |
 | 13 | [The plugins' self-check](selfcheck.md) | | | 2026-12-02 | 2027-01-31 |
 | 14 | [How the code is written, and what holds it there](style.md) | | | 2026-12-11 | 2027-02-09 |
 | 15 | [Running the tests](testing.md) | | | 2026-12-11 | 2027-02-09 |
-| 16 | [How it was found](the-road.md) | | | 2026-10-12 | 2026-12-11 |
+| 16 | [How it was found](the-road.md) | | | 2026-12-18 | 2027-02-16 |
 | | <a name="kind-guide"></a>**The guide - what the README used to carry** &nbsp;<sub>`docs/guide/`</sub> | **12** | **60 days** | | |
-| 17 | [Background, and what the two appliances are](guide/background.md) | | | 2026-10-17 | 2026-12-16 |
-| 18 | [Families and hardware](guide/families-and-hardware.md) | | | 2026-10-17 | 2026-12-16 |
-| 19 | [Questions people ask](guide/faq.md) | | | 2026-10-24 | 2026-12-23 |
-| 20 | [The words these pages use](guide/glossary.md) | | | 2026-10-21 | 2026-12-20 |
-| 21 | [How it works, briefly](guide/how-it-works.md) | | | 2026-10-17 | 2026-12-16 |
+| 17 | [Background, and what the two appliances are](guide/background.md) | | | 2026-12-18 | 2027-02-16 |
+| 18 | [Families and hardware](guide/families-and-hardware.md) | | | 2026-12-18 | 2027-02-16 |
+| 19 | [Questions people ask](guide/faq.md) | | | 2026-12-18 | 2027-02-16 |
+| 20 | [The words these pages use](guide/glossary.md) | | | 2026-12-18 | 2027-02-16 |
+| 21 | [How it works, briefly](guide/how-it-works.md) | | | 2026-12-18 | 2027-02-16 |
 | 22 | [Installing, the pages, updating](guide/installing.md) | | | 2026-12-10 | 2027-02-08 |
-| 23 | [What it cannot do](guide/limitations.md) | | | 2026-10-24 | 2026-12-23 |
-| 24 | [Every badge, as the README carried them until 2026-10-18](guide/measured.md) | | | 2026-10-17 | 2026-12-16 |
-| 25 | [Installing, step by step](guide/step-by-step.md) | | | 2026-10-24 | 2026-12-23 |
+| 23 | [What it cannot do](guide/limitations.md) | | | 2026-12-18 | 2027-02-16 |
+| 24 | [Every badge, as the README carried them until 2026-10-18](guide/measured.md) | | | 2026-12-18 | 2027-02-16 |
+| 25 | [Installing, step by step](guide/step-by-step.md) | | | 2026-12-18 | 2027-02-16 |
 | 26 | [The pages, one by one](guide/the-pages.md) | | | 2026-11-08 | 2027-01-07 |
-| 27 | [Updating an appliance, step by step](guide/updating.md) | | | 2026-10-19 | 2026-12-18 |
-| 28 | [What works](guide/what-works.md) | | | 2026-10-17 | 2026-12-16 |
+| 27 | [Updating an appliance, step by step](guide/updating.md) | | | 2026-12-18 | 2027-02-16 |
+| 28 | [What works](guide/what-works.md) | | | 2026-12-18 | 2027-02-16 |
 | | <a name="kind-families"></a>**The coprocessor families** &nbsp;<sub>`docs/families/`</sub> | **15** | **90 days** | | |
-| 29 | [Families](families/README.md) | | | 2026-10-01 | 2026-12-30 |
+| 29 | [Families](families/README.md) | | | 2026-12-18 | 2027-03-18 |
 | 30 | [ARMADA - Marvell CN913x](families/armada.md) | | | 2026-10-20 | 2027-01-18 |
 | 31 | [Each board's own limits](families/board-limits.md) | | | 2026-10-18 | 2027-01-16 |
 | 32 | [Every model's front ports, by the number on its board](families/front-ports-by-model.md) | | | 2026-12-02 | 2027-03-02 |

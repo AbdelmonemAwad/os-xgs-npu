@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-12 -->
+<!-- reviewed: 2026-12-18 -->
 # How it was found
 
 A map of the work, and it is deliberately not a list of achievements. **The dead ends are the
@@ -180,7 +180,7 @@ Nineteen were recorded against the last hop alone. These are the ones whose less
 | the coprocessor is not deciding to forward | a search for a forwarding mechanism that does not exist | it was deciding correctly; the frames were asking to be encrypted |
 | the cage LEDs show traffic | a published claim, later withdrawn | those cages have **no LED key at all** in the board file |
 | the LIF index is wrong | two interface numbers tried and a third being searched for | the index was right; the **tag** was a value the far side never produces |
-| the sensors are on the host's SMBus | three probes, two of them invalidated by a controller left stuck | the bus the controller serves has nothing on it, not even DIMM SPD |
+| the sensors are on the host's SMBus | three probes, two of them invalidated by a controller left stuck | ~~the bus the controller serves has nothing on it, not even DIMM SPD~~ they are, at `0x60` on the main controller's port, which `intsmb(4)` could not drive; read directly through its register block on 2026-10-13 ([the sensors answer on the host's own bus](findings/the-sensors-answer-on-the-host-bus.md)) |
 | a PON stick is not an Ethernet module | a cage written off as unusable | an ONU stick presents 1000BASE-X like anything else; its laser was simply off |
 
 **And one that is not a dead end but a method.** `0xFE 0x58` in the panel's protocol is the escape
@@ -251,7 +251,7 @@ the appliance was built.**
 | port | address | what it is | speed |
 |---|---|---|---|
 | `uart0` | `0x3f8` | the host's own console | 115200, and 38400 under the vendor's firmware |
-| `uart1` | `0x2f8` | **the front panel**, through an EZIO bridge | `0xFE` then an HD44780 instruction, which is what the vendor's daemon sends; the rate is the open question |
+| `uart1` | `0x2f8` | **the front panel**, through an EZIO bridge | `0xFE` then an HD44780 instruction, which is what the vendor's daemon sends; ~~the rate is the open question~~ 9600 baud, measured on the panel ([octeon-tx-peripherals.md](families/octeon-tx-peripherals.md#the-front-panel-has-a-controller-of-its-own)) |
 | `uart2` | `0x3e8` | **the coprocessor's console** | 115200 raw, and it needs a device hint to appear |
 
 Two of those three were not documentation but tools. `uart2` is how `mvsw` got onto the coprocessor
@@ -278,7 +278,10 @@ from, is on [hardware/xgs136.md](hardware/xgs136.md#the-board-photographed).
 
 *Twelve of the fourteen were verified port by port with loopback cables, and the sending port's
 own counter never moved: the switch does not forward between front ports behind the host's back.
-F1 and F2 are untested, because a copper lead cannot loop a cage.*
+~~F1 and F2 are untested, because a copper lead cannot loop a cage.~~ F1 has carried traffic since
+2026-10-19, with a copper module in it: two streams of 2 GB counted to the frame
+([measured](measurements/xgs136-counts-2026-10-19.md)). F2 holds a module with nothing on its other
+end yet.*
 
 **And the channels that opened it are different ones.** This coprocessor is held in reset at
 power-up and has to be released, and what releases it is an MCP2210 USB-to-SPI bridge on the
@@ -294,7 +297,7 @@ facilities the coprocessor publishes into them.
 | `mvmgmt0` | two rings in host memory | a virtual Ethernet to the coprocessor; both sides poll every 10 ms and nothing rings a doorbell |
 | MCP2210, `04d8:00de` | the internal USB, `/dev/hidraw0` | GP0, GP3 and GP5, mask `0x0029`: the reset line; and the assembly number, in the bridge's own EEPROM |
 | `uart2` | `0x3e8`, IRQ 3, 115200 | the coprocessor's console; it needs a hint to appear, and the echo off before it is read |
-| `intsmb0` | the AMD FCH SMBus | the I2C path to the SFP cages and the PoE controller; the vendor's platform tool reads the VPD EEPROM at `0x57` over it |
+| `intsmb0` | the AMD FCH SMBus | ~~the I2C path to the SFP cages and the PoE controller; the vendor's platform tool reads the VPD EEPROM at `0x57` over it~~ the memory's SPD and nothing else, probed read-only on 2026-10-20; the cages' modules and the PoE controller are on the coprocessor's I2C ([PoE, measured](measurements/poe-136-2026-10-20.md)) |
 
 ![What reaches the XGS 136's coprocessor, and from where](images/hardware/xgs136/channels.svg)
 

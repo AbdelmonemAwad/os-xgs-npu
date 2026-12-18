@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-21 -->
+<!-- reviewed: 2026-12-18 -->
 # Where the knowledge in this tree came from
 
 This project is **BSD-2-Clause**. Every file says so, and `LICENSE` is the whole of it.
@@ -58,7 +58,7 @@ Every one of those is a description of an interface. None of it is in this tree 
 
 ## Quotation
 
-Four short comments are quoted verbatim, each attributed to its source where it appears:
+~~Four~~ Five short comments are quoted verbatim, each attributed to its source where it appears:
 
 - `contrib/npuep/npuep.c` and `docs/npuep/facility-protocol.md` — Marvell's *"Workaround for MSI NMP
   zero MSIX ID entry issue"*, which is the only explanation anywhere for a doorbell count that
@@ -68,6 +68,9 @@ Four short comments are quoted verbatim, each attributed to its source where it 
 - `contrib/npuep/npunwa.c` — UMSD's *"On this stage, only Broadcast mode is enabled, for other
   packets TCAM HIT will be only on Drop entry, which drops the packet"*, which is the whole
   explanation for why unicast did not work for weeks.
+- `contrib/npuep/npunwa.c` - UMSD's own table, which defines the octet mask a port's address entry
+  is written with as *"Never Hit. Used to prevent a TCAM hit from occurring from this entry"*: the
+  reason that entry stays dead until the host names the port's address.
 - `contrib/npuep/npugiu.c` - Marvell's *"Meanwhile, we support only strict prio"*, which is why
   the transmit queues are given weight zero rather than one.
 
