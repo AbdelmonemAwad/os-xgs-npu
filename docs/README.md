@@ -52,6 +52,7 @@ written by `tools/interfaces.py` from the code;
 from the sources and compared byte for byte with what was published;
 [provenance.md](provenance.md), what was read for the ARMADA work and from where;
 [problem-reports.md](problem-reports.md), what the problem reporter sends and what it removes;
+[boot-screen.md](boot-screen.md), the boot drawn as stages on the console and its records on XGS: Boot Records;
 [behaviour-tests.md](behaviour-tests.md), how a plugin checks on an appliance what OPNsense does that it
 relies on;
 [selfcheck.md](selfcheck.md), how a plugin looks at boot and after each update at what it relies on, and

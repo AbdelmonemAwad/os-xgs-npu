@@ -1,0 +1,15 @@
+#!/bin/sh
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
+#
+# The boot screen's lines in /usr/local/etc/rc, its loader setting and its boot menu entry put back
+# where an update of OPNsense took them away (scripts/xgs/bootscreen.py ensure; docs/boot-screen.md).
+# Never fails the boot.
+BS=/usr/local/opnsense/scripts/xgs/bootscreen.py
+[ -f "${BS}" ] || exit 0
+/usr/local/bin/python3 -I "${BS}" ensure > /dev/null 2>&1
+exit 0

@@ -87,6 +87,7 @@ FILE_RULES = [
     ('src/etc/rc.syshook.d/stop/*', '/usr/local/etc/rc.syshook.d/stop/', 'OPNsense, at every shutdown and reboot'),
     ('src/etc/rc.syshook.d/carp/*', '/usr/local/etc/rc.syshook.d/carp/', 'OPNsense, at every CARP state change'),
     ('src/etc/rc.syshook.d/upgrade/*', '/usr/local/etc/rc.syshook.d/upgrade/', "OPNsense's major upgrade, before the new kernel boots"),
+    ('src/etc/rc.xgs-bootscreen', '/usr/local/etc/', "/usr/local/etc/rc, through the lines bootscreen.py ensure puts in it, at every boot"),
     ('src/etc/cron.d/*', '/usr/local/etc/cron.d/', 'cron(8)'),
     ('src/etc/devd/*', '/usr/local/etc/devd/', 'devd(8)'),
     ('src/etc/newsyslog.conf.d/*', '/usr/local/etc/newsyslog.conf.d/', 'newsyslog(8)'),

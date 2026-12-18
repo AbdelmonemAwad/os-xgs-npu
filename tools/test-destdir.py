@@ -62,6 +62,7 @@ def left_steps(family):
              'devd restarted', 'configd restarted',
              "syslog-ng's configuration written and syslog restarted",
              "the Intrusion Detection's templates written",
+             "the boot screen's lines in rc, its loader setting and its boot menu entry (bootscreen.py ensure)",
              "the coprocessor's console logger started again (console_log.py)",
              "the coprocessor's watchdog feeder started again (feeder.py)",
              "the coprocessor's clock set (npu-clock.sh)",

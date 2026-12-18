@@ -618,6 +618,23 @@ Informational shows them all.
 
 </details>
 
+## XGS: Boot Records
+
+Since 0.2.0-alpha.4 (2026-12-18): each boot as the boot screen drew it on the console - its stages,
+each with its PASS or FAIL and its time, stage 2 by the coprocessor's family - and every line of it,
+kept on the appliance. Four cards: this boot, the boot screen's lasting choice (Stages, Lines on
+failure or Every line) with whether its lines are in the boot and in the boot menu, the records kept
+and the space they take, and the last boot that failed. Four tabs: **Boots**, each with its result,
+time, stages and the choice it was shown with, Keep, and its actions (its stages, its lines, a
+download as text, JSON or HTML, cleaned as the problem reports are, and Delete); **Stages of a
+boot**, each stage's own lines open under it; **Every line**, the console, the kernel's lines,
+`boot.log`, `dmesg.boot` or the timed console, with a search; and **Keeping and reports**, how many
+boots that passed are kept, and for how long. A boot that failed, or did not finish, is kept until it
+is deleted here. How the screen works, and what it writes into the boot:
+[the boot screen](../boot-screen.md).
+
+Its photographs, in English and in Arabic, are taken with the release's.
+
 ## XGS: About
 
 ![XGS: About on the second XGS 3300: the project, its status, the release installed - v0.1.0-alpha.15.2 - and its purpose](../images/screens/en/09b-xgs-about.png)
