@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-21 -->
+<!-- reviewed: 2026-12-18 -->
 # The words these pages use
 
 What each word means on this site, in a sentence, with the page that says more.
@@ -29,7 +29,7 @@ What each word means on this site, in a sentence, with the page that says more.
 | **MTU** | the largest packet a link carries in one piece; these appliances take up to 9000 bytes on every port | [the MTU, measured](../measurements/mtu-2026-10-17.md) |
 | **bypass** | a pair of ports that relays join when the appliance is off or stalled, so the two networks stay connected | [the 1U appliances](../families/octeon-tx-peripherals.md) |
 | **PoE** | power over Ethernet: a port that powers what is plugged into it - labels 11 and 12 on the XGS 136 | [PoE, measured](../measurements/poe-136-2026-10-20.md) |
-| **problem report** | an issue the plugin files on its own when something goes wrong, when reporting is on | [problem reports](../problem-reports.md) |
+| **problem report** | what the plugin writes when something goes wrong: kept until its owner presses **Send**, or sent as an issue as it is found when reporting is automatic | [problem reports](../problem-reports.md) |
 | **port check** | on a model not run here, its first boot holding the driver's ports against what its coprocessor reports | [front ports by model](../families/front-ports-by-model.md#what-says-whether-a-models-table-is-right) |
 | **run here** | a model this project has been run on, in the lab; every other model is **added, untested** | [every model](https://npuforge.org/devices/) |
 | **the vendor's figures** | the numbers in the vendor's datasheet, taken its own way; written as the vendor's, beside ours | [how the measurements are taken](../measurements/methods.md) |

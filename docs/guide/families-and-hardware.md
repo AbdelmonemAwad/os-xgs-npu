@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-17 -->
+<!-- reviewed: 2026-12-18 -->
 # Families and hardware
 
 *Moved here from the [README](../../README.md) on 2026-10-18, word for word, when the README was
@@ -18,8 +18,8 @@ on.
 
 | family | probed by | platforms | driver | binds? | hardware here? | what works |
 |---|---|---|---|---|---|---|
-| [ARMADA](../families/armada.md) | `11ab:7080` | `xgsdt1`, `xgsdt2-116`, `xgsdt2-126136`, `xgsdt2-138` | `npuep` | yes | **XGS 136** | **all 14 front ports** |
-| [OCTEON TX](../families/octeon-tx.md) | `177d:a300` | `xgs1us` | `octep` | yes | **XGS 3300** | **all 12 front ports** |
+| [ARMADA](../families/armada.md) | `11ab:7080` | `xgsdt1`, `xgsdt2-116`, `xgsdt2-126136`, `xgsdt2-138` | `npuep` | yes | **XGS 136** | **all 14 front ports**, flow and IPsec offload |
+| [OCTEON TX](../families/octeon-tx.md) | `177d:a300` | `xgs1us` | `octep` | yes | **XGS 3300** | **all 12 front ports** and the module's, flow and IPsec offload |
 | [OCTEON TX2](../families/octeon-tx2.md) | `177d:b200` | `xgs1ul`, `xgs1ul_4x80`, `xgs2u`, `xgs2ub` | none | no | no | nothing - documented only |
 | [OCTEON TX2 98XX](../families/octeon-tx2-98xx.md) | `177d:b100` | shares the TX2 platforms | none | no | no | nothing - documented only |
 | [TOPAZ](../families/topaz.md) | `Atom C11` in `/proc/cpuinfo` | - | ~~not needed~~ none | - | no | no coprocessor exists |
@@ -31,11 +31,12 @@ system version, which is named, given its family and left alone - nothing is ins
 model has its page on the site where the vendor's files describe its board:
 [every model](https://npuforge.org/devices/).
 
-**The two drivers are not at the same stage, and the table says so.** `npuep` carries a datapath;
-`octep` brings up a management link, completes the SDP handshake, drives NetAgent, raises a front
-port and reads its link back, and posts frames on SDP rings that the coprocessor consumes - they
-leave PortF1, arrive on PortF2 and are written back into host memory, but each ring delivers one
-packet and then stops, so it has no usable front-port interface. Both are taken from the project's signed library of
+**Both drivers carry a datapath, and the table says so.** On both families every front port is an
+ordinary FreeBSD interface with its own address, and both drivers put connections and IPsec
+tunnels into the coprocessor. `octep` brings up a management link, completes the SDP handshake,
+drives NetAgent and reads every front port's link, and its SDP rings carry frames both ways. What
+one appliance has and the other does not is listed in [parity.md](../families/parity.md).
+Both are taken from the project's signed library of
 prebuilt modules when it holds one for the running kernel, and built on the appliance against that kernel's own
 sources otherwise - see
 [docs/families/octeon-tx.md](../families/octeon-tx.md) for how to build and start `octep`,
@@ -56,15 +57,17 @@ switch in it - see [docs/families/](../families/) for each one.
 
 Two appliances, running OPNsense 26.7 on FreeBSD 15.1:
 
-- **Sophos XGS 136** - assembly AMDA0201, Marvell CN9131, ARMADA family, 14 ports. All fourteen
-  carry traffic. - **Sophos XGS 3300** - assembly AMDA0202-0004, Cavium OCTEON TX CN83XX, 12 panel
+- **XGS 136** - assembly AMDA0201, Marvell CN9131, ARMADA family, 14 ports. All fourteen
+  carry traffic.
+- **XGS 3300** - assembly AMDA0202-0004, Cavium OCTEON TX CN83XX, 12 panel
   ports - of which ten are ports of an on-board 88E6193X switch and only two attach to the
   coprocessor directly, see [the family
   page](../families/octeon-tx.md#how-the-ports-are-actually-wired) - plus a host-side Intel
   management NIC. Its management link to the coprocessor is up, the SDP handshake completes, the
   host drives SDP datapath rings, traffic crosses in both directions, and the front ports are
-  ordinary FreeBSD interfaces - up to twelve of them, one per front port, each with that port's own
-  address.
+  ordinary FreeBSD interfaces - one per front port, each with that port's own address: the twelve
+  on the panel, and an expansion module's ports after them, `A1` to `A4` for a 4x10G module in
+  bay A ([expansion modules](../octep/expansion-modules.md)).
 
 Everything below in this section is about the XGS 136 and the ARMADA reset tables.
 
@@ -73,9 +76,11 @@ generations — and the board is read from its own assembly number, which sits i
 type 2 serial (`src/opnsense/scripts/xgs/board.sh`). Values are carried for AMDA0200, AMDA0201
 (XGS 126/136), AMDA0202-0205 - AMDA0202 being the XGS 3300's own OCTEON TX assembly, carried here
 because the reset table is per assembly and not per family - AMDA0208 (XGS 116) and AMDA0224
-(XGS 138). **Only AMDA0201 has been driven on real hardware, and the tool refuses to drive the
-pins on any other board.** The others come from the vendor tool and should be treated as
-unverified.
+(XGS 138). **AMDA0201 and AMDA0208 have been driven on real hardware** - the XGS 136 here and an
+owner's XGS 116 - **and the tool drives the pins on those two only.** AMDA0200 and AMDA0224 are
+driven when `XGS_NPUCTL_RND=1` asks for it, for a run with the console watched, and every other
+board is refused, the 1U ones included. The others come from the vendor tool and should be
+treated as unverified.
 
 An earlier version of this section said the board was already read and looked up. It was not: the
 tool carried AMDA0201 as a constant, and on an XGS 3300 that sent the 136's values to a bridge
