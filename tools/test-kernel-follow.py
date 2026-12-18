@@ -147,6 +147,55 @@ class NoSources(StandIns):
         self.assertTrue(os.path.exists(self.path('pinned')))
         self.assertFalse(os.path.exists(self.path('armed')))
 
+    def test_with_the_module_built_for_this_kernel_it_keeps_it_and_arms_nothing(self):
+        """A rebuild of a module already stamped for /boot/kernel, with no sources: the module in place
+        loads at the next boot, so the next boot is not sent to kernel.old - though a .prev is kept for
+        it. On 2026-12-18 an XGS 136's update to a commit whose driver had changed was sent there, one
+        kernel and one driver behind, for a boot that would have come up as the last one did."""
+        self.module(KERNEL)
+        self.kernel('kernel.old', OLD)
+        with open(self.path('modules/octep.ko.prev'), 'w') as f:
+            f.write('ELF')
+        with open(self.path('modules/octep.ko.prev.kernel'), 'w') as f:
+            f.write(OLD + '\n')
+        self.recorder('nextboot', 'nextboot.args')
+        done = self.follow()
+        said = done.stdout + done.stderr
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('could not get kernel sources for ' + KERNEL, said)
+        self.assertIn('the module in place is built for this kernel already: it is kept', said)
+        self.assertNotIn('will refuse', said)
+        self.assertNotIn('the next boot will take /boot/kernel.old', said)
+        self.assertEqual(self.read('nextboot.args'), '')
+        self.assertFalse(os.path.exists(self.path('armed')))
+        with open(self.path('modules/octep.ko.kernel')) as f:
+            self.assertEqual(f.read(), KERNEL + '\n')
+
+    def test_without_the_keep_the_same_boot_is_sent_to_kernel_old(self):
+        """The same /boot with the line taken out of no_fallback: the fall-back is armed, as it was on
+        the XGS 136 - so the test above tells the two apart."""
+        self.module(KERNEL)
+        self.kernel('kernel.old', OLD)
+        with open(self.path('modules/octep.ko.prev'), 'w') as f:
+            f.write('ELF')
+        with open(self.path('modules/octep.ko.prev.kernel'), 'w') as f:
+            f.write(OLD + '\n')
+        self.recorder('nextboot', 'nextboot.args')
+        with open(SCRIPT, encoding='utf-8') as f:
+            text = f.read()
+        keep = 'if [ -z "${STAGED}" ] && [ -n "${STAMP}" ] && [ "${STAMP}" = "${TARGET}" ]; then'
+        self.assertIn(keep, text)
+        script = self.path('kernel-follow-before.sh')
+        with open(script, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text.replace(keep, 'if false; then')
+                    .replace('/usr/bin/logger', self.stub('logger', 'exit 0'))
+                    .replace('/sbin/sysctl', self.stub('sysctl', 'exit 1')))
+        env = self.env(OCTEP_FOLLOW_LOCKED='1', FORCE='1', NOFETCH='1',
+                       UNAME=self.stub('uname', 'echo "%s"' % KERNEL))
+        done = subprocess.run(['/bin/sh', script], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(self.read('nextboot.args').splitlines(), ['-k kernel.old'])
+
 
 class AtShutdown(StandIns):
     """The stop hook at a reboot after a kernel update: /boot/kernel the new kernel, kernel.old the one

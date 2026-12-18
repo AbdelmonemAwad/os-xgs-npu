@@ -373,6 +373,16 @@ no_fallback() {
 		warn "no ${MODULE} is installed, so the next boot brings no front ports up"
 		return 0
 	fi
+	# A rebuild (FORCE=1, as an update asks) of a module already stamped for the kernel in /boot/kernel,
+	# with no kernel staged: what could not be made leaves the module in place, and the next boot loads it
+	# as the last one did - nothing is refused, so there is nothing to fall back from. Until 2026-12-18
+	# the fall-back was armed here as well: an XGS 136's update to a commit whose driver had changed, with
+	# no kernel sources and NOFETCH=1, sent the next boot to kernel.old with the .prev kept for it - one
+	# kernel and one driver behind, where the boot it replaced would have come up as before.
+	if [ -z "${STAGED}" ] && [ -n "${STAMP}" ] && [ "${STAMP}" = "${TARGET}" ]; then
+		warn "the module in place is built for this kernel already: it is kept, and the next boot loads it as the last one did"
+		return 0
+	fi
 	pin_old_kernel || warn "$1"
 }
 
