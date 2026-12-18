@@ -378,7 +378,7 @@ class Headers(unittest.TestCase):
         in their place - naming the repository the old ones named - and leaves the rest as it was."""
         path = 'src/opnsense/scripts/demo/run.py'
         lines = GOOD[path].split('\n')
-        at = next(i for i, l in enumerate(lines) if HOLDER in l)
+        at = next(i for i, line in enumerate(lines) if HOLDER in line)
         lead = lines[at][:lines[at].index(HOLDER)]
         old = ORIGIN_2026_12_02.format(repo='os-xgs-npu')
         pieces, piece = [], ''
@@ -399,7 +399,7 @@ class Headers(unittest.TestCase):
         self.assertEqual(self.origin_lines(text), ORIGIN.replace('os-demo', 'os-xgs-npu'))
         self.assertNotIn('Any copy, port', text)
         written = text.split('\n')
-        end = next(i for i, l in enumerate(written) if l.endswith("infringes the author's copyright."))
+        end = next(i for i, line in enumerate(written) if line.endswith("infringes the author's copyright."))
         self.assertEqual('\n'.join(written[:at + 1] + written[end + 1:]), GOOD[path])
         self.assertEqual(run(self.tree, '--origin')[0], 0)
 
