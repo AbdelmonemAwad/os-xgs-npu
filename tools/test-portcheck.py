@@ -16,7 +16,7 @@ front ports are all behind the switch (#880, #1177). Nothing here comes from an 
 
     python3 tools/test-portcheck.py
 
-Regression tests for: #1221
+Regression tests for: #1221, #1337
 """
 import importlib.util
 import os
@@ -40,11 +40,13 @@ class ShortLine(unittest.TestCase):
 
     def setUp(self):
         self.real = {name: getattr(portcheck, name) for name in ('run', 'host_macs', 'laggs', 'link')}
-        self.said, self.reason = '', ''
+        self.said, self.reason, self.rc = '', '', 0
 
-        def run(argv, timeout=90, why=False):
+        def run(argv, timeout=90, why=False, code=False):
             text = self.said if argv[:2] == ['/bin/sh', portcheck.NPU_RUN] else ''
-            return (text, self.reason) if why else text
+            if not why:
+                return text
+            return (text, self.reason, self.rc) if code else (text, self.reason)
         portcheck.run = run
         portcheck.host_macs = lambda prefix: {}
         portcheck.laggs = lambda: {}
@@ -117,6 +119,24 @@ class ShortLine(unittest.TestCase):
         self.said = SWITCH_ONLY.replace('finished\n', '')
         found = portcheck.check_armada('200')
         self.assertEqual((found['verdict'], found['why']), ('unread', 'cut_short'))
+
+    def test_a_console_another_caller_had_is_not_a_coprocessor_that_did_not_answer(self):
+        """An XGS 126w's first boot (#1337, 2026-12-17): npu-run.sh did not get the console within its
+        wait and gave up with exit 75, lockf's "already locked" its last word. The coprocessor was not
+        asked, and that is not read as an answer of any kind."""
+        self.said, self.rc = '', portcheck.NOT_ASKED
+        self.reason = 'lockf: /var/run/xgs-npu-console.lock: already locked'
+        found = portcheck.check_armada('201')
+        self.assertEqual((found['verdict'], found['why'], found['ports']), ('not_asked', 'console_busy', []))
+        self.assertEqual(found['lines'], ["the coprocessor was not asked - its console was another caller's: "
+                                          "lockf: /var/run/xgs-npu-console.lock: already locked"])
+        # kept for the watch over the coprocessor: the same
+        self.reason = 'the console is kept for the watch over the coprocessor'
+        self.assertEqual(portcheck.check_armada('201')['verdict'], 'not_asked')
+        # a console that answered nothing, with any other exit, is still a coprocessor that did not answer
+        self.rc, self.reason = 69, "the coprocessor's console shows no Linux prompt; nothing was sent"
+        found = portcheck.check_armada('201')
+        self.assertEqual((found['verdict'], found['why']), ('unread', 'no_answer'))
 
     def test_which_models_have_every_front_port_behind_the_switch(self):
         """From the table itself: the boards AMDA0200 and AMDA0208 put every front port behind the switch;
