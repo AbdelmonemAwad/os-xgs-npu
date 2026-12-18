@@ -10,7 +10,7 @@
 console and each stage shows as one line with a bar and its PASS or FAIL; every line is kept in a
 record of the boot, which XGS: Boot Records shows.
 
-    bootscreen.py begin RCPID       from rc.xgs-bootscreen once the libraries are found: this boot's
+    bootscreen.py begin RCPID       from rc.xgs-bootscreen once /var is set up: this boot's
                                     record made, the screen started; prints the file rc writes into
     bootscreen.py render DIR PID    the screen itself, on the console, until rc says the end
     bootscreen.py end               from rc.xgs-bootscreen before the banner: the screen's summary,
@@ -97,7 +97,9 @@ FAILS = (
     re.compile(r'PHP Fatal error|^Fatal error:'),
     re.compile(r'\.\.\.\s*failed\.?\s*$', re.I),
 )
-# what the coprocessor's own scripts say when the front ports are not brought up (07-npuep, 08-octep)
+# what the coprocessor's scripts and drivers say when the front ports are not brought up (07-npuep,
+# 08-octep, npunwa.c's 'stay down'); 'could not be put back' and 'did not get through' are kept for
+# lines none of them writes today
 COPROC_FAILS = re.compile(r'did not finish|stay down|could not be put back|did not get through|'
                           r'will not be available this boot|never appeared|refusing to load', re.I)
 ANSWER_WAIT = 20.0      # seconds without a line while one is half written: the boot waits for an answer
@@ -257,14 +259,6 @@ def from_image():
     except ValueError:
         source = ''
     return os.path.exists(IMAGE_HOOK) or source == 'image'
-
-
-def coprocessor_hooks():
-    try:
-        names = os.listdir(EARLY)
-    except OSError:
-        return False
-    return any(COPROC_HOOK.match(n[3:] if re.match(r'^[0-9]{2}-', n) else n) for n in names)
 
 
 def kernel_lines():
@@ -792,7 +786,11 @@ def panel_end(boot, now, ended, width):
     passed = sum(1 for s in boot.stages if s['state'] == 'pass')
     failed = sum(1 for s in boot.stages if s['state'] == 'fail')
     if ended:
-        return ['Boot done %s' % seconds(now), '%d PASS' % passed + (', %d FAIL' % failed if failed else '')]
+        took = seconds(now)
+        if len('Boot done ' + took) > width:
+            took = '%dm %ds' % (now // 60, now % 60)
+        top = 'Boot done ' + took if len('Boot done ' + took) <= width else 'Boot done'
+        return [top, '%d PASS' % passed + (', %d FAIL' % failed if failed else '')]
     return ['Boot stopped %s' % boot.number(boot.cur), PANEL_NAMES[boot.cur]]
 
 
@@ -987,10 +985,15 @@ def render(path, rc_pid):
         # or the boot waits for an answer to a question it printed
         subprocess.run(['/sbin/sysctl', '-q', 'kern.consmute=0'], capture_output=True)
         now = uptime()
-        settle(now, boot.cur)
-        screen.fix(stage_rows(screen, boot, boot.cur, now, tick) + ['', '  ' + why, ''])
-        for _t, x in boot.lines[boot.cur][-15:]:
+        # the stage that failed, which a later line read with it may have moved past
+        at = boot.first_fail if boot.first_fail is not None else boot.cur
+        settle(now, at)
+        screen.fix(stage_rows(screen, boot, at, now, tick) + ['', '  ' + why, ''])
+        for _t, x in boot.lines[at][-15:]:
             screen.put(x + '\r\n')
+        for s in range(at + 1, boot.cur + 1):
+            for _t, x in boot.lines[s]:
+                screen.put(x + '\r\n')
 
     screen.put('\r\n')
     screen.fix(header_rows(meta))
@@ -1160,14 +1163,14 @@ def cmd_begin(rc_pid):
             unfinished(rid, p)
     rid, path = new_record()
     speed = command(['/bin/kenv', '-q', 'comconsole_speed'])
-    # on a model of the range, stage 2 is there when its family is one this project drives, and is that
-    # family's; on any other machine (a test box) where a coprocessor hook is installed
+    # stage 2 is there on a model of the range whose family this project drives, and is that family's;
+    # a coprocessor hook alone says nothing: install.sh puts 08-octep on every machine
     name, fam, fam_name = appliance()
     driven = fam if fam in FAMILIES else ''
     meta = {'id': rid, 'mode': mode, 'boottime': boottime(), 'model': name or product(), 'version': version(),
             'kernel': command(['/usr/bin/uname', '-r']), 'speed': speed, 'family': driven,
             'family_name': fam_name, 'xgs': bool(name),
-            'coprocessor': bool(driven) if name else coprocessor_hooks(), 'began': uptime(),
+            'coprocessor': bool(driven), 'began': uptime(),
             'image': from_image(), 'origin': ORIGIN,
             'design': 'kept' if kept else 'altered: its credit, origin, stages or panel frame are not this '
                                           "project's, so the boot is shown with every line"}
@@ -1177,6 +1180,8 @@ def cmd_begin(rc_pid):
         pass
     os.chmod(log, 0o600)
     if mode == 'lines':
+        # the kernel's lines as well (boot_mutemsgs muted them where the lasting choice draws stages)
+        subprocess.run(['/sbin/sysctl', '-q', 'kern.consmute=0'], capture_output=True)
         return
     subprocess.run(['/sbin/sysctl', '-q', 'kern.consmute=1'], capture_output=True)
     try:
@@ -1245,6 +1250,13 @@ def cmd_end():
             rows.append((t, False, row))
         rows += own_log_rows(boot.family, meta.get('boottime') or boottime())
         rows.sort(key=lambda r: (r[0], r[1]))
+        # the two files the screen writes as it goes, from the same lines, so that the page shows each
+        # stage's lines for this boot as for the others
+        timed = ['%.1f %s' % (t, STAMP.sub('', row, count=1)) for t, own, row in rows if not own]
+        mine = ['%.1f log %s' % (t, row) for t, own, row in rows if own]
+        for name, got in (('timed.log', timed), ('coprocessor.log', mine)):
+            if not os.path.exists(os.path.join(path, name)):
+                write(os.path.join(path, name), ''.join(x + '\n' for x in got), 0o600)
         kernel_steps = boot.family and any(w == 'kernel' for w, _rx, _n in boot.family['steps'])
         for t, own, row in rows:
             if own:
@@ -1389,7 +1401,7 @@ def ensure_rc(root):
 def ensure_loader(root, conf):
     body = ['# %s: the boot screen\'s lasting choice, from XGS: Boot Records' % MARK,
             'xgs.bootscreen="%s"' % conf['mode']]
-    if conf['mode'] != 'lines':
+    if conf['mode'] != 'lines' and design_kept():
         body.append('boot_mutemsgs="YES"')
     text = '\n'.join(body) + '\n'
     path = root + LOADER_CONF
