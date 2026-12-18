@@ -1511,7 +1511,7 @@ class ReporterTest(unittest.TestCase):
                        'in_control_ioctl() at in_control_ioctl+0x12/frame 0xfffffe0000000b02'):
             self.assertIn('kernel: ' + wanted, lines)
         # the backtrace once, not again as the buffer's last lines
-        self.assertEqual(sum('fork_exit()' in l for l in lines), 1)
+        self.assertEqual(sum('fork_exit()' in line for line in lines), 1)
         # twenty lines at most after the heading
         longer = self.reporter.msgbuf_evidence(trap + ['KDB: stack backtrace:'] + [
             'frame%d() at frame%d+0x1' % (i, i) for i in range(40)], tail=10)
