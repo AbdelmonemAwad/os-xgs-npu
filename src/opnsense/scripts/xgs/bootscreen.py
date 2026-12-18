@@ -133,12 +133,13 @@ FAMILIES = {
                          ('console', r'^npuep: offload gate after', 'offload on')),
                'again': None, 'result': ('console', r'^npuep: front ports present after')},
 }
-OWN_LATE = 3.0          # its log and the kernel's buffer are read once a second: a line read this long
-                        # after rc has gone on to stage 3 is still stage 2's
+# its log and the kernel's buffer are read once a second: a line read this long after rc has gone on to
+# stage 3 is still stage 2's
+OWN_LATE = 3.0
 KERNEL_BOOT = '---<<BOOT>>---'          # where the kernel's buffer begins this boot, when it kept the last
 
-# ------------------------------------------------------------------------------------- small helpers
 
+# ------------------------------------------------------------------------------------- small helpers
 def out(doc):
     sys.stdout.write(json.dumps(doc, indent=1, sort_keys=True) + '\n')
     sys.exit(0)
@@ -593,8 +594,9 @@ FRONTPANEL = '/usr/local/opnsense/scripts/frontpanel'
 FRONTPANEL_RUN = '/var/run/frontpanel'
 PANEL_NAMES = ('Kernel', 'Coprocessor', 'System', 'Firewall', 'Network', 'Services', 'Plugins', 'Ready')
 PANEL_SITE = ('NPUforge', 'www.npuforge.org')   # the project and its site, before the stages: 16 characters
-PANEL_HOLD = 3.0        # each frame stays on the panel this long at least: the kernel's stage is over
-                        # before any program runs, and others take less than a second
+# each frame stays on the panel this long at least: the kernel's stage is over before any program runs,
+# and others take less than a second
+PANEL_HOLD = 3.0
 PANEL_REQUEST = 10      # how long the plugin's client shows a frame asked of it, renewed while it runs
 PANEL_LAST = 20         # and the last one, "Boot done"
 # THE MODELS WITHOUT A FRONT PANEL. The XGS desktop models, a model number of two or three digits -
@@ -792,6 +794,7 @@ def panel_end(boot, now, ended, width):
     if ended:
         return ['Boot done %s' % seconds(now), '%d PASS' % passed + (', %d FAIL' % failed if failed else '')]
     return ['Boot stopped %s' % boot.number(boot.cur), PANEL_NAMES[boot.cur]]
+
 
 def bar(fraction, width=24):
     n = int(round(max(0.0, min(1.0, fraction)) * width))
