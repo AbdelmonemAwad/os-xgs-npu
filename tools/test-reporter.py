@@ -1526,10 +1526,19 @@ class ReporterTest(unittest.TestCase):
             self.assertIn('kernel: ' + wanted, lines)
         # the backtrace once, not again as the buffer's last lines
         self.assertEqual(sum('fork_exit()' in line for line in lines), 1)
-        # twenty lines at most after the heading
-        longer = self.reporter.msgbuf_evidence(trap + ['KDB: stack backtrace:'] + [
-            'frame%d() at frame%d+0x1' % (i, i) for i in range(40)], tail=10)
-        self.assertEqual(longer[-1], 'frame19() at frame19+0x1')
+        # twenty frames at most after the heading, counted as frames: the lines between them are kept
+        # and not counted, and the buffer's uptime before each line is no other line
+        longer = self.reporter.msgbuf_evidence(trap + ['[11178] KDB: stack backtrace:'] + [
+            '[11178] frame%d() at frame%d+0x1' % (i, i) if i % 5 else '[11178] --- trap 0xc, rip = 0x%x ---' % i
+            for i in range(50)], tail=10)
+        kept = longer[len(trap):]
+        self.assertEqual(kept[0], '[11178] KDB: stack backtrace:')
+        self.assertEqual(sum('() at ' in line for line in kept), 20)
+        self.assertEqual(kept[-1], '[11178] frame24() at frame24+0x1')
+        self.assertIn('[11178] --- trap 0xc, rip = 0x5 ---', kept)
+        # and the backtrace ends where its lines end: "KDB: enter: panic" and what follows are not in it
+        self.assertEqual(self.reporter.msgbuf_evidence(trap + trace + ['Uptime: 3h6m17s'], tail=10)[-1],
+                         '--- trap 0xc, rip = 0x800000c8a, rsp = 0x800000f48, rbp = 0x800000f60 ---')
         # and with no backtrace in the buffer, its last lines as before
         self.assertEqual(self.reporter.msgbuf_evidence(trap + ['cpuid = 1', 'a', 'b'], tail=2)[-2:],
                          ['a', 'b'])
