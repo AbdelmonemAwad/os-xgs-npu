@@ -13,7 +13,7 @@ bounds, the desktops without a front panel, a record downloaded cleaned, and the
 its credit at the foot of every boot drawn and in every record and download.
 
 The lines below are the ones the plugin's own scripts and drivers write (bringup.sh, 06-npuctl,
-07-npuep, 08-octep, npuep.c), not invented ones, so a change of one of them that the screen would no
+07-npuep, 08-octep, npuep.c), with their own times, not invented ones, so a change of one of them that the screen would no
 longer follow fails here.
 
     python3 tools/test-bootscreen.py
@@ -44,12 +44,14 @@ spec.loader.exec_module(bs)
 # what an XGS 3300 writes: rc's lines, with the early hooks' names, and bringup.sh's log
 OCTEONTX = [
     ('console', "Mounting filesystems..."),
+    ('console', ">>> Invoking early script 'xgs-report'"),
     ('console', ">>> Invoking early script 'octep'"),
     ('log', 'loaded /boot/modules/octep.ko'),
-    ('log', 'handshake completed after 41 s'),
-    ('log', 'the coprocessor was reset by another boot; it is taken up again here, as recover.sh does'),
+    ('log', 'handshake completed'),
+    ('log', 'the coprocessor was taken as gone, its readiness register without its magic for 20s (#768); '
+            'it is taken up again here, as recover.sh does'),
     ('log', 'loaded /boot/modules/octep.ko'),
-    ('log', 'handshake completed after 39 s'),
+    ('log', 'handshake completed'),
     ('log', 'rpc facility configured after 52 s'),
     ('log', 'netagent answering after 61 s'),
     ('log', 'panel: oxp1-oxp12 bound'),
@@ -125,10 +127,11 @@ class Families(unittest.TestCase):
 
     def test_a_failure_in_stage_two(self):
         boot = bs.Boot(True, family='octeontx')
-        lines = OCTEONTX[:4] + [('console', 'octep: the coprocessor never appeared; the front ports stay down')]
+        lines = OCTEONTX[:5] + [('console', 'octep: bring-up did not finish after 247s; carrying on so the firewall '
+                                            'still boots - see the octep messages in dmesg and in this log for why')]
         doc = run(boot, lines)
         self.assertEqual(doc['coprocessor']['state'], 'fail')
-        self.assertIn('never appeared', doc['coprocessor']['reason'][0])
+        self.assertIn('did not finish', doc['coprocessor']['reason'][0])
 
     def test_label(self):
         self.assertEqual(bs.family_label({'family': 'armada'}), 'ARMADA')
@@ -274,6 +277,7 @@ class Origin(unittest.TestCase):
             with open(os.path.join(records, rid, 'meta.json'), encoding='utf-8') as f:
                 meta = json.load(f)
             self.assertEqual(meta['mode'], 'lines', new)
+            self.assertEqual(meta['origin']['author'], 'Abdelmonem Awad', new)     # every record's origin
             self.assertTrue(meta['design'].startswith('altered'), new)
             shutil.rmtree(os.path.join(TMP, 'copy'))
 

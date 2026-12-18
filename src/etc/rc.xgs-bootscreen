@@ -9,7 +9,7 @@
 # The boot screen (docs/boot-screen.md), called from the two pairs of lines that bootscreen.py ensure
 # puts in /usr/local/etc/rc:
 #
-#   rc.xgs-bootscreen start RCPID   once the libraries are found: this boot's record begun and its
+#   rc.xgs-bootscreen start RCPID   once /var is set up: this boot's record begun and its
 #                                   screen started; prints the file rc's own output goes to, or
 #                                   nothing for a boot shown with every line (or no screen)
 #   rc.xgs-bootscreen end           before the banner: the screen's summary, the record completed

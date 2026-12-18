@@ -185,7 +185,7 @@
             if (v === null || v === undefined) { return '-'; }
             const s = Math.round(v);
             if (v < 10) { return fill('sec', {n: (Math.round(v * 10) / 10).toLocaleString(TAG, {numberingSystem: 'latn'})}); }
-            return s < 60 ? fill('sec', {n: s}) : fill('min', {n: Math.floor(s / 60), s: s % 60});
+            return v < 100 ? fill('sec', {n: s}) : fill('min', {n: Math.floor(s / 60), s: s % 60});
         }
         function bytes(n) {
             return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
@@ -271,7 +271,7 @@
                     .append(kv(w('took'), t(secs(last.total))))
                     .append(kv(w('stagesWord'), t(counts(last))))
                     .append(kv(w('mode'), t(modeName(last.mode))));
-                if (last.family) { $b.append(kv(stageName({key: 'coprocessor'}), t(last.family))); }
+                if (last.family && last.coprocessor) { $b.append(kv(stageName({key: 'coprocessor'}), t(last.family))); }
             } else {
                 $b.append($('<p class="xb-muted"/>').text(w('none')));
             }
@@ -307,8 +307,8 @@
                 return;
             }
             records.forEach(function (r, i) {
-                const done = r.result !== 'running';
-                const $keep = $('<input type="checkbox"/>').prop('checked', r.keep).prop('disabled', !done)
+                // only a boot that passed is let go with the others: a failed or unfinished one is kept
+                const $keep = $('<input type="checkbox"/>').prop('checked', r.keep).prop('disabled', r.result !== 'pass')
                     .on('change', function () { post('keep', {id: r.id, on: this.checked ? 'on' : 'off'}, () => load()); });
                 const $menu = $('<ul class="dropdown-menu"/>');
                 ['text', 'json', 'html'].forEach((k) => $menu.append($('<li/>').append($('<a href="#"/>').text(w(k))

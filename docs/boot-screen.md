@@ -58,8 +58,7 @@ record keeps them (`family`, `reached`, `of`, `milestones` with the uptime of ea
 them under stage 2.
 
 A model of a family this project does not drive, and any machine that is not a model of the range, has
-no stage 2 of its own: its boot is drawn in seven stages, numbered 1/7 to 7/7. On a machine that is
-not a model of the range, stage 2 is there where a coprocessor hook is installed.
+no stage 2 of its own: its boot is drawn in seven stages, numbered 1/7 to 7/7.
 
 The kernel writes to every console it names in `kern.console`, but `/dev/console` is the first one's
 terminal alone (FreeBSD's `tty.c`, `ttyconsdev_select`), so the screen is also written to each other
@@ -85,7 +84,7 @@ the XGS 136 has no front panel`).
 ## Three ways to show a boot
 
 Chosen on **XGS: Boot Records** for good, or for one boot in the boot menu's entry **Boot screen** (it
-turns with Enter, as the kernel's entry does):
+turns with its number, as the kernel's entry does; Enter boots):
 
 | Choice | The console | The kernel's lines |
 |--------|-------------|--------------------|
@@ -93,14 +92,16 @@ turns with Enter, as the kernel's entry does):
 | Lines on failure | the stages, until a step fails: then that stage's last 15 lines and every line after | muted, then unmuted at the failure |
 | Every line | the boot as OPNsense shows it, nothing drawn | not muted |
 
-The boot also stops drawing when a line waits more than 20 s unfinished (a question, such as the
-importer's), and shows every line from there. If the screen stays empty during a boot, restart and
+The boot also stops drawing when a line waits more than 20 s unfinished (a question), and shows every
+line from there; the importer's question comes before the record starts and is on the console as
+before. If the screen stays empty during a boot, restart and
 choose **Boot screen: Every line** in the boot menu.
 
 ## The records
 
 Each boot is kept whatever the choice, in `/var/db/xgs-bootrecords/<boot time>/` (0700, files 0600):
-`console.txt` (what rc wrote), `timed.log` (each line with the uptime it came at), `kernel.log`
+`console.txt` (what rc wrote; for a boot shown with every line it went to the console, and the page
+reads it from `kernel.log`), `timed.log` (each line with the uptime it came at), `kernel.log`
 (`dmesg -a`), `dmesg.boot`, `boot.log`, `coprocessor.log`, `meta.json` and `summary.json`. A boot that
 failed, or did not finish (found so at the next one), is kept until it is deleted; the ones that passed
 are let go after 10 boots, 30 days or 5 MB, as set on the page (1 to 100 boots, 1 to 365 days, 1 to
@@ -119,7 +120,7 @@ Its privilege is **XGS: Boot Records** (`page-xgs-boot`).
 `bootscreen.py ensure`, run by install.sh and by the start hook `95-xgs-bootscreen` at every boot:
 
 - four lines marked `# xgs-bootscreen` in `/usr/local/etc/rc`: two right after `/var` is set up
-  (`rc.subr.d/var`), which start the record and send rc's output to it, and two before the banner,
+  (`rc.subr.d/var`; where rc has no such line, after its `ldconfig`), which start the record and send rc's output to it, and two before the banner,
   which give the console back and close the record. They call `/usr/local/etc/rc.xgs-bootscreen`,
   which always ends with 0: if anything of the boot screen is missing or fails, rc goes on writing to
   the console as before. An rc whose layout is not the known one is left as it is;
@@ -143,7 +144,7 @@ places:
   `author` and its footer, and in the JSON's `credit` and `origin`;
 - `DESIGN_MARK`, the SHA-256 of the credit, the origin, the stages and the panel's first frame: where
   one of them is changed or taken out, the script draws nothing - the boot is shown with every line,
-  as OPNsense shows it - and the record's `design` says why.
+  the kernel's unmuted from rc's start - and the record's `design` says why.
 
 The script's licence is BSD-2-Clause: a copy keeps the notice at its top, and with it these.
 [`tools/test-bootscreen.py`](../tools/test-bootscreen.py) holds all four.
@@ -156,7 +157,7 @@ Put in place by hand before the release, on 2026-12-18:
   as gone 20 s after the handshake and taken up again by bringup.sh, and the screen followed it: 2 of
   6 steps, then the six steps anew, and under the stage `OCTEON TX, taken up again once: front ports
   ready after 228s`; 16 front ports. The panel was drawn;
-- the XGS 136 (vendor version 21), 13:57 UTC: 8 PASS in 1 min 16 s, stage 2 by its family (ARMADA) in
+- the XGS 136 (vendor version 21), 13:57 UTC: 8 PASS in 76.0 s, stage 2 by its family (ARMADA) in
   45.6 s with its six steps, three of them from the kernel's lines; not drawn on a panel (`none: the
   XGS 136 has no front panel`), on `ttyu0` and `ttyv0`.
 
