@@ -366,7 +366,22 @@ class Gone(Copy):
         self.assertFalse([w for w in writes if w.startswith('npu-run')])
         self.assertEqual(writes.count('kldunload octep.ko'), 1)
 
-    def test_a_new_boot_that_never_waits_is_left_to_the_recovery(self):
+    def test_a_new_boot_of_its_own_that_never_waits_is_left_to_the_recovery(self):
+        done, writes, sleeps = self.bring_up(booting=True, boot=4, waiting=1)
+        log = self.read('log')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('its console shows a new boot of its own', log)
+        self.assertIn('its new boot was not seen waiting for the host in 150s; left to recover.sh', log)
+        self.assertFalse([w for w in writes if w.startswith(('npu-run', 'kldunload'))])
+
+    def test_a_held_console_is_said_and_taken_as_not_read(self):
+        done, writes, sleeps = self.bring_up(booting=True, boot=75)
+        log = self.read('log')
+        self.assertIn('its console was held by another reader for 5s and not read', log)
+        self.assertIn('its console is asked to restart it', log)
+        self.assertNotIn('not seen waiting for the host', log)
+
+    def test_a_new_boot_it_was_asked_for_that_never_waits_is_left_to_the_recovery(self):
         done, writes, sleeps = self.bring_up(booting=True, waiting=1)
         log = self.read('log')
         self.assertEqual(done.returncode, 1)
@@ -398,7 +413,7 @@ class Gone(Copy):
         self.assertFalse([w for w in writes if w.startswith(('console read', 'kldunload'))])
         self.assertIn('the rpc facility never configured', log)
 
-    def test_a_register_long_without_its_magic_is_a_reset(self):
+    def test_a_register_long_without_its_magic_is_taken_as_gone(self):
         done, writes, sleeps = self.bring_up(booting=True, unready=1000, boot=4,
                                              extra={'UNREADY_LIMIT': '5'})
         log = self.read('log')
