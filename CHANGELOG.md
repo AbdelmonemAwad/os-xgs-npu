@@ -13,6 +13,94 @@ release on an appliance you can reach before you trust it with a network you dep
 
 Nothing yet.
 
+## 0.2.0-alpha.4 - 2026-12-18
+
+The boot drawn as its stages, and the fixes merged since 0.2.0-alpha.3.1.
+- **The boot screen (#1342):** the console - serial and screen - shows a boot as eight stages, each
+  with its result, the coprocessor's stage made from each family's own bring-up steps; the stages are
+  written to the XGS 3300's front panel too, and a model without a panel gets none. Every boot's lines
+  are kept, and **XGS: Boot Records** lists them. Stages, Lines on failure or Every line is chosen there
+  for good, or for one boot in the boot menu's entry **Boot screen**.
+- **Both families, a panic:** an address given to `oxips0`, the coprocessor's inspector port, stopped
+  the kernel on the ARMADA family and wrote into the driver's own memory on the OCTEON TX family; it
+  no longer does. A restart that panicked is reported with its trap and its backtrace (#1341, #1334).
+- **The OCTEON TX family (XGS 2100, 2300, 3100 and 3300):** a coprocessor taken as gone under the
+  bring-up at boot - its readiness register lost its magic, reset or not - is taken up again there,
+  instead of leaving the front ports down until `recover.sh` (#1340, #768, #1349), and that boot's
+  driver line is not reported as a failure (#1347, #1346).
+- **Updates and the kernel follower:** a rebuild that cannot get the kernel sources keeps a module
+  already built for the running kernel and no longer sends the next boot to `kernel.old` (#1345, #1344).
+- **The port check:** a console another caller holds is no longer read as a coprocessor that did not
+  answer (#1339, #1337, #1349).
+
+npuep and octep both changed, so on every model the update takes effect at the next boot.
+
+Tried before this release, on 2026-12-18, each installed by XGS: Updates from the candidate branch:
+- the XGS 136 (vendor version 21) and the second XGS 3300 (vendor version 22): each boot drawn as
+  eight stages, 8 PASS (XGS 136 74.4 and 75.2 s; XGS 3300 4 min 8 s and 249.0 s, its coprocessor
+  taken as gone under the bring-up and taken up again each time); the XGS 136 also with every line,
+  twice; a copy whose credit line was changed showed every line and no stage;
+- an address given to `oxips0` and taken away on both: both commands returned 0, no kernel stop;
+- 30 minutes of connection soak through the XGS 3300: 19,881,255 connections, 599,584 made in
+  hardware, no port frozen;
+- the port check on a held console, and a driver rebuild with no kernel sources (XGS 136);
+- `verify.sh`: XGS 136 15 passed, XGS 3300 10 passed, 0 failed.
+
+Not tried before this release:
+- the update from 0.2.0-alpha.3.1 itself through XGS: Updates: it is tried on both lab appliances once
+  the release is published;
+- the boot screen on the ARMADA family's other models, and on the screen (`ttyv0`) and the XGS 3300's
+  front panel by looking at them;
+- the owner's appliance of #1334.
+
+### Fixes
+
+- XGS: Updates: a release's changes are the bullets under its headings, each whole ([#1300](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1300))
+- kernel-modules: a library goes on the commit of the release it was built from ([#1301](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1301))
+- Regression tests for the fixes of the last six months, and their record ([#1316](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1316))
+- Leave epair devices out of the management-port check ([#1322](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1322))
+- install/verify.sh: on plain FreeBSD, OPNsense's boot hooks and /boot/modules are a note, not a failure of the chain ([#1328](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1328))
+- install/verify.sh: on plain FreeBSD, what loads amdtemp at boot is looked for where FreeBSD loads it, not in OPNsense's configuration ([#1331](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1331))
+- verify.sh: no MGMT wording where no host port is there to keep apart; subnets.py: more virtual interfaces ([#1329](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1329))
+- verify.sh: the copy that ran named in its first section, and a driver built by hand said to be one ([#1330](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1330))
+- portcheck: a console another caller had is not a coprocessor that did not answer ([#1339](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1339))
+- bringup.sh: a coprocessor taken as gone under the bring-up at boot, reset or not, is taken up again there ([#1340](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1340))
+- reporter: a coprocessor taken up again at boot is not a driver failure ([#1347](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1347))
+- kernel-follow.sh: a rebuild that cannot be made keeps a module already built for /boot/kernel, and arms no fall-back ([#1345](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1345))
+- oxips0: its init takes the softc the stack gives it, and an address no longer stops the kernel ([#1341](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1341))
+- bringup.sh, portcheck: corrections from the review of #1340 and #1339 ([#1349](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1349))
+- regression-share: test-portcheck names #1339, the fix, and the record leaves #1300 and #1301 to the release ([#1353](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1353))
+
+### Improvements and additions
+
+- docs: vendor versions 19 and 20 not supported yet, 21 and 22 best ([#1304](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1304))
+- compat: 26.7.11 on both boards; the record tells a library module from a build ([#1305](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1305))
+- upstream.yml: the read of a new release's kernel parses; every shell step checked ([#1306](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1306))
+- docs: kernel modules come from the signed library first, built on the appliance otherwise ([#1309](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1309))
+- docs: governance, and the assurance case ([#1311](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1311))
+- AUTHORS: name the first outside contributor ([#1312](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1312))
+- CONTRIBUTING: small tasks for a first contribution; the monthly page review labelled good first issue ([#1313](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1313))
+- docs: every external interface on one page, written from the code (OSPS-SA-02.01) ([#1315](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1315))
+- advisories: publish the same decisions as an OpenVEX document ([#1317](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1317))
+- Dependency policy: thresholds, a review on every pull request, a release check ([#1318](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1318))
+- docs: a policy for the project's secrets, held to the workflows ([#1319](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1319))
+- Make a published build again and compare it byte for byte ([#1314](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1314))
+- Releases carry a software bill of materials ([#1320](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1320))
+- headers: SPDX and copyright in the eMMC patch, and checked in every source kind ([#1321](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1321))
+- Installer: honour CC, CPPFLAGS, CFLAGS, LDFLAGS and DESTDIR ([#1326](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1326))
+- checks: each language held to a published style guide by a free tool ([#1323](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1323))
+- tests: make check runs the whole suite, and CI measures its Python coverage ([#1324](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1324))
+- build(deps): bump the actions group across 1 directory with 2 updates ([#1325](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1325))
+- The boot screen: a boot drawn as its stages on the console, and XGS: Boot Records ([#1342](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1342))
+
+### Documentation
+
+- docs: the coverage figure CI measured, and every top page in the index ([#1327](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1327))
+- README: a Contributors section, each with their account's picture; AUTHORS: jay23606 ([#1332](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1332))
+- docs: the three pages past their review date read against the tree ([#1338](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1338))
+- docs: the fourteen pages due before 2027-01-01 read against the tree ([#1343](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1343))
+- docs: the boot screen of 0.2.0-alpha.4 measured on both families ([#1351](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1351))
+
 ## 0.2.0-alpha.3.1 - 2026-12-07
 
 A release for the fixes merged since 0.2.0-alpha.3, out ahead of the next gathered one.
