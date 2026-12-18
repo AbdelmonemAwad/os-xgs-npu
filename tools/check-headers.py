@@ -63,9 +63,9 @@ them, and --origin --write puts the present lines in their place, naming the rep
 file that lacks them, naming the repository --repo gives, or the one its remote "origin" names. A
 file whose author's line opens or closes a comment of its own (/* Copyright ... */ on one line) is
 said to be put right by hand. The check takes the lines with any repository's name whose address
-agrees with it, as a file copied from one repository into another carries its own. Until every
-repository carries them - the lines written into each once, at a release - only --origin asks for
-them; ORIGIN_REQUIRED made True then asks every run, plugin-headers.yml's included.
+agrees with it, as a file copied from one repository into another carries its own. Only --origin
+asks for them: os-xgs-npu's checks.yml and plugin-headers.yml pass it, so a change here or in any
+plugin is asked for them; ORIGIN_REQUIRED made True would ask every other run too.
 
 plugin-headers.yml runs this on every plugin's change, from os-xgs-npu's main.
 """

@@ -195,8 +195,8 @@ them.
   is added to git, `python3 tools/check-headers.py . --origin --write` writes all three into it, and
   without `--write` checks every file. CI asks for all three on every change here, the origin lines
   since 2026-12-18, when they were made stricter; a file with only the lines of 2026-12-02 is named
-  until `--write` puts the present ones in their place. plugin-headers.yml asks each plugin for them
-  once its files carry the present lines.
+  until `--write` puts the present ones in their place. plugin-headers.yml asks every plugin for
+  them too.
 - **What is never removed**, by a change here or from a copy anywhere: a file's header lines;
   LICENSE, NOTICE and AUTHORS; the notice at the top of README.md; and the credit line at the foot
   of every page the plugin adds (`views/OPNsense/XGS/credit.volt`). The licence asks for the notice,
@@ -268,8 +268,9 @@ reporter's parts, the relay, About, the forms tables, the site. A plugin's own c
 to os-xgs-npu's main, and its repository to family.json there. This repository's checks run each
 plugin's job as its checks.yml writes it, so a change to the models that would break a plugin fails
 here first. Every plugin's checks.yml also calls `.github/workflows/plugin-headers.yml`: each source
-file it tracks opens with its SPDX line and its author's copyright line, "Copyright (c) 2026 Abdelmonem
-Awad", in its own comment style (`tools/check-headers.py`; with `--write` it puts most right).
+file it tracks opens with its SPDX line, its author's copyright line, "Copyright (c) 2026 Abdelmonem
+Awad", and its origin lines, in its own comment style (`tools/check-headers.py --origin`; with
+`--write` it puts most right).
 What every image carries is family.json's `image` list: the image builder's page on the
 site names those, and the checks hold the list to xgs-image-builder's `components.list`.
 
