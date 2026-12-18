@@ -133,7 +133,7 @@ gone() { [ "$(scn ${S}.gone)" = "1" ]; }
 console_read() {
 	dev=$(/bin/sh ${XGS}/console-dev.sh 2>/dev/null) || return 1
 	[ -c "${dev}" ] || return 1
-	got=$(/usr/bin/mktemp -t octep-console) || return 1
+	got=$(/usr/bin/mktemp "${TMPDIR:-/tmp}/octep-console.XXXXXX") || return 1
 	/bin/stty -f "${dev}.init" speed 115200 raw -echo > /dev/null 2>&1
 	/usr/bin/lockf -k -t 5 /var/run/xgs-npu-console.lock /usr/local/bin/python3 -I -c '
 import os, re, select, sys, termios, time, tty
@@ -185,7 +185,7 @@ retake() {
 		n=0
 		while :; do
 			n=$((n + 1))
-			err=$(/usr/bin/mktemp -t octep-ask) || break
+			err=$(/usr/bin/mktemp "${TMPDIR:-/tmp}/octep-ask.XXXXXX") || break
 			NPU_RUN_RECOVER=1 /bin/sh ${XGS}/npu-run.sh 5 'busybox reboot -f || reboot -f || echo b > /proc/sysrq-trigger' > /dev/null 2> "${err}"
 			rc=$?
 			said=$(tail -3 "${err}" | tr '\n' ' ')

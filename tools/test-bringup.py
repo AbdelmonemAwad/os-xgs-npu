@@ -318,7 +318,7 @@ class Gone(Copy):
                               ('/usr/bin/uname', self.stub('uname', 'echo "%s"' % KERNEL)),
                               ('/usr/bin/logger', self.stub('logger', 'exit 0')),
                               ('XGS=/usr/local/opnsense/scripts/xgs', 'XGS=' + xgs),
-                              ('/usr/bin/mktemp -t octep-console', 'echo ' + self.path('console')),
+                              ('/usr/bin/mktemp "${TMPDIR:-/tmp}/octep-console.XXXXXX"', 'echo ' + self.path('console')),
                               ('/bin/stty', 'true'),
                               ('/usr/bin/lockf', lockf),
                               ('/usr/local/bin/python3', 'true'),
