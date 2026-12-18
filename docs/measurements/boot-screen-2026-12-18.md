@@ -51,15 +51,29 @@ the check passes it. What it does is keep a copy that only renames from drawing 
 | `verify.sh` | both | XGS 136: 15 passed, 0 failed; XGS 3300: 10 passed, 0 failed |
 | 30 minutes of connections through the XGS 3300 by `soak.sh`, for [1341](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1341)'s change to `octep_dp.c` | second XGS 3300 | PASS: 19,881,255 connections, 599,584 of them made in hardware, no port frozen, the table's peak 427 of 2,000,000; the path carried 544 and 621 Mbit/s before and 476 and 578 after, over its floor of 420 |
 
+## After the review, the same boots again
+
+The candidate was corrected after a review of its pull requests and installed again on both appliances
+at 18:39 UTC by the same update path (commit `30539be2`); neither armed a fall-back boot. The
+appliances were restarted, and the XGS 136 was also restarted with the boot shown with every line.
+
+| when (UTC) | where | boot | result |
+|---|---|---|---|
+| 18:40-18:44 | second XGS 3300 | stages | 8 PASS in 249.0 s; stage 2 6 of 6, the coprocessor taken up again once, front ports ready after 216 s; the front panel's last frame "Boot done 4m 9s" |
+| 18:41-18:42 | XGS 136 | stages | 8 PASS in 75.2 s; stage 2 6 of 6 |
+| 18:46 | XGS 136 | every line | 8 PASS in 81.4 s, but the console's timed copy began with 507 lines of the boot before, still in the kernel's buffer after the warm restart, so that boot's drawn rows showed in XGS: Boot Records under this boot's stages. Fixed: the copy now starts at this boot's own mark |
+| 18:47 | second XGS 3300 | - | `verify.sh`: 10 passed, 0 failed |
+| 18:50-18:52 | XGS 136 | every line, with the fix | 8 PASS in 81.7 s; 446 lines, all of this boot, no drawn row among them. Put back on stages |
+
 ## What it settles, and what not
 
 - **Both families draw their own stage 2**, from their own bring-up's steps, on the serial console; the
   XGS 136 has no front panel and none was drawn there.
 - **The serial console only.** Each record says the stages were written to the screen (`ttyv0`) as
   well, and the XGS 3300's to its front panel too; neither was looked at on these boots.
-- **One boot each.** A boot that fails a stage was not seen on these two; the page on the boot screen
+- ~~**One boot each.**~~ **Two boots each in stages**, and two of the XGS 136 with every line. A boot that fails a stage was not seen on these two; the page on the boot screen
   says what such a boot shows, and that was tested by `tools/test-bootscreen.py`, not on an appliance.
-- **The XGS 3300's coprocessor reset under the bring-up on both of its boots** (15:47 and 15:57 UTC).
+- **The XGS 3300's coprocessor reset under the bring-up on ~~both~~ all three of its boots** (15:47, 15:57 and 18:40 UTC).
   The boot recovered by itself both times; the cause is open. The driver's line for the reset still
   goes into a problem report as a failure, though the boot recovered
   ([1346](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1346)).
