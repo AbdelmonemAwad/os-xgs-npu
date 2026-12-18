@@ -375,10 +375,12 @@ no_fallback() {
 	fi
 	# A rebuild (FORCE=1, as an update asks) of a module already stamped for the kernel in /boot/kernel,
 	# with no kernel staged: what could not be made leaves the module in place, and the next boot loads it
-	# as the last one did - nothing is refused, so there is nothing to fall back from. Until 2026-12-18
-	# the fall-back was armed here as well: an XGS 136's update to a commit whose driver had changed, with
-	# no kernel sources and NOFETCH=1, sent the next boot to kernel.old with the .prev kept for it - one
-	# kernel and one driver behind, where the boot it replaced would have come up as before.
+	# as the last one did - nothing is refused, so there is nothing to fall back from. A build that
+	# failed, a partial one and one with the wrong machine headers come here too. Until 2026-12-18 the
+	# fall-back was armed here as well: an XGS 136's update to a commit whose driver had changed, with no
+	# kernel sources and NOFETCH=1, armed the next boot for kernel.old with the .prev kept for it - one
+	# kernel and one driver behind. An orderly reboot let it go again (the stop hook's PINONLY run finds
+	# the module built for /boot/kernel); a boot without that run - a power cut, a panic - took it.
 	if [ -z "${STAGED}" ] && [ -n "${STAMP}" ] && [ "${STAMP}" = "${TARGET}" ]; then
 		warn "the module in place is built for this kernel already: it is kept, and the next boot loads it as the last one did"
 		return 0
@@ -1274,7 +1276,7 @@ else
 		/usr/bin/grep -E ' error:|Error [0-9]' "${BUILDLOG}" | /usr/bin/head -10 |
 		    while read -r l; do warn "  ${l}"; done
 		warn "the whole log is ${BUILDLOG}"
-		pin_old_kernel || true
+		no_fallback "the next boot is left as it is"
 		record failed "the build failed; the whole log is ${BUILDLOG}"
 		exit 1
 	fi
@@ -1287,7 +1289,7 @@ else
 	NOBJ=$(/bin/ls "${BUILDROOT}"/*.o 2>/dev/null | /usr/bin/wc -l | /usr/bin/tr -d ' ')
 	if [ "${NOBJ}" -lt "${NSRC}" ]; then
 		warn "only ${NOBJ} of ${NSRC} sources were compiled; refusing to install a partial build"
-		pin_old_kernel || true
+		no_fallback "the next boot is left as it is"
 		record failed "only ${NOBJ} of ${NSRC} sources were compiled"
 		exit 1
 	fi
@@ -1296,7 +1298,7 @@ else
 	"${SYSDIR}"/*) ;;
 	*)
 		warn "the machine headers came from ${MLINK:-nowhere}, not from ${SYSDIR}; refusing to install"
-		pin_old_kernel || true
+		no_fallback "the next boot is left as it is"
 		record failed "the machine headers came from ${MLINK:-nowhere}, not from ${SYSDIR}"
 		exit 1
 		;;
