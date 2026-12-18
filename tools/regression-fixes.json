@@ -1,9 +1,7 @@
 {
   "also": {
     "255": {"date": "2026-10-06", "title": "A flow table and a sweep, and the panic they came with"},
-    "954": {"date": "2026-11-01", "title": "A release tells each issue it fixes that the fix is out"},
-    "1300": {"date": "2026-12-07", "title": "XGS: Updates: a release's changes are the bullets under its headings, each whole"},
-    "1301": {"date": "2026-12-07", "title": "kernel-modules: a library goes on the commit of the release it was built from"}
+    "954": {"date": "2026-11-01", "title": "A release tells each issue it fixes that the fix is out"}
   },
   "later": [486, 521, 526, 535, 537, 541, 561, 566, 568, 621, 640, 760, 773, 800, 802, 807, 946, 965, 966,
             1027, 1030, 1222, 1288, 1290],
@@ -28,7 +26,6 @@
     "996": "needs the kernel's route lookups with the driver loaded",
     "1007": "needs a running kernel's vnet and a detach through devctl",
     "1289": "needs pf's states being freed while the coprocessor holds the flow",
-    "1291": "needs the coprocessor's answer to a reclaim",
-    "1301": "a release workflow, shown by its runs"
+    "1291": "needs the coprocessor's answer to a reclaim"
   }
 }

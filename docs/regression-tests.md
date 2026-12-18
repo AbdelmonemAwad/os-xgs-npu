@@ -5,7 +5,7 @@
 > line `Regression tests for: #N` in each test; `python3 tools/regression-share.py --check` holds
 > it to the tree in CI.
 
-**60 of 84 fixes released from 2026-06-11 to 2026-12-11 carry a regression test CI runs (71.4 %); 2 more a lab script.**
+**59 of 82 fixes released from 2026-06-11 to 2026-12-11 carry a regression test CI runs (72.0 %); 2 more a lab script.**
 
 A fix is every pull request listed under a release's Fixes in CHANGELOG.md, and the few that
 tools/regression-fixes.json adds; the window is the 183 days before 2026-12-11. A test is counted when a
@@ -97,5 +97,3 @@ an appliance.
 | [#1291](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1291) | 2026-12-07 | npuep: every take-out's reclaim waited for, and the slot's totals read from its answer | none: needs the coprocessor's answer to a reclaim |  |
 | [#1292](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1292) | 2026-12-07 | npuep: a front port that hears nothing addressed to it has its address named again, and one up at... | `tools/test-mac-heal.py` | with the fix |
 | [#1294](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1294) | 2026-12-07 | Problem reporter: a duplicate IPv6 address on the owner's network is not the driver's | `tools/test-reporter.py` | with the fix |
-| [#1300](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1300) | 2026-12-07 | XGS: Updates: a release's changes are the bullets under its headings, each whole | `tools/test-changelog.py`, `tools/test-update.py` | with the fix |
-| [#1301](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1301) | 2026-12-07 | kernel-modules: a library goes on the commit of the release it was built from | none: a release workflow, shown by its runs |  |
