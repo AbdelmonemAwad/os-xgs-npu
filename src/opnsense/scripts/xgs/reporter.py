@@ -320,6 +320,28 @@ LINK_LOST = re.compile(r'\blost its link\b', re.IGNORECASE)
 # and the ports' hardware addresses are the driver's.
 DAD_DUPLICATE = re.compile(r'^(\S+): DAD (?:detected duplicate IPv6 address|complete for) (\S+?):? ')
 DAD_AFTER = re.compile(r'^(\S+): manual intervention required$')
+# A coprocessor taken as gone under the bring-up of a boot, and taken up again by it, is not a failure
+# of the driver's either. octep says "the coprocessor is taken as gone: its readiness register in BAR0
+# lost its magic: it is being reset" (#768), and its "lost" made it one. Since #1340 the boot hook's
+# bring-up takes such a coprocessor up again, and the boot comes up with its front ports; on the
+# second XGS 3300 the report counted twelve of these lines by 2026-12-18, the last two from boots
+# that ended "front ports ready after 216s" and "... 214s", 13 s before syslog-ng started (#1346).
+# The line is one of the message buffer's: the bring-up runs from an early boot hook, before
+# syslog-ng, which writes the buffer into the log when it starts, under its own time and after the
+# kernel's "---<<BOOT>>---". Such a line is taken for the bring-up's when it is among those, and the
+# bring-up's own log, the last line it had before that time, says the front ports were ready, with
+# the coprocessor taken up again in the time that line gives. Any other is a failure, as before: a
+# bring-up that did not finish, a coprocessor taken as gone once the boot is done, npuep's, or a line
+# whose buffer this pass did not see begin.
+TAKEN_AS_GONE = re.compile(r'^octep\d+: the coprocessor is taken as gone\b')
+BOOT_MARK = '---<<BOOT>>---'
+BUFFER_SECONDS = 10	# syslog-ng writes this boot's buffer within this of its first line
+BRINGUP_LOG = '/var/log/octep-bringup.log'
+BRINGUP_SCAN = 256 * 1024	# bytes of the bring-up's log read from its end
+BRINGUP_LINE = re.compile(r'^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d) (.*)$')
+BRINGUP_READY = re.compile(r'^front ports ready after (\d+)s\b')
+BRINGUP_RETAKE = 'it is taken up again here'
+BRINGUP_TO_SYSLOG = 600	# the bring-up's end at most this long before syslog-ng's start
 
 SYSLOG = re.compile(r'^<(\d{1,3})>1 (\S+) \S+ (\S+) \S+ \S+ (?:\[[^\]]*\] )?(.*)$')
 KERNEL_TEXT = re.compile(r'^(?:<(\d{1,3})>)?(?:\[\d+\] )?(.*)$')
@@ -1136,11 +1158,49 @@ def owners_network(text, at, duplicates):
     return False
 
 
+def taken_up_again_at_boot(buffer_at):
+    """Whether the boot whose message buffer syslog-ng wrote at buffer_at had its coprocessor taken up
+    again under the bring-up, and the bring-up then ended with the front ports ready (TAKEN_AS_GONE).
+
+    The boot hook writes the bring-up's last line, with the seconds it took from its start; the
+    bring-up started again after a retake is in those seconds. Its lines are in local time, as
+    date(1) writes them there.
+    """
+    name = path(BRINGUP_LOG)
+    try:
+        with open(name, 'r', encoding='utf-8', errors='replace') as handle:
+            handle.seek(max(0, os.path.getsize(name) - BRINGUP_SCAN))
+            text = handle.read()
+    except OSError:
+        return False
+    lines = []
+    for raw in text.splitlines():
+        match = BRINGUP_LINE.match(raw)
+        if not match:
+            continue		# a line that goes on over two, or the first, cut by the seek
+        try:
+            at = time.mktime(time.strptime(match.group(1), '%Y-%m-%dT%H:%M:%S'))
+        except (ValueError, OverflowError):
+            continue
+        if at <= buffer_at:
+            lines.append((at, match.group(2)))
+    if not lines:
+        return False
+    end, last = lines[-1]
+    ready = BRINGUP_READY.match(last)
+    if not ready or buffer_at - end > BRINGUP_TO_SYSLOG:
+        return False
+    start = end - int(ready.group(1)) - 1
+    return any(at >= start and BRINGUP_RETAKE in line for at, line in lines)
+
+
 def from_logs(parts, cursor, first_run):
     problems = []
     tags = {}
     events = {}         # (part, program) -> the problem its last line went into
     duplicates = {}     # port -> when the owner's network last gave it a duplicate address
+    buffer_at = None    # when syslog-ng wrote the last boot's message buffer seen in this pass
+    retaken = {}        # buffer_at -> taken_up_again_at_boot(buffer_at)
 
     def add(key, at, line, problem):
         last = events.get(key)
@@ -1166,11 +1226,20 @@ def from_logs(parts, cursor, first_run):
             if program == 'kernel':
                 inner = KERNEL_TEXT.match(message)
                 level, text = inner.group(1), inner.group(2).strip()
+                if text == BOOT_MARK:
+                    buffer_at = at
+                    continue
                 for part in parts:
                     if part['kernel'] is None or not part['kernel'].search(text):
                         continue
                     if owners_network(text, at, duplicates):
                         break
+                    if TAKEN_AS_GONE.match(text) and buffer_at is not None and \
+                            0 <= at - buffer_at <= BUFFER_SECONDS:
+                        if buffer_at not in retaken:
+                            retaken[buffer_at] = taken_up_again_at_boot(buffer_at)
+                        if retaken[buffer_at]:
+                            break
                     if (level is not None and int(level) & 7 <= 3) or \
                             DRIVER_TROUBLE.search(LINK_LOST.sub('', NONE_COUNTED.sub('', text))):
                         line_text = '%s kernel: %s' % (stamp, text)
