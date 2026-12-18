@@ -1,3 +1,4 @@
+<!-- reviewed: 2026-12-18 -->
 # A panic's record on XGS 3300 and XGS 136: watchdog, VGA console and debugger script, 2026-11-05
 
 Asked: why the host stops of [988](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/988) and

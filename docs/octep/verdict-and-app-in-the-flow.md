@@ -1,3 +1,4 @@
+<!-- reviewed: 2026-12-18 -->
 <!--
 SPDX-License-Identifier: BSD-2-Clause
 Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
@@ -19,8 +20,14 @@ Both drivers ask pf for a connection's state when the coprocessor punts its firs
 in their own record of the connection. What they copy is the addressing and the TCP tracking - the
 direction, the timeout, both halves' states and sequence windows, the interface, both of pf's keys and
 the translation between them (`struct octep_pf_state`, `contrib/octep/octep.h`), and on the ARMADA
-whether the rule is sloppy. **Neither copies pf's tag (`pf_kstate.tag`), its rule, or anything of the
-Intrusion Detection's.**
+whether the rule is sloppy. ~~**Neither copies pf's tag (`pf_kstate.tag`), its rule, or anything of the
+Intrusion Detection's.**~~ Since 2026-11-15 ([1174](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1174), "a rule's tag kept out of hardware") both copy pf's
+tag into that copy - the state's own and every tag on the connection's states, two at most
+(`tag` and `tags` in `struct octep_pf_state`, `contrib/octep/octep.h`, and in `struct npuep_pf_state`,
+`contrib/npuep/npuflow.h`) - to keep a connection whose rule set the tag named in XGS: Settings
+(`dp.flow_tag`, `flow.tag`) with the host. **Neither keeps the tag in its record of the connection
+afterwards, and neither copies pf's rule or anything of the Intrusion Detection's.** (Read against the
+tree on 2026-12-18.)
 
 What the coprocessor's own connection entry can hold, as far as it has been read:
 
@@ -43,13 +50,14 @@ The application and the tag are kept with the host's record of the connection, n
 nothing on the coprocessor would act on them, and what acts - the drop cut, the block lists, a page -
 runs on the host.
 
-1. **octep** (`octep_pf.c`, `octep.h`): `struct octep_pf_state` gains `uint16_t tag`, copied in
-   `octep_pf_copy` from `s->tag` beside `s->direction` - under the same state lock, for the same state.
+1. **octep** (`octep_pf.c`, `octep.h`): ~~`struct octep_pf_state` gains `uint16_t tag`, copied in
+   `octep_pf_copy` from `s->tag` beside `s->direction` - under the same state lock, for the same state.~~
+   `struct octep_pf_state` has carried the tag since 2026-11-15 (above); what is left is to keep it.
    The connection's record (`struct octep_conn`, beside `dropped` and `ips`) gains `uint16_t pf_tag`
    and `uint16_t app`, both 0 when unknown. `dp.flow_table` prints `tag N` (pf's tag name is not in
    the kernel's state; `pfctl -s Tags` names it, so the number is enough) and `app N`.
-2. **npuep** (`npupf.c`, `npuflow.h`): the same two fields in its state copy (`struct npuep_pf_state`)
-   and its flow record, the same words in `flow.flows`.
+2. **npuep** (`npupf.c`, `npuflow.h`): the same two fields in ~~its state copy (`struct npuep_pf_state`)
+   and~~ its flow record - its state copy has the tag since 2026-11-15 - the same words in `flow.flows`.
 3. **Both**: a sysctl to set the application on a connection in place, `dp.flow_app` / `flow.app`,
    written `"<index> <revision> <app>"` as `dp.flow_verdict` is - so the revision guards against a slot
    reused by another connection. The application is Suricata's `app_proto` (eve `flow` and `alert`
