@@ -102,7 +102,7 @@ def run(argv, timeout=90, why=False, code=False):
         return (said + (None,) if code else said) if why else ''
     if not why:
         return out.stdout
-    lines = [l.strip() for l in out.stderr.splitlines() if l.strip()]
+    lines = [line.strip() for line in out.stderr.splitlines() if line.strip()]
     said = (out.stdout, lines[-1] if lines else '')
     return said + (out.returncode,) if code else said
 
