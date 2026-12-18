@@ -156,6 +156,12 @@ with open(out, "wb") as f:
 sys.exit(0 if want in buf else 4 if boot.search(buf) else 1)
 ' "${dev}" "$1" "${got}" "${WAITING}" "$2" > /dev/null 2>&1
 	rc=$?
+	# lockf's 75 (the console held past 5 s) or anything else: not read, as 1 says, and said so
+	case ${rc} in
+	0|4)	;;
+	75)	log "its console was held by another reader for 5s and not read"; rc=1 ;;
+	*)	rc=1 ;;
+	esac
 	/usr/local/bin/python3 ${XGS}/console_log.py keep "${got}" "${0##*/}" > /dev/null 2>&1
 	rm -f "${got}"
 	return ${rc}
@@ -419,8 +425,8 @@ if ! scn ${S}.rpc.state | grep -q 'reconfig_done 1'; then
 		sleep 1
 		# The barmap appears late and nothing re-reads it, so rescan before every attempt.
 		sc ${S}.rescan=1
-		# No magic in the readiness register: BAR2 is not asked for anything (see retake). Long
-		# without it is a reset.
+		# Not ready - in every boot measured, no magic in the readiness register: BAR2 is not asked
+		# for anything (see retake). Long without it, the coprocessor is taken as gone, reset or not.
 		if [ "$(scn ${S}.ready)" != "1" ]; then
 			u=$((${u:-0} + 1))
 			[ "${u}" -eq 1 ] && log "its readiness register has no magic ${i}s into the wait; BAR2 is left alone until it has"
