@@ -266,13 +266,20 @@ npuips_input(if_t ifp, struct mbuf *m)
  * oxips0 itself: an Ethernet interface with no address of its own. What the stack would send through
  * it is dropped - nothing on this host has anything to say to the inspector's function but the frames
  * handed back above.
+ *
+ * The stack calls if_init with the interface's softc, not with the interface: ether_ioctl does so for
+ * every address given to it (SIOCSIFADDR). oxips0 has no softc, so the interface is the one this file
+ * made. Taken for the interface, that NULL had if_setdrvflagbits read the flags at 0x74 to change
+ * them, a read through a null pointer that faulted, and an address given to oxips0 stopped the kernel
+ * (#1334).
  */
 static void
-npuips_if_init(void *arg)
+npuips_if_init(void *arg __unused)
 {
-	if_t ifp = arg;
+	if_t ifp = npuips_ifp;
 
-	if_setdrvflagbits(ifp, IFF_DRV_RUNNING, IFF_DRV_OACTIVE);
+	if (ifp != NULL)
+		if_setdrvflagbits(ifp, IFF_DRV_RUNNING, IFF_DRV_OACTIVE);
 }
 
 static int

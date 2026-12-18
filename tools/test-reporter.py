@@ -1540,6 +1540,71 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(reset[0]['id'], self.reporter.fingerprint(
             'os-xgs-npu', 'unexpected-reset', 'unexpected reset panic'))
 
+    def test_a_panic_without_a_dump_keeps_its_backtrace_from_the_top(self):
+        # #1334: an XGS 107w's restart was reported with the buffer's last ten lines, which began two
+        # frames below the function that faulted, and cut to 30 lines from the front, which took the
+        # trap's first lines and what the kernel said before it
+        before = ['npuep0: giu: an ordinary line %d' % i for i in range(14)]
+        before.append('npuep0: giu: the last line before the trap')
+        trap = ['Fatal trap 12: page fault while in kernel mode',
+                'cpuid = 1; apic id = 11',
+                'fault virtual address\t= 0x74',
+                'fault code\t\t= supervisor read data, page not present',
+                'instruction pointer\t= 0x20:0xffffffff80000c06',
+                'stack pointer\t        = 0x28:0xfffffe0000000a00',
+                'frame pointer\t        = 0x28:0xfffffe0000000a00',
+                'current process\t\t= 0 (netlink_socket)',
+                'rdi: 0000000000000000 rsi: 0000000000000040 rdx: 00000000fffffbff',
+                'npuep0: nwa: PortF1 multicast opened',
+                'trap number\t\t= 12',
+                'panic: page fault']
+        trace = ['cpuid = 1', 'time = 1765793940', 'KDB: stack backtrace:'] + [
+            '%s() at %s+0x%x/frame 0xfffffe0000000%03x' % (f, f, 6 + i, 0xa00 + i) for i, f in enumerate((
+                'db_trace_self_wrapper', 'vpanic', 'panic', 'trap_fatal', 'trap_pfault', 'calltrap'))] + [
+            '--- trap 0xc, rip = 0xffffffff80000c06, rsp = 0xfffffe0000000a00, rbp = 0xfffffe0000000a00 ---'] + [
+            '%s() at %s+0x%x/frame 0xfffffe0000000%03x' % (f, f, 0x10 + i, 0xb00 + i) for i, f in enumerate((
+                'if_setdrvflagbits', 'ether_ioctl', 'in_control_ioctl', 'rtnl_handle_addr',
+                'rtnl_handle_message', 'nl_taskqueue_handler', 'taskqueue_run_locked',
+                'taskqueue_thread_loop', 'fork_exit', 'fork_trampoline'))] + [
+            '--- trap 0xc, rip = 0x800000c8a, rsp = 0x800000f48, rbp = 0x800000f60 ---',
+            'KDB: enter: panic']
+        self.machine.dmesg = ('---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n'
+                              + '\n'.join(before + trap + trace) + '\n'
+                              '---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n')
+        self.reporter.save('boots.json', {'last_boot': BOOT - 3600})
+        self.reporter.collect(at_boot=True)
+        reset = [e for e in self.reporter.entries().values() if e['kind'] == 'unexpected-reset']
+        self.assertEqual(len(reset), 1)
+        lines = reset[0]['evidence']
+        self.assertGreater(len(lines), self.reporter.EVIDENCE_LINES)
+        for wanted in ('npuep0: giu: the last line before the trap',
+                       'Fatal trap 12: page fault while in kernel mode', 'fault virtual address\t= 0x74',
+                       'panic: page fault', 'KDB: stack backtrace:',
+                       'if_setdrvflagbits() at if_setdrvflagbits+0x10/frame 0xfffffe0000000b00',
+                       'ether_ioctl() at ether_ioctl+0x11/frame 0xfffffe0000000b01',
+                       'in_control_ioctl() at in_control_ioctl+0x12/frame 0xfffffe0000000b02'):
+            self.assertIn('kernel: ' + wanted, lines)
+        # the backtrace once, not again as the buffer's last lines
+        self.assertEqual(sum('fork_exit()' in line for line in lines), 1)
+        # twenty frames at most after the heading, counted as frames: the lines between them are kept
+        # and not counted, and the buffer's uptime before each line is no other line
+        longer = self.reporter.msgbuf_evidence(trap + ['[11178] KDB: stack backtrace:'] + [
+            '[11178] frame%d() at frame%d+0x1' % (i, i) if i % 5 else '[11178] --- trap 0xc, rip = 0x%x ---' % i
+            for i in range(50)], tail=10)
+        kept = longer[len(trap):]
+        self.assertEqual(kept[0], '[11178] KDB: stack backtrace:')
+        self.assertEqual(sum('() at ' in line for line in kept), 20)
+        self.assertEqual(kept[-1], '[11178] frame24() at frame24+0x1')
+        self.assertIn('[11178] --- trap 0xc, rip = 0x5 ---', kept)
+        # and the backtrace ends where its lines end: "KDB: enter: panic" and what follows are not in it
+        self.assertEqual(self.reporter.msgbuf_evidence(trap + trace + ['Uptime: 3h6m17s'], tail=10)[-1],
+                         '--- trap 0xc, rip = 0x800000c8a, rsp = 0x800000f48, rbp = 0x800000f60 ---')
+        # and with no backtrace in the buffer, its last lines as before
+        self.assertEqual(self.reporter.msgbuf_evidence(trap + ['cpuid = 1', 'a', 'b'], tail=2)[-2:],
+                         ['a', 'b'])
+        # nor with tail=0, a dump whose ddb.txt has the backtrace
+        self.assertEqual(self.reporter.msgbuf_evidence(trap + trace, tail=0)[-1], 'panic: page fault')
+
     def test_a_panic_whose_dump_was_saved_is_one_problem(self):
         # 2026-11-03 and 11-05, the XGS 136: rc's savecore saved each panic's dump before the reporter
         # looked, so savecore -C found none, and the restart was filed as well - "No crash dump was

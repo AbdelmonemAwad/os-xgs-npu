@@ -11559,9 +11559,15 @@ octep_dp_ips_rx(struct octep_softc *sc, const uint8_t *b, uint32_t flen, uint32_
 static void
 octep_ips_if_init(void *arg)
 {
-	if_t ifp = arg;
+	/*
+	 * The softc, as the stack calls if_init with it (ether_ioctl, for every address given to oxips0),
+	 * not the interface: taken for the interface, it had the flags written into the softc itself
+	 * (#1334).
+	 */
+	struct octep_softc *sc = arg;
 
-	if_setdrvflagbits(ifp, IFF_DRV_RUNNING, IFF_DRV_OACTIVE);
+	if (sc != NULL && sc->dp_ips_ifp != NULL)
+		if_setdrvflagbits(sc->dp_ips_ifp, IFF_DRV_RUNNING, IFF_DRV_OACTIVE);
 }
 
 static int

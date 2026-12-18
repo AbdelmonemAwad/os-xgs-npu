@@ -1846,14 +1846,27 @@ GENERIC_FRAMES = re.compile(r'^(?:kdb_\w+|vpanic|panic|trap|trap_\w+|calltrap|db
 # A frame of the coprocessor's drivers: octep, and the npuep module's parts - npurpc, npuflow, npupf,
 # npugiu, npunwa, npunhop - which a match on "npuep" alone missed (#468).
 DRIVER_FRAME = re.compile(r'\b(?:octep|npu(?:ep|rpc|flow|pf|giu|nwa|nhop|mgmt|ctl)|mvmgmt)\w*\(\) at ')
+# A backtrace's lines in the message buffer, each with the uptime the kernel puts before it there
+# ("[11178] "): a frame, as ddb.txt's are told (from_crash), and what ddb writes between frames - the
+# trap or system call they crossed ("--- trap 0xc, rip = ...") and, on arm64, a frame's own registers
+# on the lines under it.
+BACKTRACE_FRAME = re.compile(r'^(?:\[\d+\] )?\S+\(\) at ')
+BACKTRACE_BETWEEN = re.compile(r'^(?:\[\d+\] )?(?:--- |\s)')
 
 
-def msgbuf_evidence(lines, before=10, block_max=40, tail=15):
+def msgbuf_evidence(lines, before=10, block_max=40, tail=15, frames=20):
     """The message buffer's lines worth a report: what the kernel logged just before the trap, the
     trap itself - its fault address, instruction pointer and process, up to the panic line - and the
     buffer's last lines, each once. The last lines alone are the end of the backtrace, which ddb.txt
     already has, and a page fault reported with them only could not say what faulted or what had
-    happened just before it (#755)."""
+    happened just before it (#755).
+
+    Where the trap is followed by the backtrace the panic wrote ("KDB: stack backtrace:"), it is that
+    backtrace from its heading, its first `frames` frames and the lines between them, in place of the
+    last lines: those began below the function that faulted and the one that called it, and a restart
+    without a dump was reported without either (#1334). `frames` counts frames as from_crash counts
+    ddb.txt's. A panic with no trap before it keeps the buffer's last lines, as before. With tail=0 -
+    a dump whose ddb.txt has the backtrace - neither."""
     trap = None
     for i, line in enumerate(lines):
         if re.search(r'Fatal trap \d+', line):
@@ -1866,6 +1879,19 @@ def msgbuf_evidence(lines, before=10, block_max=40, tail=15):
             end = i + 1
             break
     start = max(0, trap - before)
+    if tail:
+        for i in range(end, len(lines)):
+            if 'KDB: stack backtrace:' in lines[i]:
+                trace, taken = [lines[i]], 0
+                for line in lines[i + 1:]:
+                    if not BACKTRACE_FRAME.match(line) and not BACKTRACE_BETWEEN.match(line):
+                        break
+                    trace.append(line)
+                    if BACKTRACE_FRAME.match(line):
+                        taken += 1
+                        if taken == frames:
+                            break
+                return lines[start:end] + trace
     return lines[start:end] + lines[max(end, len(lines) - tail):]
 
 
@@ -2280,6 +2306,10 @@ def from_reset():
             said = (' The host\'s chipset recorded the reset as: %s (FCH S5_RESET_STATUS %s).' % (
                 '; '.join(str(b.get('reason')) for b in bits), reason.get('value'))
                 if bits else ' The host\'s chipset recorded no cause for the reset (FCH S5_RESET_STATUS 0).')
+        evidence = ((['reset reason: ' + reason.get('value', '') + ' - ' + '; '.join(
+            'bit %s: %s' % (b.get('bit'), b.get('reason')) for b in reason.get('bits', []))]
+            if reason else []) + last_lines_before(boot, previous)
+            + ['kernel: ' + line for line in msgbuf_evidence(prior, tail=10)])
         problems.append({
             'part': 'os-xgs-npu', 'kind': 'unexpected-reset', 'at': boot, 'occurrence': True,
             'title': ('the appliance panicked while it shut down' if orderly else
@@ -2287,10 +2317,12 @@ def from_reset():
             'summary': ('The boot that started at %s began an orderly shutdown and did not finish it. %s%s'
                         if orderly else 'The boot that started at %s ended without an orderly shutdown. %s%s') % (
                 iso(previous), why, said),
-            'evidence': ((['reset reason: ' + reason.get('value', '') + ' - ' + '; '.join(
-                'bit %s: %s' % (b.get('bit'), b.get('reason')) for b in reason.get('bits', []))]
-                if reason else []) + last_lines_before(boot, previous)
-                + ['kernel: ' + line for line in msgbuf_evidence(prior, tail=10)]),
+            'evidence': evidence,
+            # A panic's lines whole: cut to the usual 30 from the front, #1334 kept the backtrace's end
+            # and lost its reset reason, the system log's last lines and what the kernel said before the
+            # trap. At most 1 + 20 + 50 + 1 + 20 frames and the lines between them; a dump's are kept to
+            # CRASH_EVIDENCE_LINES instead (from_crash).
+            'evidence_lines': len(evidence) if panicked else EVIDENCE_LINES,
             'signature': 'unexpected reset ' + ('panic in shutdown' if orderly else 'dump' if dumped else
                                                 'panic' if panicked else 'warm' if kept else 'cold')
                          + (' bits ' + ','.join(named) if named else ''),
