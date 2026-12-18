@@ -34,8 +34,10 @@ of them is checked on real appliances before it is written down:
 The code is under the BSD-2-Clause licence. Anyone may use it, study it, change it and redistribute
 it, in source or in binary form, for any purpose, as long as:
 
-- every copy of the source, and every port, translation or rewrite made from it, keeps the copyright
-  notice, the licence's two conditions and its disclaimer;
+- every copy of the source, and every work made from it or from any part of it - a port, a
+  translation, a rewording or a rewrite, and anything an automated system produces with it as its
+  input - keeps the copyright notice and the origin lines under it, the licence's two conditions and
+  its disclaimer;
 - every binary built from it reproduces the same notice, conditions and disclaimer in its
   documentation or other materials.
 

@@ -41,8 +41,10 @@ comprueba en equipos reales antes de ponerlo por escrito:
 El código está bajo la licencia BSD-2-Clause. Cualquiera puede usarlo, estudiarlo, modificarlo y
 redistribuirlo, en código fuente o en forma binaria, para cualquier fin, siempre que:
 
-- toda copia del código fuente, y todo port, traducción o reescritura hecha a partir de él, conserve
-  el aviso de copyright, las dos condiciones de la licencia y su descargo de responsabilidad;
+- toda copia del código fuente, y toda obra hecha a partir de él o de cualquier parte de él - un
+  port, una traducción, una reformulación o una reescritura, y todo lo que un sistema automatizado
+  produzca con él como entrada -, conserve el aviso de copyright y las líneas de origen bajo él, las
+  dos condiciones de la licencia y su descargo de responsabilidad;
 - todo binario compilado a partir de él reproduzca el mismo aviso, las mismas condiciones y el mismo
   descargo de responsabilidad en su documentación o en otros materiales.
 
