@@ -100,7 +100,7 @@ jobs:
           echo "tag=modules-$(date -u +%Y%m%dT%H%M%SZ)" >> "$GITHUB_OUTPUT"
           python3 tools/kernel-modules.py plan --library library/modules.json --out plan.json \
             --sources release --release "${RELEASE}" ${REBUILD}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: plan
           path: plan.json
@@ -187,7 +187,7 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ matrix.archive }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.archive }}
           path: ${{ matrix.archive }}
@@ -200,7 +200,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
       - name: Write the list and put the new library up, a draft
