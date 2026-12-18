@@ -619,6 +619,21 @@ install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/90-xgs-report" "${DESTDIR}${PR
 # for the report of a restart without a shutdown (scripts/xgs/reset_reason.py, #454).
 install -m 0755 "${SRC}/src/opnsense/scripts/xgs/reset_reason.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/reset_reason.py"
 install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/06-xgs-reset-reason" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/06-xgs-reset-reason"
+# The boot screen (docs/boot-screen.md): each stage of a boot drawn on the console as one line with
+# its bar and its PASS or FAIL, and every line of the boot kept in its record, which XGS: Boot Records
+# shows. The script, the helper that rc's two pairs of lines call, the start hook that puts those
+# lines back after an update of OPNsense has taken them away, and the page's two controllers. The
+# lines in rc, the loader's setting and the boot menu's entry are put in place now on this machine,
+# and by the start hook at the first boot of any other; the screen shows from the next boot on.
+install -m 0755 "${SRC}/src/opnsense/scripts/xgs/bootscreen.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/bootscreen.py"
+install -m 0755 "${SRC}/src/etc/rc.xgs-bootscreen" "${DESTDIR}${PREFIX}/etc/rc.xgs-bootscreen"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/95-xgs-bootscreen" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/95-xgs-bootscreen"
+install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/BootController.php" \
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/BootController.php"
+install -m 0644 "${SRC}/src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/BootController.php" \
+    "${DESTDIR}${PREFIX}/opnsense/mvc/app/controllers/OPNsense/XGS/Api/BootController.php"
+on_this_machine "the boot screen's lines in rc, its loader setting and its boot menu entry (bootscreen.py ensure)" &&
+    /usr/local/bin/python3 -I "${PREFIX}/opnsense/scripts/xgs/bootscreen.py" ensure > /dev/null 2>&1 9>&- || true
 # What the modules in the cages are, told to the driver at every boot, so their ports report the
 # module's medium (scripts/xgs/transceivers.py apply, then collect; #533).
 install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/64-xgs-transceivers" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/64-xgs-transceivers"

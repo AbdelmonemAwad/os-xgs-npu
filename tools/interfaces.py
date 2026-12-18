@@ -87,6 +87,7 @@ FILE_RULES = [
     ('src/etc/rc.syshook.d/stop/*', '/usr/local/etc/rc.syshook.d/stop/', 'OPNsense, at every shutdown and reboot'),
     ('src/etc/rc.syshook.d/carp/*', '/usr/local/etc/rc.syshook.d/carp/', 'OPNsense, at every CARP state change'),
     ('src/etc/rc.syshook.d/upgrade/*', '/usr/local/etc/rc.syshook.d/upgrade/', "OPNsense's major upgrade, before the new kernel boots"),
+    ('src/etc/rc.xgs-bootscreen', '/usr/local/etc/', "/usr/local/etc/rc, through the lines bootscreen.py ensure puts in it, at every boot"),
     ('src/etc/cron.d/*', '/usr/local/etc/cron.d/', 'cron(8)'),
     ('src/etc/devd/*', '/usr/local/etc/devd/', 'devd(8)'),
     ('src/etc/newsyslog.conf.d/*', '/usr/local/etc/newsyslog.conf.d/', 'newsyslog(8)'),
@@ -234,7 +235,9 @@ def post_only(body):
     m = re.search(r'if\s*\(\s*!\s*\$this->request->isPost\(\)[^{]*\{', body)
     if m:
         block = php_body(body, m.end() - 1)
+        # a failure returned as it is, or through a helper of the controller's own that returns one
         if (re.search(r"return\s*\[[^\]]*(?:'failed'|'error'|=>\s*false)", block)
+                or re.search(r'return\s+\$this->refused\(', block)
                 or (re.search(r'return \$result;', block)
                     and re.match(r"\s*\$result\s*=\s*\[\s*'result'\s*=>\s*'failed'", body))):
             return 'POST'
@@ -309,11 +312,12 @@ def controllers():
             doc, name, params = m.group(1), m.group(2), m.group(3)
             body = php_body(text, m.end() - 1)
             takes = []
-            for pm in re.finditer(r'\$(\w+)\s*=\s*null', params):
+            for pm in re.finditer(r"\$(\w+)\s*=\s*(?:null|'')", params):
                 takes.append('`/{%s}`' % pm.group(1))
             posted = []
             model = re.search(r"\$internalModelName\s*=\s*'(\w+)'", text)
-            for pm in re.finditer(r"getPost\(\s*(?:'(\w+)'|static::\$internalModelName)", body):
+            # getPost('x'), or a helper of the controller's own that reads one (BootController's word('x', ...))
+            for pm in re.finditer(r"(?:getPost|\$this->word)\(\s*(?:'(\w+)'|static::\$internalModelName)", body):
                 p = pm.group(1) or (model.group(1) if model else 'model')
                 if p not in posted:
                     posted.append(p)

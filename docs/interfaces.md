@@ -15,7 +15,7 @@ security of these interfaces rests on is [assurance-case.md](assurance-case.md).
 
 ## The web API
 
-56 endpoints in 12 controllers, each at `/api/xgs/<controller>/<endpoint>` on the firewall's web GUI,
+62 endpoints in 13 controllers, each at `/api/xgs/<controller>/<endpoint>` on the firewall's web GUI,
 called as every OPNsense API call is - with an API key and secret, or from a page of a logged-in
 user - and allowed only to a user who holds a privilege that grants it (the controller's line, from
 [ACL.xml](../src/opnsense/mvc/app/models/OPNsense/XGS/ACL/ACL.xml)). Every answer is JSON.
@@ -24,6 +24,21 @@ user - and allowed only to a user who holds a privilege that grants it (the cont
 only, and answers any method the same; **GET or POST** - a POST does more than a GET, as its text says.
 *Takes*: the fields of a POST, or `/{id}` for a value after the endpoint in the address.
 *Runs*: the configd action behind it ([below](#configd-actions)); `…` is a value the request supplies.
+
+### `/api/xgs/boot/`
+
+XGS: Boot Records' requests, each handed to scripts/xgs/bootscreen.py through configd. [BootController.php](../src/opnsense/mvc/app/controllers/OPNsense/XGS/Api/BootController.php).
+
+Granted by the privilege "XGS: Boot Records".
+
+| endpoint | method | takes | runs | what it does |
+|:---|:---|:---|:---|:---|
+| `list` | GET |  | `xgs boot list` | The boots recorded, newest first, with this boot's and the settings, for the page's cards and table. |
+| `show` | GET | `/{id}`, `/{part}` | `xgs boot show` | One boot's record: its stages, or one of its parts (console, kernel, bootlog, dmesg, timed). |
+| `export` | POST | `id`, `kind` | `xgs boot export` | One boot's record as text, JSON or HTML, cleaned as the problem reports are, for a download. |
+| `keep` | POST | `id`, `on` | `xgs boot keep` | Keep a boot's record past the limits, or let it go with the others (on or off). |
+| `delete` | POST | `id` | `xgs boot delete` | Delete a boot's record; this boot's own is refused by bootscreen.py. |
+| `settings` | GET or POST | `settings` | `xgs boot settings` | The settings read (GET), or written (POST): how a boot is shown, how many are kept and for how long. |
 
 ### `/api/xgs/certimport/`
 
@@ -191,7 +206,7 @@ Granted by the privilege "XGS: Updates".
 
 ## configd actions
 
-42 actions, from [actions_xgs.conf](../src/opnsense/service/conf/actions.d/actions_xgs.conf). configd runs them as root for the web API, the boot hooks and the cron
+48 actions, from [actions_xgs.conf](../src/opnsense/service/conf/actions.d/actions_xgs.conf). configd runs them as root for the web API, the boot hooks and the cron
 jobs, and a root shell can run any of them: `configctl xgs status`. configd reads a dot in a
 section's name as a level, so `[update.status]` is `configctl xgs update status`. *Parameters*
 `%s` take the words after the action, in order; *used by* names the endpoints that run it.
@@ -240,6 +255,12 @@ section's name as a level, so `[update.status]` is `configctl xgs update status`
 | `xgs coprocessor ping` | `%s %s` | Have the coprocessor send a ping, over the management link, and report what it printed | `/bin/sh` [`mgmt-link.sh`](../src/opnsense/scripts/npuctl/mgmt-link.sh) `ping` | `ping/ping` |
 | `xgs fpcounters show` |  | Report the coprocessor's fast-path counters that are not zero, named for its software, as JSON | [`fpcounters.py`](../src/opnsense/scripts/xgs/fpcounters.py) `show` | `status/fastpath` |
 | `xgs fpcounters clear` |  | Zero the coprocessor's fast-path counters, then report the ones not zero, as JSON | [`fpcounters.py`](../src/opnsense/scripts/xgs/fpcounters.py) `clear` | `offload/fpclear` |
+| `xgs boot list` |  | The boot records, the boot screen's settings and whether its lines are in place, as JSON | [`bootscreen.py`](../src/opnsense/scripts/xgs/bootscreen.py) `list` | `boot/list` |
+| `xgs boot show` | `%s %s` | One boot record's stages, or one of its files, as JSON | [`bootscreen.py`](../src/opnsense/scripts/xgs/bootscreen.py) `show` | `boot/show` |
+| `xgs boot export` | `%s %s` | One boot record as text, JSON or HTML, cleaned as the problem reports are | [`bootscreen.py`](../src/opnsense/scripts/xgs/bootscreen.py) `export` | `boot/export` |
+| `xgs boot keep` | `%s %s` | A boot record kept until it is deleted, or let go with the others | [`bootscreen.py`](../src/opnsense/scripts/xgs/bootscreen.py) `keep` | `boot/keep` |
+| `xgs boot delete` | `%s` | A boot record deleted | [`bootscreen.py`](../src/opnsense/scripts/xgs/bootscreen.py) `delete` | `boot/delete` |
+| `xgs boot settings` | `%s` | The boot screen's lasting choices, read, or written from base64 JSON | [`bootscreen.py`](../src/opnsense/scripts/xgs/bootscreen.py) `settings` | `boot/settings` |
 
 ## Sysctls
 
@@ -1396,6 +1417,7 @@ the variables it reads, where it reads any.
 | [`scripts/xgs/apply.php`](../src/opnsense/scripts/xgs/apply.php) | Apply the coprocessor's settings page: each setting where it takes effect, and a JSON report. | `apply.php` - apply what config.xml holds, print {"applied", "reboot", "message", "steps"} |  | configd `xgs apply` |
 | [`scripts/xgs/assign.php`](../src/opnsense/scripts/xgs/assign.php) | The front ports assigned by the names on the chassis - docs/octep/interface-assignment.md. | `assign.php --plan` - what would be done, port by port; writes nothing<br>`assign.php --check` - exit 0 when there is something to do, 2 when the front ports were set up already, 3 when there are no front ports yet, 1 on a board it does not know<br>`assign.php --apply` - back config.xml up, assign, and say what was written |  |  |
 | [`scripts/xgs/board.sh`](../src/opnsense/scripts/xgs/board.sh) | Which Sophos XGS board this is, read positively from the board's own assembly record. |  | `XGS_PLANAR_SERIAL`, `XGS_SYSTEM_VERSION`, `XGS_SYSTEM_PRODUCT` | boot hook early/06-npuctl, boot hook start/70-xgs-statusled, pkg post-install |
+| [`scripts/xgs/bootscreen.py`](../src/opnsense/scripts/xgs/bootscreen.py) | The boot screen and its boot records (docs/boot-screen.md): the boot's lines are kept off the console and each stage shows as one line with a bar and its PASS or FAIL; every line is kept in a record of the boot, which XGS: Boot Records shows. | `bootscreen.py begin RCPID` - from rc.xgs-bootscreen once /var is set up: this boot's record made, the screen started; prints the file rc writes into<br>`bootscreen.py render DIR PID` - the screen itself, on the console, until rc says the end<br>`bootscreen.py end` - from rc.xgs-bootscreen before the banner: the screen's summary, the record completed, the old records let go<br>`bootscreen.py ensure [ROOT]` - rc's lines, the loader's setting and the boot menu's entry put in place where they are missing (install.sh, and each boot)<br>`bootscreen.py remove [ROOT]` - all of them taken out again (uninstall.sh)<br>`bootscreen.py list` - the records, newest first<br>`bootscreen.py show ID [PART]` - one record: its stages, or one of its files (console, kernel, bootlog, dmesg, timed)<br>`bootscreen.py export ID KIND` - a record as text, json or html, cleaned as the problem reports are<br>`bootscreen.py keep ID on\|off` - a record kept until deleted, or let go with the others<br>`bootscreen.py delete ID` - a record deleted<br>`bootscreen.py settings [B64]` - the lasting choices read, or written from base64 JSON | `XGS_BOOT_RECORDS`, `XGS_BOOT_CONF` | configd `xgs boot list`, configd `xgs boot show`, configd `xgs boot export`, configd `xgs boot keep`, configd `xgs boot delete`, configd `xgs boot settings`, boot hook start/95-xgs-bootscreen |
 | [`scripts/xgs/bundle.py`](../src/opnsense/scripts/xgs/bundle.py) | A support bundle: what somebody helping with this appliance needs, cleaned, in one file. | `bundle.py` - write the bundle and print {"file", "size", "items", "data"} - data is the .tar.gz in base64, which the Problem Reports page hands to the browser to save |  | configd `xgs bundle` |
 | [`scripts/xgs/console-dev.sh`](../src/opnsense/scripts/xgs/console-dev.sh) | Which of the host's serial devices is the coprocessor's console: the UART at I/O port 0x3e8, found by that address among the kernel's devices - for everything here that talks to the console or reads it (npu-run.sh, npu-sysrq.sh, switch-jumbo.sh, console_log.py, npuctl/mgmt-link.sh). | `console-dev.sh` - the console's device, /dev/cuauN<br>`console-dev.sh -v` - the same, and on a second line how it was found<br>`console-dev.sh [-v] <address>` - the same for the UART at another of the four legacy COM ports' I/O addresses - 0x3f8, 0x2f8, 0x3e8 (the default), 0x2e8 - such as the front panel's at 0x2f8, which panel/panel.sh writes to | `KENV`, `DEVINFO`, `DMESG_BOOT`, `XGS_CONSOLE_DEVINFO` |  |
 | [`scripts/xgs/console_log.py`](../src/opnsense/scripts/xgs/console_log.py) | Everything the coprocessor prints on its console, kept in a file on the host - so a coprocessor that resets or fails leaves its last words where they can be read (discovery 27, #454). | `console_log.py start` - start the logger, detached<br>`console_log.py stop` - stop it<br>`console_log.py status` - one line: logging, or why not<br>`console_log.py run` - the logger itself, what start runs under daemon(8)<br>`console_log.py keep <file> <who>` - what a caller read on the console while it held it, put in LOG with a line saying so |  | boot hook start/68-xgs-console-log, boot hook stop/06-xgs-console-log |
@@ -1493,12 +1515,14 @@ pages, controllers and scripts are left out: nothing but the plugin reads them.
 | `/usr/local/etc/rc.syshook.d/start/72-xgs-npu-log` | [`72-xgs-npu-log`](../src/etc/rc.syshook.d/start/72-xgs-npu-log) | OPNsense, at the end of every boot |
 | `/usr/local/etc/rc.syshook.d/start/73-xgs-coprocessor` | [`73-xgs-coprocessor`](../src/etc/rc.syshook.d/start/73-xgs-coprocessor) | OPNsense, at the end of every boot |
 | `/usr/local/etc/rc.syshook.d/start/74-xgs-defaults` | [`74-xgs-defaults`](../src/etc/rc.syshook.d/start/74-xgs-defaults) | OPNsense, at the end of every boot |
+| `/usr/local/etc/rc.syshook.d/start/95-xgs-bootscreen` | [`95-xgs-bootscreen`](../src/etc/rc.syshook.d/start/95-xgs-bootscreen) | OPNsense, at the end of every boot |
 | `/usr/local/etc/rc.syshook.d/stop/06-xgs-console-log` | [`06-xgs-console-log`](../src/etc/rc.syshook.d/stop/06-xgs-console-log) | OPNsense, at every shutdown and reboot |
 | `/usr/local/etc/rc.syshook.d/stop/20-octep` | [`20-octep`](../src/etc/rc.syshook.d/stop/20-octep) | OPNsense, at every shutdown and reboot |
 | `/usr/local/etc/rc.syshook.d/stop/22-xgs-feeder` | [`22-xgs-feeder`](../src/etc/rc.syshook.d/stop/22-xgs-feeder) | OPNsense, at every shutdown and reboot |
 | `/usr/local/etc/rc.syshook.d/stop/23-xgs-watchdog` | [`23-xgs-watchdog`](../src/etc/rc.syshook.d/stop/23-xgs-watchdog) | OPNsense, at every shutdown and reboot |
 | `/usr/local/etc/rc.syshook.d/stop/90-xgs-report` | [`90-xgs-report`](../src/etc/rc.syshook.d/stop/90-xgs-report) | OPNsense, at every shutdown and reboot |
 | `/usr/local/etc/rc.syshook.d/upgrade/20-octep` | [`20-octep`](../src/etc/rc.syshook.d/upgrade/20-octep) | OPNsense's major upgrade, before the new kernel boots |
+| `/usr/local/etc/rc.xgs-bootscreen` | [`rc.xgs-bootscreen`](../src/etc/rc.xgs-bootscreen) | /usr/local/etc/rc, through the lines bootscreen.py ensure puts in it, at every boot |
 | `/usr/local/etc/syslog-ng.conf.d/xgs-coprocessor.conf` | [`xgs-coprocessor.conf`](../src/etc/syslog-ng.conf.d/xgs-coprocessor.conf) | syslog-ng |
 | `/usr/local/opnsense/mvc/app/library/OPNsense/Auth/TacacsPlus.php` | [`TacacsPlus.php`](../src/opnsense/mvc/app/library/OPNsense/Auth/TacacsPlus.php) | OPNsense's authentication (System: Access: Servers) |
 | `/usr/local/opnsense/mvc/app/library/OPNsense/System/Status/XGSReporterStatus.php` | [`XGSReporterStatus.php`](../src/opnsense/mvc/app/library/OPNsense/System/Status/XGSReporterStatus.php) | OPNsense's system status, the notices in the header |

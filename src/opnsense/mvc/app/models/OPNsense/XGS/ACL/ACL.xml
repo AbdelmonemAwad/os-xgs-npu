@@ -165,4 +165,17 @@
             <pattern>api/xgs/reports/*</pattern>
         </patterns>
     </page-xgs-reports>
+    <page-xgs-boot>
+        <name>XGS: Boot Records</name>
+        <!--
+            Its own tag: it reads each boot's lines, keeps or deletes their records and sets how the
+            next boots are shown on the console, which none of the other pages does. Its controller
+            hands every request to scripts/xgs/bootscreen.py and nothing else.
+        -->
+        <description>Allow reading, downloading, keeping and deleting the boot records and choosing how boots are shown</description>
+        <patterns>
+            <pattern>ui/xgs/boot</pattern>
+            <pattern>api/xgs/boot/*</pattern>
+        </patterns>
+    </page-xgs-boot>
 </acl>
