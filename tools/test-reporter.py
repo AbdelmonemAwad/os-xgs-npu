@@ -301,6 +301,13 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(self.reporter.msgbuf_evidence(['a', 'b', 'c'], tail=2), ['b', 'c'])
         self.assertEqual(self.reporter.msgbuf_evidence(['a', 'b'], tail=0), [])
 
+    def test_a_kernel_panic_without_a_trap_keeps_its_backtrace(self):
+        lines = ['panic: lock "foo" already initialized', 'cpuid = 0',
+                 'KDB: stack backtrace:', 'caller() at caller+0x1', 'panic() at panic+0x2',
+                 'last tail line']
+        evidence = self.reporter.msgbuf_evidence(lines, tail=2)
+        self.assertEqual(evidence[:4], lines[:4])
+
     # ---------------------------------------------------------------------------------- cleaning
 
     def test_scrubber_takes_out_what_names_the_machine(self):
