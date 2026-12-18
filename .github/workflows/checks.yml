@@ -164,6 +164,12 @@ jobs:
       - name: The reporter on the appliance
         run: python3 tools/test-reporter.py
 
+      # The boot screen off the appliance: a boot's stages read from the lines the XGS 3300 and the
+      # XGS 136 write, the two families as models.py names them, rc's lines put in and taken out, the
+      # settings held to their bounds, and a record downloaded cleaned. tools/test-bootscreen.py.
+      - name: The boot screen and its records
+        run: python3 tools/test-bootscreen.py
+
       # The front ports' counters kept at each look, for the last hour and the boot before, and a port
       # with its link and an address that receives nothing for ten minutes while it sends reported with
       # them (#1238); no address kept. A made-up XGS 136's ifconfig, netstat, sysctl and kenv.
