@@ -150,8 +150,8 @@ class NoSources(StandIns):
     def test_with_the_module_built_for_this_kernel_it_keeps_it_and_arms_nothing(self):
         """A rebuild of a module already stamped for /boot/kernel, with no sources: the module in place
         loads at the next boot, so the next boot is not sent to kernel.old - though a .prev is kept for
-        it. On 2026-12-18 an XGS 136's update to a commit whose driver had changed was sent there, one
-        kernel and one driver behind, for a boot that would have come up as the last one did."""
+        it. On 2026-12-18 an XGS 136's update to a commit whose driver had changed armed it for there,
+        one kernel and one driver behind; only the stop hook's run at an orderly reboot let it go."""
         self.module(KERNEL)
         self.kernel('kernel.old', OLD)
         with open(self.path('modules/octep.ko.prev'), 'w') as f:
@@ -170,6 +170,36 @@ class NoSources(StandIns):
         self.assertFalse(os.path.exists(self.path('armed')))
         with open(self.path('modules/octep.ko.kernel')) as f:
             self.assertEqual(f.read(), KERNEL + '\n')
+
+    def test_a_failed_build_of_the_module_built_for_this_kernel_arms_nothing(self):
+        """The same rebuild with the sources there and the build failing: the module in place is kept
+        and nothing is armed, as above, with a .prev for kernel.old there to arm it for."""
+        self.module(KERNEL)
+        self.kernel('kernel.old', OLD)
+        with open(self.path('modules/octep.ko.prev'), 'w') as f:
+            f.write('ELF')
+        with open(self.path('modules/octep.ko.prev.kernel'), 'w') as f:
+            f.write(OLD + '\n')
+        os.makedirs(self.path('src'))
+        for name in ('Makefile', 'octep.c', 'octep.h'):
+            open(self.path('src/' + name), 'w').close()
+        os.makedirs(self.path('sys/sys'))
+        open(self.path('sys/sys/param.h'), 'w').close()
+        script = self.copy(SCRIPT, 'kernel-follow.sh', (
+            ('/usr/bin/logger', self.stub('logger', 'exit 0')),
+            ('/sbin/sysctl', self.stub('sysctl', 'exit 1')),
+            ('/var/db/os-xgs-npu/build.log', self.path('build.log')),
+            ('/usr/bin/make', self.stub('make', "echo 'octep.c:1: error: a stand-in'; exit 1"))))
+        env = self.env(OCTEP_FOLLOW_LOCKED='1', FORCE='1', UNAME=self.stub('uname', 'echo "%s"' % KERNEL),
+                       NEXTBOOT=self.recorder('nextboot', 'nextboot.args'),
+                       FETCH=self.stub('fetch-here.sh', 'echo "SYSDIR=%s"' % self.path('sys')))
+        done = subprocess.run(['/bin/sh', script], env=env, capture_output=True, text=True, timeout=60)
+        said = done.stdout + done.stderr
+        self.assertEqual(done.returncode, 1, said)
+        self.assertIn('the build failed', said)
+        self.assertIn('the module in place is built for this kernel already: it is kept', said)
+        self.assertEqual(self.read('nextboot.args'), '')
+        self.assertFalse(os.path.exists(self.path('armed')))
 
     def test_without_the_keep_the_same_boot_is_sent_to_kernel_old(self):
         """The same /boot with the line taken out of no_fallback: the fall-back is armed, as it was on
