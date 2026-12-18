@@ -181,9 +181,10 @@ Two of the six coprocessor families answer now, on silicon that shares nothing.
   appliance as before. An appliance that restarted on its own onto a kernel that refuses its module
   goes back to kernel.old once, its front ports up, and builds the module for the new kernel
   ([what changed](CHANGELOG.md), [measured on the second XGS 3300](docs/measurements/xgs3300.md#a-kernel-update-must-not-cost-the-front-ports)).
-- **The boot as eight stages on the console.** Since 0.2.0-alpha.4 the serial console and the screen show
-  a boot as eight stages, each with its bar, PASS or FAIL and its time, the coprocessor's drawn from its
-  own family's bring-up; every line of every boot is kept, and **XGS: Boot Records** shows them
+- **The boot as eight stages on the console.** Since 0.2.0-alpha.4 the serial console shows a boot as
+  eight stages, each with its bar, PASS or FAIL and its time, the coprocessor's drawn from its own
+  family's bring-up, and the screen is written the same; every line of every boot is kept, and
+  **XGS: Boot Records** shows them
   ([boot-screen.md](docs/boot-screen.md), [measured on both](docs/measurements/boot-screen-2026-12-18.md)).
 - **It installs like part of OPNsense.** One section of the menu, every page in Arabic and English, the
   front ports assigned at the first boot, updates from this repository, and

@@ -55,6 +55,8 @@ the check passes it. What it does is keep a copy that only renames from drawing 
 
 - **Both families draw their own stage 2**, from their own bring-up's steps, on the serial console; the
   XGS 136 has no front panel and none was drawn there.
+- **The serial console only.** Each record says the stages were written to the screen (`ttyv0`) as
+  well, and the XGS 3300's to its front panel too; neither was looked at on these boots.
 - **One boot each.** A boot that fails a stage was not seen on these two; the page on the boot screen
   says what such a boot shows, and that was tested by `tools/test-bootscreen.py`, not on an appliance.
 - **The XGS 3300's coprocessor reset under the bring-up on both of its boots** (15:47 and 15:57 UTC).
