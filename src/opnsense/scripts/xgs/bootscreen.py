@@ -1243,7 +1243,9 @@ def cmd_end():
         # buffer, which holds the console's lines with their uptime
         boot = Boot(meta.get('coprocessor', False), family=meta.get('family', ''))
         rows, t = [], 0.0
-        for row in kernel.splitlines():
+        # from this boot's mark: a warm reboot keeps the end of the boot before it in the buffer, its
+        # lines with that boot's uptimes, which would be sorted in among this one's (kernel_lines too)
+        for row in kernel.rsplit(KERNEL_BOOT, 1)[-1].splitlines():
             m = STAMP.match(row)
             if m:
                 t = float(m.group(1))
