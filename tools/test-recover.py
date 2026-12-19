@@ -35,7 +35,7 @@ recovery never saw a new boot.
 
     python3 tools/test-recover.py
 
-Regression tests for: #966, #1231
+Regression tests for: #966, #1231, #1370
 """
 import os
 import subprocess

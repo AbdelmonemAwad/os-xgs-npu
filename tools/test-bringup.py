@@ -46,6 +46,8 @@ a pseudo-terminal that prints a boot: until 2026-12-19 only WAITING ended its wa
 vendor version 21's coprocessor never prints (#1366).
 
     python3 tools/test-bringup.py
+
+Regression tests for: #1370
 """
 import contextlib
 import importlib.util
