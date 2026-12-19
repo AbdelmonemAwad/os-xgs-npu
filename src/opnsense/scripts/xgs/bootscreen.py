@@ -56,6 +56,8 @@ RECORDS = os.environ.get('XGS_BOOT_RECORDS', '/var/db/xgs-bootrecords')
 CONF = os.environ.get('XGS_BOOT_CONF', '/usr/local/etc/xgs-bootscreen.conf')
 RC = '/usr/local/etc/rc'
 RC_HELPER = '/usr/local/etc/rc.xgs-bootscreen'
+# the line after which /var is set up: rc.subr.d until OPNsense 26.7.11p1, rc.boot.d from 26.7.11p3 on
+RC_VAR = ('/usr/local/etc/rc.subr.d/var', '/usr/local/etc/rc.boot.d/var')
 LOADER_CONF = '/boot/loader.conf.d/xgs-bootscreen.conf'
 LOCAL_LUA = '/boot/lua/local.lua'
 EARLY = '/usr/local/etc/rc.syshook.d/early'
@@ -1376,7 +1378,7 @@ def rc_with_lines(text):
     lines from then on are kept; the importer's question, before it, stays on the console. The end
     goes before the banner."""
     lines = [x for x in text.split('\n') if not x.endswith('# ' + MARK)]
-    start = next((i for i, x in enumerate(lines) if x.strip() == '/usr/local/etc/rc.subr.d/var'), None)
+    start = next((i for i, x in enumerate(lines) if x.strip() in RC_VAR), None)
     if start is None:
         ld = next((i for i, x in enumerate(lines) if '/etc/rc.d/ldconfig start' in x), None)
         start = next((i for i in range(ld + 1, len(lines)) if lines[i].strip() == 'echo "done."'), None) \
