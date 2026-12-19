@@ -135,7 +135,7 @@ jobs:
           rm -rf contrib
           git archive "refs/tags/${REF}" contrib | tar -x
       - name: Build ${{ matrix.set }}
-        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915  # v1.6.1
         env:
           SET_URL: ${{ matrix.url }}
           KERNEL: ${{ matrix.kernel }}
