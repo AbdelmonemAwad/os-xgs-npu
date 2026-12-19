@@ -954,7 +954,7 @@ jobs:
           persist-credentials: false
 
       - name: PHP, as OPNsense has it
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
         with:
           php-version: '8.5'
           coverage: none
@@ -1277,7 +1277,7 @@ jobs:
       # (since 2026-12-11).
       - name: A pull request brings in no known vulnerability and no licence off the list
         if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
         with:
           config-file: ./.github/dependency-review-config.yml
 
