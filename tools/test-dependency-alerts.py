@@ -181,7 +181,7 @@ JOB = job.group(1) if job else ''
 check('checks.yml has the dependencies job', bool(JOB), True)
 check('its token may read the alerts', bool(re.search(r'^      vulnerability-alerts: read$', JOB, re.M)), True)
 check('and write nothing', re.findall(r'^      [a-z-]+: write$', JOB, re.M), [])
-pin = re.search(r'uses: actions/dependency-review-action@([0-9a-f]+) # v\d+\.\d+\.\d+$', JOB, re.M)
+pin = re.search(r'uses: actions/dependency-review-action@([0-9a-f]+) +# v\d+\.\d+\.\d+$', JOB, re.M)
 check('the dependency review action is pinned by its full commit', bool(pin) and len(pin.group(1)) == 40, True)
 check('it reads the configuration this test reads',
       bool(re.search(r'config-file: \./\.github/dependency-review-config\.yml$', JOB, re.M)), True)
