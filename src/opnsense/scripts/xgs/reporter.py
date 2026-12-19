@@ -1876,6 +1876,23 @@ def msgbuf_evidence(lines, before=10, block_max=40, tail=15, frames=20):
         if re.search(r'Fatal trap \d+', line):
             trap = i
     if trap is None:
+        for i, line in enumerate(lines):
+            if not re.search(r'\bpanic: ', line):
+                continue
+            for j in range(i + 1, min(len(lines), i + 5)):
+                if 'KDB: stack backtrace:' in lines[j]:
+                    if tail:
+                        trace, taken = [lines[j]], 0
+                        for frame in lines[j + 1:]:
+                            if not BACKTRACE_FRAME.match(frame) and not BACKTRACE_BETWEEN.match(frame):
+                                break
+                            trace.append(frame)
+                            if BACKTRACE_FRAME.match(frame):
+                                taken += 1
+                                if taken == frames:
+                                    break
+                        return lines[i:j] + trace
+                    return []
         return lines[-tail:] if tail else []
     end = min(len(lines), trap + block_max)
     for i in range(trap, end):
