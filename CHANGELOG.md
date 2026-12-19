@@ -13,6 +13,49 @@ release on an appliance you can reach before you trust it with a network you dep
 
 Nothing yet.
 
+## 0.2.0-alpha.4.1 - 2026-12-19
+
+A release for one fix, out ahead of the next gathered one; the changes to the checks and tools merged since 0.2.0-alpha.4 come with it.
+- **The OCTEON TX family (XGS 2100, 2300, 3100 and 3300), vendor version 21:** the driver no longer asks the
+  heartbeat of a fast path of vendor version 21, which has no answer to it. An owner's XGS 3300 whose
+  coprocessor runs vendor build 19.5.3 answered none of ten beats after a cold start while its coprocessor
+  ran, was taken as gone 50 s after every start, and had the recovery begun on a coprocessor that had not
+  stopped (#1362, #1364). On vendor version 21 the heartbeat stays off and the kernel says so once; on 22 and
+  23 it runs as before.
+
+octep changed, so on the OCTEON TX models the update takes effect at the next boot.
+
+Tried before this release, on 2026-12-19, on the second XGS 3300 (vendor version 22), from a restart each time:
+- a test build of the fix that takes version 22 for 21: the heartbeat not asked, its line said once, the
+  coprocessor not taken as gone, ping through the fast path 3 of 3;
+- this release's octep: 70 of 70 beats answered, in 136 to 138 us, the coprocessor not taken as gone;
+- this release's octep, a 30-minute connection soak: 21,875,472 connections, 585,449 made in hardware,
+  no port frozen, the connection table at most 426 of 2,000,000, the coprocessor's memory 5 % free at the
+  start and at the end, and 629 of 629 beats answered through it.
+
+Not tried before this release:
+- an OCTEON TX appliance of vendor version 21: the lab has none, its XGS 3300s run versions 22 and 23;
+- a fast path stopped on purpose on vendor version 22: the heartbeat's judging and the recovery are
+  unchanged;
+- the update itself from 0.2.0-alpha.4 through XGS: Updates: it is tried on the second XGS 3300 once the
+  release is published.
+
+### Fixes
+
+- octep: a fast path of vendor version 21 is not asked the heartbeat, which it has no answer to ([#1364](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1364))
+
+### Improvements and additions
+
+- selfcheck/generate.py: the files it writes from a template carry the origin lines ([#1358](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1358))
+- build(deps): bump vmactions/freebsd-vm from 1.6.0 to 1.6.1 in the actions group ([#1357](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1357))
+- plugin-headers.yml asks every plugin for its origin lines too ([#1359](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1359))
+- reproduce.py: a download whose failure passes is tried again ([#1360](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1360))
+- workflows: two spaces before the version comment of every pinned action ([#1361](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1361))
+
+### Documentation
+
+- Origin lines made stricter, asked for by CI, and the notices with them ([#1356](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1356))
+
 ## 0.2.0-alpha.4 - 2026-12-18
 
 The boot drawn as its stages, and the fixes merged since 0.2.0-alpha.3.1.
