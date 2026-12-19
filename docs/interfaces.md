@@ -589,7 +589,7 @@ the page their value comes from.
 | `heartbeat.gone_ms` | uint | read-write | no answer for this long, and never before dead_ms, and the coprocessor is taken as gone: nothing more sent to it or read from it until the driver is brought up again (dev.octep.0.gone, fastpath.py); 50000 by default, under the coprocessor's own watchdog's 60 s. Set to dead_ms, 30000, it is taken as gone as soon as stopped, as before |
 | `heartbeat.late_ms` | uint | read-write | no answer for this long is late, and said once in the system log |
 | `heartbeat.lates` | u64 | read | times the fast path went late_ms without answering |
-| `heartbeat.on` | int | read-write | 1 (the default) asks the fast path every period_ms; 0 stops asking |
+| `heartbeat.on` | int | read-write | 1 (the default) asks the fast path every period_ms; 0 stops asking. A fast path of vendor version 21 is never asked: it has no answer to a beat, so the state stays off and the kernel says so once (#819) |
 | `heartbeat.period_ms` | uint | read-write | how often the fast path is asked, in milliseconds; 5000, the vendor's period |
 | `heartbeat.revivals` | u64 | read | times it answered again after being taken as stopped |
 | `heartbeat.rtt_max_us` | u64 | read | the longest of those since the module was loaded |

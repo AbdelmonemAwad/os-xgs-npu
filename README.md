@@ -80,7 +80,8 @@
 > again the same evening, once the first of them was done: **the coprocessor checks the TCP window of a
 > connection it holds** ([measured](docs/measurements/tcp-window-2026-10-22.md)) - and the second:
 > **the host knows within 30 seconds when its fast path stops** - on the XGS 3300 by a heartbeat it
-> answers every time, on the XGS 136 by the heartbeat taken off its queue - reports it, and restarts
+> answers every time (from vendor version 22 on: version 21's has no answer to it and is not asked,
+> found 2026-12-19), on the XGS 136 by the heartbeat taken off its queue - reports it, and restarts
 > the appliance if its owner chose that
 > ([measured](docs/measurements/heartbeat-2026-10-22.md)) - and on 2026-10-23 the third: **the XGS
 > 3300's coprocessor is reached over its PCIe management link instead of its console**, one command

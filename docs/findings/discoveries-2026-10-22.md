@@ -181,7 +181,7 @@ number - set by `CONN_MODIFY_FP`, whose handler is present. It is the hook for p
 fast path takes the words and holds them, read back exactly, but two connections sharing a congested
 port kept their shares with the bit on one; what it would decide is not reachable with this firmware
 ([measured](../measurements/port-qos-2026-10-24.md)). The instrument is octep's alone, `dp.conn_qos`
-(`contrib/octep/octep_dp.c:10216`); npuep has the words' layout (`contrib/npuep/npuep.h:290-292`)
+(`contrib/octep/octep_dp.c:10242`); npuep has the words' layout (`contrib/npuep/npuep.h:290-292`)
 and nothing that writes them.
 
 ### The QoS commands
@@ -235,7 +235,9 @@ host's bridge.
 ### A heartbeat with the fast path
 
 **~~source~~ measured, and done the same day on the XGS 3300** - the host asks every five seconds and
-the fast path answers every time, in about 130 microseconds; a fast path stopped for 45 seconds was
+the fast path answers every time, in about 130 microseconds (from vendor version 22 on: version 21's
+fast path has no answer to it and is not asked, found 2026-12-19,
+[819](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/819)); a fast path stopped for 45 seconds was
 seen late, then taken as stopped at 30 seconds, then answering again, each said once in the system log.
 **The XGS 136's fast path does not answer it**: it reads the message and drops it, measured with its own
 counters, so ~~the heartbeat is off by default there~~ since 2026-10-23 its answer there is the beat

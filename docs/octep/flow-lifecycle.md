@@ -200,8 +200,8 @@ is not a teardown.
 
 Two points of shape, not of mechanism, come from this tree rather than from FreeBSD. `npuep` says
 why a taskqueue and not a callout (`contrib/npuep/npunwa.c:187`),
-and `octep` says the same at `octep_dp_link_poll` (`contrib/octep/octep_dp.c:14058`), which is
-enqueued on `taskqueue_thread` (`contrib/octep/octep_dp.c:14621`) because `octep_nwa_do_request()`
+and `octep` says the same at `octep_dp_link_poll` (`contrib/octep/octep_dp.c:14084`), which is
+enqueued on `taskqueue_thread` (`contrib/octep/octep_dp.c:14647`) because `octep_nwa_do_request()`
 sleeps (`contrib/octep/octep_nwa.c:857`). A new consumer of the RPC path should have **its own**
 taskqueue rather than adding two-second items to `taskqueue_thread`, which is single-threaded and
 already carries the link poll.
@@ -480,10 +480,10 @@ act on the difference, repeatedly.
 **And this tree already has that pattern, with the scar tissue to prove it.** The receive-filter
 reconcile in `octep` keeps two pieces of state per attribute and no more - what is wanted, and what
 the far side was last *successfully* told (`filt_want`, `filt_have`, `contrib/octep/octep.h:2606`). The wanted value is
-read fresh each pass rather than recorded from an event (`IFF_PROMISC`, `contrib/octep/octep_dp.c:13517`), so there
+read fresh each pass rather than recorded from an event (`IFF_PROMISC`, `contrib/octep/octep_dp.c:13543`), so there
 is no transition to miss and no second copy to go stale. A request that fails records nothing, so
 the comparison still disagrees and the next sweep asks again - the whole of the retry, with no
-counter, no budget and no latch. The comment at `contrib/octep/octep_dp.c:14153` records what the
+counter, no budget and no latch. The comment at `contrib/octep/octep_dp.c:14179` records what the
 alternative cost: a state machine of five fields per attribute, a retry budget and a refusal latch,
 three rounds of review, wrong in a new way after each of the first two. It was replaced by the shape
 `npuep` had used since it first carried a bridge.

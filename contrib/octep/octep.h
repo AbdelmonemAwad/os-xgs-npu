@@ -3603,6 +3603,7 @@ struct octep_softc {
 	struct callout		 dp_hb_co;
 	int			 dp_hb_running;		/* the callout is armed: set and cleared under mtx */
 	int			 dp_hb_on;
+	int			 dp_hb_no_answer_said;	/* "not asked", said once */
 	uint32_t		 dp_hb_period_ms;
 	uint32_t		 dp_hb_late_ms;
 	uint32_t		 dp_hb_dead_ms;

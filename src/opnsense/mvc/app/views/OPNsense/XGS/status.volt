@@ -301,7 +301,8 @@
         /*
          * The heartbeat with the fast path, as the driver keeps it (dev.octep.0.heartbeat): asked every
          * five seconds, late after 15 without an answer, taken as stopped at 30 - on the XGS 136 an
-         * answer is the beat taken off the host's queue. "Not asked" when heartbeat.on is 0.
+         * answer is the beat taken off the host's queue. "Not asked" when heartbeat.on is 0, and on an
+         * OCTEON TX coprocessor of vendor version 21, whose fast path has no answer to it.
          */
         function heartbeat(h) {
             if (!h || h.on === 0 || h.state === 'off') {
