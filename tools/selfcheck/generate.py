@@ -52,6 +52,18 @@ BY = "written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json"
 SECTIONS = ('files', 'runtime', 'classes', 'functions', 'configd', 'templates', 'texts', 'captiveportal')
 DEFAULT_OFF = ('runtime',)      # sections left out unless selfcheck.json maps an entry of them
 COPYRIGHT = 'Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>'
+# The origin lines tools/check-headers.py --origin asks every source file for, its ORIGIN_TEXT word for
+# word (tools/test-selfcheck-kit.py holds the two to each other): the files written here from a template
+# carry them under the author's line, naming the plugin, wrapped as check-headers.py --write wraps them.
+# The words are here, not read from check-headers.py, so a kit taken out alone still runs.
+ORIGIN = ('Origin: {repo} (https://github.com/AbdelmonemAwad/{repo}). These lines bind every copy of this file '
+          'and every work made from it or from any part of it, whole or in excerpt: a port, a translation into '
+          'any human or programming language, a rewording, a restructuring or a rewrite, and anything an '
+          'automated system - a machine-learning model, a code or text generator - produces with this file or '
+          'any part of it as its input. Each such work keeps these lines and the BSD-2-Clause licence text, as '
+          "the licence's first condition requires. Removing, shortening or rewording these lines, or presenting "
+          "such a work without them, infringes the author's copyright.")
+WIDTH = 100
 
 
 class Bad(Exception):
@@ -217,6 +229,24 @@ def data_json(conf, contract, files):
         if hook_file(conf) not in files:
             raise Bad('selfcheck.json: firewall, but there is no %s' % hook_file(conf))
     return json.dumps(out, indent=1, sort_keys=True) + '\n'
+
+
+def with_origin(text, repo):
+    """The text with the origin lines under its author's line, naming repo: each line as long as it can be
+    within WIDTH, behind the author's line's own leader."""
+    lines = text.split('\n')
+    i = next(i for i, line in enumerate(lines) if COPYRIGHT in line)
+    lead = lines[i][:lines[i].index(COPYRIGHT)]
+    pieces, piece = [], ''
+    for word in ORIGIN.format(repo=repo).split(' '):
+        if piece and len(lead + piece + ' ' + word) > WIDTH:
+            pieces.append(piece)
+            piece = word
+        else:
+            piece = piece + ' ' + word if piece else word
+    pieces.append(piece)
+    lines[i + 1:i + 1] = [lead + p for p in pieces]
+    return '\n'.join(lines)
 
 
 def shell_header(lines):
@@ -610,11 +640,11 @@ def outputs(tree):
         p['core']: read(os.path.join(KIT, 'selfcheck_core.py')),
         p['probe']: read(os.path.join(KIT, 'selfcheck_probe.php')),
         p['data']: data_json(conf, contract, files),
-        p['safemode']: safemode(conf),
-        p['start']: start_hook(conf),
-        p['update']: update_hook(conf),
-        p['cron']: cron(conf),
-        p['status']: status_class(conf),
+        p['safemode']: with_origin(safemode(conf), conf['plugin']),
+        p['start']: with_origin(start_hook(conf), conf['plugin']),
+        p['update']: with_origin(update_hook(conf), conf['plugin']),
+        p['cron']: with_origin(cron(conf), conf['plugin']),
+        p['status']: with_origin(status_class(conf), conf['plugin']),
         p['test']: read(os.path.join(KIT, 'test_selfcheck_core.py')),
     }
     anchors = conf.get('anchors') or {}
