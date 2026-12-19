@@ -178,6 +178,16 @@ class Rc(unittest.TestCase):
         self.assertLess(lines.index(bs.RC_END[-1]), lines.index('/usr/local/sbin/opnsense-shell banner'))
         self.assertEqual(bs.rc_with_lines(text), text)          # put in twice is put in once
 
+    def test_rc_boot_d(self):
+        # OPNsense 26.7.11p3 moved rc's boot steps from rc.subr.d to rc.boot.d (#1367): the start still
+        # goes right after /var is set up, not after ldconfig
+        rc = '\n'.join(['#!/bin/sh', '/usr/local/etc/rc.boot.d/var', '/usr/local/etc/rc.boot.d/tmp',
+                        '/etc/rc.d/ldconfig start 2> /dev/null', 'echo "done."', 'stuff',
+                        '/usr/local/sbin/opnsense-shell banner', 'exit 0', ''])
+        lines = bs.rc_with_lines(rc).split('\n')
+        self.assertEqual(lines.index(bs.RC_START[0]), lines.index('/usr/local/etc/rc.boot.d/var') + 1)
+        self.assertLess(lines.index(bs.RC_START[-1]), lines.index('/usr/local/etc/rc.boot.d/tmp'))
+
     def test_unknown_layout_left_alone(self):
         self.assertIsNone(bs.rc_with_lines('#!/bin/sh\nexit 0\n'))
 
