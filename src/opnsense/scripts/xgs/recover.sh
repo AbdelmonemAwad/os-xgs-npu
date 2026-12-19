@@ -43,6 +43,11 @@ LIB=/usr/local/opnsense/scripts
 CON=/var/log/xgs/npu-console.log
 LOCK=/var/run/xgs-recover.lock
 WAITING='Waiting for USFP application to connect'
+# Vendor version 21's coprocessor software has no such line (#1366): its boot says which build it is,
+# "Detected platform <name>, Assembly <part>, version <a git hash>", and then UP21 where 22's and
+# 23's say WAITING. Theirs print UP21 only once their own fast path has connected, and never the
+# first line (bringup.sh, at UP21, has the boots measured).
+UP21='USFP Request handler initialized successfully.'
 
 # Run again as lockf's child, which does not hold the lock: lockf does, for as long as this runs.
 # fastpath.py starts this in a session of its own, and at its cap ends every process of it, lockf last
@@ -136,7 +141,12 @@ console_waits() {
 	from=${START}
 	# moved to its .1 at a megabyte since: all of the new file is since
 	[ "$(stat -f %z "${CON}" 2>/dev/null || echo 0)" -lt "${from}" ] && from=0
-	tail -c +$((from + 1)) "${CON}" | grep -a -q "${WAITING}"
+	tail -c +$((from + 1)) "${CON}" | grep -a -q "${WAITING}" && return 0
+	# vendor version 21: its build's line, and UP21 after it
+	tail -c +$((from + 1)) "${CON}" | LC_ALL=C awk -v up="${UP21}" '
+		/Detected platform .*, version [0-9a-f]+/ { named = 1 }
+		named && index($0, up) { found = 1; exit }
+		END { exit !found }'
 }
 
 # THE SWITCH'S FRAME LIMIT GOES WITH THE COPROCESSOR'S BOOT. Its network agent sets the ten switch
