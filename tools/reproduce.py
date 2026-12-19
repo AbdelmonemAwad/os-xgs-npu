@@ -46,6 +46,7 @@ with. GH_TOKEN or GITHUB_TOKEN, when set, is sent to GitHub's API alone.
 """
 import argparse
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -56,6 +57,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,6 +77,12 @@ KERNEL_LINE = re.compile(r'FreeBSD [0-9][0-9A-Za-z ._/:+-]*stable/[0-9A-Za-z._/+
 # user's configuration must not make another archive than the signing made.
 ARCHIVE_CONFIG = ['-c', 'tar.umask=0002', '-c', 'core.autocrlf=false', '-c', 'core.eol=lf',
                   '-c', 'tar.tar.gz.command=git archive gzip', '-c', 'tar.tgz.command=git archive gzip']
+
+# get(): a download whose failure passes is tried again after each of these waits, in seconds, so
+# ATTEMPTS times in all; these HTTP statuses pass, as a timeout or a connection that breaks does
+WAITS = (5, 15)
+ATTEMPTS = len(WAITS) + 1
+PASSING = (429, 500, 502, 503, 504)
 
 
 class Refused(Exception):
@@ -108,18 +117,36 @@ def git_version():
 
 
 def get(url, limit):
+    """The body of url, at most limit bytes. A failure that passes - a timeout, a connection or TLS error, an
+    answer cut short, HTTP 429, 500, 502, 503 or 504 - is tried again after each of WAITS in turn: one
+    handshake that times out is not a build that cannot be made. Any other HTTP status is refused at once."""
     headers = {'User-Agent': 'os-xgs-npu reproduce'}
     token = os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN')
     if token and url.startswith('https://api.github.com/'):
         headers['Authorization'] = 'Bearer ' + token
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=300) as answer:
-            data = answer.read(limit + 1)
-    except OSError as error:
-        raise Refused('%s: %s' % (url, error))
-    if len(data) > limit:
-        raise Refused('%s is larger than expected' % url)
-    return data
+    for wait in (0,) + WAITS:
+        if wait:
+            time.sleep(wait)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=300) as answer:
+                data = answer.read(limit + 1)
+                short = getattr(answer, 'length', None)
+        except urllib.error.HTTPError as error:
+            # before OSError: an HTTPError is one
+            if error.code not in PASSING:
+                raise Refused('%s: %s' % (url, error))
+            last = error
+        except (OSError, http.client.HTTPException) as error:
+            # an answer cut short in its chunks, or a status line that is not one, is not an OSError
+            last = error
+        else:
+            if len(data) > limit:
+                raise Refused('%s is larger than expected' % url)
+            if not short:
+                return data
+            # the connection closed before the length the server gave: urllib returns what came
+            last = 'the answer ended %d bytes short' % short
+    raise Refused('%s: %s (tried %d times)' % (url, last, ATTEMPTS))
 
 
 def newest(kind):
