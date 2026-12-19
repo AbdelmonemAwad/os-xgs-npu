@@ -41,6 +41,10 @@ and a logical interface that was not a number ended ports.py and every module po
 sysctl, uname, logger, ifconfig, python3 and sleep are stand-ins in a copy of the script, and the
 module, its stamp, the log and the script's /var/db are files in a temporary directory.
 
+And the reader of the coprocessor's console that the bring-up hands lockf, as the script has it, against
+a pseudo-terminal that prints a boot: until 2026-12-19 only WAITING ended its wait for a new boot, which
+vendor version 21's coprocessor never prints (#1366).
+
     python3 tools/test-bringup.py
 """
 import contextlib
@@ -48,9 +52,13 @@ import importlib.util
 import io
 import json
 import os
+import pty
+import re
 import subprocess
 import sys
 import tempfile
+import time
+import tty
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -427,6 +435,102 @@ class Gone(Copy):
         self.assertEqual(writes.count('kldunload octep.ko'), 1)
         self.assertIn('taken as gone again, its readiness register without its magic for 5s, under the '
                       'bring-up that had taken it up once', log)
+
+
+# A boot of the coprocessor as its console prints it, in the form the XGS 3300's console logs hold (#819,
+# #1366), the names and numbers made up: lines of its kernel's first seconds, and then the line or lines
+# that say it waits for the host.
+EARLY = ['[    0.000000] Booting Linux on physical CPU 0x0000000000',
+         '[    2.950871] kvm [1]: VHE mode initialized successfully',
+         '[   28.540266] Writing to scratch register']
+OLD_BOOT = ['[   28.563210] Wrote to scratch register', '[   29.190452] Request Handler driver loaded']
+V22 = ['[   29.356402] Waiting for USFP application to connect']
+V21 = ['[   29.250114] Detected platform XGS_1US, Assembly A-0000-0000, version 0a1b2c3d4e5',
+       '[   30.021469] USFP Request handler initialized successfully.']
+
+
+@unittest.skipUnless(hasattr(os, 'openpty'), 'the reader reads a terminal')
+class ConsoleRead(unittest.TestCase):
+    """console_read's reader: when it takes a boot to wait for the host (0), a new boot to be seen (4,
+    in boot mode) or neither (1, at the end of its time)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(SCRIPT, encoding='utf-8') as f:
+            text = f.read()
+        begin = text.index("python3 -I -c '") + len("python3 -I -c '")
+        cls.program = text[begin:text.index("\n' ", begin)]
+        cls.waiting = re.search(r"^WAITING='([^']*)'$", text, re.M).group(1)
+        cls.up21 = re.search(r"^UP21='([^']*)'$", text, re.M).group(1)
+
+    def read(self, lines, mode='waiting', secs=3):
+        """The reader on a terminal that prints lines, a line every 20 ms from half a second in: its exit
+        status, what it kept, and how long it read. A read that is not ended by a boot waiting reads to
+        its end, and says 4 when it saw a new boot's lines on the way, as bring-up's wait takes it."""
+        master, slave = pty.openpty()
+        tty.setraw(slave)
+        with tempfile.TemporaryDirectory() as tmp:
+            got = os.path.join(tmp, 'got')
+            began = time.monotonic()
+            reader = subprocess.Popen([sys.executable, '-I', '-c', self.program, os.ttyname(slave), str(secs),
+                                       got, self.waiting, self.up21, mode])
+            time.sleep(0.5)
+            for line in lines:
+                os.write(master, line.encode() + b'\r\n')
+                time.sleep(0.02)
+            rc = reader.wait(timeout=secs + 10)
+            took = time.monotonic() - began
+            with open(got, 'rb') as f:
+                kept = f.read()
+        os.close(master)
+        os.close(slave)
+        return rc, kept, took
+
+    def test_vendor_22_and_23_wait_with_their_line(self):
+        rc, kept, took = self.read(EARLY + V22 + ['[   73.317132] ' + self.up21])
+        self.assertEqual(rc, 0)
+        self.assertIn(self.waiting.encode(), kept)
+        self.assertLess(took, 3)
+
+    def test_vendor_21_waits_with_its_build_and_then_its_handler_up(self):
+        rc, kept, took = self.read(EARLY + V21)
+        self.assertEqual(rc, 0)
+        self.assertTrue(kept.endswith(self.up21.encode() + b'\r\n'), kept[-200:])
+        self.assertLess(took, 3)
+
+    def test_vendor_21_after_the_boot_firmware_is_its_boot_waiting(self):
+        """As after a restart asked of the console: the read begins in the boot firmware."""
+        rc, kept, took = self.read(['U-Boot 2018.01 (made up)', 'Starting kernel ...'] + EARLY + V21)
+        self.assertEqual(rc, 0)
+
+    def not_waiting(self, lines):
+        rc, kept, took = self.read(lines)
+        self.assertNotEqual(rc, 0)
+        self.assertGreaterEqual(took, 3)
+
+    def test_its_handler_up_alone_is_not_a_boot_waiting(self):
+        """Vendor versions 22 and 23 print it too, once their fast path has connected; and its kernel's
+        own "initialized successfully" lines are not it."""
+        self.not_waiting(EARLY + ['[   93.380371] ' + self.up21])
+
+    def test_a_platform_line_without_a_build_is_not_vendor_21(self):
+        self.not_waiting(EARLY + ['[   29.250114] Detected platform XGS_1US, Assembly A-0000-0000, '
+                                  'version UNKNOWN_VERSION', '[   30.021469] ' + self.up21])
+
+    def test_its_handler_up_before_its_build_is_not_a_boot_waiting(self):
+        self.not_waiting(EARLY + list(reversed(V21)))
+
+    def test_the_boot_that_took_the_handshake_is_not_a_new_one(self):
+        """Read from the handshake on: the boot that took it prints its two lines a second later, with no
+        line of a boot's first seconds before them."""
+        self.not_waiting(OLD_BOOT + V21)
+        rc, kept, took = self.read(OLD_BOOT + V21 + EARLY + V21)
+        self.assertEqual(rc, 0)
+
+    def test_a_new_boot_is_seen_in_boot_mode(self):
+        rc, kept, took = self.read(['U-Boot 2018.01 (made up)'], mode='boot')
+        self.assertEqual(rc, 4)
+        self.assertLess(took, 3)
 
 
 def switch(p):

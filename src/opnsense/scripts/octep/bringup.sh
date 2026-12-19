@@ -122,6 +122,20 @@ fail() { log "$1"; exit 1; }
 : ${RETAKE_ASKS:=9}
 : ${UNREADY_LIMIT:=20}
 WAITING='Waiting for USFP application to connect'
+# VENDOR VERSION 21'S COPROCESSOR SOFTWARE HAS NO SUCH LINE (#1366). At that point of its boot its
+# request handler says which build it is and that it is up: "Detected platform <name>, Assembly
+# <part>, version <a git hash>", then UP21, 29.3 and 30.0 s into its kernel's boot - in each of the
+# three whole boots an XGS 3300's console log holds (#819, 2026-12-18 and 12-19), about 40 s after its
+# console was asked to restart it in the two that were asked for. Vendor versions 22 and 23 say
+# WAITING at 29.3 to 29.6 s; they print UP21 too, but only once their own fast path has connected (65
+# to 93 s into the lab's boots), and never the first line. Its version is the one the platform block
+# names, and a block that names a build is what the driver takes for vendor version 21 - but the
+# driver reads the block only once the RPC facility answers, which it has not when this runs, so the
+# boot is read for it. The two lines in that order are that boot waiting for the host when the same
+# read has seen, before them, a kernel line of a boot's first 28 s: the boot that took the handshake
+# is past that - its readiness magic is written at 28.5 s - and prints the two lines about a second
+# after it, so a read begun then does not take them for a new boot's.
+UP21='USFP Request handler initialized successfully.'
 XGS=/usr/local/opnsense/scripts/xgs
 
 gone() { [ "$(scn ${S}.gone)" = "1" ]; }
@@ -133,7 +147,7 @@ gone() { [ "$(scn ${S}.gone)" = "1" ]; }
 # boot was seen, 1 when neither, or the console could not be read. Read as console_log.py and
 # npu-run.sh read it - 115200, raw, under the console's lock - and what was read is kept in the
 # console's log as npu-run.sh's reads are (console_log.py keep): its logger does not run yet at this
-# point of a boot.
+# point of a boot. It says it waits with WAITING, or on vendor version 21 with the two lines above.
 console_read() {
 	dev=$(/bin/sh ${XGS}/console-dev.sh 2>/dev/null) || return 1
 	[ -c "${dev}" ] || return 1
@@ -141,15 +155,24 @@ console_read() {
 	/bin/stty -f "${dev}.init" speed 115200 raw -echo > /dev/null 2>&1
 	/usr/bin/lockf -k -t 5 /var/run/xgs-npu-console.lock /usr/local/bin/python3 -I -c '
 import os, re, select, sys, termios, time, tty
-dev, secs, out, want, mode = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4].encode(), sys.argv[5]
+dev, secs, out, want, mode = sys.argv[1], float(sys.argv[2]), sys.argv[3], sys.argv[4].encode(), sys.argv[6]
 boot = re.compile(rb"U-Boot |Booting Linux|^\[ *[12]?[0-9]\.[0-9]+\] ", re.M)
+up21 = sys.argv[5].encode()
+early = re.compile(rb"^\[ *(?:1?[0-9]|2[0-7])\.[0-9]+\] ", re.M)
+named = re.compile(rb"Detected platform [^\n]*, version [0-9a-f]+")
+def waits(b):
+    if want in b:
+        return True
+    e = early.search(b)
+    m = e and named.search(b, e.end())
+    return bool(m) and b.find(up21, m.end()) >= 0
 fd = os.open(dev, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
 tty.setraw(fd, termios.TCSANOW)
 attrs = termios.tcgetattr(fd)
 attrs[4] = attrs[5] = termios.B115200
 termios.tcsetattr(fd, termios.TCSANOW, attrs)
 buf, end = b"", time.time() + secs
-while time.time() < end and want not in buf and not (mode == "boot" and boot.search(buf)):
+while time.time() < end and not waits(buf) and not (mode == "boot" and boot.search(buf)):
     if select.select([fd], [], [], 1.0)[0]:
         try:
             buf += os.read(fd, 4096)
@@ -157,8 +180,8 @@ while time.time() < end and want not in buf and not (mode == "boot" and boot.sea
             pass
 with open(out, "wb") as f:
     f.write(buf)
-sys.exit(0 if want in buf else 4 if boot.search(buf) else 1)
-' "${dev}" "$1" "${got}" "${WAITING}" "$2" > /dev/null 2>&1
+sys.exit(0 if waits(buf) else 4 if boot.search(buf) else 1)
+' "${dev}" "$1" "${got}" "${WAITING}" "${UP21}" "$2" > /dev/null 2>&1
 	rc=$?
 	# lockf's 75 (the console held past 5 s) or anything else: not read, as 1 says, and said so
 	case ${rc} in
