@@ -285,9 +285,10 @@ class Gone(Copy):
     wait for the fast path went on to its end, 140 s, and the boot came up without its front ports."""
 
     def bring_up(self, booting, boot=1, waiting=0, unready=0, configure_gones=True, asks=(1,), extra=None):
-        """bringup.sh against a handshake already completed. The readiness register has no magic for
-        the first unready rescans; a request for the RPC facility then takes the coprocessor as gone
-        (configure_gones) or is never answered. The console's reads end as boot and waiting say (0
+        """bringup.sh against a handshake already completed. The readiness register has no magic until
+        a rescan, and for the first unready rescans; a read of rpc.state - in BAR2 - without it takes
+        the coprocessor as gone, as the driver does (#1366), and a request for the RPC facility then
+        takes it as gone (configure_gones) or is never answered. The console's reads end as boot and waiting say (0
         its new boot waits, 4 a new boot is seen, 1 neither); booting as 08-octep runs it or not."""
         with open(self.path('hs'), 'w') as f:
             f.write(DONE + '\n')
@@ -303,6 +304,10 @@ class Gone(Copy):
             '\tdev.octep.0.ready)\n'
             '\t\tn=$(grep -c "^dev.octep.0.rescan=1$" "{writes}" 2>/dev/null)\n'
             '\t\t[ "${{n:-0}}" -gt "$(cat "{unready}")" ] && echo 1 || echo 0 ;;\n'
+            '\tdev.octep.0.rpc.state)\n'
+            '\t\tn=$(grep -c "^dev.octep.0.rescan=1$" "{writes}" 2>/dev/null)\n'
+            '\t\t[ "${{n:-0}}" -gt "$(cat "{unready}")" ] || : > "{gone}"\n'
+            '\t\texit 1 ;;\n'
             '\t*) exit 1 ;;\n'
             '\tesac\n'
             '\texit 0\n'
@@ -425,6 +430,19 @@ class Gone(Copy):
         rescans = [k for k, w in enumerate(writes) if w == 'dev.octep.0.rescan=1']
         self.assertGreater(configures[0], rescans[3])
         self.assertFalse([w for w in writes if w.startswith(('console read', 'kldunload'))])
+        self.assertIn('the rpc facility never configured', log)
+
+    def test_a_handshake_before_the_magic_reads_nothing_of_bar2_until_a_rescan_has_found_it(self):
+        """#1366: a handshake made a second or more before the coprocessor's fast path wrote its magic,
+        and rpc.state read from BAR2 right after it, took a boot that was going on as gone (2026-12-19,
+        an owner's XGS 3100; 2026-12-18 to 12-20, the second XGS 3300)."""
+        done, writes, sleeps = self.bring_up(booting=True, configure_gones=False,
+                                             extra={'FASTPATH_WAIT': '3'})
+        log = self.read('log')
+        self.assertNotIn('taken as gone', log)
+        self.assertFalse(os.path.exists(self.path('gone')))
+        self.assertFalse([w for w in writes if w.startswith(('console read', 'npu-run', 'kldunload'))])
+        self.assertLess(writes.index('dev.octep.0.rescan=1'), writes.index('dev.octep.0.rpc.configure=1'))
         self.assertIn('the rpc facility never configured', log)
 
     def test_a_register_long_without_its_magic_is_taken_as_gone(self):

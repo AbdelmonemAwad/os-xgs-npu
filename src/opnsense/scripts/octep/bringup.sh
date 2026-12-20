@@ -117,6 +117,20 @@ fail() { log "$1"; exit 1; }
 # over. Outside a boot it is left to recover.sh, which fastpath.py starts, as before - the console then
 # has its logger, and a recovery holds the locks this does not take - and this ends at once instead of
 # waiting the rest out.
+#
+# 2026-12-20 (#1366): THE READ OF BAR2 THAT TOOK IT AS GONE WAS THIS SCRIPT'S OWN. The register had not
+# lost its magic: it did not have it yet. The coprocessor's fast path writes it about 26 s after the
+# driver loads, and the handshake is made at about the same moment (both measured on the second XGS
+# 3300 on 2026-12-20), so a boot came out either way. Right after the handshake this script read
+# rpc.state, from BAR2, before anything had looked for the magic, and at the boots where the magic
+# came a second or more later the driver took the coprocessor as gone for that read: five seconds
+# after the handshake at every boot of an owner's XGS 3100 on 2026-12-19, and at most of the second
+# XGS 3300's since 2026-12-18. The restart from its console that followed cost two minutes, and on
+# vendor version 21 the front ports (#1370). So rpc.state is read there only once a rescan has found
+# the magic: ready is 0 from the driver's load until one has. A rescan made without the magic comes
+# back only with it, as the driver answers EAGAIN and the kernel asks it again until it answers
+# otherwise - 26 s for one made as the driver loaded - or at once, once the driver has let go of the
+# coprocessor: so the wait for the fast path below waits for the magic in its first rescan.
 : ${RETAKE_LOOK:=10}
 : ${RETAKE_WAIT:=150}
 : ${RETAKE_ASKS:=9}
@@ -444,16 +458,18 @@ gone && retake "right after the handshake"
 
 # ---------------------------------------------------------- wait for the fast path
 
-if ! scn ${S}.rpc.state | grep -q 'reconfig_done 1'; then
+# rpc.state is in BAR2: read only once a rescan has found the magic (2026-12-20, above).
+if [ "$(scn ${S}.ready)" != "1" ] || ! scn ${S}.rpc.state | grep -q 'reconfig_done 1'; then
 	log "waiting up to ${FASTPATH_WAIT}s for the coprocessor's fast path"
 	i=0
 	while [ ${i} -lt "${FASTPATH_WAIT}" ]; do
 		i=$((i + 1))
 		sleep 1
-		# The barmap appears late and nothing re-reads it, so rescan before every attempt.
+		# The barmap appears late and nothing re-reads it, so rescan before every attempt. Without
+		# the magic a rescan comes back once it is there, or at once once the driver has let go.
 		sc ${S}.rescan=1
-		# Not ready - in every boot measured, no magic in the readiness register: BAR2 is not asked
-		# for anything (see retake). Long without it, the coprocessor is taken as gone, reset or not.
+		# Not ready - no magic in the readiness register: BAR2 is not asked for anything (see
+		# retake). Long without it, the coprocessor is taken as gone, reset or not.
 		if [ "$(scn ${S}.ready)" != "1" ]; then
 			u=$((${u:-0} + 1))
 			[ "${u}" -eq 1 ] && log "its readiness register has no magic ${i}s into the wait; BAR2 is left alone until it has"
