@@ -249,6 +249,57 @@ ok(rc == 0 and '--after recheck' in helped and 'WHAT.' not in helped
    and helped.rstrip().endswith('selfcheck.py, from %s (https://github.com/AbdelmonemAwad/%s)' % (DATA['plugin'], DATA['plugin'])),
    'its help gives the ways to run it and says where it comes from: this plugin')
 
+# ------------------------------------------------------------------- the services, through a restart
+class Box:
+    """pfctl and pgrep as a firewall answers them, configd and cron each gone for a number of looks."""
+
+    def __init__(self, configd=0, cron=0, pf=True):
+        self.gone = {'configd': configd, 'cron': cron}
+        self.pf = pf
+        self.looks = 0
+
+    def run(self, argv, timeout=60, **kwargs):
+        name = 'configd' if argv[-1] == 'configd.py' else argv[-1]
+        if argv[0] == core.PFCTL:
+            return subprocess.CompletedProcess(argv, 0, 'Status: %s\n' % ('Enabled' if self.pf else 'Disabled'), '')
+        if name == 'configd':
+            self.looks += 1
+        if self.gone.get(name, 0) > 0:
+            self.gone[name] -= 1
+            return subprocess.CompletedProcess(argv, 1, '', '')
+        return subprocess.CompletedProcess(argv, 0, '1\n', '')
+
+
+real_run, real_sleep = core.run, core.time.sleep
+core.POLL, core.SERVICE_WAIT = 0, 3600
+core.time.sleep = lambda seconds: None
+try:
+    box = Box()
+    core.run = box.run
+    ok(core.services() == '' and box.looks == 1, 'the services all there: one look, no reason')
+    box = Box(configd=2, cron=1)
+    core.run = box.run
+    ok(core.services() == '' and box.looks == 3,
+       'configd gone for two looks and cron for one, as in a restart: looked for again, no reason (%d looks)' % box.looks)
+    box = Box(pf=False)
+    core.run = box.run
+    ok(core.services() == 'pf is not enabled' and box.looks == 1, 'pf off: said at once, nothing looked for again')
+    core.SERVICE_WAIT = 0
+    box = Box(configd=99, cron=99)
+    core.run = box.run
+    ok(core.services() == 'configd is not running; cron is not running' and box.looks == 1,
+       'gone past SERVICE_WAIT: both said')
+
+    def no_pgrep(argv, timeout=60, **kwargs):
+        if argv[0] == core.PGREP:
+            raise OSError('no pgrep')
+        return Box().run(argv)
+    core.run = no_pgrep
+    ok(core.services() == 'pgrep could not be run; cron is not running', 'no pgrep: said')
+finally:
+    core.run, core.time.sleep = real_run, real_sleep
+    importlib.reload(core)
+
 # ------------------------------------------------------------------- the contract on a made-up firewall
 importlib.reload(core)
 FW = os.path.join(WORK, 'fw')
