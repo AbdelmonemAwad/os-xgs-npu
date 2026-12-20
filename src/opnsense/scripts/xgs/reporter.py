@@ -115,7 +115,12 @@ PARTS = [
     {
         'name': 'os-frontpanel',
         'present': '/usr/local/opnsense/scripts/frontpanel',
-        'tags': ('frontpanel', 'LCDd'),
+        # "front-panel": its rc script's name from its first release, its screen client's and its
+        # menu's since its 1.0.10. Those two logged as "frontpanel" before, which holds "ntp", and
+        # OPNsense's NTP filter, program("ntp"), matches anywhere in a name: an older plugin's lines
+        # under it are in the NTP log, which is not read here, and none of them is an error. The old
+        # name stays in the list all the same.
+        'tags': ('front-panel', 'frontpanel', 'LCDd'),
         'kernel': None,
         'paths': ('/OPNsense/FrontPanel/', '/scripts/frontpanel/'),
     },

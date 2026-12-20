@@ -704,7 +704,7 @@ is in [AUTHORS](AUTHORS); how to join them is in [CONTRIBUTING.md](CONTRIBUTING.
 **BSD-2-Clause.** Every file carries the identifier; [LICENSE](LICENSE) is the whole of it.
 
 The protocol it speaks was recovered from Marvell's GPL-2.0-only sources, published by Sophos in
-its SFOS_OSS drop, and from binaries the appliance ships. **No vendor code is included or
+its GPL source release, and from binaries the appliance ships. **No vendor code is included or
 redistributed here.** Facts — offsets, command numbers, field widths — are transcribed; expression
 is not copied, and `contrib/npuep/npugiu.h` is where that decision is visible and argued.
 

@@ -634,6 +634,29 @@ class ReporterTest(unittest.TestCase):
         self.assertIn('the whole log is', first['body'])
         self.assertNotIn('the build failed again', first['body'])
 
+    def test_the_front_panel_s_lines_are_read_under_its_name_and_the_one_before(self):
+        # os-frontpanel's screen client and its menu log as "front-panel" since its 1.0.10 (its pull
+        # request 64), as its rc script has from its first release: OPNsense's NTP filter,
+        # program("ntp"), matches anywhere in a program's name, and "frontpanel" contains it. The
+        # reporter read the old name alone: an error logged under the new one would never have been a
+        # report. The old name stays in the list, though an older plugin's lines under it are in the
+        # NTP log, which the reporter does not read.
+        os.makedirs(os.path.join(self.root, 'usr/local/opnsense/scripts/frontpanel'), exist_ok=True)
+        self.collect()
+        self.write(self.log, ''.join([
+            self.line(27, 'front-panel', 'LCDd exited: /dev/cuau1 did not open', when='2026-10-18T16:16:37+00:00'),
+            self.line(27, 'frontpanel', 'the screen client stopped: LCDd did not answer',
+                      when='2026-10-18T16:20:00+00:00'),
+            self.line(30, 'front-panel', 'an ordinary informational line', when='2026-10-18T16:21:00+00:00'),
+        ]), 'a')
+        self.assertEqual(self.collect()['found'], 2)
+        rows = self.reporter.listing()['rows']
+        self.assertEqual(sorted((r['part'], r['kind']) for r in rows), [('os-frontpanel', 'log-error')] * 2)
+        self.assertEqual(sorted(d['repo'] for d in self.relay.received), ['os-frontpanel'] * 2)
+        titles = sorted(d['title'] for d in self.relay.received)
+        self.assertEqual(titles, ['[log-error] front-panel: LCDd exited: /dev/cuau1 did not open',
+                                  '[log-error] frontpanel: the screen client stopped: LCDd did not answer'])
+
     def test_a_repeat_is_counted_and_mentioned_once_a_day(self):
         self.collect()
         message = 'restore failed: the chip did not answer after %d ms'
