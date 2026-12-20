@@ -271,34 +271,64 @@ class Box:
         return subprocess.CompletedProcess(argv, 0, '1\n', '')
 
 
-real_run, real_sleep = core.run, core.time.sleep
-core.POLL, core.SERVICE_WAIT = 0, 3600
-core.time.sleep = lambda seconds: None
+class Clock:
+    """The time services() reads, in place of the time module: monotonic() moves on only by sleep(), and
+    each sleep is kept. A wait that goes on past 1000 readings or sleeps stops here, so it fails, not hangs."""
+
+    def __init__(self):
+        self.now = 0
+        self.slept = []
+        self.read = 0
+
+    def monotonic(self):
+        self.read += 1
+        if self.read > 1000:
+            raise RuntimeError('still waiting after 1000 readings of the clock')
+        return self.now
+
+    def sleep(self, seconds):
+        if len(self.slept) >= 1000:
+            raise RuntimeError('still waiting after 1000 sleeps')
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+def services(run):
+    """services() with run() and a Clock in place: its reason, and the clock."""
+    clock = Clock()
+    core.run, core.time = run, clock
+    return core.services(), clock
+
+
+real_run, real_time = core.run, core.time
+WAITS = -(-core.SERVICE_WAIT // core.POLL)          # the looks after the first, POLL seconds apart
 try:
     box = Box()
-    core.run = box.run
-    ok(core.services() == '' and box.looks == 1, 'the services all there: one look, no reason')
+    reason, clock = services(box.run)
+    ok(reason == '' and box.looks == 1 and clock.slept == [], 'the services all there: one look, no wait, no reason')
     box = Box(configd=2, cron=1)
-    core.run = box.run
-    ok(core.services() == '' and box.looks == 3,
-       'configd gone for two looks and cron for one, as in a restart: looked for again, no reason (%d looks)' % box.looks)
+    reason, clock = services(box.run)
+    ok(reason == '' and box.looks == 3 and clock.slept == [core.POLL] * 2,
+       'configd gone for two looks and cron for one, as in a restart: looked for again POLL seconds apart, '
+       'no reason (%d looks)' % box.looks)
     box = Box(pf=False)
-    core.run = box.run
-    ok(core.services() == 'pf is not enabled' and box.looks == 1, 'pf off: said at once, nothing looked for again')
-    core.SERVICE_WAIT = 0
+    reason, clock = services(box.run)
+    ok(reason == 'pf is not enabled' and box.looks == 1 and clock.slept == [],
+       'pf off: said at once, nothing looked for again')
     box = Box(configd=99, cron=99)
-    core.run = box.run
-    ok(core.services() == 'configd is not running; cron is not running' and box.looks == 1,
-       'gone past SERVICE_WAIT: both said')
+    reason, clock = services(box.run)
+    ok(reason == 'configd is not running; cron is not running' and box.looks == 1 + WAITS
+       and clock.slept == [core.POLL] * WAITS,
+       'gone past SERVICE_WAIT: both said, after %d looks POLL seconds apart' % box.looks)
 
     def no_pgrep(argv, timeout=60, **kwargs):
         if argv[0] == core.PGREP:
             raise OSError('no pgrep')
         return Box().run(argv)
-    core.run = no_pgrep
-    ok(core.services() == 'pgrep could not be run; cron is not running', 'no pgrep: said')
+    reason, clock = services(no_pgrep)
+    ok(reason == 'pgrep could not be run; cron is not running', 'no pgrep: said')
 finally:
-    core.run, core.time.sleep = real_run, real_sleep
+    core.run, core.time = real_run, real_time
     importlib.reload(core)
 
 # ------------------------------------------------------------------- the contract on a made-up firewall
