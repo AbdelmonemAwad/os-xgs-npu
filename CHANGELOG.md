@@ -13,6 +13,73 @@ release on an appliance you can reach before you trust it with a network you dep
 
 Nothing yet.
 
+## 0.2.0-alpha.4.3 - 2026-12-20
+
+A release for four fixes, out ahead of the next gathered one, so that the bring-up's longer wait for the
+coprocessor's network agent reaches the OCTEON TX appliances of vendor version 21; killahop's readings from
+their XGS 87 and their place among the contributors (#1373, #1374) come with it.
+- **The OCTEON TX family (XGS 2100, 2300, 3100 and 3300), vendor version 21:** the bring-up waits up to
+  120 s, not 40, for the coprocessor's network agent to answer. On vendor version 21 it answered after 32
+  to 38 s at the six boots two owners' appliances record, an XGS 3100 and an XGS 3300, and at one boot of
+  each it took longer than 40 s, so the bring-up went on and bound none of the front ports (#1366). The
+  wait ends at the first answer: a boot whose network agent answers sooner waits no longer than before.
+- **Problem reports, a panic with no trap before it:** a panic the kernel calls itself - a failed
+  assertion, or one asked for, as kdb_sysctl_panic - is reported from the message buffer with its panic
+  line, the ten lines before it and its backtrace. Until now it carried the buffer's last lines alone, the
+  end of the backtrace, without the panic line or the frames that name what called it (#1348). The change
+  is jay23606's (#1355).
+- **Problem reports, an update that stopped:** an update from XGS: Updates that the appliance restarted
+  under is reported once, as the failure it is, and the os-xgs-npu row of each report says it until
+  XGS: Updates calls it failed. Until now nothing said it before XGS: Updates was opened, and a report
+  sent in between named the files that update had already copied as modified, under the release from
+  before (an XGS 116's report on #1237).
+- **Problem reports and the support bundle, the front panel:** os-frontpanel's lines are read under
+  front-panel, the name its rc script has logged as since its first release and its screen client and
+  menu since its 1.0.10. The bundle had left them out, and an error under that name would not have been
+  reported.
+
+No driver changed: the update takes effect without a restart, and the bring-up's wait at the next boot.
+
+Tried before this release:
+- on the second XGS 3300 (vendor version 22), 2026-12-20, the four changes installed together, three
+  restarts (two after a panic, one orderly): the network agent answered after 8, 7 and 7 s, front ports
+  after 80, 86 and 85 s; after the orderly one, verify.sh 9 passed and 0 failed and no report was filed;
+- on the same appliance, an update record left running and a restart under it: one report after the
+  boot, "update to def9a724c0c0 failed: the update stopped before it finished - the appliance restarted
+  under it", its os-xgs-npu row saying the update did not finish; nothing more at the next looks or the
+  next boot;
+- on the same appliance, a line at error level under front-panel: an os-frontpanel report, where
+  0.2.0-alpha.4.2's reporter made none; a support bundle with 93 lines under front-panel, where
+  0.2.0-alpha.4.2's had 26;
+- the message buffer of a panic with no trap on the same appliance (`sysctl debug.kdb.panic=1`): this
+  reporter keeps 23 lines of it, the panic line and its backtrace among them, where 0.2.0-alpha.4.2's
+  keeps 15 without the panic line;
+- on the XGS 136 (ARMADA), the reporter and the support bundle of these changes: a look and a bundle made
+  cleanly, an orderly restart reported nothing, verify.sh 14 passed and 0 failed;
+- the tests, on Linux: tools/test-reporter.py 114, tools/test-bundle-early.py 10, tools/test-bringup.py
+  42 and tools/test-recover.py 56, all passing.
+
+Not tried before this release:
+- an OCTEON TX appliance of vendor version 21: the lab has none. A network agent later than 40 s is seen
+  only on an owner's appliance;
+- an update started from XGS: Updates and restarted under: the lab's record was written for the test;
+  the update itself from 0.2.0-alpha.4.2 is tried once this release is published;
+- a report of a panic with no trap made on an appliance: with its dump saved, a panic is reported from the
+  dump, as before; the restart of the second XGS 3300 after one without a dump kept no message buffer of
+  the boot before.
+
+### Fixes
+
+- Report backtraces for panics without traps ([#1355](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1355))
+- reporter, bundle: os-frontpanel's lines read under front-panel ([#1381](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1381))
+- reporter: an update that stopped before this boot is told as one ([#1382](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1382))
+- bringup.sh: NetAgent waited for up to 120 s, not 40 ([#1383](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1383))
+
+### Documentation
+
+- README: killahop among the contributors, for the XGS 87 readings and tests ([#1373](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1373))
+- docs: killahop's readings from their XGS 87 ([#1374](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1374))
+
 ## 0.2.0-alpha.4.2 - 2026-12-20
 
 A release for two fixes for the OCTEON TX family (XGS 2100, 2300, 3100 and 3300), out ahead of the next
