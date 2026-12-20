@@ -1319,7 +1319,7 @@ def from_php(parts, cursor, first_run):
 
 # An update from XGS: Updates that the appliance restarted under: its record still 'running', and
 # started before this boot. update.py calls it failed only when its page is opened (settled(), #661);
-# until 2026-12-13 nothing here said it at all. A report sent in between named the files that update
+# until 2026-12-20 nothing here said it at all. A report sent in between named the files that update
 # had already copied as modified, under the release from before - the XGS 116r2 of #1237 named four
 # files of 0.2.0-alpha.3.1 under 0.2.0-alpha.3's image. A record of this boot is left alone: its
 # update may be running.
