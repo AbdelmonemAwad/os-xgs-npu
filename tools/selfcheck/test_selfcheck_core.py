@@ -249,6 +249,7 @@ ok(rc == 0 and '--after recheck' in helped and 'WHAT.' not in helped
    and helped.rstrip().endswith('selfcheck.py, from %s (https://github.com/AbdelmonemAwad/%s)' % (DATA['plugin'], DATA['plugin'])),
    'its help gives the ways to run it and says where it comes from: this plugin')
 
+
 # ------------------------------------------------------------------- the services, through a restart
 class Box:
     """pfctl and pgrep as a firewall answers them, configd and cron each gone for a number of looks."""
