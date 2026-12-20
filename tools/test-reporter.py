@@ -1483,7 +1483,10 @@ class ReporterTest(unittest.TestCase):
         rows = [r for r in self.reporter.listing()['rows'] if r['kind'] == 'update-failed']
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['count'], 1)
-        self.assertIn('the update stopped before it finished', rows[0]['title'])
+        # the title says it whole, within the 100 characters a title keeps of its message
+        self.assertEqual(rows[0]['title'], 'update to %s failed: the update stopped before it finished - '
+                                           'the appliance restarted under it' % sha[:12])
+        self.assertIn('nothing after the step it was at was done', self.reporter.entries()[rows[0]['id']]['summary'])
         # its page then calls it failed, as update.py's settled() does: the same attempt, not a second
         apply.update(status='failed', finished_at=BOOT + 60,
                      message='the update stopped before it finished - the appliance restarted under it, '

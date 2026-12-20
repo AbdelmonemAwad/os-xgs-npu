@@ -1323,8 +1323,11 @@ def from_php(parts, cursor, first_run):
 # had already copied as modified, under the release from before - the XGS 116r2 of #1237 named four
 # files of 0.2.0-alpha.3.1 under 0.2.0-alpha.3's image. A record of this boot is left alone: its
 # update may be running.
-STOPPED_MESSAGE = ('the update stopped before it finished - the appliance restarted under it - and '
-                   'nothing after that step was done')
+# A title keeps 100 characters of its message, so this one says what fits there whole; the rest is
+# in the summary.
+STOPPED_MESSAGE = 'the update stopped before it finished - the appliance restarted under it'
+STOPPED_SUMMARY = ('The update from XGS: Updates did not complete: the appliance restarted under it, and '
+                   'nothing after the step it was at was done.')
 TAG_FORM = re.compile(r'^v[0-9][0-9A-Za-z.-]{0,40}$')
 
 
@@ -1374,7 +1377,7 @@ def from_update(cursor):
         'part': 'os-xgs-npu', 'kind': 'update-failed',
         'title': 'update to %s failed: %s' % (target or 'the checked version',
                                                re.sub(r'<[^>]+>', '', message)[:100]),
-        'summary': 'The update from XGS: Updates did not complete.',
+        'summary': STOPPED_SUMMARY if stopped else 'The update from XGS: Updates did not complete.',
         'at': record.get('finished_at') or None,
         'evidence': log, 'signature': 'update failed ' + target,
     }]
