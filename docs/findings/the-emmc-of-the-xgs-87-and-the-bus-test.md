@@ -1,11 +1,15 @@
 <!-- reviewed: 2026-11-22 -->
 # The eMMC of the XGS 87 and FreeBSD's bus test
 
-2026-11-22, from the readings an XGS 87's owner sent in
+2026-11-22, from the readings [killahop](https://github.com/killahop), an XGS 87's owner, sent in
 [#1205](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1205) (and
-[#1204](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1204)). There is no XGS 87 in the lab:
-everything below about the hardware is that owner's reading, ~~and nothing here has run on one yet~~ and the
-driver has run on that owner's XGS 87 since (the end of this page). Two things come of it: a patch
+[#1204](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1204)). They are kept in this repository as
+killahop's own files: [the eMMC under FreeBSD](../measurements/xgs87-killahop/emmc.md),
+[the appliance](../measurements/xgs87-killahop/appliance.md) and
+[the eMMC's EXT_CSD](../measurements/xgs87-killahop/ext-csd.md), with
+[the work done on that XGS 87](../measurements/xgs87-killahop/README.md). There is no XGS 87 in the lab:
+everything below about the hardware is killahop's reading, ~~and nothing here has run on one yet~~ and the
+driver has run on killahop's XGS 87 since (the end of this page). Two things come of it: a patch
 for FreeBSD's own drivers, to offer upstream, and a driver of the plugin's own, `fchemmc`, that
 reaches an XGS 87 with no new kernel.
 
@@ -365,7 +369,7 @@ wins the probe; that the card answers after the bus test is answered; that EXT_C
 over 4 bits, so that mmc(4) runs the card at 4 bits; that the clock reaches 50 MHz in high speed;
 whether the controller's No_Soft_Reset bit is clear, so that D3hot resets it as Linux's D3cold does,
 and that the reset through D3hot brings the controller back to D0; and that mmcsd0 reads and
-writes.~~ An owner's XGS 87 has run the driver from `main` since 2026-11-22, with its system on a USB
+writes.~~ Since 2026-11-22 killahop's XGS 87 has run the driver from `main`, with its system on a USB
 disk: `mmcsd0` at 50 MHz and 4 bits, no errors, at cold and warm boots. Not run on an XGS 87: the
 system installed onto its eMMC from an image carrying fchemmc, the BIOS starting it from there, and a
 kernel update or an upgrade with the system on it; and the image's live system with fchemmc built in.
