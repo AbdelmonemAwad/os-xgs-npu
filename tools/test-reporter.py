@@ -1459,6 +1459,54 @@ class ReporterTest(unittest.TestCase):
         rows = [r for r in self.reporter.listing()['rows'] if r['kind'] == 'update-failed']
         self.assertEqual(rows[0]['count'], 2)
 
+    def test_an_update_the_appliance_restarted_under_is_told_as_one(self):
+        # #1237: an update left "running" by a restart under it was called failed only once XGS: Updates
+        # was opened, and a report sent before that named the files it had copied as modified, under
+        # the release from before, with nothing about the update
+        sha = '0123456789abcdef0123456789abcdef01234567'
+        apply = {'status': 'running', 'pid': 4242, 'sha': sha, 'started_at': BOOT - 600}
+        self.write('/var/db/os-xgs-npu/update/apply.json', json.dumps(apply))
+        self.write('/var/db/os-xgs-npu/update/check.json',
+                   json.dumps({'target': {'sha': sha, 'tag': 'v0.2.0-alpha.3.1'}}))
+        self.write('/var/db/os-xgs-npu/update/apply.log', 'installing the files\n')
+
+        def row():
+            return next(line for line in self.reporter.system_table(self.reporter.system_block()).splitlines()
+                        if line.startswith('| os-xgs-npu |'))
+        self.assertEqual(self.reporter.update_unfinished(),
+                         {'sha': sha[:12], 'tag': 'v0.2.0-alpha.3.1', 'started_at': BOOT - 600})
+        self.assertIn('| os-xgs-npu | 016abe9a1b2c 2026-10-17 (update); an update to v0.2.0-alpha.3.1 (%s) started %s '
+                      'and did not finish |' % (sha[:12], self.reporter.iso(BOOT - 600)), row())
+        # reported once as the failed update it is, however many looks find it
+        for _ in range(2):
+            self.collect()
+        rows = [r for r in self.reporter.listing()['rows'] if r['kind'] == 'update-failed']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['count'], 1)
+        self.assertIn('the update stopped before it finished', rows[0]['title'])
+        # its page then calls it failed, as update.py's settled() does: the same attempt, not a second
+        apply.update(status='failed', finished_at=BOOT + 60,
+                     message='the update stopped before it finished - the appliance restarted under it, '
+                             'or it was stopped - and nothing after that step was done')
+        del apply['pid']
+        self.write('/var/db/os-xgs-npu/update/apply.json', json.dumps(apply))
+        self.collect()
+        rows = [r for r in self.reporter.listing()['rows'] if r['kind'] == 'update-failed']
+        self.assertEqual([r['count'] for r in rows], [1])
+        self.assertIsNone(self.reporter.update_unfinished())
+        self.assertNotIn('did not finish', row())
+        # a record of this boot is an update that may still be running: neither said nor reported
+        self.write('/var/db/os-xgs-npu/update/apply.json', json.dumps(
+            {'status': 'running', 'pid': 4243, 'sha': sha, 'started_at': BOOT + 120}))
+        self.assertIsNone(self.reporter.update_unfinished())
+        self.assertEqual(self.reporter.from_update({}), [])
+        # a check that named another commit gives no release: the commit alone
+        self.write('/var/db/os-xgs-npu/update/apply.json', json.dumps(dict(apply, status='running')))
+        self.write('/var/db/os-xgs-npu/update/check.json',
+                   json.dumps({'target': {'sha': 'f' * 40, 'tag': 'v0.2.0-alpha.4'}}))
+        self.assertEqual(self.reporter.update_unfinished()['tag'], '')
+        self.assertIn('; an update to %s started' % sha[:12], row())
+
     def test_unexpected_reset_is_found_at_boot_and_a_clean_one_is_not(self):
         self.reporter.save('boots.json', {'last_boot': BOOT - 3600})
         self.write(self.log, self.line(13, 'dhcp6c', 'Sending Solicit on oxp3',
