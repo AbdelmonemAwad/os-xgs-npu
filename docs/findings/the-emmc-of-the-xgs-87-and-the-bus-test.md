@@ -370,8 +370,15 @@ over 4 bits, so that mmc(4) runs the card at 4 bits; that the clock reaches 50 M
 whether the controller's No_Soft_Reset bit is clear, so that D3hot resets it as Linux's D3cold does,
 and that the reset through D3hot brings the controller back to D0; and that mmcsd0 reads and
 writes.~~ Since 2026-11-22 killahop's XGS 87 has run the driver from `main`, with its system on a USB
-disk: `mmcsd0` at 50 MHz and 4 bits, no errors, at cold and warm boots. Not run on an XGS 87: the
+disk: `mmcsd0` at 50 MHz and 4 bits, no errors, at cold and warm boots. ~~Not run on an XGS 87: the
 system installed onto its eMMC from an image carrying fchemmc, the BIOS starting it from there, and a
-kernel update or an upgrade with the system on it; and the image's live system with fchemmc built in.
+kernel update or an upgrade with the system on it; and the image's live system with fchemmc built in.~~
+Since 2026-11-23 the system has also run on that eMMC, installed onto it (ZFS, `mmcsd0` alone) from an
+image built from 0.2.0-alpha.1.1: the BIOS starts it from the eMMC by itself, and a kernel update with
+the system on it had fchemmc built for the new kernel by the kernel follower and came back by itself
+([#1205, 2026-11-24](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1205#issuecomment-7135395100));
+by killahop's opening post of #1204 it has since been updated to OPNsense 26.7.10p2 on the eMMC
+([killahop's XGS 87](../measurements/xgs87-killahop/README.md)). Not run on an XGS 87: an upgrade to
+another OPNsense series with the system on the eMMC.
 The whole of the patched `mmc.c`, `sdhci.c` and `sdhci_pci.c` has not been compiled either; the patch is for FreeBSD,
 not for an appliance.
