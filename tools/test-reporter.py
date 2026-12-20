@@ -1506,6 +1506,18 @@ class ReporterTest(unittest.TestCase):
                    json.dumps({'target': {'sha': 'f' * 40, 'tag': 'v0.2.0-alpha.4'}}))
         self.assertEqual(self.reporter.update_unfinished()['tag'], '')
         self.assertIn('; an update to %s started' % sha[:12], row())
+        # the records are read before a report says anything of them: a release name that is not one
+        # gives none, and a commit that is not one or a start that is not a time gives no stopped update
+        self.write('/var/db/os-xgs-npu/update/check.json',
+                   json.dumps({'target': {'sha': sha, 'tag': 'v0.2.0 <b>alpha</b>'}}))
+        self.assertEqual(self.reporter.update_unfinished()['tag'], '')
+        self.write('/var/db/os-xgs-npu/update/apply.json',
+                   json.dumps(dict(apply, status='running', sha='not a commit')))
+        self.assertIsNone(self.reporter.update_unfinished())
+        self.assertEqual(self.reporter.from_update({}), [])
+        self.write('/var/db/os-xgs-npu/update/apply.json',
+                   json.dumps(dict(apply, status='running', started_at='yesterday')))
+        self.assertIsNone(self.reporter.update_unfinished())
 
     def test_unexpected_reset_is_found_at_boot_and_a_clean_one_is_not(self):
         self.reporter.save('boots.json', {'last_boot': BOOT - 3600})
