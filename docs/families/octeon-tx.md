@@ -2860,9 +2860,13 @@ Three things about it were learned by getting them wrong on a real boot:
   re-arming is safe in exactly one state, which it checks for rather than assumes: after a timeout
   the driver has already put the register **back to zero**, so the next write is a first offer and
   not a second one. If the register is not zero it stops instead.
-- **NetAgent answers about ten seconds later than the RPC facility does.** Going straight on gets an
+- **NetAgent answers ~~about ten seconds~~ later than the RPC facility does.** Going straight on gets an
   empty reply to every request, and the port loop then skips every port with "no address". On its
-  first real boot this produced twelve interfaces and not one of them bound.
+  first real boot this produced twelve interfaces and not one of them bound. (2026-12-20, #1366: on
+  vendor version 21 it answered 32 to 38 s after the RPC facility at the six boots two owners'
+  appliances record, an XGS 3100 and an XGS 3300, and at one boot of each it took longer than the
+  40 s the bring-up then waited, so neither bound its front ports; the wait is 120 s since, and it
+  ends at the first answer.)
 - **`pciconf` prints the endpoint's identity two different ways** depending on the release. A guard
   matching only `chip=0xa300177d` skipped on the very appliance it was written for, silently.
 

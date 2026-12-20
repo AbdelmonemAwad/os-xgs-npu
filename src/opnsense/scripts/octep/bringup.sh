@@ -53,7 +53,7 @@ S=dev.octep.0
 # (#559). Waiting costs a late boot; giving up costs a boot without its front ports.
 : ${COPROC_WARMUP:=20}
 : ${HS_ATTEMPTS:=60}
-: ${NWA_WAIT:=40}
+: ${NWA_WAIT:=120}
 : ${LOGTAG:=octep}
 : ${LOGFILE:=/var/log/octep-bringup.log}
 
@@ -508,6 +508,15 @@ sc ${S}.rpc.lif_mtu=1500 ${S}.rpc.lif_fwd=2 ${S}.rpc.lif_mask=255
 # straight on gets an empty reply to every request and the whole port loop below then skips every
 # port with "no address", which is what this script did on its first real boot: twelve interfaces
 # came up and not one of them was bound. So ask the uplink for something harmless until it answers.
+#
+# 2026-12-20 (#1366): NOT TEN SECONDS ON VENDOR VERSION 21, BUT 32 TO 38, AND AT TWO BOOTS MORE THAN
+# 40. This wait took 32, 32, 32, 32, 33 and 38 s at the six boots that two owners' appliances of
+# vendor version 21 record (an XGS 3100 and an XGS 3300, 2026-12-18 and 12-19), and at one boot of
+# each it ran out at its 40 s (the XGS 3300's on 2026-12-18, the XGS 3100's on 2026-12-20): both went
+# on without their front ports. The XGS 3100's NetAgent was only late - its support bundle, made two
+# minutes later, holds its whole header, the cookie and the body offset the driver wants. So
+# NWA_WAIT is 120 s, no longer 40: the loop ends at the first answer, so a boot whose NetAgent
+# answers waits no longer than before, and only one whose NetAgent never answers waits the rest.
 i=0
 while [ ${i} -lt "${NWA_WAIT}" ]; do
 	sc ${S}.nwa.op=4 ${S}.nwa.sub=3 ${S}.nwa.port=2 ${S}.nwa.param=0 ${S}.nwa.param2=0
