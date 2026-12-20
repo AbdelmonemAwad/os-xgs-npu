@@ -673,7 +673,8 @@ jobs:
           command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
           python3 tools/test-flow-exclude.py
 
-      # Every model as the README and the site's home page show it, written from models.py.
+      # Every model as the README, the families page (docs/guide/families-and-hardware.md) and the site's
+      # home page show it, written from models.py.
       - name: The device tables are current
         run: python3 tools/devices-table.py --check
 

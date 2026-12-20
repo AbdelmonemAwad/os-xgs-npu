@@ -1,9 +1,79 @@
-<!-- reviewed: 2026-12-18 -->
+<!-- reviewed: 2026-12-20 -->
 # What works
 
 *Moved here from the [README](../../README.md) on 2026-10-18, word for word, when the README was
 made shorter. Struck claims stay struck, with what replaced them beside them; links were only
 re-pointed to work from this folder.*
+
+## At a glance, in full
+
+*Moved here from the [README](../../README.md#at-a-glance) on 2026-12-20, word for word, when the README was
+made shorter again; the README keeps a line or two of each point, with its measurement. Struck claims stay
+struck, with what replaced them beside them; links were only re-pointed to work from this folder.*
+
+- **Two families, every front port.** The XGS 3300 (OCTEON TX) has all twelve and its expansion
+  module's; the XGS 136 (ARMADA) has all fourteen - each an ordinary FreeBSD interface, named as the
+  chassis names it.
+- **pf decides, the coprocessor forwards.** A connection the firewall has passed goes into the
+  coprocessor's flow table, IPv4 with its translation and IPv6 as it is, and comes back out the
+  moment pf lets go of it - or a block list gains its address, which cuts it
+  ([measured](../measurements/lists-cut-2026-10-19.md)), or the Intrusion Detection logs it with a
+  listed TLS fingerprint (JA4), which cuts it too ([measured](../measurements/ja4-cut-2026-10-19.md)) -
+  dropped on the coprocessor itself first, by its verdict, and kept there while its sender goes on,
+  so a cut flood never reaches the host ([measured](../measurements/verdict-2026-10-23.md)).
+  Both coprocessors count each connection they forward, and the drivers read those counts:
+  with pf's, they are what crossed the wire, and given to pf they put the whole connection in its
+  state and on its rule, where OPNsense's own pages show it ([XGS 3300](../measurements/hw-counters-2026-10-19.md),
+  [XGS 136](../measurements/xgs136-counts-2026-10-19.md#the-reader-measured)). Each driver sizes its table by what the board itself says it holds -
+  2,000,000 connections on the XGS 3300, 1,500,000 on the XGS 136
+  ([board-limits.md](../families/board-limits.md)). A DSCP a normalization rule sets goes into
+  hardware with the connection: the coprocessor writes pf's mark into every frame
+  ([measured on both](../measurements/flow-dscp-2026-10-24.md)). A connection a bridge carries
+  between two of an appliance's ports goes into hardware as a bridged flow, its frames' MACs and TTL
+  left as they are ([measured on both](../measurements/bridged-2026-10-24.md)). A connection routed
+  by a VLAN subinterface goes into hardware too, the coprocessor writing its tag
+  ([measured on both](../measurements/vlan-2026-10-24.md)).
+- ~~**An IPS or the offload, for now.** Suricata sees how a connection in hardware starts and nothing
+  after, so its inline IPS and the offload are one or the other until the two are measured together:
+  what it must see in full goes in **Never offloaded** on XGS: Settings, or acceleration stays off.
+  Whether they can work together is under research~~
+  **An IPS and the offload together, as an experiment.** With **Inspect, then hardware** on XGS:
+  Settings, OPNsense's Intrusion Detection in IPS mode sees every frame of a new connection the
+  coprocessor carries until it has let its first megabyte through, drops what its rules drop, and the
+  hardware carries the rest - 941 Mbit/s on the XGS 136, the link full, and 3.98 Gbit/s on the XGS
+  3300 ([measured](../measurements/inspect-2026-10-23.md#the-setting-and-the-intrusion-detection-service)).
+  On in a new install since 2026-11-14, and it does nothing while the Intrusion Detection is off; without it, what the IPS must see in full goes in **Never offloaded**, or
+  acceleration stays off ([the FAQ](faq.md#what-runs-in-the-coprocessors-hardware)).
+- **Captive Portal clients in hardware.** With the setting on XGS: Settings, each portal session is a
+  live user of the coprocessor: its connections run in hardware, and a logout, a hard or an idle
+  timeout takes them out at once. What the coprocessor carries is added to the portal's own counts,
+  so its idle timeout and RADIUS accounting see it - by an overlay on one of the portal's files,
+  changed only on the versions it knows ([measured on both](../measurements/cp-hardware-2026-10-24.md)).
+  On in a new install since 2026-11-14.
+- **Nothing leaves an appliance unless its owner chooses.** Problem reports wait for their Send and
+  the appliance is not counted until its owner says so - XGS: Overview asks once
+  ([problem-reports.md](../problem-reports.md#the-owner-decides)).
+- **IPsec in the coprocessor's engine.** An association strongSwan installs through OPNsense lands on
+  the engine with nothing typed: AES-GCM, AES-CBC with an HMAC, NAT traversal, IPv6 inside and out.
+- **An OPNsense update keeps the front ports.** When an update brings a new kernel, the driver module
+  follows it before the reboot. Since 0.2.0-alpha.3 the module is first taken from a signed library of
+  prebuilt modules, built on GitHub for every kernel of 26.7, and only when the signature, the archive
+  and the digest of the driver sources on the appliance all check; otherwise it is built on the
+  appliance as before. An appliance that restarted on its own onto a kernel that refuses its module
+  goes back to kernel.old once, its front ports up, and builds the module for the new kernel
+  ([what changed](../../CHANGELOG.md), [measured on the second XGS 3300](../measurements/xgs3300.md#a-kernel-update-must-not-cost-the-front-ports)).
+- **The boot as eight stages on the console.** Since 0.2.0-alpha.4 the serial console shows a boot as
+  eight stages, each with its bar, PASS or FAIL and its time, the coprocessor's drawn from its own
+  family's bring-up, and the screen is written the same; every line of every boot is kept, and
+  **XGS: Boot Records** shows them
+  ([boot-screen.md](../boot-screen.md), [measured on both](../measurements/boot-screen-2026-12-18.md)).
+- **It installs like part of OPNsense.** One section of the menu, every page in Arabic and English, the
+  front ports assigned at the first boot, updates from this repository, and
+  [xgs-image-builder](https://github.com/AbdelmonemAwad/xgs-image-builder) for an image with all of it
+  inside.
+- **Kept honest.** Every figure is on a page with how it was taken and a photograph of the run; a
+  claim that turned out wrong stays on its page, struck through, beside what replaced it
+  ([the-road.md](../the-road.md)).
 
 ## ✅ What works
 

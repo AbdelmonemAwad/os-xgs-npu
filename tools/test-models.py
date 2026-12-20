@@ -43,6 +43,10 @@ their family's Port1, the socket printed LAN - in models.py --json and on the si
 And portstats.py on the XGS 136 reads nothing of the switch (#640): every read there made the
 coprocessor's network agent report linked ports down.
 
+And the tables tools/devices-table.py writes: since 2026-12-20 the README's is the two families with a
+driver alone, with how many other models there are and where they are, and the families page
+(docs/guide/families-and-hardware.md) carries the others, each file as the tool writes it.
+
 Regression tests for: #640
 
     python3 tools/test-models.py
@@ -696,6 +700,53 @@ class TheModelsWithoutADriver(unittest.TestCase):
             self.assertEqual(sorted(shown), sorted(labels), page['model'])
             self.assertLessEqual(set(lights), set(labels), page['model'])
             self.assertLessEqual(page['panel']['layout'].count(' // '), 1, page['model'])
+
+
+class TheTwoTables(unittest.TestCase):
+    """The README and the families page, as tools/devices-table.py writes them (2026-12-20): the models
+    with a driver in the README, every other model on the families page, and the README saying how
+    many those are and linking the section that has them."""
+
+    def setUp(self):
+        self.pages = table.pages()
+        self.driven = [p for p in self.pages if p['driver']]
+        self.undriven = [p for p in self.pages if not p['driver']]
+
+    def rows(self, block):
+        return [line for line in block.split('\n') if line.startswith('| [')]
+
+    def test_the_readme_has_the_models_with_a_driver_alone(self):
+        block = table.readme_block()
+        self.assertEqual(self.rows(block), [table.readme_row(p) for p in self.driven])
+        self.assertNotIn('no driver', block)
+        self.assertIn('Every other model of the range - %s with a page, %s waiting for one: '
+                      '[families-and-hardware.md](docs/guide/families-and-hardware.md#every-other-model)' % (
+                          table.in_words(len(self.undriven)), table.in_words(len(table.others()))), block)
+
+    def test_the_families_page_has_every_other_model(self):
+        block = table.others_block()
+        self.assertEqual(self.rows(block), [table.readme_row(p) for p in self.undriven])
+        self.assertTrue(all(r.endswith('| no driver |') for r in self.rows(block)))
+        for r in table.others():
+            self.assertIn('| %s | %s |' % (r['family'], r['model']), block)
+        # the heading the README's link lands on, and its links pointed from docs/guide
+        self.assertIn('\n## Every other model\n', block)
+        self.assertIn('](../../src/opnsense/scripts/xgs/models.py)', block)
+        self.assertNotIn('](src/', block)
+
+    def test_both_files_are_as_the_tool_writes_them(self):
+        self.assertEqual(table.write_or_check(True), [])
+
+    def test_a_page_without_its_markers_takes_the_block_before_its_hardware(self):
+        text = 'intro\n\n## \U0001f5a5\ufe0f Hardware\n\nrest\n'
+        self.assertEqual(table.between(text, table.OTHERS_START, table.OTHERS_END, 'BLOCK', table.OTHERS_BEFORE, 'page'),
+                         'intro\n\nBLOCK\n\n## \U0001f5a5\ufe0f Hardware\n\nrest\n')
+        with self.assertRaises(SystemExit):
+            table.between('neither\n', table.OTHERS_START, table.OTHERS_END, 'BLOCK', table.OTHERS_BEFORE, 'page')
+
+    def test_counts_in_words(self):
+        self.assertEqual([table.in_words(n) for n in (0, 5, 16, 20, 21, 99, 100)],
+                         ['zero', 'five', 'sixteen', 'twenty', 'twenty-one', 'ninety-nine', '100'])
 
 
 if __name__ == '__main__':

@@ -120,7 +120,6 @@ class Repository(unittest.TestCase):
                          'relay/setup.mjs: const REPOS: missing os-new',
                          'docs/problem-reports.md: the parts table: missing os-new',
                          'about.volt: the repositories: missing os-new',
-                         'README.md: the forms table: missing os-new',
                          'website/worker/index.js: CLONED: missing os-new',
                          'website/worker/index.js: MIRRORED: missing os-new',
                          # on the site too, unless it says it is not there yet
@@ -130,9 +129,11 @@ class Repository(unittest.TestCase):
         family['repositories'][-1]['site'] = False
         with open(os.path.join(self.root, 'family.json'), 'w', encoding='utf-8') as f:
             json.dump(family, f)
-        out = self.fails('README.md: the forms table: missing os-new')
+        out = self.fails('src/opnsense/scripts/xgs/plugins.py: PLUGINS: missing os-new')
         self.assertNotIn('forms.md', out)
         self.assertNotIn('the plugin pages', out)
+        # the README links the site's forms page and has no table of its own since 2026-12-20
+        self.assertNotIn('README.md: the forms table', out)
 
     def test_a_repository_with_no_plugin_yet_joins_only_the_signing(self):
         with open(os.path.join(self.root, 'family.json'), encoding='utf-8') as f:
@@ -164,9 +165,10 @@ class Repository(unittest.TestCase):
                   "'present': '/usr/local/opnsense/scripts/pim',")
         self.fails('reporter.py: os-pimd: present at /usr/local/opnsense/scripts/pim')
 
-    def test_a_title_in_the_readme(self):
-        self.edit('README.md', ') - Quotas |', ') - Quota |')
-        self.fails("README.md: os-quota: titled 'Quota', family.json says 'Quotas'")
+    def test_a_title_on_the_sites_forms_page(self):
+        # held on the README's forms table until 2026-12-20, when that table left the README for the site's
+        self.edit('website/pages/forms.md', ') - Quotas |', ') - Quota |')
+        self.fails("website/pages/forms.md: os-quota: titled 'Quota', family.json says 'Quotas'")
 
     def test_the_site_s_pages(self):
         os.remove(os.path.join(self.root, 'website', 'data', 'plugins', 'os-portguard.json'))

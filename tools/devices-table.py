@@ -11,18 +11,21 @@
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
 """
-Every XGS model: a short table in the README, under its families table, and the data the site's
-pages are written from - its home page's table, the page that lists every model, and a page for
+Every XGS model: the models with a driver in a short table in the README, under its families table;
+every other model in docs/guide/families-and-hardware.md, where the README points; and the data the
+site's pages are written from - its home page's table, the page that lists every model, and a page for
 each model (website/devices.py).
 
 The two families with a driver are read from scripts/xgs/models.py, the table the drivers, the bring-up
 and the first boot's assignment use; what a page says beyond the ports is tools/device_facts.py's,
 each fact with where it was read; the families without a driver are restated below from the vendor's
 board file for each assembly (xgs-bsp/data), which is where models.py's rows come from too. Nothing is
-written twice: this writes the README between its markers and website/data/devices.json, and --check
-fails when either is not what it would write.
+written twice: this writes the README between its markers, the families page between its own and
+website/data/devices.json, and --check fails when any of them is not what it would write. Until
+2026-12-20 the README carried all three tables; the two of the models with no driver moved to the
+families page then, word for word, and the README says how many there are and links them.
 
-    python3 tools/devices-table.py           write both
+    python3 tools/devices-table.py           write all three
     python3 tools/devices-table.py --check   say what is stale, exit 1 if anything is
 """
 
@@ -35,9 +38,13 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
 README = os.path.join(ROOT, 'README.md')
+FAMILIES_PAGE = os.path.join(ROOT, 'docs', 'guide', 'families-and-hardware.md')
 DATA = os.path.join(ROOT, 'website', 'data', 'devices.json')
 SITE = 'https://npuforge.org'
 START, END = '<!-- devices: written by tools/devices-table.py -->', '<!-- /devices -->'
+OTHERS_START, OTHERS_END = '<!-- every other model: written by tools/devices-table.py -->', '<!-- /every other model -->'
+# Where the families page takes the block when it has no markers yet: before its hardware section.
+OTHERS_BEFORE = '\n## \U0001f5a5\ufe0f Hardware'
 
 spec = importlib.util.spec_from_file_location('models', os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'xgs', 'models.py'))
 models = importlib.util.module_from_spec(spec)
@@ -272,6 +279,20 @@ def readme_row(p):
         p['count'], p['sockets'], state_cell(p))
 
 
+NUMBERS = ('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen '
+           'sixteen seventeen eighteen nineteen').split()
+TENS = {2: 'twenty', 3: 'thirty', 4: 'forty', 5: 'fifty', 6: 'sixty', 7: 'seventy', 8: 'eighty', 9: 'ninety'}
+
+
+def in_words(n):
+    """A count as the README writes one: 'sixteen', 'twenty-one'; a hundred and more as digits."""
+    if n < 20:
+        return NUMBERS[n]
+    if n < 100:
+        return TENS[n // 10] + ('-' + NUMBERS[n % 10] if n % 10 else '')
+    return str(n)
+
+
 def readme_block():
     out = [START, '',
            '### Every model', '',
@@ -290,13 +311,30 @@ def readme_block():
     out += [readme_row(p) for p in every if p['driver']]
     out += ['', '> [!NOTE]', '> **Appliances of these models will be bought to test on.** Until then, each model '
             'marked untested is confirmed or corrected by its first owner\'s report.',
-            '', 'Every other model of the range, by its family. This project names one by its system version when '
-            'it is installed on it, and installs nothing there ([`models.py`](src/opnsense/scripts/xgs/models.py), '
-            '`KNOWN`). Each whose board the vendor\'s files describe whole has a page too, from those files alone - '
-            'the board with its class letter where two models share one:', '',
-            '| model | family | board | coprocessor | front ports | state |',
-            '|---|---|---|---|---|---|']
-    out += [readme_row(p) for p in every if not p['driver']]
+            '', 'Every other model of the range - %s with a page, %s waiting for one: '
+            '[families-and-hardware.md](docs/guide/families-and-hardware.md#every-other-model) · '
+            '[npuforge.org/devices](%s/devices/).' % (
+                in_words(len([p for p in every if not p['driver']])), in_words(len(others())), SITE),
+            '', END]
+    return '\n'.join(out)
+
+
+def others_block():
+    """The models with no driver, on the families page: the two tables the README carried until
+    2026-12-20, word for word, their links pointed from docs/guide."""
+    models_py = '../../src/opnsense/scripts/xgs/models.py'
+    out = [OTHERS_START, '',
+           '## Every other model', '',
+           '*Moved here from the [README](../../README.md#every-model) on 2026-12-20, word for word; the README '
+           'keeps the models with a driver. [tools/devices-table.py](../../tools/devices-table.py) writes both '
+           'from [`models.py`](%s).*' % models_py, '',
+           'Every other model of the range, by its family. This project names one by its system version when '
+           'it is installed on it, and installs nothing there ([`models.py`](%s), '
+           '`KNOWN`). Each whose board the vendor\'s files describe whole has a page too, from those files alone - '
+           'the board with its class letter where two models share one:' % models_py, '',
+           '| model | family | board | coprocessor | front ports | state |',
+           '|---|---|---|---|---|---|']
+    out += [readme_row(p) for p in pages() if not p['driver']]
     out += ['', 'And the ones a page waits for, for what is not known of them:', '',
             '| family | model | board | coprocessor | front ports | module bays | not known |',
             '|---|---|---|---|---|:-:|---|']
@@ -304,7 +342,7 @@ def readme_block():
         out.append('| %s | %s | %s | %s | %s | %s | %s |' % (
             r['family'], r['model'], ('`%s`' % r['assembly']) if r['assembly'] != '-' else '-', r['chip'], r['ports'],
             r['bays'], ', '.join(UNKNOWN[u] for u in r['unknown'])))
-    out += ['', END]
+    out += ['', OTHERS_END]
     return '\n'.join(out)
 
 
@@ -312,20 +350,26 @@ def data():
     return {'pages': pages(), 'others': others(), 'modules': modules(), 'sources': facts.SOURCES, 'metrics': facts.METRICS}
 
 
+def between(text, start, end, block, anchor, where):
+    """TEXT with BLOCK between its markers, or put before ANCHOR when it has none yet."""
+    if start in text and end in text:
+        return text[:text.index(start)] + block + text[text.index(end) + len(end):]
+    if anchor not in text:
+        sys.exit('%s: neither the markers nor the line they go before' % where)
+    return text.replace(anchor, '\n' + block + '\n' + anchor, 1)
+
+
 def write_or_check(check):
     stale = []
-    text = open(README, encoding='utf-8').read()
-    if START in text and END in text:
-        new = text[:text.index(START)] + readme_block() + text[text.index(END) + len(END):]
-    else:
-        anchor = '\nWhat has run on which board, and why there are two drivers'
-        if anchor not in text:
-            sys.exit('README: neither the markers nor the line after the families table')
-        new = text.replace(anchor, '\n' + readme_block() + '\n' + anchor, 1)
-    if new != text:
-        stale.append('README.md')
-        if not check:
-            open(README, 'w', encoding='utf-8', newline='\n').write(new)
+    for path, rel, start, end, block, anchor in (
+            (README, 'README.md', START, END, readme_block(), '\nWhat has run on which board, and why there are two drivers'),
+            (FAMILIES_PAGE, 'docs/guide/families-and-hardware.md', OTHERS_START, OTHERS_END, others_block(), OTHERS_BEFORE)):
+        text = open(path, encoding='utf-8').read()
+        new = between(text, start, end, block, anchor, rel)
+        if new != text:
+            stale.append(rel)
+            if not check:
+                open(path, 'w', encoding='utf-8', newline='\n').write(new)
     body = json.dumps(data(), indent=1, ensure_ascii=False) + '\n'
     old = open(DATA, encoding='utf-8').read() if os.path.exists(DATA) else ''
     if body != old:
