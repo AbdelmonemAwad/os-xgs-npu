@@ -635,10 +635,12 @@ class ReporterTest(unittest.TestCase):
         self.assertNotIn('the build failed again', first['body'])
 
     def test_the_front_panel_s_lines_are_read_under_its_name_and_the_one_before(self):
-        # os-frontpanel logs as "front-panel" since its 1.0.10 (its pull request 64): OPNsense's NTP
-        # filter, program("ntp"), matches anywhere in a program's name, and "frontpanel" contains it.
-        # The reporter still read the old name alone: an error logged under the new one would never
-        # have been a report. The old name stays, for an appliance with an older plugin.
+        # os-frontpanel's screen client and its menu log as "front-panel" since its 1.0.10 (its pull
+        # request 64), as its rc script has from its first release: OPNsense's NTP filter,
+        # program("ntp"), matches anywhere in a program's name, and "frontpanel" contains it. The
+        # reporter read the old name alone: an error logged under the new one would never have been a
+        # report. The old name stays in the list, though an older plugin's lines under it are in the
+        # NTP log, which the reporter does not read.
         os.makedirs(os.path.join(self.root, 'usr/local/opnsense/scripts/frontpanel'), exist_ok=True)
         self.collect()
         self.write(self.log, ''.join([

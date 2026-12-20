@@ -57,8 +57,10 @@ CONSOLE_LOG = '/var/log/xgs/npu-console.log'
 # The coprocessor's own log as it reaches this host over the management link, a file a day
 # (etc/syslog-ng.conf.d/xgs-coprocessor.conf, 2026-10-28).
 COPROCESSOR_LOGS = '/var/log/xgs/coprocessor'
-# The front panel logs as "front-panel" since os-frontpanel 1.0.10, "frontpanel" before it: the
-# reporter's PARTS reads both.
+# A tag is taken anywhere in a line. os-frontpanel logs as "front-panel": its rc script from its
+# first release, its screen client and its menu since its 1.0.10. "frontpanel" takes the lines that
+# name the plugin, its self-update's among them. An older plugin's client and menu logged under it,
+# and OPNsense's NTP filter, program("ntp"), files those lines in the NTP log, which is not read here.
 TAGS = ('octep', 'npuep', 'npuctl', 'xgs-', 'linkhealth', 'fanctl', 'front-panel', 'frontpanel', 'netreport')
 
 

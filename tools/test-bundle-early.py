@@ -12,8 +12,8 @@
 boot, read from dmesg -a with OPNsense's uptime stamps, the boot before left out, and a buffer that no
 longer holds this boot's start said as such - not as hooks that said nothing. And its sysctl-driver.txt,
 the running family's tree and loader tunables, its coprocessor-ecc-alert.json where no alert was
-ever written, and its log-plugin-lines.txt, the front panel's lines under the name it logs as now
-and the one before.
+ever written, and its log-plugin-lines.txt, the front panel's lines under the name it logs as, and the
+lines that name the plugin.
 
     python3 tools/test-bundle-early.py"""
 import importlib.util
@@ -148,16 +148,19 @@ class PluginLines(unittest.TestCase):
         return '<27>1 2026-12-20T08:00:%02d+00:00 host.example.org %s 41 - [meta sequenceId="%d"] %s\n' % (
             when, program, when, message)
 
-    def test_the_front_panel_s_lines_under_its_name_and_the_one_before(self):
-        # os-frontpanel logs as "front-panel" since its 1.0.10: "frontpanel" holds OPNsense's NTP
-        # filter's "ntp", and its lines went to the NTP log. The bundle took the old name alone.
+    def test_the_front_panel_s_lines_and_the_lines_that_name_the_plugin(self):
+        # os-frontpanel's rc script has logged as "front-panel" from its first release, its screen
+        # client and its menu since its 1.0.10. The bundle took "frontpanel" alone, which a line of
+        # the system log holds only in its text: its self-update's, which names the plugin. An older
+        # plugin's client and menu lines under that name are in the NTP log, which is not read.
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         system, xgs = os.path.join(tmp.name, 'system.log'), os.path.join(tmp.name, 'xgs.log')
-        with open(system, 'w') as f:
-            f.write(self.line(3, 'front-panel', 'LCDd exited') + self.line(2, 'frontpanel', 'the client stopped') +
+        with open(system, 'w', newline='\n') as f:
+            f.write(self.line(3, 'front-panel', 'start: LCDd did not stay up') +
+                    self.line(2, 'self-update', 'os-frontpanel: 1.0.10 is installed') +
                     self.line(4, 'dhcp6c', 'Sending Solicit on igb0'))
-        with open(xgs, 'w') as f:
+        with open(xgs, 'w', newline='\n') as f:
             f.write(self.line(1, 'octep', 'front ports ready'))
         saved = (bundle.LOG, bundle.XGS_LOG)
         bundle.LOG, bundle.XGS_LOG = system, xgs
@@ -165,7 +168,7 @@ class PluginLines(unittest.TestCase):
             out = bundle.our_log_lines()
         finally:
             bundle.LOG, bundle.XGS_LOG = saved
-        self.assertEqual([line.split(' ')[3] for line in out.splitlines()], ['octep', 'frontpanel', 'front-panel'])
+        self.assertEqual([line.split(' ')[3] for line in out.splitlines()], ['octep', 'self-update', 'front-panel'])
 
 
 if __name__ == '__main__':
