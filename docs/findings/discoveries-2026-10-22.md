@@ -3,8 +3,8 @@
 
 *The first box below was moved here from the [README](../../README.md) on 2026-12-20, word for word, its strikes
 kept; the README keeps the completion figures and a link to this page. Its links were only re-pointed to work
-from this folder. The XGS 136's figure in it was corrected after the move, struck and dated in place.
-The box after it is the page's own.*
+from this folder. The XGS 136's figure in it, and the date it reached 97%, were corrected after the move, struck
+and dated in place. The box after it is the page's own.*
 
 > [!IMPORTANT]
 > **New discoveries, 2026-10-22 - and why the completion figures went down.** A sweep of the vendor's
