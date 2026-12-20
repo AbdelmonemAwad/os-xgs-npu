@@ -5,7 +5,7 @@ What the coprocessor publishes into its BARs, what it waits for, and what it off
 wait is over.
 
 Every constant in the facility sections is from Marvell's GPL-2.0-only `pcie_ep_armada` driver -
-`barmap.h`, `facility_conf.h`, `facility_host.c` - published by Sophos in its SFOS_OSS source ISO,
+`barmap.h`, `facility_conf.h`, `facility_host.c` - published by Sophos in its GPL source ISO,
 which is a free download. No vendor code is reproduced in this repository. The layout was first
 recovered by disassembling the shipped binary module and later confirmed against the source; the
 two agreed exactly, which is a reasonable check that these are the right structures.
