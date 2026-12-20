@@ -305,13 +305,6 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(self.reporter.msgbuf_evidence(['a', 'b', 'c'], tail=2), ['b', 'c'])
         self.assertEqual(self.reporter.msgbuf_evidence(['a', 'b'], tail=0), [])
 
-    def test_a_kernel_panic_without_a_trap_keeps_its_backtrace(self):
-        lines = ['panic: lock "foo" already initialized', 'cpuid = 0',
-                 'KDB: stack backtrace:', 'caller() at caller+0x1', 'panic() at panic+0x2',
-                 'last tail line']
-        evidence = self.reporter.msgbuf_evidence(lines, tail=2)
-        self.assertEqual(evidence[:4], lines[:4])
-
     # ---------------------------------------------------------------------------------- cleaning
 
     def test_scrubber_takes_out_what_names_the_machine(self):
@@ -1616,6 +1609,101 @@ class ReporterTest(unittest.TestCase):
                          ['a', 'b'])
         # nor with tail=0, a dump whose ddb.txt has the backtrace
         self.assertEqual(self.reporter.msgbuf_evidence(trap + trace, tail=0)[-1], 'panic: page fault')
+
+    def test_a_kernel_panic_without_a_trap_keeps_its_backtrace(self):
+        lines = ['panic: lock "foo" already initialized', 'cpuid = 0',
+                 'KDB: stack backtrace:', 'caller() at caller+0x1', 'panic() at panic+0x2',
+                 'last tail line']
+        evidence = self.reporter.msgbuf_evidence(lines, tail=2)
+        self.assertEqual(evidence, ['panic: lock "foo" already initialized', 'KDB: stack backtrace:',
+                                    'caller() at caller+0x1', 'panic() at panic+0x2'])
+        # an earlier boot's panic still in the buffer: the last one is taken, as the last trap is, with
+        # the line the driver logged before it
+        lines = ['panic: old panic of an earlier boot', 'cpuid = 1', 'time = 1', 'KDB: stack backtrace:',
+                 'oldcaller() at oldcaller+0x1', '<6>boot two', 'npuep0: something before',
+                 'panic: lock "foo" already initialized', 'cpuid = 0', 'time = 2', 'KDB: stack backtrace:',
+                 'newcaller() at newcaller+0x1', 'panic() at panic+0x2', 'tail line']
+        evidence = self.reporter.msgbuf_evidence(lines, tail=10)
+        self.assertEqual(evidence[-5:], ['npuep0: something before', 'panic: lock "foo" already initialized',
+                                         'KDB: stack backtrace:', 'newcaller() at newcaller+0x1',
+                                         'panic() at panic+0x2'])
+        self.assertNotIn('tail line', evidence)
+
+    def test_a_panic_with_no_trap_keeps_its_panic_line_and_backtrace(self):
+        # #1348: a panic the kernel called itself - a failed assertion, a lock taken twice - writes no
+        # "Fatal trap" line, and its restart was reported with the buffer's last ten lines alone: the
+        # backtrace's end, without the panic line or the frames that name what called it
+        before = ['[4410] npuep0: giu: an ordinary line %d' % i for i in range(14)]
+        before.append('[4411] npuep0: giu: the last line before the panic')
+        panic = ['[4411] panic: _mtx_lock_sleep: recursed on non-recursive mutex npugiu @ npugiu.c:412',
+                 '[4411] cpuid = 3', '[4411] time = 1765793940', '[4411] KDB: stack backtrace:']
+        trace = ['[4411] %s() at %s+0x%x/frame 0xfffffe0000000%03x' % (f, f, 0x10 + i, 0xb00 + i)
+                 for i, f in enumerate((
+                     'db_trace_self_wrapper', 'vpanic', 'panic', '__mtx_lock_sleep', '__mtx_lock_flags',
+                     'npugiu_rx_refill', 'npugiu_rx_task', 'taskqueue_run_locked', 'taskqueue_thread_loop',
+                     'fork_exit', 'fork_trampoline'))] + [
+            '[4411] --- trap 0, rip = 0, rsp = 0, rbp = 0 ---', '[4411] KDB: enter: panic']
+        self.machine.dmesg = ('---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n'
+                              + '\n'.join(before + panic + trace) + '\n'
+                              '---<<BOOT>>---\nCopyright (c) 1992-2025 The FreeBSD Project.\n')
+        self.reporter.save('boots.json', {'last_boot': BOOT - 3600})
+        self.reporter.collect(at_boot=True)
+        reset = [e for e in self.reporter.entries().values() if e['kind'] == 'unexpected-reset']
+        self.assertEqual(len(reset), 1)
+        self.assertIn('the kernel panicked and restarted the machine itself', reset[0]['summary'])
+        lines = reset[0]['evidence']
+        for wanted in ('[4410] npuep0: giu: an ordinary line 5',
+                       '[4411] npuep0: giu: the last line before the panic',
+                       panic[0], '[4411] KDB: stack backtrace:',
+                       '[4411] npugiu_rx_refill() at npugiu_rx_refill+0x15/frame 0xfffffe0000000b05',
+                       '[4411] npugiu_rx_task() at npugiu_rx_task+0x16/frame 0xfffffe0000000b06'):
+            self.assertIn('kernel: ' + wanted, lines)
+        # the ten lines before the panic line, as before a trap, and in the buffer's order
+        self.assertNotIn('kernel: [4410] npuep0: giu: an ordinary line 4', lines)
+        self.assertLess(lines.index('kernel: ' + panic[0]), lines.index('kernel: [4411] KDB: stack backtrace:'))
+        # the backtrace once, and it ends where its lines end
+        self.assertEqual(sum('fork_exit()' in line for line in lines), 1)
+        self.assertNotIn('kernel: [4411] KDB: enter: panic', lines)
+
+        # a program's own "panic: " line on the console has no backtrace under it: not the kernel's,
+        # and the buffer's last lines are kept as before
+        program = '<13>Dec 20 06:00:01 fw someprogram[4242]: panic: the program gave up'
+        self.assertIsNone(self.reporter.kernel_panic_line(['a', program, 'b', 'c', 'd']))
+        self.assertEqual(self.reporter.msgbuf_evidence(['a', program, 'b', 'c', 'd'], tail=2), ['c', 'd'])
+        # nor is it the kernel's when a backtrace comes further down than vpanic() writes one
+        far = ['a', program] + ['line %d' % i for i in range(self.reporter.PANIC_TO_BACKTRACE)] + [
+            'KDB: stack backtrace:', 'f() at f+0x1']
+        self.assertIsNone(self.reporter.kernel_panic_line(far))
+        self.assertEqual(self.reporter.msgbuf_evidence(far, tail=2), ['KDB: stack backtrace:', 'f() at f+0x1'])
+        # and right before the kernel's panic line, the kernel's is the one taken
+        both = ['a', program, 'panic: the kernel gave up', 'cpuid = 0', 'time = 1', 'KDB: stack backtrace:',
+                'f() at f+0x1', 'KDB: enter: panic']
+        self.assertEqual(self.reporter.kernel_panic_line(both), 2)
+        self.assertEqual(self.reporter.msgbuf_evidence(both, tail=2),
+                         ['a', program, 'panic: the kernel gave up', 'KDB: stack backtrace:', 'f() at f+0x1'])
+        # with tail=0, a dump whose ddb.txt has the backtrace: the lines before the panic and the panic
+        self.assertEqual(self.reporter.msgbuf_evidence(both, tail=0), ['a', program, 'panic: the kernel gave up'])
+
+    def test_a_dump_of_a_panic_with_no_trap_carries_what_came_before_it(self):
+        # #1348, a dump's side: its msgbuf.txt gave nothing when it had no trap, ddb.txt having the
+        # backtrace - now the panic line and the ten lines before it, as a trap's
+        before = ['[4410] npuep0: giu: an ordinary line %d' % i for i in range(14)]
+        before.append('[4411] npuep0: giu: the last line before the panic')
+        panic = ['[4411] panic: npugiu_rx_refill: the ring is not ready', '[4411] cpuid = 3',
+                 '[4411] time = 1765793940', '[4411] KDB: stack backtrace:',
+                 '[4411] db_trace_self_wrapper() at db_trace_self_wrapper+0x2b/frame 0xfffffe0000000b00',
+                 '[4411] vpanic() at vpanic+0x136/frame 0xfffffe0000000b01']
+        self.dump(0, 'npugiu_rx_refill: the ring is not ready',
+                  ['kdb_enter', 'vpanic', 'panic', 'npugiu_rx_refill', 'npugiu_rx_task'],
+                  msgbuf='\n'.join(before + panic) + '\n')
+        lines = self.reporter.from_crash([])[0]['evidence']
+        self.assertEqual(lines[0], 'panic: npugiu_rx_refill: the ring is not ready')
+        for wanted in ('npuep0: giu: the last line before the panic',
+                       'panic: npugiu_rx_refill: the ring is not ready'):
+            self.assertIn('msgbuf: [4411] ' + wanted, lines)
+        # the backtrace is ddb.txt's, not the message buffer's again
+        self.assertFalse(any(line.startswith('msgbuf: ') and '() at ' in line for line in lines))
+        self.assertTrue(any('ddb: npugiu_rx_refill() at' in line for line in lines))
 
     def test_a_panic_whose_dump_was_saved_is_one_problem(self):
         # 2026-11-03 and 11-05, the XGS 136: rc's savecore saved each panic's dump before the reporter
