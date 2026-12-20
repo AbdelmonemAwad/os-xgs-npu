@@ -13,6 +13,99 @@ release on an appliance you can reach before you trust it with a network you dep
 
 Nothing yet.
 
+## 0.2.0-alpha.4.2 - 2026-12-20
+
+A release for two fixes for the OCTEON TX family (XGS 2100, 2300, 3100 and 3300), out ahead of the next
+gathered one; the two changes merged since 0.2.0-alpha.4.1 come with it: the boot screen starting where
+OPNsense 26.7.11p3 now puts the boot's first steps (#1369), and every model in the issue forms (#1368).
+- **A boot of the coprocessor that went on was restarted, since 0.2.0-alpha.4.** Right after the
+  handshake the bring-up read from the coprocessor's memory before its readiness register had its
+  magic, and the driver takes such a read for a reset. The magic is written about 26 s after the
+  driver loads, and the handshake is made at about the same moment: at the boots where the magic came
+  a second or more later, the coprocessor was taken as gone and the bring-up restarted it from its
+  console - two minutes more before the front ports. So it went at every boot of an owner's XGS 3100
+  and at most of the second XGS 3300's (#1366). Nothing is now read from there before the magic.
+- **Vendor version 21:** a coprocessor taken as gone during the boot is taken up again once its new
+  boot waits for the host - and vendor version 21 says so with other lines than versions 22 and 23.
+  Its software prints its build ("Detected platform ...") and then that its request handler is up, and
+  never the line the bring-up and the recovery waited for, so both waits ran out and the front ports
+  stayed down (#1366). They now take those two lines in that order, after a line of the new boot's
+  first 28 s; on versions 22 and 23 they read as before.
+
+No driver changed: the update takes effect without a restart, and at the next boot.
+
+Tried before this release:
+- on the second XGS 3300 (vendor version 22), 2026-12-20, three restarts with the bring-up that reads
+  nothing before the magic: none taken as gone, front ports after 91, 86 and 86 s. Of the five
+  restarts before them with the old read, from 2026-12-19 18:45Z, four were taken as gone, front ports
+  after 214 s or more;
+- on the same appliance, 2026-12-19 20:27Z, the taking up again with the new console readers: its
+  console asked to restart it, its new boot read as waiting for the host 75 s later as before, front
+  ports after 214 s, the boot screen 8 of 8;
+- on the console log in the support bundle of the owner's XGS 3100 (vendor version 21, three boots):
+  the released readers miss its new boot both times, these take it - the bring-up's read, and the
+  recovery's 43 s after the console was asked;
+- the tests, on FreeBSD: tools/test-bringup.py 40 and tools/test-recover.py 56, all passing.
+
+Not tried before this release:
+- an OCTEON TX appliance of vendor version 21: the lab has none. The boots of the owner's XGS 3100, as
+  its console log has them, made the handshake at the moment those of the second XGS 3300 do, and were
+  taken as gone five seconds after it, six of six; what a second handshake gives there, after a new
+  boot is taken, has not been seen.
+
+### Fixes
+
+- bootscreen.py: the start right after rc.boot.d/var too ([#1369](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1369))
+- bringup.sh, recover.sh: a vendor version 21 boot waiting for the host ([#1370](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1370))
+- bringup.sh: nothing read from BAR2 before the readiness magic ([#1372](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1372))
+
+### Improvements and additions
+
+- Issue forms: every model in the Appliance list ([#1368](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1368))
+
+## 0.2.0-alpha.4.1 - 2026-12-19
+
+A release for one fix, out ahead of the next gathered one; the changes to the checks and tools merged since 0.2.0-alpha.4 come with it.
+- **The OCTEON TX family (XGS 2100, 2300, 3100 and 3300), vendor version 21:** the driver no longer asks the
+  heartbeat of a fast path of vendor version 21, which has no answer to it. An owner's XGS 3300 whose
+  coprocessor runs vendor build 19.5.3 answered none of ten beats after a cold start while its coprocessor
+  ran, was taken as gone 50 s after every start, and had the recovery begun on a coprocessor that had not
+  stopped (#1362, #1364). On vendor version 21 the heartbeat stays off and the kernel says so once; on 22 and
+  23 it runs as before.
+
+octep changed, so on the OCTEON TX models the update takes effect at the next boot.
+
+Tried before this release, on 2026-12-19, on the second XGS 3300 (vendor version 22), from a restart each time:
+- a test build of the fix that takes version 22 for 21: the heartbeat not asked, its line said once, the
+  coprocessor not taken as gone, ping through the fast path 3 of 3;
+- this release's octep: 70 of 70 beats answered, in 136 to 138 us, the coprocessor not taken as gone;
+- this release's octep, a 30-minute connection soak: 21,875,472 connections, 585,449 made in hardware,
+  no port frozen, the connection table at most 426 of 2,000,000, the coprocessor's memory 5 % free at the
+  start and at the end, and 629 of 629 beats answered through it.
+
+Not tried before this release:
+- an OCTEON TX appliance of vendor version 21: the lab has none, its XGS 3300s run versions 22 and 23;
+- a fast path stopped on purpose on vendor version 22: the heartbeat's judging and the recovery are
+  unchanged;
+- the update itself from 0.2.0-alpha.4 through XGS: Updates: it is tried on the second XGS 3300 once the
+  release is published.
+
+### Fixes
+
+- octep: a fast path of vendor version 21 is not asked the heartbeat, which it has no answer to ([#1364](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1364))
+
+### Improvements and additions
+
+- selfcheck/generate.py: the files it writes from a template carry the origin lines ([#1358](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1358))
+- build(deps): bump vmactions/freebsd-vm from 1.6.0 to 1.6.1 in the actions group ([#1357](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1357))
+- plugin-headers.yml asks every plugin for its origin lines too ([#1359](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1359))
+- reproduce.py: a download whose failure passes is tried again ([#1360](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1360))
+- workflows: two spaces before the version comment of every pinned action ([#1361](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1361))
+
+### Documentation
+
+- Origin lines made stricter, asked for by CI, and the notices with them ([#1356](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1356))
+
 ## 0.2.0-alpha.4 - 2026-12-18
 
 The boot drawn as its stages, and the fixes merged since 0.2.0-alpha.3.1.

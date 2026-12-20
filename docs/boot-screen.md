@@ -120,7 +120,7 @@ Its privilege is **XGS: Boot Records** (`page-xgs-boot`).
 `bootscreen.py ensure`, run by install.sh and by the start hook `95-xgs-bootscreen` at every boot:
 
 - four lines marked `# xgs-bootscreen` in `/usr/local/etc/rc`: two right after `/var` is set up
-  (`rc.subr.d/var`; where rc has no such line, after its `ldconfig`), which start the record and send rc's output to it, and two before the banner,
+  (`rc.subr.d/var`, or `rc.boot.d/var` from OPNsense 26.7.11p3 on; where rc has neither line, after its `ldconfig`), which start the record and send rc's output to it, and two before the banner,
   which give the console back and close the record. They call `/usr/local/etc/rc.xgs-bootscreen`,
   which always ends with 0: if anything of the boot screen is missing or fails, rc goes on writing to
   the console as before. An rc whose layout is not the known one is left as it is;

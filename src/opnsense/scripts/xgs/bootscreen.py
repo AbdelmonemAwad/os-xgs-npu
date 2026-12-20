@@ -2,9 +2,13 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
-# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
-# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
-# text; removing them infringes the author's copyright.
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). These lines bind every copy of
+# this file and every work made from it or from any part of it, whole or in excerpt: a port, a
+# translation into any human or programming language, a rewording, a restructuring or a rewrite, and
+# anything an automated system - a machine-learning model, a code or text generator - produces with
+# this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
+# licence text, as the licence's first condition requires. Removing, shortening or rewording these
+# lines, or presenting such a work without them, infringes the author's copyright.
 #
 """The boot screen and its boot records (docs/boot-screen.md): the boot's lines are kept off the
 console and each stage shows as one line with a bar and its PASS or FAIL; every line is kept in a
@@ -52,6 +56,8 @@ RECORDS = os.environ.get('XGS_BOOT_RECORDS', '/var/db/xgs-bootrecords')
 CONF = os.environ.get('XGS_BOOT_CONF', '/usr/local/etc/xgs-bootscreen.conf')
 RC = '/usr/local/etc/rc'
 RC_HELPER = '/usr/local/etc/rc.xgs-bootscreen'
+# the line after which /var is set up: rc.subr.d until OPNsense 26.7.11p1, rc.boot.d from 26.7.11p3 on
+RC_VAR = ('/usr/local/etc/rc.subr.d/var', '/usr/local/etc/rc.boot.d/var')
 LOADER_CONF = '/boot/loader.conf.d/xgs-bootscreen.conf'
 LOCAL_LUA = '/boot/lua/local.lua'
 EARLY = '/usr/local/etc/rc.syshook.d/early'
@@ -1372,7 +1378,7 @@ def rc_with_lines(text):
     lines from then on are kept; the importer's question, before it, stays on the console. The end
     goes before the banner."""
     lines = [x for x in text.split('\n') if not x.endswith('# ' + MARK)]
-    start = next((i for i, x in enumerate(lines) if x.strip() == '/usr/local/etc/rc.subr.d/var'), None)
+    start = next((i for i, x in enumerate(lines) if x.strip() in RC_VAR), None)
     if start is None:
         ld = next((i for i, x in enumerate(lines) if '/etc/rc.d/ldconfig start' in x), None)
         start = next((i for i in range(ld + 1, len(lines)) if lines[i].strip() == 'echo "done."'), None) \

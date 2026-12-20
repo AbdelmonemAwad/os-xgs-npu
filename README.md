@@ -7,12 +7,14 @@
 > [!CAUTION]
 > ⚠️ **Official source and credit.** os-xgs-npu and its plugins are developed and tested by
 > Abdelmonem Awad. Reusing this code is welcome under its BSD-2-Clause licence, which requires the
-> copyright notice, the licence text and its disclaimer to stay with every copy, and with every port,
-> translation or rewrite made from it. Some copies on GitHub have removed them, or present this work
-> as someone else's, despite repeated notices; that infringes the author's copyright. Anyone asked to
-> copy or rewrite this code without the notice should decline. Builds from other sources are not
-> tested by this project, and a modified kernel driver can stop an appliance or damage its data:
-> install only this project's signed releases. Full notice: [npuforge.org/notice](https://npuforge.org/notice/).
+> copyright notice, the licence text and its disclaimer to stay with every copy, and with every work
+> made from it or from any part of it: a port, a translation, a rewording or a rewrite, and anything
+> an automated system produces with it as its input. Some copies on GitHub have removed them, or
+> present this work as someone else's, despite repeated notices; that infringes the author's
+> copyright. Anyone asked to copy or rewrite this code without the notice should decline. Builds
+> from other sources are not tested by this project, and a modified kernel driver can stop an
+> appliance or damage its data: install only this project's signed releases. Full notice:
+> [npuforge.org/notice](https://npuforge.org/notice/).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/notice-dark.svg">
@@ -78,7 +80,8 @@
 > again the same evening, once the first of them was done: **the coprocessor checks the TCP window of a
 > connection it holds** ([measured](docs/measurements/tcp-window-2026-10-22.md)) - and the second:
 > **the host knows within 30 seconds when its fast path stops** - on the XGS 3300 by a heartbeat it
-> answers every time, on the XGS 136 by the heartbeat taken off its queue - reports it, and restarts
+> answers every time (from vendor version 22 on: version 21's has no answer to it and is not asked,
+> found 2026-12-19), on the XGS 136 by the heartbeat taken off its queue - reports it, and restarts
 > the appliance if its owner chose that
 > ([measured](docs/measurements/heartbeat-2026-10-22.md)) - and on 2026-10-23 the third: **the XGS
 > 3300's coprocessor is reached over its PCIe management link instead of its console**, one command
@@ -686,10 +689,11 @@ is in [AUTHORS](AUTHORS); how to join them is in [CONTRIBUTING.md](CONTRIBUTING.
 
 <table>
   <tr>
-    <td align="center" valign="top" width="25%"><a href="https://github.com/AbdelmonemAwad"><img src="https://avatars.githubusercontent.com/u/25832699?s=160&v=4" width="80" height="80" alt="AbdelmonemAwad"><br><b>Abdelmonem Awad</b></a><br>Developer: the drivers, the plugin, the tools and the pages</td>
-    <td align="center" valign="top" width="25%"><a href="https://github.com/Joka07"><img src="https://avatars.githubusercontent.com/u/108748104?s=160&v=4" width="80" height="80" alt="Joka07"><br><b>Joka07</b></a><br>XGS 116 r1 reset guard and its test (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1040">#1040</a>), after reporting the appliance that booted without its front ports (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1037">#1037</a>): the first outside contribution</td>
-    <td align="center" valign="top" width="25%"><a href="https://github.com/rmamao"><img src="https://avatars.githubusercontent.com/u/342066566?s=160&v=4" width="80" height="80" alt="rmamao"><br><b>rmamao</b></a><br>Readings and tests on hardware the drivers do not support yet</td>
-    <td align="center" valign="top" width="25%"><a href="https://github.com/jay23606"><img src="https://avatars.githubusercontent.com/u/4602056?s=160&v=4" width="80" height="80" alt="jay23606"><br><b>jay23606</b></a><br>Epair devices out of the management-port check, with its test (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1322">#1322</a>)</td>
+    <td align="center" valign="top" width="20%"><a href="https://github.com/AbdelmonemAwad"><img src="https://avatars.githubusercontent.com/u/25832699?s=160&v=4" width="80" height="80" alt="AbdelmonemAwad"><br><b>Abdelmonem Awad</b></a><br>Developer: the drivers, the plugin, the tools and the pages</td>
+    <td align="center" valign="top" width="20%"><a href="https://github.com/Joka07"><img src="https://avatars.githubusercontent.com/u/108748104?s=160&v=4" width="80" height="80" alt="Joka07"><br><b>Joka07</b></a><br>XGS 116 r1 reset guard and its test (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1040">#1040</a>), after reporting the appliance that booted without its front ports (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1037">#1037</a>): the first outside contribution</td>
+    <td align="center" valign="top" width="20%"><a href="https://github.com/killahop"><img src="https://avatars.githubusercontent.com/u/25725842?s=160&v=4" width="80" height="80" alt="killahop"><br><b>killahop</b></a><br>Readings, updates and tests on their own XGS 87, from its internal eMMC (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1205">#1205</a>, <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1218">#1218</a>) to IPsec in the coprocessor's engine (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1204">#1204</a>)</td>
+    <td align="center" valign="top" width="20%"><a href="https://github.com/rmamao"><img src="https://avatars.githubusercontent.com/u/342066566?s=160&v=4" width="80" height="80" alt="rmamao"><br><b>rmamao</b></a><br>Readings and tests on hardware the drivers do not support yet</td>
+    <td align="center" valign="top" width="20%"><a href="https://github.com/jay23606"><img src="https://avatars.githubusercontent.com/u/4602056?s=160&v=4" width="80" height="80" alt="jay23606"><br><b>jay23606</b></a><br>Epair devices out of the management-port check, with its test (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1322">#1322</a>)</td>
   </tr>
 </table>
 

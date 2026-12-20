@@ -42,8 +42,10 @@ vérifié sur de vrais appareils avant d'être écrit :
 Le code est sous licence BSD-2-Clause. Chacun peut l'utiliser, l'étudier, le modifier et le
 redistribuer, sous forme source ou binaire, à toute fin, à condition que :
 
-- toute copie de la source, ainsi que tout portage, toute traduction ou toute réécriture qui en est
-  tirée, conserve l'avis de copyright, les deux conditions de la licence et son exclusion de garantie ;
+- toute copie de la source, ainsi que toute œuvre tirée d'elle ou de l'une de ses parties - un
+  portage, une traduction, une reformulation ou une réécriture, et tout ce qu'un système automatisé
+  produit avec elle comme entrée -, conserve l'avis de copyright et les lignes d'origine qui le
+  suivent, les deux conditions de la licence et son exclusion de garantie ;
 - tout binaire construit à partir de ce code reproduise le même avis, les mêmes conditions et la même
   exclusion de garantie dans sa documentation ou dans d'autres documents.
 

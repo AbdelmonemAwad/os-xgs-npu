@@ -22,6 +22,13 @@ Now:
   path's own process takes each beat off the host's queue, and a stopped one leaves it there -
   measured by stopping it, late, then taken as stopped, then answering again
   ([below](#the-answer-on-this-family-the-beat-taken)). On by default on both families now.
+- **Not on vendor version 21, found 2026-12-19.** The fast paths of vendor versions 22 and 23 have
+  the answer, on both OCTEON families; none of version 21's has it - its OCTEON TX, OCTEON TX2 and
+  ARMADA builds of 21.0.0 read alike, which is why the XGS 136 drops the beat. An owner's XGS 3300
+  whose coprocessor runs vendor build 19.5.3, read by the driver as version 21, answered none of ten
+  beats after a cold start while its coprocessor ran, and the driver took it as gone 50 s after every
+  start ([819](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/819)). Since then octep does not
+  ask a fast path of version 21 and says so once in the system log; `heartbeat.state` stays off.
 - It begins only once the fast path runs - its RPC answered and an interface made over it. Beats
   sent from the moment the host's ring came up, before the coprocessor's handshake, were followed by
   a boot on which the fast path sent the host nothing at all; [below](#what-it-found-on-the-way).
@@ -205,3 +212,6 @@ was answered.
   reads one counter, say - could stand in for it there.~~ Done 2026-10-23 with the beat taken; an
   RPC command could not stand in, measured: the channel answers with the fast path stopped
   ([above](#the-answer-on-this-family-the-beat-taken)).
+- An OCTEON TX coprocessor of vendor version 21: nothing its fast path does is known to stand in for
+  the answer, so a stop of it is not seen by the heartbeat (2026-12-19,
+  [819](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/819)).

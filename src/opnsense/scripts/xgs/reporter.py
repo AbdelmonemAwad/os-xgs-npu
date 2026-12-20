@@ -2,9 +2,13 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
-# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
-# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
-# text; removing them infringes the author's copyright.
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). These lines bind every copy of
+# this file and every work made from it or from any part of it, whole or in excerpt: a port, a
+# translation into any human or programming language, a rewording, a restructuring or a rewrite, and
+# anything an automated system - a machine-learning model, a code or text generator - produces with
+# this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
+# licence text, as the licence's first condition requires. Removing, shortening or rewording these
+# lines, or presenting such a work without them, infringes the author's copyright.
 #
 """
 Problem reports: what went wrong on this appliance, found in its own logs and state, cleaned of
@@ -1852,6 +1856,21 @@ DRIVER_FRAME = re.compile(r'\b(?:octep|npu(?:ep|rpc|flow|pf|giu|nwa|nhop|mgmt|ct
 # on the lines under it.
 BACKTRACE_FRAME = re.compile(r'^(?:\[\d+\] )?\S+\(\) at ')
 BACKTRACE_BETWEEN = re.compile(r'^(?:\[\d+\] )?(?:--- |\s)')
+# How far below the kernel's own panic line the backtrace's heading is: vpanic() writes "cpuid = N"
+# and "time = N" between them. A program's own "panic: " line, which dmesg -a holds too with the
+# console's output, has no backtrace under it.
+PANIC_TO_BACKTRACE = 5
+
+
+def kernel_panic_line(lines):
+    """Where the kernel's own panic line is in the message buffer - the last "panic: " line with the
+    backtrace's heading within PANIC_TO_BACKTRACE lines under it - or None."""
+    found = None
+    for i, line in enumerate(lines):
+        if re.search(r'\bpanic: ', line) and any(
+                'KDB: stack backtrace:' in later for later in lines[i + 1:i + 1 + PANIC_TO_BACKTRACE]):
+            found = i
+    return found
 
 
 def msgbuf_evidence(lines, before=10, block_max=40, tail=15, frames=20):
@@ -1865,30 +1884,21 @@ def msgbuf_evidence(lines, before=10, block_max=40, tail=15, frames=20):
     backtrace from its heading, its first `frames` frames and the lines between them, in place of the
     last lines: those began below the function that faulted and the one that called it, and a restart
     without a dump was reported without either (#1334). `frames` counts frames as from_crash counts
-    ddb.txt's. A panic with no trap before it keeps the buffer's last lines, as before. With tail=0 -
-    a dump whose ddb.txt has the backtrace - neither."""
+    ddb.txt's.
+
+    A panic with no trap before it - panic() called by the kernel itself, a failed assertion or a lock
+    taken twice - is taken from its own panic line as a trap is: the lines before it, the panic line,
+    and the backtrace after it (#1348). Until 2026-12-20 it kept the buffer's last lines alone, the
+    backtrace's end, without the panic line or the frames that name what called it. With neither a trap
+    nor the kernel's panic line (kernel_panic_line()), the buffer's last lines, as before. With tail=0 -
+    a dump whose ddb.txt has the backtrace - no backtrace and no last lines."""
     trap = None
     for i, line in enumerate(lines):
         if re.search(r'Fatal trap \d+', line):
             trap = i
     if trap is None:
-        for i, line in enumerate(lines):
-            if not re.search(r'\bpanic: ', line):
-                continue
-            for j in range(i + 1, min(len(lines), i + 5)):
-                if 'KDB: stack backtrace:' in lines[j]:
-                    if tail:
-                        trace, taken = [lines[j]], 0
-                        for frame in lines[j + 1:]:
-                            if not BACKTRACE_FRAME.match(frame) and not BACKTRACE_BETWEEN.match(frame):
-                                break
-                            trace.append(frame)
-                            if BACKTRACE_FRAME.match(frame):
-                                taken += 1
-                                if taken == frames:
-                                    break
-                        return lines[i:j] + trace
-                    return []
+        trap = kernel_panic_line(lines)
+    if trap is None:
         return lines[-tail:] if tail else []
     end = min(len(lines), trap + block_max)
     for i in range(trap, end):

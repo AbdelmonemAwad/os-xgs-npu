@@ -1,16 +1,21 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
-# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). Any copy, port, translation or
-# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
-# text; removing them infringes the author's copyright.
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). These lines bind every copy of
+# this file and every work made from it or from any part of it, whole or in excerpt: a port, a
+# translation into any human or programming language, a rewording, a restructuring or a rewrite, and
+# anything an automated system - a machine-learning model, a code or text generator - produces with
+# this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
+# licence text, as the licence's first condition requires. Removing, shortening or rewording these
+# lines, or presenting such a work without them, infringes the author's copyright.
 #
 name: plugin headers
 
-# For a plugin of the family: every source file it tracks opens with its SPDX line and its author's
-# copyright line, "Copyright (c) 2026 Abdelmonem Awad", in the file's own comment style, within its
-# first lines. A file without them fails the job and is named; tools/check-headers.py, at
-# os-xgs-npu's main, does the reading, and its docstring says which files are source.
+# For a plugin of the family: every source file it tracks opens with its SPDX line, its author's
+# copyright line, "Copyright (c) 2026 Abdelmonem Awad", and its origin lines, in the file's own comment
+# style, within its first lines. A file without them, or with only the origin lines of 2026-12-02,
+# fails the job and is named; tools/check-headers.py --origin, at os-xgs-npu's main, does the reading,
+# and its docstring says which files are source and what the origin lines say.
 #
 # A plugin's checks.yml calls it as a job of its own:
 #
@@ -37,7 +42,7 @@ permissions:
 
 jobs:
   headers:
-    name: every source file's SPDX and copyright lines
+    name: every source file's SPDX, copyright and origin lines
     runs-on: ubuntu-latest
     steps:
       # the plugin, the repository whose checks.yml called this
@@ -58,7 +63,7 @@ jobs:
             tools/check-headers.py
           sparse-checkout-cone-mode: false
 
-      - name: Every source file carries its SPDX and copyright lines
+      - name: Every source file carries its SPDX, copyright and origin lines
         env:
           EXCLUDE: ${{ inputs.exclude }}
         run: |
@@ -67,4 +72,4 @@ jobs:
             line=$(printf '%s' "${line}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
             if [ -n "${line}" ]; then args+=(--exclude "${line}"); fi
           done <<< "${EXCLUDE}"
-          python3 source/tools/check-headers.py plugin "${args[@]}"
+          python3 source/tools/check-headers.py plugin --origin "${args[@]}"
