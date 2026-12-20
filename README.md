@@ -94,8 +94,9 @@ Each point at full length, with every measurement: [docs/guide/what-works.md](do
 
 <a href="docs/guide/the-pages.md"><img src="docs/images/screens/en/01-xgs-overview.png" alt="XGS: Overview on an XGS 3300: the front panel drawn with each port's link, cards for the coprocessor, hardware offloading, the IPsec engine, the front ports, the switch chip and the last restart, and the board's limits" width="100%"></a>
 
-**XGS: Overview** on the second XGS 3300. The fifteen pages of the XGS section, the dashboard and the pages of
-the twenty-two plugins built so far, each with what it is for: **[docs/guide/the-pages.md](docs/guide/the-pages.md)**.
+**XGS: Overview** on the second XGS 3300. Fourteen of the fifteen pages of the XGS section (Coprocessor Ping is
+not described yet), the dashboard and the pages of the twenty-two plugins built so far, each with what it is for:
+**[docs/guide/the-pages.md](docs/guide/the-pages.md)**.
 
 ## Families
 
@@ -220,8 +221,8 @@ cd os-xgs-npu
 ./install/install.sh
 ```
 
-Then **XGS** in the menu: the fifteen pages of the XGS section, each described in
-[the-pages.md](docs/guide/the-pages.md). Updates come from the [releases](https://github.com/AbdelmonemAwad/os-xgs-npu/releases),
+Then **XGS** in the menu: the fifteen pages of the XGS section
+([the-pages.md](docs/guide/the-pages.md)). Updates come from the [releases](https://github.com/AbdelmonemAwad/os-xgs-npu/releases),
 not from every change merged. Everything about installing, the boot hooks, the pages, updating
 and the first boot is in [docs/guide/installing.md](docs/guide/installing.md) - read its note on DNS
 before blaming the driver for a network with no internet.

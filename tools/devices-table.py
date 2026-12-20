@@ -326,8 +326,8 @@ def others_block():
     out = [OTHERS_START, '',
            '## Every other model', '',
            '*Moved here from the [README](../../README.md#every-model) on 2026-12-20, word for word; the README '
-           'keeps the models with a driver. [tools/devices-table.py](../../tools/devices-table.py) writes both '
-           'from [`models.py`](%s).*' % models_py, '',
+           'keeps the models with a driver. [tools/devices-table.py](../../tools/devices-table.py) writes both, '
+           'from [`models.py`](%s) and [tools/device_facts.py](../../tools/device_facts.py).*' % models_py, '',
            'Every other model of the range, by its family. This project names one by its system version when '
            'it is installed on it, and installs nothing there ([`models.py`](%s), '
            '`KNOWN`). Each whose board the vendor\'s files describe whole has a page too, from those files alone - '
