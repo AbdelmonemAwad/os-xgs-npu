@@ -161,7 +161,7 @@ resolves to an interface; that interface has no LIF behind it. Which is a precis
 Three things are missing, and they compound:
 
 1. **The result is never read.** `bringup.sh` posts and moves on - `rpc.post=1` at
-   `src/opnsense/scripts/octep/bringup.sh:687` and `:740`, with no read of `rpc.last` after either.
+   `src/opnsense/scripts/octep/bringup.sh:687` and `:749`, with no read of `rpc.last` after either.
    Every other far-side call in that script checks its status; these two do not. The script's own
    cage loop says why that matters, at
    `# THE STATUS IS PART OF THE ANSWER. nwa.last is the driver's one last-reply buffer`
