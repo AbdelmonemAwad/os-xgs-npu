@@ -13,6 +13,43 @@ release on an appliance you can reach before you trust it with a network you dep
 
 Nothing yet.
 
+## 0.2.0-alpha.4.2 - 2026-12-20
+
+A release for one fix, out ahead of the next gathered one; the two changes merged since 0.2.0-alpha.4.1 come with it: the boot screen starting where OPNsense 26.7.11p3 now puts the boot's first steps (#1369), and every model in the issue forms (#1368).
+- **The OCTEON TX family (XGS 2100, 2300, 3100 and 3300), vendor version 21:** a coprocessor taken as gone
+  during the boot is taken up again once its new boot waits for the host - and vendor version 21 says so with
+  other lines than versions 22 and 23. Its software prints its build ("Detected platform ...") and then
+  that its request handler is up, and never the line the bring-up and the recovery waited for, so both
+  waits ran out and the front ports stayed down (#1366, an owner's XGS 3100). They now take those two lines
+  in that order, after a line of the new boot's first 28 s; on versions 22 and 23 they read as before.
+
+No driver changed: the update takes effect without a restart, and at the next boot.
+
+Tried before this release:
+- on the second XGS 3300 (vendor version 22), 2026-12-19 20:27Z, from a restart: taken as gone after the
+  handshake, its console asked to restart it, its new boot read as waiting for the host 75 s later as
+  before, front ports after 214 s, the boot screen 8 of 8;
+- on the console log in the support bundle of the owner's XGS 3100 (vendor version 21, three boots): the
+  released readers miss its new boot both times, these take it - the bring-up's read, and the recovery's
+  43 s after the console was asked;
+- the tests: tools/test-bringup.py runs the console reader on a pseudo-terminal (8 cases),
+  tools/test-recover.py 3 more.
+
+Not tried before this release:
+- an OCTEON TX appliance of vendor version 21: the lab has none. What a second handshake gives there,
+  after the new boot is taken, has not been seen; on version 22 it gives the front ports;
+- why the readiness register has no magic after the handshake at many boots on 0.2.0-alpha.4 and later,
+  which is what starts the taking up again: being measured on the second XGS 3300.
+
+### Fixes
+
+- bootscreen.py: the start right after rc.boot.d/var too ([#1369](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1369))
+- bringup.sh, recover.sh: a vendor version 21 boot waiting for the host ([#1370](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1370))
+
+### Improvements and additions
+
+- Issue forms: every model in the Appliance list ([#1368](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1368))
+
 ## 0.2.0-alpha.4.1 - 2026-12-19
 
 A release for one fix, out ahead of the next gathered one; the changes to the checks and tools merged since 0.2.0-alpha.4 come with it.
