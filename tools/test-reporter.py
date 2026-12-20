@@ -1624,9 +1624,11 @@ class ReporterTest(unittest.TestCase):
                  'panic: lock "foo" already initialized', 'cpuid = 0', 'time = 2', 'KDB: stack backtrace:',
                  'newcaller() at newcaller+0x1', 'panic() at panic+0x2', 'tail line']
         evidence = self.reporter.msgbuf_evidence(lines, tail=10)
-        self.assertEqual(evidence[-5:], ['npuep0: something before', 'panic: lock "foo" already initialized',
-                                         'KDB: stack backtrace:', 'newcaller() at newcaller+0x1',
-                                         'panic() at panic+0x2'])
+        self.assertEqual(evidence, ['panic: old panic of an earlier boot', 'cpuid = 1', 'time = 1',
+                                    'KDB: stack backtrace:', 'oldcaller() at oldcaller+0x1', '<6>boot two',
+                                    'npuep0: something before', 'panic: lock "foo" already initialized',
+                                    'KDB: stack backtrace:', 'newcaller() at newcaller+0x1',
+                                    'panic() at panic+0x2'])
         self.assertNotIn('tail line', evidence)
 
     def test_a_panic_with_no_trap_keeps_its_panic_line_and_backtrace(self):
