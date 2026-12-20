@@ -57,7 +57,9 @@ CONSOLE_LOG = '/var/log/xgs/npu-console.log'
 # The coprocessor's own log as it reaches this host over the management link, a file a day
 # (etc/syslog-ng.conf.d/xgs-coprocessor.conf, 2026-10-28).
 COPROCESSOR_LOGS = '/var/log/xgs/coprocessor'
-TAGS = ('octep', 'npuep', 'npuctl', 'xgs-', 'linkhealth', 'fanctl', 'frontpanel', 'netreport')
+# The front panel logs as "front-panel" since os-frontpanel 1.0.10, "frontpanel" before it: the
+# reporter's PARTS reads both.
+TAGS = ('octep', 'npuep', 'npuctl', 'xgs-', 'linkhealth', 'fanctl', 'front-panel', 'frontpanel', 'netreport')
 
 
 def command(argv, timeout=60):

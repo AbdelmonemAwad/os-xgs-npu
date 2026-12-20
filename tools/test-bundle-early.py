@@ -11,8 +11,9 @@
 """scripts/xgs/bundle.py's early-boot.txt (#1045): what the early boot hooks said on the console this
 boot, read from dmesg -a with OPNsense's uptime stamps, the boot before left out, and a buffer that no
 longer holds this boot's start said as such - not as hooks that said nothing. And its sysctl-driver.txt,
-the running family's tree and loader tunables, and its coprocessor-ecc-alert.json where no alert was
-ever written.
+the running family's tree and loader tunables, its coprocessor-ecc-alert.json where no alert was
+ever written, and its log-plugin-lines.txt, the front panel's lines under the name it logs as now
+and the one before.
 
     python3 tools/test-bundle-early.py"""
 import importlib.util
@@ -137,6 +138,34 @@ class DriverTree(unittest.TestCase):
             self.assertEqual(json.loads(bundle.ecc_alert()), {'at': 1, 'errors': 2})
         finally:
             bundle.ECC_ALERT = saved
+
+
+class PluginLines(unittest.TestCase):
+    """log-plugin-lines.txt: the plugins' own lines of the system log and the XGS log, in time order."""
+
+    @staticmethod
+    def line(when, program, message):
+        return '<27>1 2026-12-20T08:00:%02d+00:00 host.example.org %s 41 - [meta sequenceId="%d"] %s\n' % (
+            when, program, when, message)
+
+    def test_the_front_panel_s_lines_under_its_name_and_the_one_before(self):
+        # os-frontpanel logs as "front-panel" since its 1.0.10: "frontpanel" holds OPNsense's NTP
+        # filter's "ntp", and its lines went to the NTP log. The bundle took the old name alone.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        system, xgs = os.path.join(tmp.name, 'system.log'), os.path.join(tmp.name, 'xgs.log')
+        with open(system, 'w') as f:
+            f.write(self.line(3, 'front-panel', 'LCDd exited') + self.line(2, 'frontpanel', 'the client stopped') +
+                    self.line(4, 'dhcp6c', 'Sending Solicit on igb0'))
+        with open(xgs, 'w') as f:
+            f.write(self.line(1, 'octep', 'front ports ready'))
+        saved = (bundle.LOG, bundle.XGS_LOG)
+        bundle.LOG, bundle.XGS_LOG = system, xgs
+        try:
+            out = bundle.our_log_lines()
+        finally:
+            bundle.LOG, bundle.XGS_LOG = saved
+        self.assertEqual([line.split(' ')[3] for line in out.splitlines()], ['octep', 'frontpanel', 'front-panel'])
 
 
 if __name__ == '__main__':

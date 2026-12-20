@@ -67,7 +67,7 @@ Only the parts that are installed, each one's reports going to its own repositor
 |---|---|---|
 | os-xgs-npu | `octep`, `octep-follow`, `octep-stop`, `npuep`, `npuctl`, `xgs-assign`, `xgs-switch`, and the kernel lines of `octep*`, `npuep*`, `oxp*`, `npup*`, `mvmgmt*` | `OPNsense/XGS`, `scripts/xgs`, `scripts/octep`, `scripts/npuctl` |
 | os-fanctl | `fanctl` | `OPNsense/FanCtl`, `scripts/fanctl` |
-| os-frontpanel | `frontpanel`, `LCDd` | `OPNsense/FrontPanel`, `scripts/frontpanel` |
+| os-frontpanel | `front-panel`, the name it logs as since its 1.0.10; `frontpanel`, the name before, which holds the `ntp` of OPNsense's NTP filter, so those lines went to the NTP log; `LCDd` | `OPNsense/FrontPanel`, `scripts/frontpanel` |
 | os-linkhealth | `linkhealth` | `OPNsense/LinkHealth`, `scripts/linkhealth` |
 | os-netreport | `netreport` | `OPNsense/NetReport`, `scripts/netreport` |
 | os-watchdog | `os-watchdog` | `OPNsense/Watchdog`, `scripts/watchdog` |

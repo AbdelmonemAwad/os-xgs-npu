@@ -115,7 +115,10 @@ PARTS = [
     {
         'name': 'os-frontpanel',
         'present': '/usr/local/opnsense/scripts/frontpanel',
-        'tags': ('frontpanel', 'LCDd'),
+        # its screen client, its menu and its rc script, under "front-panel" since its 1.0.10:
+        # "frontpanel" holds "ntp", and OPNsense's NTP filter, program("ntp"), matches anywhere in a
+        # name, so those lines went to the NTP log. The old name is kept for an older plugin
+        'tags': ('front-panel', 'frontpanel', 'LCDd'),
         'kernel': None,
         'paths': ('/OPNsense/FrontPanel/', '/scripts/frontpanel/'),
     },
