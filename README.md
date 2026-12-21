@@ -59,7 +59,7 @@ Two of the six coprocessor families answer now, on silicon that shares nothing.
 > **Still being completed.** The main part of the work is done; what is left arrives as updates, through the
 > [releases](https://github.com/AbdelmonemAwad/os-xgs-npu/releases). Completion, weighed by each family's table:
 > [**XGS 3300 97%**](docs/families/octeon-tx-reference.md#where-this-stands) ·
-> [**XGS 136 97%**](docs/families/armada.md#where-this-stands) - each gap is on [parity.md](docs/families/parity.md);
+> [**XGS 136 96%**](docs/families/armada.md#where-this-stands) - each gap is on [parity.md](docs/families/parity.md);
 > why the figures went down on 2026-10-22 and came back: [the discoveries of 2026-10-22](docs/findings/discoveries-2026-10-22.md).
 
 <p align="center"><b>Contents:</b> <a href="#at-a-glance">At a glance</a> &middot; <a href="#pages">Pages</a> &middot; <a href="#families">Families</a> &middot; <a href="#getting-it-onto-an-appliance">Getting it onto an appliance</a> &middot; <a href="#measured">Measured</a> &middot; <a href="#documentation">Documentation</a> &middot; <a href="#forms">Forms</a> &middot; <a href="#contributors">Contributors</a> &middot; <a href="#licence">Licence</a><br>
