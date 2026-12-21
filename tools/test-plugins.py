@@ -49,6 +49,7 @@ plugins.PROGRESS = os.path.join(root, 'progress.json')
 plugins.SEEN = os.path.join(root, 'seen.json')
 plugins.CHECK_LOCK = os.path.join(root, 'check.lock')
 plugins.CHECKING = os.path.join(root, 'checking.json')
+plugins.START_LOCK = os.path.join(root, 'start.lock')
 plugins.PLUGINS = [('os-demo', script, 'a demo')]
 plugins.MIRROR = 'https://mirror.invalid'
 plugins.remember_installed = lambda: None
@@ -376,6 +377,58 @@ for what, answer in (('cut short (IncompleteRead)', CopyAnswer(cut=True)),
         got = 'raised %s' % type(error).__name__
     check('K32: the copy answering %s: no copy taken, nothing raised' % what, got, '')
 plugins.urllib.request.urlopen = REAL_URLOPEN
+
+# issue 1409: a second start asked in the moment before the runner of the first has written its process
+# number found no runner, and spawned a second one over the first one's queue. Here the runner takes
+# 0.3 s to write its number; the second start, asked 0.1 s after the first, must be busy, and one
+# runner only spawned.
+plugins.runner_alive = REAL_RUNNER_ALIVE
+plugins.write_json(plugins.PROGRESS, {})
+spawned, answered = [], {}
+
+
+def slow_spawn(names):
+    spawned.append(names)
+
+    def late():
+        time.sleep(0.3)
+        prog = plugins.read_json(plugins.PROGRESS)
+        prog['runner'] = os.getpid()
+        plugins.write_json(plugins.PROGRESS, prog)
+    thread = threading.Thread(target=late)
+    thread.start()
+    runners.append(thread)
+
+
+plugins.spawn = slow_spawn
+first = threading.Thread(target=lambda: answered.__setitem__('first', plugins.start(['os-a'])))
+first.start()
+time.sleep(0.1)
+answered['second'] = plugins.start(['os-b'])
+first.join(20)
+check('a second update asked while the first runner is not up yet is busy, not started (issue 1409)',
+      answered['second']['status'], 'busy')
+check('and one runner only was spawned for the two', len(spawned), 1)
+for thread in runners:
+    thread.join(20)
+
+# the runner's own first write: run() itself, on an empty queue (no update, so no network), says its
+# process number before anything else is written to progress
+REAL_WRITE_JSON = plugins.write_json
+written = []
+
+
+def recording_write(path, data):
+    if path == plugins.PROGRESS:
+        written.append(dict(data))
+    REAL_WRITE_JSON(path, data)
+
+
+plugins.write_json = recording_write
+plugins.run([])
+plugins.write_json = REAL_WRITE_JSON
+check('run() writes its process number in its first write of progress (issue 1409)',
+      written[0].get('runner') if written else None, os.getpid())
 
 print('all passed' if failures == 0 else '%d failed' % failures)
 sys.exit(1 if failures else 0)
