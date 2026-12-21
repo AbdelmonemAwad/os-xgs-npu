@@ -907,8 +907,15 @@ library_fetch() {
 	[ "${PBDONE}" = 1 ] && return 0
 	PBDONE=1
 	if [ "${NOPREBUILT:-0}" != "1" ] && [ "${DRY}" != "1" ] && [ -f "${PREBUILT_FETCH}" ] && [ -x "${PYTHON}" ]; then
+		# Over the network unless NONET=1 is given: NOFETCH=1 keeps the kernel's sources, about 350 MB,
+		# from being fetched, and the library is not those sources but a signed set of built modules.
+		# Until 2026-12-21 NOFETCH=1 kept it off the network as well, and the installer, which passes
+		# NOFETCH=1, could rebuild nothing on an appliance whose module had come from the library: that
+		# kernel's sources had never been fetched onto it, and an update carries no library. The update
+		# ended "THE DRIVER WAS NOT REBUILT", its release not recorded and offered again, on an XGS 3300
+		# on 2026-12-11 and on an owner's XGS 107Wr1 on 2026-12-21 (#1402).
 		pbnet=0
-		[ "${NOFETCH}" = "1" ] && pbnet=1
+		[ "${NONET:-0}" = "1" ] && pbnet=1
 		PBLOG=$(NONET=${pbnet} /usr/bin/timeout -k 5 300 "${PYTHON}" "${PREBUILT_FETCH}" "${TARGET}" \
 		    "${PREBUILT_DIR}" "${DRIVER}.ko=${SRCTREE}" "fchemmc.ko=${FCHEMMC_SRCTREE}" 2>&1)
 		PREBUILT=$(echo "${PBLOG}" | /usr/bin/sed -n 's/^PREBUILT=//p' | /usr/bin/tail -1)
@@ -1157,8 +1164,9 @@ fi
 # (scripts/octep/fetch-prebuilt.py), when the project's module library has one: no 350 MB of kernel
 # sources and no build here, and so no need for the WAN that this module may be what brings up (issue
 # 881). It is taken only when the list's signature, the archive's digest, the sources' digest and every
-# stamp in it checked; anything else and the module is built here, as it always was. NOFETCH=1 reads
-# only a library carried onto the appliance; NOPREBUILT=1 builds here always.
+# stamp in it checked; anything else and the module is built here, as it always was. A library carried
+# onto the appliance is read first, then the one on GitHub, NOFETCH=1 or not (#1402); NONET=1 reads only
+# the carried one, and NOPREBUILT=1 builds here always.
 library_fetch
 
 # ---------------------------------------------------------------- the sources

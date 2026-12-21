@@ -1420,8 +1420,23 @@ def from_update(cursor):
                                                re.sub(r'<[^>]+>', '', message)[:100]),
         'summary': STOPPED_SUMMARY if stopped else 'The update from XGS: Updates did not complete.',
         'at': record.get('finished_at') or None,
-        'evidence': log, 'signature': 'update failed ' + target,
+        'evidence': log, 'signature': 'update failed: ' + update_cause(message),
     }]
+
+
+def update_cause(message):
+    """What made an update fail, as its message names it before the details: the words before the first
+    ':', ';', '(' or ' - ' - "the download failed", "install/install.sh installed everything but the
+    driver", "the update stopped before it finished" - with a release's tag taken out first, and for an
+    error that stopped the update, the error's type. Until 2026-12-21 a failed update's signature was
+    "update failed <commit>", and normalise() drops the commit: every failed update of every appliance
+    was one problem, whatever its cause, and a driver that was not rebuilt on an XGS 107Wr1 was noted
+    on #971, closed, whose cause had been a download (#1403)."""
+    text = re.sub(r'\bv[0-9][0-9A-Za-z.-]*', 'the release', str(message))
+    crash = re.match(r'(the update stopped on an error: \w+)', text)
+    if crash:
+        return crash.group(1)
+    return re.split(r'[:;(]| - ', text, maxsplit=1)[0].strip()
 
 
 def load_json(p):
@@ -1553,13 +1568,34 @@ def from_driver():
             'condition': 'boot %d' % boot,
         }]
     if family == 'octeontx' and sysctl(node + '.ready') == '0':
+        state = sysctl(node + '.sdp.hs_state')
+        evidence = ['hs_state: ' + state,
+                    'target_status: ' + sysctl(node + '.target_status'),
+                    'host_status: ' + sysctl(node + '.host_status')]
+        if state.startswith('completed'):
+            # Readiness lost after a handshake that completed. On 2026-12-21 an XGS 3300's driver took the
+            # coprocessor as gone, its readiness register in BAR0 having lost its magic (#1397), and this
+            # check's report from the same appliance six minutes later said "the handshake did not
+            # complete" over evidence reading "hs_state: completed", grouped under #560 with handshakes
+            # that never completed (#1403). This boot's lines of the driver say what it saw.
+            lines = [line for line in run(['/sbin/dmesg']).split('---<<BOOT>>---')[-1].splitlines()
+                     if re.search(r'\boctep0: ', line)]
+            return [{
+                'part': 'os-xgs-npu', 'kind': 'driver-not-ready',
+                'title': 'octep is attached and its handshake completed, but it is not ready ten minutes '
+                         'after boot',
+                'summary': 'The handshake with the coprocessor completed, and the coprocessor was lost '
+                           'after it: the driver no longer takes it as ready. The driver\'s lines of this '
+                           'boot are below.',
+                'evidence': evidence + lines[-(EVIDENCE_LINES - len(evidence)):],
+                'signature': 'driver not ready after its handshake octeontx',
+                'condition': 'boot %d' % boot,
+            }]
         return [{
             'part': 'os-xgs-npu', 'kind': 'driver-not-ready',
             'title': 'octep is attached but not ready ten minutes after boot',
             'summary': 'The handshake with the coprocessor did not complete.',
-            'evidence': ['hs_state: ' + sysctl(node + '.sdp.hs_state'),
-                         'target_status: ' + sysctl(node + '.target_status'),
-                         'host_status: ' + sysctl(node + '.host_status')],
+            'evidence': evidence,
             'signature': 'driver not ready octeontx',
             'condition': 'boot %d' % boot,
         }]
@@ -2475,10 +2511,19 @@ def from_reset():
 # ------------------------------------------------------------------------------------ the sending
 
 def payload(entry, mode, system, scrub):
+    # The table is read as the report is sent (system_block()), so a problem last seen in a boot before
+    # this one goes out with this boot's readings beside its evidence. On 2026-12-21 a coprocessor seen
+    # not ready went out after a restart with "ready 1" and an uptime of one minute in its table (#1403).
+    # The boot's start as the table has it, with a minute's room: a report dated by the start of this
+    # boot, as a reset's is, is of this boot.
+    uptime = system.get('uptime')
+    later = uptime is not None and entry['last_seen'] < int(time.time()) - uptime - 60
     body = '\n'.join([
         '### What happened', '', entry['summary'] or entry['title'], '',
         '### Evidence', '', '```text', '\n'.join(entry['evidence']) or '(none)', '```', '',
         '### The appliance', '', system_table(system), '',
+    ] + (['The table is read as this report is sent, in a boot that started after the problem was last '
+          'seen: its readings are of that boot, not of the one the evidence comes from.', ''] if later else []) + [
         'Seen %d time(s) between %s and %s. Sent %s by the problem reporter of os-xgs-npu.' % (
             entry['count'], iso(entry['first_seen']), iso(entry['last_seen']),
             'automatically' if mode == 'automatic' else 'by its owner'),

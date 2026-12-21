@@ -61,17 +61,22 @@ def weighed(page):
     return done / total
 
 
+def tenth(x):
+    """A completion as every page shows it since 2026-12-21: one decimal, a half rounded up."""
+    return int(x * 10 + 0.5) / 10
+
+
 def stated(text):
-    """The percentage a sentence states once its struck values are taken out."""
-    m = re.search(r'(\d+)%', re.sub(r'~~.*?~~', '', text))
-    return int(m.group(1)) if m else None
+    """The percentage a sentence states once its struck values are taken out, as a number."""
+    m = re.search(r'(\d+(?:\.\d+)?)%', re.sub(r'~~.*?~~', '', text))
+    return float(m.group(1)) if m else None
 
 
 def check():
     """Every place a completion is written down, against the table it comes from."""
     bad = []
     for name, page in WEIGHED.items():
-        want = int(weighed(page) + 0.5)
+        want = tenth(weighed(page))
         text = (DOCS / page).read_text(encoding='utf-8').replace('\r\n', '\n')
         line = text[text.rindex('\nWeights sum to '):].split('\n')[1]
         # what is left of the line once every struck value is out, from its "Weighted:" on
@@ -81,18 +86,18 @@ def check():
         if m:
             places.append(('its header', stated(m.group(1))))
         parity = (DOCS / 'families' / 'parity.md').read_text(encoding='utf-8')
-        m = re.search(r'((?:~~\*\*\d+%\*\*~~ )*\*\*\d+%\*\*) for the ' + re.escape(name), parity)
+        m = re.search(r'((?:~~\*\*[\d.]+%\*\*~~ )*\*\*[\d.]+%\*\*) for the ' + re.escape(name), parity)
         if m:
             places.append(('parity.md', stated(m.group(1))))
         for where, got in places:
             if got != want:
-                bad.append('%s: %s says %s%%, its table weighs %d%%' % (page if where != 'parity.md' else name, where, got, want))
+                bad.append('%s: %s says %g%%, its table weighs %.1f%%' % (page if where != 'parity.md' else name, where, got, want))
     bad += check_figures()
     for b in bad:
         print(b)
     print('%d place(s) out of step with their tables' % len(bad) if bad else
           'every stated completion is the one its table weighs: ' +
-          ', '.join('%s %d%%' % (n, int(weighed(p) + 0.5)) for n, p in WEIGHED.items()))
+          ', '.join('%s %.1f%%' % (n, tenth(weighed(p))) for n, p in WEIGHED.items()))
     return not bad
 
 # ---------------------------------------------------------------- data ----
@@ -302,7 +307,7 @@ CARDS = [
 # Each card's completion, weighed by its family page's table, and its feature rows, read from
 # parity.md - neither written here by hand.
 for _card in CARDS:
-    _card['done'] = int(weighed(WEIGHED[_card['name']]) + 0.5)
+    _card['done'] = tenth(weighed(WEIGHED[_card['name']]))
     _rows = []
     for _r in _card['rows']:
         _rows.extend(feature_rows(_r[1]) if _r[0] == 'features' else
@@ -401,7 +406,7 @@ def card(x, c, t):
     out.append(f'<line x1="{x+22}" y1="{by-18}" x2="{x+CARD_W-22}" y2="{by-18}" stroke="{t["line"]}"/>')
     out.append(text(x + 22, by, 'Weighted completion', 12.5, t['sub']))
     bw = CARD_W - 44
-    out.append(text(x + CARD_W - 22, by + 1, f'{c["done"]} %', 17, t['fg'], 700, anchor='end'))
+    out.append(text(x + CARD_W - 22, by + 1, f'{c["done"]:.1f} %', 17, t['fg'], 700, anchor='end'))
     out.append(f'<rect x="{x+22}" y="{by+12}" width="{bw}" height="9" rx="4.5" fill="{t["track"]}"/>')
     out.append(f'<rect x="{x+22}" y="{by+12}" width="{bw*c["done"]/100:.1f}" height="9" rx="4.5" fill="{t["ok"]}"/>')
     return ''.join(out)
@@ -434,7 +439,7 @@ def alt_text():
              'work-in-progress notice lifted; what is left being completed as updates.']
     for c in CARDS:
         rows = '; '.join(f'{r[1]}: {r[2]}' for r in c['rows'] if r[0] != 'section')
-        parts.append(f'{c["name"]}, {c["chip"]}: {rows}; weighted completion {c["done"]} per cent.')
+        parts.append(f'{c["name"]}, {c["chip"]}: {rows}; weighted completion {c["done"]:.1f} per cent.')
     parts.append('OCTEON TX2 and TX2 98XX described only; TOPAZ and GR have no coprocessor.')
     parts.append('; '.join(f'{a} {b}' for a, b in STATS) + '.')
     s = ' '.join(parts)
@@ -553,4 +558,4 @@ if __name__ == '__main__':
         (OUT / f'banner-{theme}.svg').write_text(banner(theme), encoding='utf-8', newline='\n')
         (OUT / f'notice-{theme}.svg').write_text(notice(theme), encoding='utf-8', newline='\n')
     print(f'wrote {OUT}/{{banner,status,notice}}-{{dark,light}}.svg (status {W}x{H}), '
-          + ', '.join(f"{c['name']} {c['done']}%" for c in CARDS))
+          + ', '.join(f"{c['name']} {c['done']:.1f}%" for c in CARDS))
