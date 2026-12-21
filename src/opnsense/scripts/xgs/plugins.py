@@ -132,6 +132,8 @@ AUTO = '/var/db/os-xgs-npu/plugins-auto'
 CHECK_LOCK = '/var/run/xgs-plugins-check.lock'
 CHECKING = '/var/run/xgs-plugins-check.json'
 CHECK_STARTING = 15
+# a start under way (start()): held from its look for a runner to the runner's first write of its process number
+START_LOCK = '/var/run/xgs-plugins-start.lock'
 WORK = '/var/tmp'
 # a check whose connection failed within RETRY_FAST seconds is asked again after RETRY_PAUSE (ask_again)
 RETRY_FAST = 15
@@ -784,7 +786,27 @@ def ask_each():
 
 def start(names, install=False):
     """The updates of names, one after the other, by a runner detached from configd and the web GUI;
-    with install, the installs of plugins that are not here, each by its release's own self-update."""
+    with install, the installs of plugins that are not here, each by its release's own self-update.
+    ONE START AT A TIME (START_LOCK): a runner says its process number only once it runs, so a start
+    asked in between found no runner and spawned a second one (issue 1409). The lock is held until
+    the runner spawned has said its number, and a start that waits for it is answered busy."""
+    try:
+        fd = os.open(START_LOCK, os.O_RDWR | os.O_CREAT, 0o644)
+    except OSError as error:
+        # no lock to be had: started as before issue 1409 rather than not at all, but said so
+        fd = None
+        sys.stderr.write('plugins: no start lock at %s (%s): started without it\n' % (START_LOCK, error))
+    try:
+        if fd is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        return start_locked(names, install)
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def start_locked(names, install):
+    """start(), with START_LOCK held."""
     prog = read_json(PROGRESS)
     if runner_alive(prog):
         return {'status': 'busy', 'message': 'updates are running: %s' % ', '.join(prog.get('queue') or [])}
@@ -825,7 +847,17 @@ def start(names, install=False):
     write_json(PROGRESS, {'queue': names, 'started_at': now, 'jobs': jobs, 'scripts': scripts,
                           'history': prog.get('history') or {}})
     spawn(names)
+    runner_said()
     return {'status': 'started', 'message': '%s %s' % ('installing' if install else 'updating', ', '.join(names))}
+
+
+def runner_said():
+    """Waits, with START_LOCK held, until the runner spawned has written its process number: run() writes
+    the key first thing, and start() wrote PROGRESS without it. At most RUNNER_START seconds, as the
+    runner's own start is waited for - then the lock goes, as it did before."""
+    asked = time.time()
+    while 'runner' not in read_json(PROGRESS) and time.time() - asked < RUNNER_START:
+        time.sleep(WAIT_STEP)
 
 
 def spawn(names):
