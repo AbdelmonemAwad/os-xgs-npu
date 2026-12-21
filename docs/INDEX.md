@@ -22,7 +22,7 @@
 | 4 | [The assurance case](assurance-case.md) | | | 2026-12-10 | 2027-02-08 |
 | 5 | [Behaviour tests](behaviour-tests.md) | | | 2026-12-01 | 2027-01-30 |
 | 6 | [The boot screen and its records](boot-screen.md) | | | 2026-12-18 | 2027-02-16 |
-| 7 | [Dependencies: what reads them, and what a finding waits for](dependency-policy.md) | | | 2026-12-11 | 2027-02-09 |
+| 7 | [Dependencies: what reads them, and what a finding waits for](dependency-policy.md) | | | 2026-12-21 | 2027-02-19 |
 | 8 | [Every interface, as the code has it](interfaces.md) | | | 2026-12-10 | 2027-02-08 |
 | 9 | [Problem reports](problem-reports.md) | | | 2026-12-18 | 2027-02-16 |
 | 10 | [Where the knowledge in this tree came from](provenance.md) | | | 2026-12-18 | 2027-02-16 |

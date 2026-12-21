@@ -112,16 +112,18 @@ jobs:
           cd website
           sed -e "s/put-the-namespace-id-here/${MESSAGES_KV_ID}/" \
               -e "s/put-the-database-id-here/${D1_ID}/" wrangler.toml > wrangler.deploy.toml
-          # npx takes the newest wrangler 4 at each call, and one published a moment before can be
-          # listed before it can be fetched: ETARGET on 2026-10-27, after the site itself had been
-          # deployed. Each call is tried three times, half a minute apart; the token is piped anew
-          # each time.
+          # The wrangler website/package.json names, exactly; Dependabot moves it. Until 2026-12-21
+          # each call took the newest wrangler 4, and one published a moment before could be listed
+          # before it could be fetched: ETARGET on 2026-10-27 and on 2026-12-21, both after the site
+          # itself had been deployed. Each call is tried three times, half a minute apart; the token
+          # is piped anew each time.
+          WRANGLER=$(node -p "require('./package.json').devDependencies.wrangler")
           wrangler() {
             for i in 1 2 3; do
               if [ -n "$PIPE_TOKEN" ]; then
-                printf '%s' "$SITE_GITHUB_TOKEN" | npx --yes wrangler@4 "$@" && return 0
+                printf '%s' "$SITE_GITHUB_TOKEN" | npx --yes "wrangler@$WRANGLER" "$@" && return 0
               else
-                npx --yes wrangler@4 "$@" && return 0
+                npx --yes "wrangler@$WRANGLER" "$@" && return 0
               fi
               [ "$i" -lt 3 ] && sleep 30
             done
