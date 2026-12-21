@@ -18,7 +18,7 @@ is a function. Every line of log and every name here is invented; nothing comes 
     python3 tools/test-reporter.py
 
 Regression tests for: #470, #510, #605, #632, #772, #788, #832, #982
-Regression tests for: #1020, #1039, #1130, #1199, #1221, #1285, #1294
+Regression tests for: #1020, #1039, #1130, #1199, #1221, #1285, #1294, #1403
 """
 
 import base64
@@ -66,6 +66,7 @@ class Machine:
 
     def __init__(self):
         self.ready = '1'
+        self.hs_state = ''		# dev.octep.0.sdp.hs_state, when a test gives it one
         self.attached = True
         self.stamp = KERNEL
         self.boot = BOOT
@@ -95,6 +96,7 @@ class Machine:
                 'kern.version': KERNEL + '\n    root@build:/usr/obj/kernel\n',
                 'dev.octep.0.%desc': 'Cavium OCTEON TX CN83XX PCIe endpoint (Sophos XGS NPU)' if self.attached else '',
                 'dev.octep.0.ready': self.ready,
+                'dev.octep.0.sdp.hs_state': self.hs_state,
                 'dev.octep.0.barmap_version': '2',
                 'kern.shutdown.dumpdevname': 'ada0p3',
             }.get(argv[-1], self.heartbeat.get(argv[-1].replace('dev.octep.0.heartbeat.', ''), '')
@@ -945,6 +947,36 @@ class ReporterTest(unittest.TestCase):
         kinds = [r['kind'] for r in self.reporter.listing()['rows']]
         self.assertIn('driver-not-ready', kinds)
 
+    def test_a_coprocessor_lost_after_its_handshake_is_not_told_as_a_handshake_that_did_not_complete(self):
+        """#1403: on 2026-12-21 an XGS 3300's driver took the coprocessor as gone after its handshake had
+        completed, and this report said "The handshake with the coprocessor did not complete." over
+        evidence reading "hs_state: completed", grouped under #560 with handshakes that never completed."""
+        self.machine.ready = '0'
+        self.machine.hs_state = 'completed; target reports ports started: 0xffffffffffffffff (PF up)'
+        self.machine.dmesg = ('[4100] octep0: a line of the boot before\n---<<BOOT>>---\n'
+                              '[12] octep0: attached\n[13] KLD octep.ko: loaded\n'
+                              '[420] octep0: the coprocessor is taken as gone: its readiness register in BAR0 '
+                              'lost its magic: it is being reset\n')
+        self.collect()
+        lost = [e for e in self.reporter.entries().values() if e['kind'] == 'driver-not-ready']
+        self.assertEqual(len(lost), 1)
+        self.assertNotIn('did not complete', lost[0]['summary'])
+        self.assertIn('completed, and the coprocessor was lost after it', lost[0]['summary'])
+        self.assertIn('its handshake completed', lost[0]['title'])
+        evidence = '\n'.join(lost[0]['evidence'])
+        self.assertIn('hs_state: completed', evidence)
+        self.assertIn('taken as gone', evidence)
+        self.assertNotIn('the boot before', evidence)
+        self.assertNotIn('KLD', evidence)
+        # a problem of its own, not the one of a handshake that never completed
+        never = self.reporter.fingerprint('os-xgs-npu', 'driver-not-ready', 'driver not ready octeontx')
+        self.assertNotEqual(lost[0]['id'], never)
+        # and a handshake that did not complete is still said to be one, under its own signature
+        self.machine.hs_state = 'waiting for the target'
+        found = self.reporter.from_driver()
+        self.assertEqual([(p['summary'], p['signature']) for p in found],
+                         [('The handshake with the coprocessor did not complete.', 'driver not ready octeontx')])
+
     def test_fast_path_stopped_is_reported_with_this_boots_lines(self):
         # As the second XGS 3300 had it on 2026-10-22, its fast path stopped for 45 seconds.
         self.machine.heartbeat = {'state': 'alive', 'deaths': '1', 'revivals': '1', 'dead_ms': '30000',
@@ -1495,6 +1527,38 @@ class ReporterTest(unittest.TestCase):
         self.collect()
         rows = [r for r in self.reporter.listing()['rows'] if r['kind'] == 'update-failed']
         self.assertEqual(rows[0]['count'], 2)
+
+    def test_failed_updates_are_one_problem_a_cause(self):
+        """#1403: the signature of a failed update was "update failed <commit>", and normalise() drops the
+        commit, so every failed update was one problem whatever its cause: on 2026-12-21 a driver that was
+        not rebuilt was noted on #971, a download that had failed, closed."""
+        def failed(sha, at, message):
+            self.write('/var/db/os-xgs-npu/update/apply.json', json.dumps(
+                {'status': 'failed', 'sha': sha, 'started_at': at, 'finished_at': at + 60, 'message': message}))
+            self.collect()
+            return sorted((r['id'], r['count']) for r in self.reporter.listing()['rows'] if r['kind'] == 'update-failed')
+        self.write('/var/db/os-xgs-npu/update/apply.log', 'the end of the update\n')
+        download = failed('40492ce5e6420000', 1793595300,
+                          'the download failed: <urlopen error [Errno 51] Network is unreachable>')
+        self.assertEqual(len(download), 1)
+        driver = ('install/install.sh installed everything but the driver: its build failed '
+                  '(/var/db/os-xgs-npu/install-build.log says why), so the driver that runs is the one from before')
+        two = failed('da6aa0bf9ae10000', 1793681700, driver)
+        self.assertEqual(len(two), 2)
+        # the same cause in an update to another release is a repeat of it
+        three = failed('f0aca784d3800000', 1793768100, driver)
+        self.assertEqual(len(three), 2)
+        self.assertEqual(sorted(count for _, count in three), [1, 2])
+        # what names a cause: the words before its details, a release's tag out, an error's type kept
+        cause = self.reporter.update_cause
+        self.assertEqual(cause('the download failed: timed out (tried 3 times)'), 'the download failed')
+        self.assertEqual(cause('the manifest of v0.2.0-alpha.4.3 could not be read (HTTP Error 404); nothing'),
+                         cause('the manifest of v0.2.0-alpha.5 could not be read (timed out); nothing'))
+        self.assertNotEqual(cause('the update stopped on an error: KeyError: sha'),
+                            cause('the update stopped on an error: OSError: [Errno 28] No space left'))
+        self.assertEqual(cause(self.reporter.STOPPED_MESSAGE),
+                         cause('the update stopped before it finished - the appliance restarted under it, or '
+                               'it was stopped - and nothing after that step was done; check for updates'))
 
     def test_an_update_the_appliance_restarted_under_is_told_as_one(self):
         # #1237: an update left "running" by a restart under it was called failed only once XGS: Updates
@@ -2368,6 +2432,20 @@ class ReporterTest(unittest.TestCase):
                                       self.reporter.system_block(), self.reporter.Scrubber())
         self.assertNotIn('192.168.1.1', shown['body'])
         self.assertIn('The LCD shows garbage', shown['title'])
+
+    def test_a_report_seen_in_a_boot_before_this_one_says_its_table_is_this_boot_s(self):
+        """#1403: the table is read as a report is sent; on 2026-12-21 a coprocessor seen not ready went out
+        after a restart with "ready 1" and an uptime of one minute beside its evidence."""
+        self.manual('The ports went down', 'Twice today', 'os-xgs-npu')
+        entry = self.reporter.entries()[self.reporter.listing()['rows'][0]['id']]
+        said = 'The table is read as this report is sent, in a boot that started after the problem was last seen'
+        system = self.reporter.system_block()
+        self.assertNotIn(said, self.reporter.payload(entry, 'manual', system, self.reporter.Scrubber())['body'])
+        entry = dict(entry, last_seen=BOOT - 300)
+        self.assertIn(said, self.reporter.payload(entry, 'manual', system, self.reporter.Scrubber())['body'])
+        # one dated by the start of this boot, as a reset's report is, is of this boot
+        entry = dict(entry, last_seen=BOOT)
+        self.assertNotIn(said, self.reporter.payload(entry, 'manual', system, self.reporter.Scrubber())['body'])
 
     def test_the_kernel_row_is_the_running_kernel_with_the_one_on_disk_beside_it(self):
         """#1072, P10 (2026-11-06): the release came from freebsd-version -k - the kernel on disk - and
