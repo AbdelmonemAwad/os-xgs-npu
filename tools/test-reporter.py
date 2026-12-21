@@ -319,12 +319,12 @@ class ReporterTest(unittest.TestCase):
             '[4100] frame%d() at frame%d+0x1/frame 0xfffffe00%04d' % (i, i, i) for i in range(20)]
         for tail in (15, 0):
             lines = self.reporter.msgbuf_evidence(earlier + later, tail=tail)
-            self.assertTrue(any('panic: assertion failed' in l for l in lines),
+            self.assertTrue(any('panic: assertion failed' in line for line in lines),
                             "the dump's panic is not in the evidence (tail=%d): %r" % (tail, lines))
-            self.assertFalse(any('fault virtual address' in l or 'old_frame' in l for l in lines),
+            self.assertFalse(any('fault virtual address' in line or 'old_frame' in line for line in lines),
                              "an earlier boot's trap is in the evidence (tail=%d): %r" % (tail, lines))
             if tail:
-                self.assertTrue(any('frame19()' in l for l in lines))
+                self.assertTrue(any('frame19()' in line for line in lines))
 
     def test_a_same_boot_trap_whose_panic_line_is_far_below_keeps_its_trap(self):
         # The trap's own panic line lies past block_max, and no panic comes after it: the trap is
@@ -337,9 +337,9 @@ class ReporterTest(unittest.TestCase):
             '[10] frame%d() at frame%d+0x1/frame 0xfffffe00%04d' % (i, i, i) for i in range(3)]
         for tail in (15, 0):
             kept = self.reporter.msgbuf_evidence(lines, tail=tail)
-            self.assertTrue(any('Fatal trap 12' in l for l in kept),
+            self.assertTrue(any('Fatal trap 12' in line for line in kept),
                             "the same-boot trap is not in the evidence (tail=%d): %r" % (tail, kept))
-            self.assertFalse(any('panic: page fault' in l for l in kept),
+            self.assertFalse(any('panic: page fault' in line for line in kept),
                              "the trap's own panic line is in the evidence (tail=%d): %r" % (tail, kept))
 
     # ---------------------------------------------------------------------------------- cleaning
