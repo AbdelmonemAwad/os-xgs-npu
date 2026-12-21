@@ -201,7 +201,7 @@
                             .append($('<tr/>').append($('<td/>').text("{{ lang._('Title') }}")).append($('<td/>').text(plain(doc.title))))
                             .append($('<tr/>').append($('<td/>').text("{{ lang._('Appliance') }}")).append($('<td/>').text(plain(doc.appliance))))
                             .append($('<tr/>').append($('<td/>').text("{{ lang._('Contact address') }}")).append($('<td/>').text(plain(doc.contact || '-'))))
-                            .append($('<tr/>').append($('<td/>').text("{{ lang._('Relay') }}")).append($('<td/>').text(plain(data.relay))))));
+                            .append($('<tr/>').append($('<td/>').text("{{ lang._('Report relay') }}")).append($('<td/>').text(plain(data.relay))))));
                     $box.append($('<pre style="max-height: 420px; overflow: auto; white-space: pre-wrap;"/>').text(plain(doc.body)));
                 }
                 BootstrapDialog.show({
