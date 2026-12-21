@@ -200,6 +200,10 @@ ARMADA و`octep` لـ OCTEON TX، وإضافة OPNsense من حولهما. وا�
   والجهاز يتحدّث من صفحة التحديثات فيه.
 - **المشكلات تبلّغ عنها الأجهزة بنفسها**، حين يسمح مالكوها، دون عناوين ولا أرقام تسلسلية -
   [ما الذي يُرسل](/docs/problem-reports/) (بالإنجليزية).
+- **ما يُكتشف في FreeBSD يعود إلى FreeBSD**، تغييرًا مستقلًا: صارت libpfctl تبلّغ عن أخطاء
+  `PFNL_CMD_GET_STATUS` ‏([freebsd/freebsd-src#2653](https://github.com/freebsd/freebsd-src/pull/2653))، وهو في
+  الفرع الرئيسي لـFreeBSD منذ 2026-12-21 بالإيداع
+  [`cf585c5a7cb3`](https://github.com/freebsd/freebsd-src/commit/cf585c5a7cb3) (بالإنجليزية).
 
 صفحات هذا القسم صفحات المستودع نفسه، بالإنجليزية: [المساهمة](/project/contributing/)،
 و[التصميم](/project/design/)، و[الإصدار](/project/releasing/)، و[الأمان](/project/security/)،
