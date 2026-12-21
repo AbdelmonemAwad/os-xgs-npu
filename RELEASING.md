@@ -25,7 +25,7 @@ fix nor a batch is forgotten.
 | **a small update** - a fix, or one small improvement | a fourth part is added or raised | `0.1.0-alpha.1`, then `0.1.0-alpha.1.1`, `0.1.0-alpha.1.2` |
 | **a gathered release** - improvements and additions together | the alpha number is raised, the fourth part dropped | `0.1.0-alpha.2` |
 | **a stage** - a step in what the project is | the minor number is raised and the count starts again | `0.2.0-alpha.1` |
-| **leaving alpha** | the owner's decision alone | `1.0.0` |
+| **leaving alpha** | in stages - beta, then stable - each reached on how stable the releases have been, the hardware covered and the problems still open | `-beta.N`, then a number with no suffix |
 
 ~~a fix release raises the last number: `0.1.0-alpha.1`, then `0.1.0-alpha.2`; a gathered release
 raises the minor number and starts the count again: `0.2.0-alpha.1`~~ - the steps above replace these
@@ -38,9 +38,10 @@ it is.
   what says alpha. A pre-release is never GitHub's latest, so the repository's page showed only its
   tags (2026-10-18).
 
-Leaving alpha - `1.0.0` - is the owner's decision~~, the day the notice at the top of the README is
-lifted~~. The work-in-progress notice was lifted on 2026-10-18 without it: the main part of the work is
-done, and the number stays alpha until the owner says otherwise.
+Leaving alpha goes in stages: from alpha to beta, then to a stable release. Each step is taken on
+what the project shows - how stable its releases have been, how much of the hardware it covers, and
+the problems still open. The work-in-progress notice was lifted on 2026-10-18: the main part of the
+work is done, and the number stays alpha until those three say it can move on.
 
 ## How
 
