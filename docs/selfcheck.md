@@ -84,6 +84,11 @@ direction, the samples' and the owner's together, is written commented out: OPNs
 and the part blocks nothing that way. One of the owner's rules commented out among others written fails
 nothing, nor does a rule on an interface that is not there (disabled or removed) or one given disabled.
 
+The services check, a warning, says where pf is off or configd or cron is not running. A plugin's install
+restarts configd and cron, so since 2026-12-20 one not found is looked for again every 5 seconds for a
+minute before it is said: on 2026-12-02 os-appcontrol's install on an XGS 3300 of the lab had its
+services check fail with nothing wrong.
+
 ## A plugin's checks
 
     import selfcheck_core as core

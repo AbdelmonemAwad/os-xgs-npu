@@ -1559,6 +1559,38 @@ class ReporterTest(unittest.TestCase):
                    json.dumps(dict(apply, status='running', started_at='yesterday')))
         self.assertIsNone(self.reporter.update_unfinished())
 
+    def test_a_clock_stepped_forward_does_not_make_a_running_update_stopped(self):
+        # #1391: a clock stepped forward within this boot moved kern.boottime past the start of an update
+        # that still runs, and the reporter read it as one that stopped before this boot. update.py's
+        # settled() leaves a record alone while the apply lock is held; the reporter must do the same.
+        import fcntl
+        sha = '0123456789abcdef0123456789abcdef01234567'
+        self.write('/var/db/os-xgs-npu/update/apply.json', json.dumps(
+            {'status': 'running', 'pid': 4242, 'sha': sha, 'started_at': BOOT - 600}))
+        self.machine.step(1200)				# the boot is now after the update's start
+        handle = open(os.path.join(self.root, 'var/db/os-xgs-npu/update/apply.lock'), 'a')
+        fcntl.flock(handle, fcntl.LOCK_EX)		# the update holds its lock: it runs
+        try:
+            self.assertIsNone(self.reporter.update_unfinished())
+            self.assertEqual(self.reporter.from_update({}), [])
+        finally:
+            handle.close()
+        # the lock let go, the record is an update that stopped before this boot, as before
+        self.assertEqual(self.reporter.update_unfinished()['sha'], sha[:12])
+        # runs_this_boot() as update.py's: a record of this boot whose process is there runs; one started
+        # before the boot time, as this one, does not by it (the lock is what holds it then)
+        self.assertTrue(self.reporter.runs_this_boot({'pid': os.getpid()}))
+        self.assertFalse(self.reporter.runs_this_boot({'pid': os.getpid(), 'started_at': BOOT - 600}))
+        self.assertFalse(self.reporter.runs_this_boot({'pid': 0}))
+        # a status check creates no lock file where there is none
+        lock = os.path.join(self.root, 'var/db/os-xgs-npu/update/apply.lock')
+        if os.path.exists(lock):
+            os.remove(lock)
+        self.write('/var/db/os-xgs-npu/update/apply.json', json.dumps(
+            {'status': 'running', 'pid': 4242, 'sha': sha, 'started_at': BOOT - 600}))
+        self.assertEqual(self.reporter.update_unfinished()['sha'], sha[:12])
+        self.assertFalse(os.path.exists(lock))
+
     def test_unexpected_reset_is_found_at_boot_and_a_clean_one_is_not(self):
         self.reporter.save('boots.json', {'last_boot': BOOT - 3600})
         self.write(self.log, self.line(13, 'dhcp6c', 'Sending Solicit on oxp3',
