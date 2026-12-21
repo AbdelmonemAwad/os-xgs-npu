@@ -3,7 +3,8 @@
 
 *The first box below was moved here from the [README](../../README.md) on 2026-12-20, word for word, its strikes
 kept; the README keeps the completion figures and a link to this page. Its links were only re-pointed to work
-from this folder. The box after it is the page's own.*
+from this folder. The XGS 136's figure in it, and the date it reached 97%, were corrected after the move, struck
+and dated in place. The box after it is the page's own.*
 
 > [!IMPORTANT]
 > **New discoveries, 2026-10-22 - and why the completion figures went down.** A sweep of the vendor's
@@ -11,7 +12,7 @@ from this folder. The box after it is the page's own.*
 > deep packet inspection and threat detection engine on the XGS 3300's coprocessor, a transmit rate
 > limit for each front port, the TCP window checked in hardware - which also showed that a connection
 > in hardware has its TCP window checked nowhere ~~today~~ - and more. They matter a great deal, so the
-> figures now count them: the XGS 3300 ~~97%~~ ~~89%~~ ~~90%~~ ~~96%~~ **97%**, the XGS 136 ~~96%~~ ~~91%~~ ~~92%~~ ~~93%~~ ~~96%~~ **97%** - up
+> figures now count them: the XGS 3300 ~~97%~~ ~~89%~~ ~~90%~~ ~~96%~~ **97%**, the XGS 136 ~~96%~~ ~~91%~~ ~~92%~~ ~~93%~~ ~~96%~~ ~~97%~~ **96%** - up
 > again the same evening, once the first of them was done: **the coprocessor checks the TCP window of a
 > connection it holds** ([measured](../measurements/tcp-window-2026-10-22.md)) - and the second:
 > **the host knows within 30 seconds when its fast path stops** - on the XGS 3300 by a heartbeat it
@@ -26,7 +27,10 @@ from this folder. The box after it is the page's own.*
 > [680](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/680). **On 2026-10-25 the last of them was
 > measured** and 680 closed: each one built, or measured and written down where the coprocessor's
 > firmware does not allow it - both appliances at **96%**, and **97%** since the measurements of
-> 2026-10-26 and 27 ([XGS 3300](../families/octeon-tx-reference.md#where-this-stands),
+> 2026-10-26 and 27 on the XGS 3300 and ~~of 2026-10-26 and 27~~ of 2026-10-29 on the XGS 136 (the
+> date corrected on 2026-12-20); the XGS 136 ~~97%~~ **96%** since 2026-12-20, its table re-weighed
+> against what was measured and found since
+> ([XGS 3300](../families/octeon-tx-reference.md#where-this-stands),
 > [XGS 136](../families/armada.md#where-this-stands)); on the XGS 3300 Dragonfly is what is left
 > of them, turned on and measured but not usable as it stands
 > ([measured](../measurements/dragonfly-2026-10-25.md)).
