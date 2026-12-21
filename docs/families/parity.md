@@ -14,10 +14,10 @@ shows.
 | ⬜ | not built for that family yet |
 | ➖ | the hardware has nothing of the kind |
 
-The completion figures the families' own pages weigh are ~~**96%**~~ ~~**97%**~~ ~~**89%**~~ ~~**90%**~~ ~~**96%**~~ **97%** for the XGS 3300
-([octeon-tx-reference.md](octeon-tx-reference.md#where-this-stands)) and ~~**91%**~~ ~~**92%**~~ ~~**93%**~~ ~~**94%**~~ ~~**95%**~~ ~~**96%**~~ ~~**91%**~~ ~~**92%**~~ ~~**93%**~~ ~~**96%**~~ ~~**97%**~~ **96%** for the XGS 136
+The completion figures the families' own pages weigh are ~~**96%**~~ ~~**97%**~~ ~~**89%**~~ ~~**90%**~~ ~~**96%**~~ ~~**97%**~~ **96.9%** for the XGS 3300
+([octeon-tx-reference.md](octeon-tx-reference.md#where-this-stands)) and ~~**91%**~~ ~~**92%**~~ ~~**93%**~~ ~~**94%**~~ ~~**95%**~~ ~~**96%**~~ ~~**91%**~~ ~~**92%**~~ ~~**93%**~~ ~~**96%**~~ ~~**97%**~~ ~~**96%**~~ **95.5%** for the XGS 136
 ([armada.md](armada.md#where-this-stands)) - the XGS 136 down on 2026-12-20, its table re-weighed
-against what was measured and found since 2026-10-29.
+against what was measured and found since 2026-10-29; both written with one decimal since 2026-12-21.
 
 ## The table
 
