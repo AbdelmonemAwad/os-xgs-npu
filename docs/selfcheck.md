@@ -68,7 +68,7 @@ the generator run, is no kit's, and fails.
 | `title`, `location`, `status` | its name in the menu, its page, the class name of its line in OPNsense's status |
 | `parts` | `{part: {name, label, off, looks}}`: what is switched off, as the log, the status and the README say it |
 | `contract` | `{"<section>:<entry>": part}`: the part an entry of `contract.json` is of; `"classes:<class>"` covers its methods, `"<section>:*"` a section; an entry not named is of no part, a warning |
-| `skip` | `["<section>:<entry>"]`: entries not read on the firewall - another plugin's file, a page's partial |
+| `skip` | `["<section>:<entry>"]`: entries not read on the firewall - another plugin's file, a page's partial; a skipped `"classes:<class>"` skips its methods too |
 | `firewall` | `{part, marker, function, samples, nat}`: the firewall hook, the start of its rules' descriptions, and rules of its kinds registered beside the owner's in the dry run |
 | `models` | the plugin's model classes, constructed by the probe |
 | `priority`, `minute`, `prefix`, `hook`, `anchors`, `own`, `services`, `includes` | rarely needed: the hooks' number, cron's minute, the PHP prefix, the hook's file, where blocks go, more files of its own, the services check, what the probe includes |
