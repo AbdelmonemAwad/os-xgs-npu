@@ -1331,6 +1331,41 @@ STOPPED_SUMMARY = ('The update from XGS: Updates did not complete: the appliance
 TAG_FORM = re.compile(r'^v[0-9][0-9A-Za-z.-]{0,40}$')
 
 
+def update_lock_held():
+    """Whether an update holds its apply lock (update.py's take_apply_lock), so that it runs. The lock
+    is taken and let go here at once; a machine without fcntl, or no lock file, holds none. The file
+    is only read here, never created."""
+    if fcntl is None:
+        return False
+    try:
+        fd = os.open(path('/var/db/os-xgs-npu/update/apply.lock'), os.O_RDONLY)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
+def runs_this_boot(record):
+    """update.py's runs_this_boot: an update that belongs to this boot, and whose own process is still
+    there. A process number from before this boot names nobody, or somebody else."""
+    try:
+        started = int(record.get('started_at') or 0)
+        if started and started < boot_time():
+            return False
+        pid = int(record.get('pid') or 0)
+        if pid <= 0:
+            return False
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def update_unfinished():
     """The update that stopped before it finished, as apply.json and check.json say it - its commit,
     its release where the last check named one, and when it started - or None."""
@@ -1340,6 +1375,12 @@ def update_unfinished():
     try:
         started = int(record.get('started_at') or 0)
     except (TypeError, ValueError):
+        return None
+    # A clock stepped forward within this boot can move kern.boottime past the start of an update
+    # that still runs (#1391). An update holds the apply lock from its first step to its last, and
+    # update.py's settled() leaves a record as it is while the lock is held or runs_this_boot() says
+    # it is this boot's: the reporter calls neither stopped.
+    if update_lock_held() or runs_this_boot(record):
         return None
     boot = boot_time()
     if not started or not boot or started >= boot:
