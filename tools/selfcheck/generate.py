@@ -173,6 +173,8 @@ def opnsense_entries(conf, contract):
         if section == 'classes':
             for cls, methods in sorted((value or {}).items()):
                 add('classes', cls)
+                if 'classes:%s' % cls in skip:
+                    continue
                 for method in methods or []:
                     add('classes', '%s::%s' % (cls, method))
         elif section == 'texts':
