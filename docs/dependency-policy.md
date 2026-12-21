@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-11 -->
+<!-- reviewed: 2026-12-21 -->
 # Dependencies: what reads them, and what a finding waits for
 
 What this repository takes from other people's packages, what reads those packages for known
@@ -14,8 +14,9 @@ also where a finding in a dependency that reaches nothing is recorded ([below](#
 |---|---|---|
 | the Actions the workflows use | the `uses:` lines of `.github/workflows/` | GitHub's runners: the checks, the releases, the site's build |
 | MkDocs, Material for MkDocs and Pillow, which build npuforge.org | [website/requirements.txt](../website/requirements.txt) | GitHub's runners |
-| the problem reports' relay | [relay/package.json](../relay/package.json), which names no package | the relay's Worker |
-| pyflakes, Jinja2 and PyYAML for the checks; wrangler 4, which deploys the site's Worker | the `run:` steps of [checks.yml](../.github/workflows/checks.yml) and [website.yml](../.github/workflows/website.yml), which install each at its newest version; no manifest | GitHub's runners |
+| the problem reports' relay | [relay/package.json](../relay/package.json), which names no package the Worker runs | the relay's Worker |
+| wrangler, which deploys the site's Workers and the relay's | [website/package.json](../website/package.json) and [relay/package.json](../relay/package.json), each at the same exact version, since 2026-12-21 | GitHub's runners, and the computer that runs `relay/setup.mjs` |
+| pyflakes, Jinja2 and PyYAML for the checks | the `run:` steps of [checks.yml](../.github/workflows/checks.yml), which install each at its newest version; no manifest | GitHub's runners |
 
 Nothing an appliance installs comes from a package registry: the drivers are built against the
 appliance's own kernel, and the plugin and its scripts use the PHP and the Python OPNsense ships. None
@@ -31,7 +32,8 @@ site is where owners take their images from.
 - **Dependabot security updates** open a pull request that moves a dependency an alert names to the
   first version its advisory gives as fixed, where there is one.
 - **Dependabot version updates** ([.github/dependabot.yml](../.github/dependabot.yml)): once a month, a
-  single pull request that moves every Action with a newer release.
+  single pull request that moves every Action with a newer release, and one for each package.json that
+  moves wrangler to its newest version.
 - **Dependency review, on every pull request.** The `dependencies` job of
   [checks.yml](../.github/workflows/checks.yml) runs GitHub's `actions/dependency-review-action`, pinned
   by its commit, with [.github/dependency-review-config.yml](../.github/dependency-review-config.yml): it
@@ -42,8 +44,14 @@ site is where owners take their images from.
 No other scanner is run: these read every manifest the repository has. The table's last row is in
 no manifest, so none of them reads it: each run installs the newest version, which carries any fix
 published before it, and an advisory against one of these tools is handled as the tables below say
-once it is known. Their licences, read on 2026-12-11 - MIT, BSD-3-Clause, MIT, and `MIT OR
-Apache-2.0` - are on the list.
+once it is known. Their licences, read on 2026-12-11 - MIT, BSD-3-Clause and MIT - are on the list.
+
+wrangler is named at one exact version, not its newest: until 2026-12-21 each deploy fetched the
+newest wrangler 4, and one published a moment before could be listed before it could be fetched,
+which failed the deploy's last steps on 2026-10-27 and on 2026-12-21. Its licence is `MIT OR
+Apache-2.0`, on the list. No lock file is kept beside either package.json: one would name wrangler's
+whole tree, and sharp's libvips there - for a binding neither Worker uses - is LGPL-3.0-or-later, which
+the list below does not take. wrangler names each of its own packages at an exact version.
 
 ## Vulnerabilities
 

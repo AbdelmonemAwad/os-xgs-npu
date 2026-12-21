@@ -30,6 +30,7 @@ names on the site, or the file it names on GitHub.
 | `worker/schema.sql` | the site's database: the visit counts, and the release notices' subscribers |
 | `worker/hosts.js` | the project's other names: `build.npuforge.org`, whose page leads to the image builder's page here, `/build/`, since 2026-11-01, and whose other files come from xgs-image-builder's GitHub Pages; `www.npuforge.org`, `npuforge.com` and `www.npuforge.com`, each sent to `npuforge.org` |
 | `wrangler.toml`, `wrangler.hosts.toml` | how Cloudflare deploys the two |
+| `package.json` | the version of wrangler that deploys them, exactly; Dependabot moves it |
 
 ## Building it
 
@@ -46,8 +47,12 @@ To see it with the Worker - the release and the contact form - after a build:
 
 ```sh
 cd website
+npm install --no-package-lock     # once: the wrangler package.json names, in node_modules/
 npx wrangler dev
 ```
+
+`npx wrangler` runs the one in `node_modules/`, so these commands and the `website` workflow use the same
+version; without it, `npx` fetches the newest. No lock file is kept ([docs/dependency-policy.md](../docs/dependency-policy.md#the-dependencies)).
 
 `website/.dev.vars` (not committed) can hold Cloudflare's Turnstile test keys and a test address,
 which the local e-mail binding only writes to a file:
