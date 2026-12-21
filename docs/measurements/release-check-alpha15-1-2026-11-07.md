@@ -100,7 +100,7 @@ stream), and the latency medians of the two versions overlap. A comparison of th
 
 ## The release
 
-0.1.0-alpha.15.1 was published at 11:13:28 by the owner's signing repository, whose run had started at 11:13:12, on the
+0.1.0-alpha.15.1 was published at 11:13:28 by the project's signing repository, whose run had started at 11:13:12, on the
 draft the release workflow made from the merge of its changelog. At 11:14, each appliance was put back on the releases channel by XGS: Updates' own action and took
 it: "signed with xgs-release-key-13ed7f86.pub", "the archive is the one signed: 1157227 bytes", 40 s, nothing waiting
 for a reboot; verify.sh 9, 9 and 14 passed, none failed.

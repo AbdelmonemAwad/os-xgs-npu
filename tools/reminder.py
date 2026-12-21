@@ -13,12 +13,12 @@
     python3 tools/reminder.py --sweep [--dry-run]   look at every open issue labelled `waiting for reply`
     python3 tools/reminder.py                       act on the comment event GitHub Actions hands over
 
-When the owner asks somebody for something on an issue, the issue gets the label `waiting for reply`.
-Once a day the sweep looks at each such issue: if the last word on it is still the owner's, and it is a
-week old, the person asked - whoever that word names with @, or else whoever opened the issue - is
-reminded, once, kindly. The reminder is then the last word, so nothing is said twice. When anybody but
-the owner or a bot comments, the label comes off by itself: the conversation is moving again. Nothing
-here ever closes an issue.
+When the repository's own account asks somebody for something on an issue, the issue gets the label
+`waiting for reply`. Once a day the sweep looks at each such issue: if the last word on it is still
+that account's, and it is a week old, the person asked - whoever that word names with @, or else
+whoever opened the issue - is reminded, once, kindly. The reminder is then the last word, so nothing is
+said twice. When anybody but that account or a bot comments, the label comes off by itself: the
+conversation is moving again. Nothing here ever closes an issue.
 """
 
 import argparse
@@ -54,7 +54,7 @@ def api(method, path, body=None):
 
 
 def person(user):
-    """A human other than the owner."""
+    """A human other than the repository's own account."""
     login = (user or {}).get('login', '')
     return bool(login) and login != OWNER and user.get('type') != 'Bot' and not login.endswith('[bot]')
 
@@ -64,7 +64,7 @@ def when(stamp):
 
 
 def asked(comment, issue):
-    """Whom the owner's comment waits on: the people it names with @, or else the issue's author."""
+    """Whom the repository account's comment waits on: the people it names with @, or else the issue's author."""
     names = [n for n in MENTION.findall(comment.get('body') or '')
              if n.lower() != OWNER.lower() and not n.lower().endswith('bot')]
     names = [n for i, n in enumerate(names) if n.lower() not in [x.lower() for x in names[:i]]]
@@ -96,7 +96,7 @@ def sweep(call, now, dry_run=False, say=print):
             continue
         last = last_comment(issue, call)
         if last is None or (last.get('user') or {}).get('login') != OWNER:
-            say('#%d: the last word is not the owner\'s' % number)
+            say('#%d: the last word is not the repository account\'s' % number)
             continue
         if now - when(last['created_at']) < datetime.timedelta(days=DAYS):
             say('#%d: asked less than %d days ago' % (number, DAYS))
@@ -113,7 +113,7 @@ def sweep(call, now, dry_run=False, say=print):
 
 
 def answered(event, call, say=print):
-    """A comment by somebody other than the owner or a bot takes the label off."""
+    """A comment by somebody other than the repository's own account or a bot takes the label off."""
     issue = event.get('issue') or {}
     if event.get('action') != 'created' or 'pull_request' in issue:
         return

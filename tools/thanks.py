@@ -26,8 +26,8 @@ What counts, and only the first time for each person:
     fork's pull request too (thanks.yml says why).
 
 Nobody is thanked twice: the label `thanked` goes on the issue or pull request that was answered, and
-anybody who has one so labelled here already is passed over. The owner and bots are never thanked.
-The comment is written by github-actions[bot], so it reads as what it is.
+anybody who has one so labelled here already is passed over. The repository's own account and bots
+are never thanked. The comment is written by github-actions[bot], so it reads as what it is.
 """
 
 import argparse

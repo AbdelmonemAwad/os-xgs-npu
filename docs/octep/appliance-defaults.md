@@ -129,7 +129,7 @@ hooks write the lines that say what the coprocessor did. Left off.
 `/dev/speaker` is there on both, but `spkr` attaches to the PC timer that every x86 board has, so
 it says nothing about whether a speaker is fitted. The beep at boot and shutdown runs either way;
 ~~whether it is heard is to be checked by ear. Until then the option is left as it is.~~ Listened for
-by its owner through a reboot of the XGS 3300 on 2026-10-17: no beep. With nothing to hear,
+through a reboot of the XGS 3300 on 2026-10-17: no beep. With nothing to hear,
 the option changes nothing there that anyone would notice, and is left as it is. The XGS 136 has not
 been listened to.
 

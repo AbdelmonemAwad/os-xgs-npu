@@ -8,8 +8,8 @@ A copy that is down, wrong or in other hands could have kept a release from ever
 them back to an older one; and the API it stands in for answers sixty requests an hour from one
 address ([1072](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1072), U5).
 
-[1115](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1115): a release is installed only as its
-owner signed it. Three files go up with each release - the tag's tree as an archive, `release.json`
+[1115](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1115): a release is installed only as
+signed. Three files go up with each release - the tag's tree as an archive, `release.json`
 naming the tag, its commit and date and the archive's SHA-256 and size, and `release.json.sig`, the
 manifest's Ed25519 signature, made with the release key, never in this repository's own CI
 ([RELEASING.md](../../RELEASING.md), step 5). The appliance holds the public key, fingerprint

@@ -18,7 +18,7 @@ what it has to put back.
   - PUT BACK WITH COMPARE: off writes the kept value back and reads it again; a value that does not
     stick is said, the line kept and the exit 1;
   - PIRL HELD: the ingress rate limiter is read by show and never written, and pirl is no command;
-  - VLAN TABLE HELD (the owner's decision D7): the table is walked by show and vlan show and never
+  - VLAN TABLE HELD (D7): the table is walked by show and vlan show and never
     written, no port's TCAM mode is written, and vlan add / vlan del are refused before anything;
   - THREE READS THAT AGREE: a register whose reads never agree three times in four rounds stops the
     command before anything is written; one that flickers now and then is read again and used;

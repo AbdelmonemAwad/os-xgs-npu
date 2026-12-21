@@ -30,9 +30,9 @@ name: thanks
 # arriving together cannot both be the first. Until 2026-11-06 it was one run at a time for everybody,
 # and GitHub keeps one run waiting in a group, the newest: of three events close together the middle
 # one is cancelled unseen (run 41693322007, three seconds after it was queued; the issues were the
-# owner's own that time), and a first contributor's thank-you would go with it. Three events of one
-# person close together can still lose the middle one. A run by hand is a group of its own, and so is
-# a push whose commit GitHub names no account for.
+# repository account's own that time), and a first contributor's thank-you would go with it. Three
+# events of one person close together can still lose the middle one. A run by hand is a group of its
+# own, and so is a push whose commit GitHub names no account for.
 
 on:
   issues:

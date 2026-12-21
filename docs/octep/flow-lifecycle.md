@@ -532,8 +532,8 @@ not its port (`docs/families/octeon-tx-crypto-path.md:633-653`). The one LIF tha
 So `MFLOW_NOT_ACTIVE` on every frame may be the correct answer to a question with no acceleratable
 traffic in it, and no amount of host-side flow management changes that. **Testing any of this needs
 traffic whose two ends are both coprocessor front ports, with a LIF on each.** That is a change to
-how the appliance is wired and addressed, which is the owner's call and not something to try while
-his internet is on the other end of it.
+how the appliance is wired and addressed, and not something to try while a live internet connection
+is on the other end of it.
 
 ## Corrections to this page
 

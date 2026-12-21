@@ -993,7 +993,7 @@ check('F2: a comparison answered with a list: the signed release offered all the
 up.get = kept_get
 
 # ---------------------------------------------------------------- signed releases (2026-11-07)
-# What is installed is what the release's owner signed: the check reads the newest release's manifest
+# What is installed is what the release key signed: the check reads the newest release's manifest
 # and offers it only when its signature verifies with a key the appliance holds; the update reads the
 # manifest again, and installs the archive it names only when its SHA-256 and size are the signed ones.
 # GitHub's API - through npuforge.org's copy - is asked for what the page shows beside it, and decides

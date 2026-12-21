@@ -9,7 +9,7 @@
  * BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
  * rewording these lines, or presenting such a work without them, infringes the author's copyright.
  *
- * The relay set up in one run, by the owner of the project, on his own machine:
+ * The relay set up in one run, on a private machine:
  *
  *     cd relay
  *     node setup.mjs

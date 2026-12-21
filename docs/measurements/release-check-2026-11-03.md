@@ -702,7 +702,7 @@ The median pass of each hour stayed between 3,211 and 3,409 Mbit/s for the loops
   run instead.
 - A boot from the 26.7 images: they are built from the release's tag after it is made. The candidate
   changes neither the boot hook nor `xgs.inc`, and `test-firewall-hook.py` passed in CI.
-- The XGS pages in a browser: they need the owner's login. Their 14 data sources were read on both XGS
+- The XGS pages in a browser: they need the GUI's login. Their 14 data sources were read on both XGS
   3300s as the pages run them (photos 03 and 05), and the candidate changes no page and no PHP.
 - Models not in the lab: XGS 2100, 2300, 3100, 87, 107 and 126.
 - A fourth boot of the second XGS 3300 (A's second): three were run, B, A, B.

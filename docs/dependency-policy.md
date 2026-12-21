@@ -120,7 +120,7 @@ the list fails the pull request's check, and so does a licence text that is not 
 expression. A dependency whose licence GitHub does not know - none, or `NOASSERTION` - is listed in the
 check's log without failing it; its licence is read by hand before the merge, and must be on the list.
 A copyleft licence - GPL, LGPL, AGPL - a licence that limits use, or none at all is not taken. An
-exception is the developer's decision, written on this page with its reason, and its package named in
+exception is written on this page with its reason, and its package is named in
 an `allow-dependencies-licenses` list in the configuration.
 
 ## Before a release

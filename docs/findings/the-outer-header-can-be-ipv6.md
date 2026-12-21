@@ -77,7 +77,7 @@ The first run measured nothing three times over, each for a different reason, al
 
 - ~~**IPv6 inside the tunnel.** The termination still refuses an inner IPv6 packet (`rx_v6`), the
   envelope's next-header byte is IPv4, and the peer's own rule for decrypted traffic is IPv4-only
-  (`pass in quick on enc0 inet`), which is its owner's to change, not this lab's. The driver side is
+  (`pass in quick on enc0 inet`), which is not this lab's to change. The driver side is
   a day's work; the lab needs that rule and an IPv6 address on the machine behind the appliance.~~
   Done the same morning, with a temporary rule on the peer:
   [IPv6 inside the tunnel, delivered](ipv6-inside-the-tunnel.md).

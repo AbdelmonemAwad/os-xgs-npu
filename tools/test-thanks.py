@@ -121,7 +121,7 @@ go(gh, 'pull_request', {'action': 'closed', 'pull_request': dict(pr, merged=True
 check('a merged pull request is thanked', len(comments(gh)), 1)
 check('the merged text', 'contributions like this one' in comments(gh)[0][2]['body'], True)
 
-# The owner and bots are never thanked, whatever they did.
+# The repository's own account and bots are never thanked, whatever they did.
 gh = GitHub()
 go(gh, 'issues', {'action': 'opened', 'issue': issue(40, 'AbdelmonemAwad', ['compatibility'])})
 go(gh, 'issues', {'action': 'closed', 'issue': issue(41, 'os-xgs-npu-problem-reports[bot]', ['bug'],
@@ -129,7 +129,7 @@ go(gh, 'issues', {'action': 'closed', 'issue': issue(41, 'os-xgs-npu-problem-rep
 go(gh, 'pull_request', {'action': 'closed',
                                'pull_request': {'number': 42, 'user': user('dependabot[bot]', 'Bot'),
                                                 'labels': [], 'merged': True}})
-check('the owner and bots are not thanked', gh.written, [])
+check("the repository's own account and bots are not thanked", gh.written, [])
 
 # Someone thanked before, on an item without the label: passed over.
 gh = GitHub(thanked={'veteran'})

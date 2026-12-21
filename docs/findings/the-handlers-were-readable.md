@@ -2,9 +2,8 @@
 # The handlers were readable all along
 
 2026-10-06. The far side of every RPC command this driver sends exists as C source, on the same
-machine this project is developed on, and it was not being read. The owner of the appliance noticed
-before the project did: *"our sources are an inventory and files, and I see you not going back to
-them, so the problems compound."* He was right, and this page is the accounting.
+machine this project is developed on, and it was not being read: the sources were an inventory that
+nobody went back to, so the problems compounded. This page is the accounting.
 
 ## What it cost
 

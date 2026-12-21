@@ -569,8 +569,8 @@ firewall between them, so on a firewall it stays the owner's decision.
 ## Beyond the scope
 
 These are in the hardware and are not used by the vendor's own firmware on these appliances either,
-so they are not counted in the completion figures - a row is added for one when the owner decides to
-build it.
+so they are not counted in the completion figures - a row is added for one when work on it is
+taken up.
 
 | | what | why it is beyond the scope |
 |---|---|---|

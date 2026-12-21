@@ -13,9 +13,9 @@ name: reminder
 
 # One reminder, a week on, when an issue waits on somebody's answer, and never a closing.
 #
-# The owner puts the label `waiting for reply` on an issue when he asks somebody for something. Once a
-# day this looks at each such issue, and if the owner's question is still the last word and a week old,
-# reminds the person asked, once (tools/reminder.py --sweep). When anybody but the owner or a bot
+# The label `waiting for reply` goes on an issue when the repository's own account asks somebody for
+# something. Once a day this looks at each such issue, and if that question is still the last word and
+# a week old, reminds the person asked, once (tools/reminder.py --sweep). When anybody else but a bot
 # comments, the label comes off by itself. tools/test-reminder.py holds it to that in checks.yml.
 
 on:

@@ -1,7 +1,7 @@
 <!-- reviewed: 2026-10-11 -->
 # Reading the frame settled it, and the fault was in the request all along
 
-Measured on an XGS 3300 against the owner's own live traffic, 2026-10-05. It closes `#250`.
+Measured on an XGS 3300 against live traffic, 2026-10-05. It closes `#250`.
 
 A translated flow is now forwarded by the coprocessor **and delivered**: the destination address and
 port are rewritten, the MACs are replaced, the TTL is decremented, the IP checksum is recomputed

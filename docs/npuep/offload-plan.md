@@ -103,4 +103,4 @@ channel on [rpc.md](rpc.md); the board itself, part by part and with its photogr
   3300 holds until measured otherwise here.
 - The XGS 3300 is not the bench for any of this: the 136 is, with its console open and the
   coprocessor's counters read before and after every step.
-- Nothing above is committed until it is measured on the 136 and the owner says so.
+- Nothing above is committed until it is measured on the 136.

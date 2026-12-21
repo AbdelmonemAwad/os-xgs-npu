@@ -647,8 +647,8 @@ the connection, the association, the offload bit - was published for frames the 
 in a position to forward.
 
 **What would test it** is traffic whose two ends are both coprocessor front ports, with a LIF on
-each. That is a change to how the appliance is wired and addressed, not a command, so it is the
-owner's call rather than something to try while his internet is on the other end of it. The same
+each. That is a change to how the appliance is wired and addressed, not a command, and not
+something to try while a live internet connection is on the other end of it. The same
 caution applies to giving oxp3 a LIF: a LIF's MAC becomes that port's hardware filter, and a wrong
 one drops every frame arriving on it - measured, and it looks exactly like an unplugged cable.
 

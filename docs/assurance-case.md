@@ -247,7 +247,7 @@ repositories.
   wrong or in other hands can no longer pick a commit.
 - The archive is unpacked only under its one top directory, and no member with `..` is taken.
 - The private half of the key is kept as an encrypted CI secret, never in a repository, and this
-  repository's CI never signs. A release is signed by the developer's signing CI or on his machine,
+  repository's CI never signs. A release is signed by the private signing CI or on a private machine,
   its signature checked there before it goes up, and published only once signed; a published release
   cannot be changed. A new key is added only in a release signed with a key the appliances already
   hold ([RELEASING.md](../RELEASING.md#how), step 5).
