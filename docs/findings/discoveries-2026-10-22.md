@@ -1,5 +1,35 @@
-<!-- reviewed: 2026-11-11 -->
+<!-- reviewed: 2026-12-20 -->
 # What the hardware can do that was not known - the discoveries of 2026-10-22
+
+*The first box below was moved here from the [README](../../README.md) on 2026-12-20, word for word, its strikes
+kept; the README keeps the completion figures and a link to this page. Its links were only re-pointed to work
+from this folder. The box after it is the page's own.*
+
+> [!IMPORTANT]
+> **New discoveries, 2026-10-22 - and why the completion figures went down.** A sweep of the vendor's
+> own sources and the coprocessor's own log found capabilities of this hardware that were not known: a
+> deep packet inspection and threat detection engine on the XGS 3300's coprocessor, a transmit rate
+> limit for each front port, the TCP window checked in hardware - which also showed that a connection
+> in hardware has its TCP window checked nowhere ~~today~~ - and more. They matter a great deal, so the
+> figures now count them: the XGS 3300 ~~97%~~ ~~89%~~ ~~90%~~ ~~96%~~ **97%**, the XGS 136 ~~96%~~ ~~91%~~ ~~92%~~ ~~93%~~ ~~96%~~ **97%** - up
+> again the same evening, once the first of them was done: **the coprocessor checks the TCP window of a
+> connection it holds** ([measured](../measurements/tcp-window-2026-10-22.md)) - and the second:
+> **the host knows within 30 seconds when its fast path stops** - on the XGS 3300 by a heartbeat it
+> answers every time (from vendor version 22 on: version 21's has no answer to it and is not asked,
+> found 2026-12-19), on the XGS 136 by the heartbeat taken off its queue - reports it, and restarts
+> the appliance if its owner chose that
+> ([measured](../measurements/heartbeat-2026-10-22.md)) - and on 2026-10-23 the third: **the XGS
+> 3300's coprocessor is reached over its PCIe management link instead of its console**, one command
+> in 0.77 seconds instead of 11 ([measured](../measurements/mgmt-link-2026-10-23.md)). **They will be
+> worked on gradually and arrive as updates.** Every one of them, with a drawing of where it lives:
+> [the discoveries of 2026-10-22](#where-each-capability-lives), ticked off in
+> [680](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/680). **On 2026-10-25 the last of them was
+> measured** and 680 closed: each one built, or measured and written down where the coprocessor's
+> firmware does not allow it - both appliances at **96%**, and **97%** since the measurements of
+> 2026-10-26 and 27 ([XGS 3300](../families/octeon-tx-reference.md#where-this-stands),
+> [XGS 136](../families/armada.md#where-this-stands)); on the XGS 3300 Dragonfly is what is left
+> of them, turned on and measured but not usable as it stands
+> ([measured](../measurements/dragonfly-2026-10-25.md)).
 
 > [!IMPORTANT]
 > **These discoveries matter a great deal, and they lowered the completion figures on purpose.** A

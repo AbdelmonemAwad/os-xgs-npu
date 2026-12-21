@@ -502,8 +502,10 @@ def banner(theme):
 '''
 
 
-# The security notice above the banner, while there is one. Its words are the README's caution
-# block's, shortened; the block carries the links and the detail.
+# The security notice of the two news posts, website/news/2026-11-07-update-once-signed-releases.md and
+# 2026-10-25-update-opnsense-php2shell.md, which carry the links and the detail. Its words were the README's
+# caution block's, shortened, until 2026-12-20, when the README stopped showing the drawing and its two
+# blocks became one short box that links the two posts.
 NOTICE = {
     'title': 'Update once - the releases are signed now',
     'chip': 'SECURITY &#183; SIGNED RELEASES SINCE 0.1.0-alpha.15 &#183; KEY 13ed7f86',
@@ -516,8 +518,7 @@ NOTICE = {
     'check': 'installed  &#8594;  0.1.0-alpha.15 or later',
     'label': 'update os-xgs-npu once to 0.1.0-alpha.15 or later, whose releases are signed, and OPNsense to 26.7.8 or later',
 }
-# Until 2026-11-07 the notice was PHP2Shell's alone (2026-10-25): its words are in the README's caution block
-# below the new one, and in the site's news post.
+# Until 2026-11-07 the notice was PHP2Shell's alone (2026-10-25): its words are in the site's news post.
 
 
 def notice(theme):

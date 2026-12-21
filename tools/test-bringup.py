@@ -744,6 +744,21 @@ class Binding(Copy):
         self.assertBound(writes, PANEL3300)
         self.assertEqual(logged[-1], 'up: 12 front-port interfaces')
 
+    def test_a_netagent_later_than_forty_seconds_is_waited_for(self):
+        # #1366: on vendor version 21 the uplink's NetAgent (its port 2) answered later than the 40 s
+        # this used to wait, and the boot went on without its front ports
+        done, logged, writes = self.bring_up({2: ['timeout'] * 60 + ['mac']})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('netagent answering after 60s', logged)
+        self.assertBound(writes, PANEL3300)
+
+    def test_a_netagent_that_never_answers_is_asked_for_120_seconds_and_said(self):
+        done, logged, writes = self.bring_up({2: ['timeout']})
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.asked(writes).count((4, 3, 2)), 120)
+        self.assertEqual(logged[-1], 'netagent never answered; the ports cannot be bound')
+        self.assertEqual(self.posted(writes), [])
+
     def test_without_the_models_table_the_names_are_the_3300s(self):
         # the cage F2 is the port NetAgent's warm-up asks, so it answers that first
         done, logged, writes = self.bring_up({2: ['mac', 'timeout'], switch(10): ['none']}, assembly=None)

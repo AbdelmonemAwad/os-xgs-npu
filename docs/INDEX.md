@@ -22,7 +22,7 @@
 | 4 | [The assurance case](assurance-case.md) | | | 2026-12-10 | 2027-02-08 |
 | 5 | [Behaviour tests](behaviour-tests.md) | | | 2026-12-01 | 2027-01-30 |
 | 6 | [The boot screen and its records](boot-screen.md) | | | 2026-12-18 | 2027-02-16 |
-| 7 | [Dependencies: what reads them, and what a finding waits for](dependency-policy.md) | | | 2026-12-11 | 2027-02-09 |
+| 7 | [Dependencies: what reads them, and what a finding waits for](dependency-policy.md) | | | 2026-12-21 | 2027-02-19 |
 | 8 | [Every interface, as the code has it](interfaces.md) | | | 2026-12-10 | 2027-02-08 |
 | 9 | [Problem reports](problem-reports.md) | | | 2026-12-18 | 2027-02-16 |
 | 10 | [Where the knowledge in this tree came from](provenance.md) | | | 2026-12-18 | 2027-02-16 |
@@ -35,7 +35,7 @@
 | 17 | [How it was found](the-road.md) | | | 2026-12-18 | 2027-02-16 |
 | | <a name="kind-guide"></a>**The guide - what the README used to carry** &nbsp;<sub>`docs/guide/`</sub> | **12** | **60 days** | | |
 | 18 | [Background, and what the two appliances are](guide/background.md) | | | 2026-12-18 | 2027-02-16 |
-| 19 | [Families and hardware](guide/families-and-hardware.md) | | | 2026-12-18 | 2027-02-16 |
+| 19 | [Families and hardware](guide/families-and-hardware.md) | | | 2026-12-20 | 2027-02-18 |
 | 20 | [Questions people ask](guide/faq.md) | | | 2026-12-18 | 2027-02-16 |
 | 21 | [The words these pages use](guide/glossary.md) | | | 2026-12-18 | 2027-02-16 |
 | 22 | [How it works, briefly](guide/how-it-works.md) | | | 2026-12-18 | 2027-02-16 |
@@ -45,7 +45,7 @@
 | 26 | [Installing, step by step](guide/step-by-step.md) | | | 2026-12-18 | 2027-02-16 |
 | 27 | [The pages, one by one](guide/the-pages.md) | | | 2026-11-08 | 2027-01-07 |
 | 28 | [Updating an appliance, step by step](guide/updating.md) | | | 2026-12-18 | 2027-02-16 |
-| 29 | [What works](guide/what-works.md) | | | 2026-12-18 | 2027-02-16 |
+| 29 | [What works](guide/what-works.md) | | | 2026-12-20 | 2027-02-18 |
 | | <a name="kind-families"></a>**The coprocessor families** &nbsp;<sub>`docs/families/`</sub> | **15** | **90 days** | | |
 | 30 | [Families](families/README.md) | | | 2026-12-18 | 2027-03-18 |
 | 31 | [ARMADA - Marvell CN913x](families/armada.md) | | | 2026-10-20 | 2027-01-18 |
@@ -257,7 +257,7 @@
 | 231 | [AMD's platform crypto engine breaks IPsec AES-GCM on the XGS 136 host](findings/amd-ccp-breaks-ipsec-gcm-on-the-xgs-136-host.md) | | | 2026-10-17 | 2027-10-17 |
 | 232 | [Asking pf, and two ways of reaching it that do not work](findings/asking-pf.md) | | | 2026-10-11 | 2027-10-11 |
 | 233 | [Both ends exist, and the counter means something smaller than it was read as](findings/both-ends-exist.md) | | | 2026-10-11 | 2027-10-11 |
-| 234 | [What the hardware can do that was not known - the discoveries of 2026-10-22](findings/discoveries-2026-10-22.md) | | | 2026-11-11 | 2027-11-11 |
+| 234 | [What the hardware can do that was not known - the discoveries of 2026-10-22](findings/discoveries-2026-10-22.md) | | | 2026-12-20 | 2027-12-20 |
 | 235 | [Under ESN, what arrives stays with the kernel](findings/esn-inbound-stays-with-the-kernel.md) | | | 2026-10-20 | 2027-10-20 |
 | 236 | [ESP behind UDP on the ARMADA: NAT-T, both ways in hardware](findings/esp-behind-udp-on-the-armada.md) | | | 2026-10-14 | 2027-10-14 |
 | 237 | [The UDP header is the host's to write](findings/esp-behind-udp.md) | | | 2026-10-12 | 2027-10-12 |

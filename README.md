@@ -16,86 +16,6 @@
 > appliance or damage its data: install only this project's signed releases. Full notice:
 > [npuforge.org/notice](https://npuforge.org/notice/).
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/notice-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/notice-light.svg">
-  <img src="docs/images/readme/notice-light.svg" alt="Update once - the releases are signed now: update os-xgs-npu once to 0.1.0-alpha.15 or later, and OPNsense to 26.7.8 or later" width="100%">
-</picture>
-
-> [!CAUTION]
-> **Update once - the releases are signed now. 2026-11-07.** Since
-> [0.1.0-alpha.15](https://github.com/AbdelmonemAwad/os-xgs-npu/releases/tag/v0.1.0-alpha.15) every release
-> of os-xgs-npu is signed, and XGS: Updates installs a release only when its signature verifies with the
-> project's release key, whose public half is in
-> [release-keys](src/opnsense/scripts/xgs/release-keys) (`13ed7f86...d33b`). A release the key did not sign
-> is neither offered nor installed, whoever serves it - GitHub, or the copy of GitHub's answers on
-> npuforge.org. An appliance on **0.1.0-alpha.14 or earlier** still has the updater from before, which
-> checks no signature: its next update is taken the old way, once, and the release it installs carries the
-> new updater. So **update it once, now**, and every update after that is checked.
->
-> - **Update:** XGS: Updates - *Check for updates*, then *Update*; reboot when the page asks.
-> - **Check:** XGS: Updates says 0.1.0-alpha.15 or later is installed. From the next update on, its
->   *Installer log* says the release is "signed with xgs-release-key-13ed7f86.pub".
-> - **The appliance plugins** check their releases the same way from their next releases on.
-> - **The [ready-made images](https://github.com/AbdelmonemAwad/xgs-image-builder/releases)** of
->   0.1.0-alpha.15 carry the new updater. They start from an older OPNsense: update OPNsense right after
->   installing one (PHP2Shell, below).
->
-> More in [the site's notice](https://npuforge.org/news/update-once-signed-releases/) and
-> [RELEASING.md](RELEASING.md).
-
-> [!CAUTION]
-> **Update OPNsense now, on every appliance - a test one too. PHP2Shell, 2026-10-21.** PHP fixed two
-> critical flaws, CVE-2026-109618 and CVE-2026-109619, which [php.net](https://www.php.net/archive/2026.php)
-> says can allow remote code execution without a login, and OPNsense's web interface runs on PHP.
-> ~~OPNsense delivers the fix, **PHP 8.5.12**, to 26.7.7 as an out-of-band package update, so **the
-> version still reads 26.7.7 afterwards**~~ OPNsense first delivered the fix, **PHP 8.5.12**, to 26.7.7
-> as an out-of-band package update, after which the version still read 26.7.7 ([its announcement](https://forum.opnsense.org/index.php?topic=53191.0)):
-> on 2026-10-25 one of this project's own test appliances still ran PHP 8.5.11 under "OPNsense 26.7.7".
-> Since 2026-10-30 the same update takes 26.7.7 to **26.7.8**, a new kernel among it, and that carries
-> PHP 8.5.12 as well; the project's three test appliances run it, each driver rebuilt for the new
-> kernel before the update's own reboot. So **since 26.7.8 the version reads 26.7.8 after the
-> update** - 26.7.8_1 with the hotfix that followed - and `php -v` still tells whether the fix is in.
->
-> - **Update:** System: Firmware: Status - *Check for updates*, then *Update*.
-> - **Check:** in a shell (the console's option 8, or SSH), `php -v` reads **8.5.12** or later.
-> - **The captive portal**, if you run it: restart it after the update, as OPNsense advises.
-> - **The [ready-made images](https://github.com/AbdelmonemAwad/xgs-image-builder/releases)** start from
->   OPNsense 26.7's own image and carry its older PHP: update right after installing, before the web
->   interface can be reached from a network you do not trust.
-
-> [!NOTE]
-> **Still being completed.** The main part of the work is done. Some functions are being improved, and
-> the XGS-specific integration is being completed where something is still missing - each gap is on
-> [docs/families/parity.md](docs/families/parity.md) - and it all arrives as updates, through the
-> [releases](https://github.com/AbdelmonemAwad/os-xgs-npu/releases).
-
-> [!IMPORTANT]
-> **New discoveries, 2026-10-22 - and why the completion figures went down.** A sweep of the vendor's
-> own sources and the coprocessor's own log found capabilities of this hardware that were not known: a
-> deep packet inspection and threat detection engine on the XGS 3300's coprocessor, a transmit rate
-> limit for each front port, the TCP window checked in hardware - which also showed that a connection
-> in hardware has its TCP window checked nowhere ~~today~~ - and more. They matter a great deal, so the
-> figures now count them: the XGS 3300 ~~97%~~ ~~89%~~ ~~90%~~ ~~96%~~ **97%**, the XGS 136 ~~96%~~ ~~91%~~ ~~92%~~ ~~93%~~ ~~96%~~ **97%** - up
-> again the same evening, once the first of them was done: **the coprocessor checks the TCP window of a
-> connection it holds** ([measured](docs/measurements/tcp-window-2026-10-22.md)) - and the second:
-> **the host knows within 30 seconds when its fast path stops** - on the XGS 3300 by a heartbeat it
-> answers every time (from vendor version 22 on: version 21's has no answer to it and is not asked,
-> found 2026-12-19), on the XGS 136 by the heartbeat taken off its queue - reports it, and restarts
-> the appliance if its owner chose that
-> ([measured](docs/measurements/heartbeat-2026-10-22.md)) - and on 2026-10-23 the third: **the XGS
-> 3300's coprocessor is reached over its PCIe management link instead of its console**, one command
-> in 0.77 seconds instead of 11 ([measured](docs/measurements/mgmt-link-2026-10-23.md)). **They will be
-> worked on gradually and arrive as updates.** Every one of them, with a drawing of where it lives:
-> [the discoveries of 2026-10-22](docs/findings/discoveries-2026-10-22.md), ticked off in
-> [680](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/680). **On 2026-10-25 the last of them was
-> measured** and 680 closed: each one built, or measured and written down where the coprocessor's
-> firmware does not allow it - both appliances at **96%**, and **97%** since the measurements of
-> 2026-10-26 and 27 ([XGS 3300](docs/families/octeon-tx-reference.md#where-this-stands),
-> [XGS 136](docs/families/armada.md#where-this-stands)); on the XGS 3300 Dragonfly is what is left
-> of them, turned on and measured but not usable as it stands
-> ([measured](docs/measurements/dragonfly-2026-10-25.md)).
-
 <p align="center">
   <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/actions/workflows/checks.yml"><img alt="checks: syntax, nothing private, docs" src="https://github.com/AbdelmonemAwad/os-xgs-npu/actions/workflows/checks.yml/badge.svg"></a>
   <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/actions/workflows/upstream.yml"><img alt="upstream: watches for a new OPNsense release" src="https://github.com/AbdelmonemAwad/os-xgs-npu/actions/workflows/upstream.yml/badge.svg"></a>
@@ -105,11 +25,11 @@
   <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/releases"><img alt="the newest release; alpha while the number says so" src="https://img.shields.io/github/v/release/AbdelmonemAwad/os-xgs-npu?include_prereleases&amp;sort=semver&amp;style=flat-square&amp;label=release&amp;color=8250df"></a>
   <a href="CHANGELOG.md"><img alt="changelog: written from the commits" src="https://img.shields.io/badge/changelog-from%20the%20commits-8250df.svg?style=flat-square"></a>
   <a href="LICENSE"><img alt="licence: BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-blue.svg?style=flat-square"></a>
-  <a href="#getting-it-onto-an-appliance"><img alt="status: alpha, being completed" src="https://img.shields.io/badge/status-alpha%2C%20being%20completed-orange.svg?style=flat-square"></a>
+  <a href="docs/families/parity.md"><img alt="status: alpha, being completed" src="https://img.shields.io/badge/status-alpha%2C%20being%20completed-orange.svg?style=flat-square"></a>
   <a href="docs/guide/families-and-hardware.md#-families"><img alt="families: 2 of 6 with hardware" src="https://img.shields.io/badge/families-2%20of%206%20with%20hardware-555555.svg?style=flat-square"></a>
   <a href="docs/families/README.md"><img alt="platforms: U-Boot for all 9" src="https://img.shields.io/badge/platforms-U--Boot%20for%20all%209-555555.svg?style=flat-square"></a>
   <a href="contrib/"><img alt="drivers: npuep and octep" src="https://img.shields.io/badge/drivers-npuep%20%2B%20octep-555555.svg?style=flat-square"></a>
-  <a href="CONTRIBUTING.md"><img alt="kernel modules: signed and prebuilt for every kernel of 26.7, else built on the appliance" src="https://img.shields.io/badge/kernel%20modules-signed%20prebuilt%20%C2%B7%20else%20built%20on%20the%20appliance-555555.svg?style=flat-square"></a>
+  <a href="docs/guide/updating.md"><img alt="kernel modules: signed and prebuilt for every kernel of 26.7, else built on the appliance" src="https://img.shields.io/badge/kernel%20modules-signed%20prebuilt%20%C2%B7%20else%20built%20on%20the%20appliance-555555.svg?style=flat-square"></a>
 </p>
 
 Install OPNsense on a Sophos XGS and it boots to a working firewall with **no network interfaces at
@@ -122,96 +42,196 @@ an OPNsense plugin around them. They hand the front ports back - and then hand t
 firewall's own connections and IPsec associations, so its fast path forwards them without the host.
 Two of the six coprocessor families answer now, on silicon that shares nothing.
 
+> [!CAUTION]
+> **Two updates every appliance needs once.** os-xgs-npu **0.1.0-alpha.15 or later**, the first whose releases are
+> signed and checked (2026-11-07), and OPNsense **26.7.8 or later**, for PHP2Shell (2026-10-21) - on a test appliance
+> too, and right after installing a ready-made image. How to check each:
+> [update once](https://npuforge.org/news/update-once-signed-releases/) ·
+> [PHP2Shell](https://npuforge.org/news/update-opnsense-php2shell/) · [updating, step by step](docs/guide/updating.md).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/status-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/status-light.svg">
   <img src="https://npuforge.org/readme/status-light.svg" alt="os-xgs-npu status: the stage it is at, one card per appliance with what has been tested and measured on it and its weighted completion, the families without hardware, and the figures that keep it honest" width="100%">
 </picture>
 
-<p align="center"><b>Contents:</b> <a href="#at-a-glance">At a glance</a> &middot; <a href="#pages">Pages</a> &middot; <a href="#measured">Measured</a> &middot; <a href="#families">Families</a> &middot; <a href="#getting-it-onto-an-appliance">Getting it onto an appliance</a> &middot; <a href="#documentation">Documentation</a> &middot; <a href="#licence">Licence</a><br>
+> [!NOTE]
+> **Still being completed.** The main part of the work is done; what is left arrives as updates, through the
+> [releases](https://github.com/AbdelmonemAwad/os-xgs-npu/releases). Completion, weighed by each family's table:
+> [**XGS 3300 97%**](docs/families/octeon-tx-reference.md#where-this-stands) ·
+> [**XGS 136 97%**](docs/families/armada.md#where-this-stands) - each gap is on [parity.md](docs/families/parity.md);
+> why the figures went down on 2026-10-22 and came back: [the discoveries of 2026-10-22](docs/findings/discoveries-2026-10-22.md).
+
+<p align="center"><b>Contents:</b> <a href="#at-a-glance">At a glance</a> &middot; <a href="#pages">Pages</a> &middot; <a href="#families">Families</a> &middot; <a href="#getting-it-onto-an-appliance">Getting it onto an appliance</a> &middot; <a href="#measured">Measured</a> &middot; <a href="#documentation">Documentation</a> &middot; <a href="#forms">Forms</a> &middot; <a href="#contributors">Contributors</a> &middot; <a href="#licence">Licence</a><br>
 <b>Also:</b> <a href="https://npuforge.org"><b>npuforge.org</b>, the site</a> &middot; <a href="docs/README.md">the documentation</a> &middot; <a href="docs/images/README.md">every image</a> &middot; <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/wiki">the wiki</a> &middot; <a href="https://www.youtube.com/@npuforge">videos on YouTube</a> &middot; <a href="CHANGELOG.md">what changed</a></p>
 
 ## At a glance
 
-- **Two families, every front port.** The XGS 3300 (OCTEON TX) has all twelve and its expansion
-  module's; the XGS 136 (ARMADA) has all fourteen - each an ordinary FreeBSD interface, named as the
-  chassis names it.
-- **pf decides, the coprocessor forwards.** A connection the firewall has passed goes into the
-  coprocessor's flow table, IPv4 with its translation and IPv6 as it is, and comes back out the
-  moment pf lets go of it - or a block list gains its address, which cuts it
-  ([measured](docs/measurements/lists-cut-2026-10-19.md)), or the Intrusion Detection logs it with a
-  listed TLS fingerprint (JA4), which cuts it too ([measured](docs/measurements/ja4-cut-2026-10-19.md)) -
-  dropped on the coprocessor itself first, by its verdict, and kept there while its sender goes on,
-  so a cut flood never reaches the host ([measured](docs/measurements/verdict-2026-10-23.md)).
-  Both coprocessors count each connection they forward, and the drivers read those counts:
-  with pf's, they are what crossed the wire, and given to pf they put the whole connection in its
-  state and on its rule, where OPNsense's own pages show it ([XGS 3300](docs/measurements/hw-counters-2026-10-19.md),
-  [XGS 136](docs/measurements/xgs136-counts-2026-10-19.md#the-reader-measured)). Each driver sizes its table by what the board itself says it holds -
-  2,000,000 connections on the XGS 3300, 1,500,000 on the XGS 136
-  ([board-limits.md](docs/families/board-limits.md)). A DSCP a normalization rule sets goes into
-  hardware with the connection: the coprocessor writes pf's mark into every frame
-  ([measured on both](docs/measurements/flow-dscp-2026-10-24.md)). A connection a bridge carries
-  between two of an appliance's ports goes into hardware as a bridged flow, its frames' MACs and TTL
-  left as they are ([measured on both](docs/measurements/bridged-2026-10-24.md)). A connection routed
-  by a VLAN subinterface goes into hardware too, the coprocessor writing its tag
-  ([measured on both](docs/measurements/vlan-2026-10-24.md)).
-- ~~**An IPS or the offload, for now.** Suricata sees how a connection in hardware starts and nothing
-  after, so its inline IPS and the offload are one or the other until the two are measured together:
-  what it must see in full goes in **Never offloaded** on XGS: Settings, or acceleration stays off.
-  Whether they can work together is under research~~
-  **An IPS and the offload together, as an experiment.** With **Inspect, then hardware** on XGS:
-  Settings, OPNsense's Intrusion Detection in IPS mode sees every frame of a new connection the
-  coprocessor carries until it has let its first megabyte through, drops what its rules drop, and the
-  hardware carries the rest - 941 Mbit/s on the XGS 136, the link full, and 3.98 Gbit/s on the XGS
-  3300 ([measured](docs/measurements/inspect-2026-10-23.md#the-setting-and-the-intrusion-detection-service)).
-  On in a new install since 2026-11-14, and it does nothing while the Intrusion Detection is off; without it, what the IPS must see in full goes in **Never offloaded**, or
-  acceleration stays off ([the FAQ](docs/guide/faq.md#what-runs-in-the-coprocessors-hardware)).
-- **Captive Portal clients in hardware.** With the setting on XGS: Settings, each portal session is a
-  live user of the coprocessor: its connections run in hardware, and a logout, a hard or an idle
-  timeout takes them out at once. What the coprocessor carries is added to the portal's own counts,
-  so its idle timeout and RADIUS accounting see it - by an overlay on one of the portal's files,
-  changed only on the versions it knows ([measured on both](docs/measurements/cp-hardware-2026-10-24.md)).
-  On in a new install since 2026-11-14.
-- **Nothing leaves an appliance unless its owner chooses.** Problem reports wait for their Send and
-  the appliance is not counted until its owner says so - XGS: Overview asks once
-  ([problem-reports.md](docs/problem-reports.md#the-owner-decides)).
-- **IPsec in the coprocessor's engine.** An association strongSwan installs through OPNsense lands on
-  the engine with nothing typed: AES-GCM, AES-CBC with an HMAC, NAT traversal, IPv6 inside and out.
-- **An OPNsense update keeps the front ports.** When an update brings a new kernel, the driver module
-  follows it before the reboot. Since 0.2.0-alpha.3 the module is first taken from a signed library of
-  prebuilt modules, built on GitHub for every kernel of 26.7, and only when the signature, the archive
-  and the digest of the driver sources on the appliance all check; otherwise it is built on the
-  appliance as before. An appliance that restarted on its own onto a kernel that refuses its module
-  goes back to kernel.old once, its front ports up, and builds the module for the new kernel
-  ([what changed](CHANGELOG.md), [measured on the second XGS 3300](docs/measurements/xgs3300.md#a-kernel-update-must-not-cost-the-front-ports)).
-- **The boot as eight stages on the console.** Since 0.2.0-alpha.4 the serial console shows a boot as
-  eight stages, each with its bar, PASS or FAIL and its time, the coprocessor's drawn from its own
-  family's bring-up, and the screen is written the same; every line of every boot is kept, and
-  **XGS: Boot Records** shows them
-  ([boot-screen.md](docs/boot-screen.md), [measured on both](docs/measurements/boot-screen-2026-12-18.md)).
-- **It installs like part of OPNsense.** One section of the menu, every page in Arabic and English, the
-  front ports assigned at the first boot, updates from this repository, and
-  [xgs-image-builder](https://github.com/AbdelmonemAwad/xgs-image-builder) for an image with all of it
-  inside.
-- **Kept honest.** Every figure is on a page with how it was taken and a photograph of the run; a
-  claim that turned out wrong stays on its page, struck through, beside what replaced it
+- **Two families, every front port.** The XGS 3300 (OCTEON TX) has all twelve and its expansion module's; the
+  XGS 136 (ARMADA) all fourteen - each an ordinary FreeBSD interface.
+- **pf decides, the coprocessor forwards.** IPv4 with its translation, IPv6, bridged and VLAN connections in
+  hardware; a block list or a listed TLS fingerprint cuts them ([block list](docs/measurements/lists-cut-2026-10-19.md),
+  [JA4](docs/measurements/ja4-cut-2026-10-19.md)).
+- **An IPS and the offload together, as an experiment.** **Inspect, then hardware**: 941 Mbit/s on the XGS 136,
+  3.98 Gbit/s on the XGS 3300 ([measured](docs/measurements/inspect-2026-10-23.md#the-setting-and-the-intrusion-detection-service)).
+- **Captive Portal clients in hardware.** A portal session's connections run in hardware, and a logout or a timeout
+  takes them out at once ([measured on both](docs/measurements/cp-hardware-2026-10-24.md)).
+- **Nothing leaves an appliance unless its owner chooses.** Problem reports wait for their Send, and the appliance
+  is not counted until its owner says so ([problem-reports.md](docs/problem-reports.md#the-owner-decides)).
+- **IPsec in the coprocessor's engine.** AES-GCM, AES-CBC with an HMAC, NAT traversal, IPv6 inside and out.
+- **An OPNsense update keeps the front ports.** The driver module follows a new kernel before the reboot
+  ([measured on the second XGS 3300](docs/measurements/xgs3300.md#a-kernel-update-must-not-cost-the-front-ports)).
+- **The boot as eight stages on the console**, each with PASS or FAIL and its time, every line kept in
+  **XGS: Boot Records** ([measured on both](docs/measurements/boot-screen-2026-12-18.md)).
+- **It installs like part of OPNsense.** One section of the menu, every page in Arabic and English, the front ports
+  assigned at the first boot, updates from this repository.
+- **Kept honest.** Every figure is on a page with how it was taken and a photograph of the run
   ([the-road.md](docs/the-road.md)).
+
+Each point at full length, with every measurement: [docs/guide/what-works.md](docs/guide/what-works.md#at-a-glance-in-full).
 
 ## Pages
 
 <a href="docs/guide/the-pages.md"><img src="docs/images/screens/en/01-xgs-overview.png" alt="XGS: Overview on an XGS 3300: the front panel drawn with each port's link, cards for the coprocessor, hardware offloading, the IPsec engine, the front ports, the switch chip and the last restart, and the board's limits" width="100%"></a>
 
-**XGS: Overview** on the second XGS 3300, photographed on the appliance itself on 2026-10-19, full
-screen in the dark theme. Every page - ~~the nine~~ ~~the ten~~ ~~the eleven~~ ~~the twelve~~ the fifteen of the **XGS** section
-(**About** since 2026-10-20, with the project, its author, its addresses and the disclaimer;
-**Coprocessor Console** since 2026-10-25; **Coprocessor Log** since 2026-10-28, the coprocessor's own
-log kept on the host, not photographed yet; **Coprocessor Ping** since 2026-11-15 and **Boot Records** since
-2026-12-18, not photographed yet; the plugins' updates a tab of **Updates**), the dashboard and
-~~the four plugins'~~ the nine plugins', in the XGS section since 2026-10-25 - is photographed the same
-way, each with what it is for, in
-**[docs/guide/the-pages.md](docs/guide/the-pages.md)**; every image in the repository, the appliances'
-photographs and the measurements' among them, is indexed in
-**[docs/images/README.md](docs/images/README.md)**.
+**XGS: Overview** on the second XGS 3300. Fourteen of the fifteen pages of the XGS section (Coprocessor Ping is
+not described yet), the dashboard and the pages of the twenty-two plugins built so far, each with what it is for:
+**[docs/guide/the-pages.md](docs/guide/the-pages.md)**.
+
+## Families
+
+| family | coprocessor | boards | driver | hardware here | state |
+|---|---|---|---|---|---|
+| [ARMADA](docs/families/armada.md) | Marvell CN913x, `11ab:7080` | AMDA0200 XGS 87/107, AMDA0201 XGS 126/136, AMDA0208 XGS 116, AMDA0224 XGS 138 | `npuep` | **XGS 136** | all 14 front ports, flow and IPsec offload |
+| [OCTEON TX](docs/families/octeon-tx.md) | Cavium CN83xx, `177d:a300` | AMDA0202 XGS 2100/2300/3100/3300 | `octep` | **XGS 3300** | all 12 front ports and the module's, flow and IPsec offload |
+| [OCTEON TX2](docs/families/octeon-tx2.md) | `177d:b200` | AMDA0203 XGS 4300/4500, AMDA0204 XGS 5500/6500, AMDA0228 XGS 5580, AMDA0225 XGS 6580; board not known: XGS 4380/4580/5510/6510 | none | no | described from the vendor's binaries; named, nothing installed |
+| [OCTEON TX2 98XX](docs/families/octeon-tx2-98xx.md) | `177d:b100` | AMDA0205 XGS 7500/8500, AMDA0226 XGS 7580 | none | no | described from the vendor's binaries; named, nothing installed |
+| [TOPAZ](docs/families/topaz.md) | none | AMDA0220 XGS 88, AMDA0221 XGS 108, AMDA0222 XGS 118, AMDA0223 XGS 128 | none | no | no coprocessor: the host's own Intel I226 controllers; named, nothing installed |
+| [GR](docs/families/gr.md) | none | AMDA0004 XGS 2180/2380/3180/3380 | none | no | no coprocessor: the host processor's own Intel switch, FreeBSD support not known; named, nothing installed |
+
+<!-- devices: written by tools/devices-table.py -->
+
+### Every model
+
+The two families with a driver, model by model - the table the drivers and the first boot read ([`models.py`](src/opnsense/scripts/xgs/models.py), [front-ports-by-model.md](docs/families/front-ports-by-model.md)). **Run here** is an appliance this project has been run on; every other model is **added, untested** - from the vendor's board files and device trees, research and development, because there is no such appliance here to test on. It installs, its status page says so, and its first boot checks its ports against what its coprocessor reports ([portcheck.py](src/opnsense/scripts/xgs/portcheck.py)). **Each model has a page on the site** - its ports drawn where they sit, the board drawn, every port's path, the vendor's figures - [every model on npuforge.org](https://npuforge.org/devices/).
+
+| model | family | board | coprocessor | front ports | state |
+|---|---|---|---|---|---|
+| [XGS 87, 87w](https://npuforge.org/devices/xgs-87/) | ARMADA | `AMDA0200-0001, 0002` | CN9130 | 5: 4 RJ45, 1 SFP | added, untested |
+| [XGS 107, 107w](https://npuforge.org/devices/xgs-107/) | ARMADA | `AMDA0200-0003, 0004` | CN9130 | 9: 8 RJ45, 1 SFP | added, untested |
+| [XGS 116, 116w](https://npuforge.org/devices/xgs-116/) | ARMADA | `AMDA0208-0001, 0002` | CN9131 | 9: 8 RJ45, 1 SFP | added, untested |
+| [XGS 126, 126w](https://npuforge.org/devices/xgs-126/) | ARMADA | `AMDA0201-0001, 0002` | CN9131 | 14: 12 RJ45, 2 SFP | added, untested |
+| [**XGS 136**, 136w](https://npuforge.org/devices/xgs-136/) | ARMADA | `AMDA0201-0003, 0004` | CN9131 | 14: 12 RJ45, 2 SFP | **run here** (136w: added, untested) |
+| [XGS 138](https://npuforge.org/devices/xgs-138/) | ARMADA | `AMDA0224-0001` | CN9131 | 8: 6 RJ45, 2 SFP+ | added, untested |
+| [XGS 2100](https://npuforge.org/devices/xgs-2100/) | OCTEON TX | `AMDA0202-0001` | CN8360 | 10: 8 RJ45, 2 SFP | added, untested |
+| [XGS 2300](https://npuforge.org/devices/xgs-2300/) | OCTEON TX | `AMDA0202-0002` | CN8360 | 10: 8 RJ45, 2 SFP | added, untested |
+| [XGS 3100](https://npuforge.org/devices/xgs-3100/) | OCTEON TX | `AMDA0202-0003` | CN8365 | 12: 8 RJ45, 2 SFP, 2 SFP+ | added, untested |
+| [**XGS 3300**](https://npuforge.org/devices/xgs-3300/) | OCTEON TX | `AMDA0202-0004` | CN8365 | 12: 8 RJ45, 2 SFP, 2 SFP+ | **run here** |
+
+> [!NOTE]
+> **Appliances of these models will be bought to test on.** Until then, each model marked untested is confirmed or corrected by its first owner's report.
+
+Every other model of the range - sixteen with a page, five waiting for one: [families-and-hardware.md](docs/guide/families-and-hardware.md#every-other-model) · [npuforge.org/devices](https://npuforge.org/devices/).
+
+<!-- /devices -->
+
+What has run on which board, and why there are two drivers and not one with a switch in it, is in
+[the families page](docs/guide/families-and-hardware.md). **What one appliance has and the other does
+not** - the same features listed for both, so every gap shows - is [parity.md](docs/families/parity.md).
+
+## Getting it onto an appliance
+
+Two roads, for two kinds of reader. Most people want a firewall: take the image. Those who want to
+read, build and change the drivers themselves take the files.
+
+### 💿 Ready-made image - for most people
+
+<table>
+<tr>
+<td width="62%" valign="top">
+
+**[Download a ready image](https://npuforge.org/build/)** - four are published with each main release,
+the console at 38400 baud (the vendor's speed) or 115200 (OPNsense's), each with the front
+panel plugin and without it - or, on the same page, choose the OPNsense release, the console speed,
+the driver and the front panel, and the build hands you one of your own. Either is the
+**XGS image - based on OPNsense 26.7, with os-xgs-npu preinstalled**, verified, with this project's
+**newest release**, its plugins, the Arabic translation and the right-to-left layout already inside -
+a ready image, the newest of the day it was published; XGS: Updates brings what came after it.
+
+> [!IMPORTANT]
+> **Vendor version 21 or 22 as the appliance's last vendor install is best**: the most stable with this
+> project. The coprocessor keeps the software its last vendor install put there, and the drivers know
+> what vendor versions 21, 22 and 23 leave. **Vendor versions 19 and 20's are not supported yet** -
+> support for both is coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)) - so an
+> appliance whose last vendor install was one of them takes vendor version 21 or 22 once before the image
+> ([which vendor version it ran last](docs/guide/step-by-step.md#which-vendor-version-it-ran-last)).
+
+Write it to a USB stick, boot the appliance from it and install to the disk. At the first boot from
+the disk a thirty-second countdown on the console assigns the front ports by the names on the chassis:
+**WAN** on Port2 (XGS 3300, XGS 87) or Port1 (XGS 136), every other front port in one bridge as **LAN** on
+192.168.1.1, and the management port, where there is one, as **MGMT** on 192.168.100.1.
+
+> [!CAUTION]
+> **Keep MGMT apart from the coprocessor's ports, always**: a subnet of its own, its default 192.168.100.1/24 - never
+> LAN's, never in a bridge with them, or the interface set up last answers nothing
+> ([measured](docs/measurements/subnets-check-2026-10-31.md)). Several ports in one network are one bridge, the
+> address on the bridge. Why, and the rest: [installing.md](docs/guide/installing.md#the-first-boot-assigns-the-front-ports).
+
+From then on, **XGS - Updates** brings each new release.
+
+**Never done this before?** [Installing, step by step](docs/guide/step-by-step.md) goes from nothing to
+the first sign-in in order, with a picture for each step: the ready image, or the copy of the builder
+and the build, then the USB stick, the console, the installer and the web interface.
+
+</td>
+<td width="38%" valign="top">
+
+**The builder:** [xgs-image-builder](https://github.com/AbdelmonemAwad/xgs-image-builder) - its own
+repository, its build page - [on npuforge.org](https://npuforge.org/build/) since 2026-11-01 - its
+[ready images](https://github.com/AbdelmonemAwad/xgs-image-builder/releases/latest), and the
+install steps, one by one.
+
+**Tested:** an image built there installed on an XGS 3300 on 2026-10-16, which assigned its own front
+ports at its first boot; and on an XGS 136 on 2026-10-21, its front ports up at the first boot, then
+updated to OPNsense 26.7.7 from the GUI and its earlier configuration restored
+([measured](docs/measurements/image-136-2026-10-21.md)). Burn an image and boot it before you rely on it.
+
+</td>
+</tr>
+</table>
+
+<a name="-experimental"></a>
+
+### 🛠 For experts - files, directly
+
+This road is for those who want to work on the drivers themselves. They are FreeBSD kernel modules
+that drive an undocumented coprocessor, written from the outside with no vendor support on any
+operating system, and a mistake in one can stop an appliance until it is power-cycled by hand - which
+has happened here, more than once, during development. So it asks a little more than the image does:
+**a serial console, an appliance you can reach, the source read before it is loaded, and a way to
+reinstall.**
+
+One installer reads the board's assembly number and installs only that board's pieces; any other
+board gets nothing. The kernel module is built on the appliance against the running kernel's own
+sources and stamped with it.
+
+```sh
+git clone https://github.com/AbdelmonemAwad/os-xgs-npu
+cd os-xgs-npu
+./install/install.sh
+```
+
+Then **XGS** in the menu: the fifteen pages of the XGS section
+([the-pages.md](docs/guide/the-pages.md)). Updates come from the [releases](https://github.com/AbdelmonemAwad/os-xgs-npu/releases),
+not from every change merged. Everything about installing, the boot hooks, the pages, updating
+and the first boot is in [docs/guide/installing.md](docs/guide/installing.md) - read its note on DNS
+before blaming the driver for a network with no internet.
+
+> [!IMPORTANT]
+> **Your appliance, your decision.** Whichever road you take, nothing here carries a warranty of any
+> kind, and no one else is answerable for what it does to your hardware, your network or your data.
+> If you load it, that decision and its consequences are yours. Try a release on an appliance you can
+> reach before you trust it with a network you depend on.
 
 ## Measured
 
@@ -443,177 +463,6 @@ Every badge links to the page that holds its number, and the page names the modu
 
 <p align="center"><sub>colours: <strong>green</strong> measured and working &middot; <strong>yellow</strong> partial, the link says which half &middot; <strong>light grey</strong> not built yet, or not offloaded, by whose refusal the link says &middot; <strong>grey</strong> the hardware has none &middot; <strong>orange</strong> an open fault &middot; <strong>dark grey</strong> a fact about the repository &middot; the version badges in their projects' colours. A badge is corrected the day a measurement contradicts it, the old figure struck beside the new in the section it links to, like everything else here.</sub></p>
 
-## Families
-
-| family | coprocessor | boards | driver | hardware here | state |
-|---|---|---|---|---|---|
-| [ARMADA](docs/families/armada.md) | Marvell CN913x, `11ab:7080` | AMDA0200 XGS 87/107, AMDA0201 XGS 126/136, AMDA0208 XGS 116, AMDA0224 XGS 138 | `npuep` | **XGS 136** | all 14 front ports, flow and IPsec offload |
-| [OCTEON TX](docs/families/octeon-tx.md) | Cavium CN83xx, `177d:a300` | AMDA0202 XGS 2100/2300/3100/3300 | `octep` | **XGS 3300** | all 12 front ports and the module's, flow and IPsec offload |
-| [OCTEON TX2](docs/families/octeon-tx2.md) | `177d:b200` | AMDA0203 XGS 4300/4500, AMDA0204 XGS 5500/6500, AMDA0228 XGS 5580, AMDA0225 XGS 6580; board not known: XGS 4380/4580/5510/6510 | none | no | described from the vendor's binaries; named, nothing installed |
-| [OCTEON TX2 98XX](docs/families/octeon-tx2-98xx.md) | `177d:b100` | AMDA0205 XGS 7500/8500, AMDA0226 XGS 7580 | none | no | described from the vendor's binaries; named, nothing installed |
-| [TOPAZ](docs/families/topaz.md) | none | AMDA0220 XGS 88, AMDA0221 XGS 108, AMDA0222 XGS 118, AMDA0223 XGS 128 | none | no | no coprocessor: the host's own Intel I226 controllers; named, nothing installed |
-| [GR](docs/families/gr.md) | none | AMDA0004 XGS 2180/2380/3180/3380 | none | no | no coprocessor: the host processor's own Intel switch, FreeBSD support not known; named, nothing installed |
-
-<!-- devices: written by tools/devices-table.py -->
-
-### Every model
-
-The two families with a driver, model by model - the table the drivers and the first boot read ([`models.py`](src/opnsense/scripts/xgs/models.py), [front-ports-by-model.md](docs/families/front-ports-by-model.md)). **Run here** is an appliance this project has been run on; every other model is **added, untested** - from the vendor's board files and device trees, research and development, because there is no such appliance here to test on. It installs, its status page says so, and its first boot checks its ports against what its coprocessor reports ([portcheck.py](src/opnsense/scripts/xgs/portcheck.py)). **Each model has a page on the site** - its ports drawn where they sit, the board drawn, every port's path, the vendor's figures - [every model on npuforge.org](https://npuforge.org/devices/).
-
-| model | family | board | coprocessor | front ports | state |
-|---|---|---|---|---|---|
-| [XGS 87, 87w](https://npuforge.org/devices/xgs-87/) | ARMADA | `AMDA0200-0001, 0002` | CN9130 | 5: 4 RJ45, 1 SFP | added, untested |
-| [XGS 107, 107w](https://npuforge.org/devices/xgs-107/) | ARMADA | `AMDA0200-0003, 0004` | CN9130 | 9: 8 RJ45, 1 SFP | added, untested |
-| [XGS 116, 116w](https://npuforge.org/devices/xgs-116/) | ARMADA | `AMDA0208-0001, 0002` | CN9131 | 9: 8 RJ45, 1 SFP | added, untested |
-| [XGS 126, 126w](https://npuforge.org/devices/xgs-126/) | ARMADA | `AMDA0201-0001, 0002` | CN9131 | 14: 12 RJ45, 2 SFP | added, untested |
-| [**XGS 136**, 136w](https://npuforge.org/devices/xgs-136/) | ARMADA | `AMDA0201-0003, 0004` | CN9131 | 14: 12 RJ45, 2 SFP | **run here** (136w: added, untested) |
-| [XGS 138](https://npuforge.org/devices/xgs-138/) | ARMADA | `AMDA0224-0001` | CN9131 | 8: 6 RJ45, 2 SFP+ | added, untested |
-| [XGS 2100](https://npuforge.org/devices/xgs-2100/) | OCTEON TX | `AMDA0202-0001` | CN8360 | 10: 8 RJ45, 2 SFP | added, untested |
-| [XGS 2300](https://npuforge.org/devices/xgs-2300/) | OCTEON TX | `AMDA0202-0002` | CN8360 | 10: 8 RJ45, 2 SFP | added, untested |
-| [XGS 3100](https://npuforge.org/devices/xgs-3100/) | OCTEON TX | `AMDA0202-0003` | CN8365 | 12: 8 RJ45, 2 SFP, 2 SFP+ | added, untested |
-| [**XGS 3300**](https://npuforge.org/devices/xgs-3300/) | OCTEON TX | `AMDA0202-0004` | CN8365 | 12: 8 RJ45, 2 SFP, 2 SFP+ | **run here** |
-
-> [!NOTE]
-> **Appliances of these models will be bought to test on.** Until then, each model marked untested is confirmed or corrected by its first owner's report.
-
-Every other model of the range, by its family. This project names one by its system version when it is installed on it, and installs nothing there ([`models.py`](src/opnsense/scripts/xgs/models.py), `KNOWN`). Each whose board the vendor's files describe whole has a page too, from those files alone - the board with its class letter where two models share one:
-
-| model | family | board | coprocessor | front ports | state |
-|---|---|---|---|---|---|
-| [XGS 4300](https://npuforge.org/devices/xgs-4300/) | OCTEON TX2 | `AMDA0203-0001` | CN9265 | 12: 8 RJ45, 4 SFP+ | no driver |
-| [XGS 4500](https://npuforge.org/devices/xgs-4500/) | OCTEON TX2 | `AMDA0203-0002` | CN9265 | 12: 8 RJ45, 4 SFP+ | no driver |
-| [XGS 5500](https://npuforge.org/devices/xgs-5500/) | OCTEON TX2 | `AMDA0204-0001` | CN9670 | 16: 8 RJ45, 8 SFP+ | no driver |
-| [XGS 5580](https://npuforge.org/devices/xgs-5580/) | OCTEON TX2 | `AMDA0228-0003a` | CN9670 | 12: 8 RJ45, 4 SFP28 | no driver |
-| [XGS 6500](https://npuforge.org/devices/xgs-6500/) | OCTEON TX2 | `AMDA0204-0002` | CN9670 | 20: 8 RJ45, 12 SFP+ | no driver |
-| [XGS 7500](https://npuforge.org/devices/xgs-7500/) | OCTEON TX2 98XX | `AMDA0205-0001a` | CN9880 | 22: 8 RJ45, 12 SFP+, 2 QSFP28 | no driver |
-| [XGS 7580](https://npuforge.org/devices/xgs-7580/) | OCTEON TX2 98XX | `AMDA0226-0001b` | CN9880 | 20: 6 RJ45, 4 SFP+, 8 SFP28, 2 QSFP28 | no driver |
-| [XGS 8500](https://npuforge.org/devices/xgs-8500/) | OCTEON TX2 98XX | `AMDA0205-0001b` | CN9880 | 22: 8 RJ45, 12 SFP+, 2 QSFP28 | no driver |
-| [XGS 88, 88w](https://npuforge.org/devices/xgs-88/) | TOPAZ | `AMDA0220-0001, 0002` | none | 4: 4 RJ45 | no driver |
-| [XGS 108, 108w](https://npuforge.org/devices/xgs-108/) | TOPAZ | `AMDA0221-0001, 0002` | none | 7: 6 RJ45, 1 SFP | no driver |
-| [XGS 118, 118w](https://npuforge.org/devices/xgs-118/) | TOPAZ | `AMDA0222-0001, 0002` | none | 10: 9 RJ45, 1 SFP | no driver |
-| [XGS 128, 128w](https://npuforge.org/devices/xgs-128/) | TOPAZ | `AMDA0223-0001, 0002` | none | 10: 9 RJ45, 1 SFP | no driver |
-| [XGS 2180](https://npuforge.org/devices/xgs-2180/) | GR | `AMDA0004-0001` | none | 12: 8 RJ45, 2 SFP, 2 SFP+ | no driver |
-| [XGS 2380](https://npuforge.org/devices/xgs-2380/) | GR | `AMDA0004-0002a` | none | 12: 8 RJ45, 2 SFP, 2 SFP+ | no driver |
-| [XGS 3180](https://npuforge.org/devices/xgs-3180/) | GR | `AMDA0004-0002b` | none | 12: 8 RJ45, 2 SFP+, 2 SFP28 | no driver |
-| [XGS 3380](https://npuforge.org/devices/xgs-3380/) | GR | `AMDA0004-0003a` | none | 12: 8 RJ45, 2 SFP+, 2 SFP28 | no driver |
-
-And the ones a page waits for, for what is not known of them:
-
-| family | model | board | coprocessor | front ports | module bays | not known |
-|---|---|---|---|---|:-:|---|
-| OCTEON TX2 | XGS 4380 | - | ? | 8 RJ45, 4 SFP28 | A, B | its board, its coprocessor, what each port is on |
-| OCTEON TX2 | XGS 4580 | - | ? | 8 RJ45, 4 SFP28 | A, B | its board, its coprocessor, what each port is on |
-| OCTEON TX2 | XGS 5510 | - | ? | ? | ? | its board, which ports, what each port is on |
-| OCTEON TX2 | XGS 6510 | - | ? | ? | ? | its board, its family, which ports, what each port is on |
-| OCTEON TX2 | XGS 6580 | `AMDA0225-0001` | CN9670 | ? | A-D | which ports |
-
-<!-- /devices -->
-
-What has run on which board, and why there are two drivers and not one with a switch in it, is in
-[the families page](docs/guide/families-and-hardware.md). **What one appliance has and the other does
-not** - the same features listed for both, so every gap shows - is [parity.md](docs/families/parity.md).
-
-## Getting it onto an appliance
-
-Two roads, for two kinds of reader. Most people want a firewall: take the image. Those who want to
-read, build and change the drivers themselves take the files.
-
-### 💿 Ready-made image - for most people
-
-<table>
-<tr>
-<td width="62%" valign="top">
-
-**[Download a ready image](https://npuforge.org/build/)** - four are published with ~~each release~~ each main release,
-the console at 38400 baud (the Sophos firmware's speed) or 115200 (OPNsense's), each with the front
-panel plugin and without it - or, on the same page, choose the OPNsense release, ~~the image type and~~
-the console speed, the driver and the front panel, and the build hands you one of your own. Either is the official OPNsense image,
-verified, with this project's **newest release**, its plugins, the Arabic translation and the
-right-to-left layout already inside - a ready image, the newest of the day it was published; XGS:
-Updates brings what came after it.
-
-> [!IMPORTANT]
-> **Vendor version 21 or 22 as the appliance's last vendor install is best**: the most stable with this
-> project. The coprocessor keeps the software its last vendor install put there, and the drivers know
-> what vendor versions 21, 22 and 23 leave. **Vendor versions 19 and 20's are not supported yet** -
-> support for both is coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)) - so an
-> appliance whose last vendor install was one of them takes vendor version 21 or 22 once before the image
-> ([which vendor version it ran last](docs/guide/step-by-step.md#which-vendor-version-it-ran-last)).
-
-Write it to a USB stick, boot the appliance from it and install to the disk. At the first boot from
-the disk a thirty-second countdown on the console assigns the front ports by the names on the chassis:
-**WAN** on Port2 (XGS 3300, XGS 87) or Port1 (XGS 136), every other front port in one bridge as **LAN** on
-192.168.1.1, and the management port, where there is one, as **MGMT** on 192.168.100.1.
-
-> [!CAUTION]
-> **Keep MGMT apart from the coprocessor's ports, always.** MGMT is the host's own port, wired to
-> the host's CPU; every front port and cage belongs to the coprocessor and reaches the host only
-> through it. Never give MGMT an address in a subnet the coprocessor's ports use - LAN's included -
-> and never put it in a bridge with them: the host then has two ways into one network, keeps one
-> route for it, and the interface set up last answers nothing, cable in or not
-> ([measured](docs/measurements/subnets-check-2026-10-31.md)). Leave MGMT on a subnet of its own, its default 192.168.100.1/24, for
-> reaching the appliance while the coprocessor restarts. XGS: Ports and `verify.sh` warn when it
-> is mixed. **To use several ports in one network**, make them one bridge, with the address on the
-> bridge and none on its members - as LAN already is, and as OPNsense's
-> [LAN bridge how-to](https://docs.opnsense.org/manual/how-tos/lan_bridge.html) does it - so a cable in any of them works. MGMT stays
-> out of it, on its own network.
-
-From then on, **XGS - Updates** brings each new release.
-
-**Never done this before?** [Installing, step by step](docs/guide/step-by-step.md) goes from nothing to
-the first sign-in in order, with a picture for each step: the ready image, or the copy of the builder
-and the build, then the USB stick, the console, the installer and the web interface.
-
-</td>
-<td width="38%" valign="top">
-
-**The builder:** [xgs-image-builder](https://github.com/AbdelmonemAwad/xgs-image-builder) - its own
-repository, its build page - ~~[its own](https://build.npuforge.org/)~~ [on npuforge.org](https://npuforge.org/build/) since 2026-11-01 - its
-[ready images](https://github.com/AbdelmonemAwad/xgs-image-builder/releases/latest), and the
-install steps, one by one.
-
-**Tested:** an image built there installed on an XGS 3300 on 2026-10-16, which assigned its own front
-ports at its first boot; and on an XGS 136 on 2026-10-21, its front ports up at the first boot, then
-updated to OPNsense 26.7.7 from the GUI and its earlier configuration restored
-([measured](docs/measurements/image-136-2026-10-21.md)). Burn an image and boot it before you rely on it.
-
-</td>
-</tr>
-</table>
-
-<a name="-experimental"></a>
-
-### 🛠 For experts - files, directly
-
-This road is for those who want to work on the drivers themselves. They are FreeBSD kernel modules
-that drive an undocumented coprocessor, written from the outside with no vendor support on any
-operating system, and a mistake in one can stop an appliance until it is power-cycled by hand - which
-has happened here, more than once, during development. So it asks a little more than the image does:
-**a serial console, an appliance you can reach, the source read before it is loaded, and a way to
-reinstall.**
-
-One installer reads the board's assembly number and installs only that board's pieces; any other
-board gets nothing. The kernel module is built on the appliance against the running kernel's own
-sources and stamped with it.
-
-```sh
-git clone https://github.com/AbdelmonemAwad/os-xgs-npu
-cd os-xgs-npu
-./install/install.sh
-```
-
-Then **XGS** in the menu: Overview, Settings, Ports, Transceivers, IPsec, Offloaded Flows,
-Updates, Problem Reports and the log. Updates come from the [releases](https://github.com/AbdelmonemAwad/os-xgs-npu/releases),
-not from every change merged. Everything about installing, the boot hooks, the pages, updating
-and the first boot is in [docs/guide/installing.md](docs/guide/installing.md) - read its note on DNS
-before blaming the driver for a network with no internet.
-
-> [!IMPORTANT]
-> **Your appliance, your decision.** Whichever road you take, nothing here carries a warranty of any
-> kind, and no one else is answerable for what it does to your hardware, your network or your data.
-> If you load it, that decision and its consequences are yours. Try a release on an appliance you can
-> reach before you trust it with a network you depend on.
-
 ## Documentation
 
 | | |
@@ -636,7 +485,7 @@ before blaming the driver for a network with no internet.
 
 ## Forms
 
-Every form of the project's repositories, one link each - also at [npuforge.org/forms](https://npuforge.org/forms/), in English and Arabic.
+Every form of os-xgs-npu, one link each - also at [npuforge.org/forms](https://npuforge.org/forms/), in English and Arabic.
 
 | os-xgs-npu | |
 |---|---|
@@ -648,34 +497,7 @@ Every form of the project's repositories, one link each - also at [npuforge.org/
 | [A security vulnerability](https://github.com/AbdelmonemAwad/os-xgs-npu/security/advisories/new) | Privately, never in an issue; [SECURITY.md](SECURITY.md) says what to include. |
 | [A question](https://github.com/AbdelmonemAwad/os-xgs-npu/discussions) | How to do something, or whether an appliance could work. |
 
-| plugin | forms | |
-|---|---|---|
-| [os-linkhealth](https://github.com/AbdelmonemAwad/os-linkhealth) - Link Health | [Something does not work](https://github.com/AbdelmonemAwad/os-linkhealth/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-linkhealth/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-linkhealth/compare) |
-| [os-fanctl](https://github.com/AbdelmonemAwad/os-fanctl) - Fan Control | [Something does not work](https://github.com/AbdelmonemAwad/os-fanctl/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-fanctl/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-fanctl/compare) |
-| [os-frontpanel](https://github.com/AbdelmonemAwad/os-frontpanel) - Front Panel | [Something does not work](https://github.com/AbdelmonemAwad/os-frontpanel/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-frontpanel/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-frontpanel/compare) |
-| [os-watchdog](https://github.com/AbdelmonemAwad/os-watchdog) - Hardware Watchdog | [Something does not work](https://github.com/AbdelmonemAwad/os-watchdog/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-watchdog/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-watchdog/compare) |
-| [os-kernelfollow](https://github.com/AbdelmonemAwad/os-kernelfollow) - Kernel Follower | [Something does not work](https://github.com/AbdelmonemAwad/os-kernelfollow/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-kernelfollow/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-kernelfollow/compare) |
-| [os-blocklists](https://github.com/AbdelmonemAwad/os-blocklists) - Block Lists | [Something does not work](https://github.com/AbdelmonemAwad/os-blocklists/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-blocklists/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-blocklists/compare) |
-| [os-portguard](https://github.com/AbdelmonemAwad/os-portguard) - Port Guard | [Something does not work](https://github.com/AbdelmonemAwad/os-portguard/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-portguard/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-portguard/compare) |
-| [os-fallbackcrypto](https://github.com/AbdelmonemAwad/os-fallbackcrypto) - Fallback Crypto | [Something does not work](https://github.com/AbdelmonemAwad/os-fallbackcrypto/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-fallbackcrypto/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-fallbackcrypto/compare) |
-| [os-trafficpriority](https://github.com/AbdelmonemAwad/os-trafficpriority) - Traffic Priority | [Something does not work](https://github.com/AbdelmonemAwad/os-trafficpriority/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-trafficpriority/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-trafficpriority/compare) |
-| [os-appcontrol](https://github.com/AbdelmonemAwad/os-appcontrol) - Application Control | [Something does not work](https://github.com/AbdelmonemAwad/os-appcontrol/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-appcontrol/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-appcontrol/compare) |
-| [os-useridentity](https://github.com/AbdelmonemAwad/os-useridentity) - User Identity | [Something does not work](https://github.com/AbdelmonemAwad/os-useridentity/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-useridentity/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-useridentity/compare) |
-| [os-quota](https://github.com/AbdelmonemAwad/os-quota) - Quotas | [Something does not work](https://github.com/AbdelmonemAwad/os-quota/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-quota/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-quota/compare) |
-| [os-modsecurity](https://github.com/AbdelmonemAwad/os-modsecurity) - Web Application Firewall | [Something does not work](https://github.com/AbdelmonemAwad/os-modsecurity/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-modsecurity/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-modsecurity/compare) |
-| [os-configaudit](https://github.com/AbdelmonemAwad/os-configaudit) - Configuration Audit | [Something does not work](https://github.com/AbdelmonemAwad/os-configaudit/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-configaudit/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-configaudit/compare) |
-| [os-whoisonline](https://github.com/AbdelmonemAwad/os-whoisonline) - Who Is Online | [Something does not work](https://github.com/AbdelmonemAwad/os-whoisonline/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-whoisonline/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-whoisonline/compare) |
-| [os-filetypes](https://github.com/AbdelmonemAwad/os-filetypes) - File Types | [Something does not work](https://github.com/AbdelmonemAwad/os-filetypes/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-filetypes/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-filetypes/compare) |
-| [os-hotspotpolicy](https://github.com/AbdelmonemAwad/os-hotspotpolicy) - Hotspot Policy | [Something does not work](https://github.com/AbdelmonemAwad/os-hotspotpolicy/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-hotspotpolicy/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-hotspotpolicy/compare) |
-| [os-pimd](https://github.com/AbdelmonemAwad/os-pimd) - PIM-SM Multicast Routing | [Something does not work](https://github.com/AbdelmonemAwad/os-pimd/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-pimd/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-pimd/compare) |
-| [os-sflow](https://github.com/AbdelmonemAwad/os-sflow) - sFlow Export | [Something does not work](https://github.com/AbdelmonemAwad/os-sflow/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-sflow/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-sflow/compare) |
-| [os-clientless](https://github.com/AbdelmonemAwad/os-clientless) - Clientless Access | [Something does not work](https://github.com/AbdelmonemAwad/os-clientless/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-clientless/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-clientless/compare) |
-| [os-openwisp](https://github.com/AbdelmonemAwad/os-openwisp) - OpenWISP Connector | [Something does not work](https://github.com/AbdelmonemAwad/os-openwisp/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-openwisp/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-openwisp/compare) |
-| [os-netreport](https://github.com/AbdelmonemAwad/os-netreport) - Network Report | [Something does not work](https://github.com/AbdelmonemAwad/os-netreport/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-netreport/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-netreport/compare) |
-| [opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic) - Arabic Translation | [A wrong or missing translation](https://github.com/AbdelmonemAwad/opnsense-arabic/issues/new?template=translation.yml) · [Something does not work](https://github.com/AbdelmonemAwad/opnsense-arabic/issues/new?template=problem.yml) | [A pull request](https://github.com/AbdelmonemAwad/opnsense-arabic/compare) |
-| [opnsense-rtl](https://github.com/AbdelmonemAwad/opnsense-rtl) - Right-to-Left Layout | [A page that looks wrong right to left](https://github.com/AbdelmonemAwad/opnsense-rtl/issues/new?template=layout.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/opnsense-rtl/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/opnsense-rtl/compare) |
-| [os-theme-xgs](https://github.com/AbdelmonemAwad/os-theme-xgs) - XGS Silicon | [A page that looks wrong with the theme](https://github.com/AbdelmonemAwad/os-theme-xgs/issues/new?template=look.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/os-theme-xgs/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/os-theme-xgs/compare) |
-| [xgs-image-builder](https://github.com/AbdelmonemAwad/xgs-image-builder) - Ready-made images | [Something does not work](https://github.com/AbdelmonemAwad/xgs-image-builder/issues/new?template=problem.yml) · [An idea or a request](https://github.com/AbdelmonemAwad/xgs-image-builder/issues/new?template=idea.yml) | [A pull request](https://github.com/AbdelmonemAwad/xgs-image-builder/compare) |
+Each plugin's and the image builder's forms, in English and Arabic: [npuforge.org/forms](https://npuforge.org/forms/).
 
 A page string may come without its Arabic from a contributor who does not write it; [Strings waiting for Arabic](https://github.com/AbdelmonemAwad/opnsense-arabic/issues?q=is%3Aissue%20in%3Atitle%20%22Strings%20waiting%20for%20Arabic%22) lists every one still waiting.
 
