@@ -231,6 +231,9 @@ try:
     ok(got.get(('configd', 'filter reload')) == 'rules' and got.get(('classes', 'OPNsense\\Core\\Config'), 'x') is None,
        'an entry mapped takes its part, one not mapped none')
     ok(('files', '/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt') not in got, 'what is skipped is left out')
+    skipped = kit.opnsense_entries(dict(SETTINGS, skip=['classes:OPNsense\\Firewall\\Plugin']), CONTRACT)
+    ok(not any(e['section'] == 'classes' and e['entry'].startswith('OPNsense\\Firewall\\Plugin') for e in skipped),
+       'a skipped class: its methods are left out too')
     ok(('runtime', '/var/run/sample.pid') in got and ('runtime', '/var/log/sample') not in got, 'runtime paths only where mapped')
     ok(not any(e['entry'].startswith('/usr/local/opnsense/scripts/xgs') for e in data['opnsense']), 'what the contract leaves unchecked is left out')
     ok(data['firewall']['constant'] == 'SAMPLE_SELFCHECK_RECORD' and data['firewall']['error'] == 'sample_selfcheck_error',
