@@ -201,6 +201,10 @@ plugins beside it are each in a repository of their own, and each installs on it
   and an appliance updates from its own Updates page.
 - **Problems are reported by the appliances themselves**, when their owners allow it, without
   addresses or serials - [what is sent](../../../docs/problem-reports.md).
+- **What is found in FreeBSD goes back to FreeBSD**, as a change of its own: libpfctl reports the errors
+  of `PFNL_CMD_GET_STATUS` ([freebsd/freebsd-src#2653](https://github.com/freebsd/freebsd-src/pull/2653)),
+  in FreeBSD's main branch since 2026-12-21 as
+  [`cf585c5a7cb3`](https://github.com/freebsd/freebsd-src/commit/cf585c5a7cb3).
 
 The pages in this section are the repository's own: [contributing](../../../CONTRIBUTING.md),
 [the design](../../../DESIGN.md), [releasing](../../../RELEASING.md), [security](../../../SECURITY.md) and the
