@@ -1991,6 +1991,15 @@ def msgbuf_evidence(lines, before=10, block_max=40, tail=15, frames=20):
             trap = i
     if trap is None:
         trap = kernel_panic_line(lines)
+    else:
+        # The buffer can hold an earlier boot's trap and then the panic that made the dump, which has
+        # no trap: that panic comes after the trap's own block, which ends at its own "panic: " line.
+        # The trap's own "panic: " line is the first one after it, however far below it lies: a
+        # same-boot trap whose panic line is past block_max keeps its trap.
+        panic = kernel_panic_line(lines)
+        own = next((j for j in range(trap, len(lines)) if re.search(r'\bpanic: ', lines[j])), None)
+        if panic is not None and own is not None and panic > own:
+            trap = panic
     if trap is None:
         return lines[-tail:] if tail else []
     end = min(len(lines), trap + block_max)
