@@ -65,14 +65,14 @@
 #           asked 100, then 86.3), but four TCP streams fell to 5 to 13 Mbit/s at that limit whatever the
 #           burst (3 to 300 KB). "show" reads its registers 2 and 3 through Global2 0x09 / 0x0a - a
 #           port the vendor's firmware leaves at zero reads "none" - and nothing here writes them.
-#   vlan    HELD for the owner's decision D7: not set by this tool. "show" and "vlan show" walk the
+#   vlan    HELD (D7): not set by this tool. "show" and "vlan show" walk the
 #           chip's VLAN table (VTU) with GET_NEXT and read each port's TCAM mode; "vlan add" and "vlan
 #           del" are refused before anything is read. An entry of the member ports tagged, port 0 not a
 #           member, gave 935 Mbit/s TCP through the chip and not one frame to the host - so not one frame
 #           met the firewall's rules - but only with the member ports' TCAM mode off (port register 0x0d
 #           bits 1:0 = 0): with it on, the vendor's TCAM entry 254 drops every frame not addressed to
 #           the box. Whether to offer that at all - an explicit option, off, with a warning, TCAM off -
-#           is the owner's decision; until then nothing here writes the table or the TCAM mode.
+#           is still open (D7); until it is settled nothing here writes the table or the TCAM mode.
 #
 # CAREFUL READS. The coprocessor's network agent polls the same MDIO bus, and on the XGS 136 about one
 # read in ten returns another transaction's data. So every value is read three times in a row and used
@@ -122,8 +122,8 @@ usage: switch.sh show [<port>]
        switch.sh reapply
 <port>: the front panel's name (Port1 ... Port8, and the cages behind the switch).
 limit: egress, about 480/N Mbit/s (480, 240, 160, 120, 96 ...), measured at 1 Gbit/s.
-The ingress rate limiter (PIRL) and the VLAN table are only read (show, vlan show): HELD for
-  the owner's decisions; nothing sets them.
+The ingress rate limiter (PIRL) and the VLAN table are only read (show, vlan show): HELD,
+  not offered; nothing sets them.
 State: /var/db/os-xgs-npu/switch.state (what reapply sets again after a coprocessor boot).
 switch.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)
 EOF
@@ -562,8 +562,8 @@ vlan)
 		exit $?
 		;;
 	add|del)
-		# HELD for the owner's decision D7: refused before anything is read or written
-		echo "vlan $1: HELD - the VLAN table is only read (vlan show) until the owner's decision D7; nothing written" >&2
+		# HELD (D7): refused before anything is read or written
+		echo "vlan $1: HELD - the VLAN table is only read (vlan show); writing it is not offered (D7); nothing written" >&2
 		usage
 		;;
 	*) usage ;;

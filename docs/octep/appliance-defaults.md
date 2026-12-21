@@ -55,7 +55,7 @@ save of the Miscellaneous page, it left None as it was.
 Before this, the installer loaded amdtemp from a line it wrote in `loader.conf.local`, on the XGS
 3300 only, and the Miscellaneous page said None while the module was loaded. The installer now takes
 that line out once OPNsense's setting carries the module - on the XGS 3300 only, because the XGS
-136's `loader.conf.local` was written by hand and is the owner's.
+136's `loader.conf.local` was written by hand and is left as it is.
 
 ## IPsec in the engine: its loader tunables
 
