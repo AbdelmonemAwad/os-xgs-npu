@@ -9,10 +9,12 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
-# Dependabot keeps the Actions the workflows use current. The drivers build against the appliance's
-# own kernel, and the scripts and the relay use nothing beyond their runtimes; the site's three
-# packages (website/requirements.txt) are given ranges, and Dependabot's alerts read them with the
-# Actions. Once a month, one pull request for all. What is read, and what a finding waits for:
+# Dependabot keeps the Actions the workflows use current, and the wrangler that deploys the site and
+# the relay, named exactly in website/package.json and relay/package.json. The drivers build against
+# the appliance's own kernel, and the scripts and the relay's Worker use nothing beyond their
+# runtimes; the site's three packages (website/requirements.txt) are given ranges, and Dependabot's
+# alerts read them with the rest. Once a month: one pull request for the Actions, and one for
+# wrangler in each package.json. What is read, and what a finding waits for:
 # docs/dependency-policy.md.
 version: 2
 updates:
@@ -23,3 +25,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directories: ["/website", "/relay"]
+    schedule:
+      interval: monthly

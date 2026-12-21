@@ -10,6 +10,7 @@ the project's repositories that the reporter files in. The owner of an appliance
 |---|---|
 | `worker.js` | the relay |
 | `wrangler.toml` | how Cloudflare deploys it - no secret in it |
+| `package.json` | the version of wrangler that deploys it, exactly, as `setup.mjs` runs it; Dependabot moves it |
 | `test.mjs` | the relay against a stand-in GitHub and an in-memory store: `node relay/test.mjs` |
 
 ## What it does
@@ -99,7 +100,9 @@ Done once, by the owner of the project; nothing here is done by the plugin.
    openssl pkcs8 -topk8 -nocrypt -in app.private-key.pem -out app.pkcs8.pem
    ```
 
-4. **The Worker**, from this directory, logged in to Cloudflare (`npx wrangler login`):
+4. **The Worker**, from this directory, logged in to Cloudflare (`npx wrangler login`), after
+   `npm install --no-package-lock`, which puts the wrangler `package.json` names in `node_modules/` for
+   `npx wrangler` to run:
 
    ```sh
    npx wrangler kv namespace create REPORTS      # put the printed id in wrangler.toml

@@ -69,10 +69,13 @@ export const MANIFEST = {
 
 /* ------------------------------------------------------------------------------------- wrangler */
 
+// The wrangler package.json names, exactly, as the site's deploy does; Dependabot moves both.
+const WRANGLER = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf-8')).devDependencies.wrangler;
+
 function wrangler(args, live = false) {
     // live: the person running this sees and answers it (wrangler login); otherwise its output is
     // read here, and shown only when something failed.
-    const result = spawnSync('npx', ['--yes', 'wrangler@4', ...args], {
+    const result = spawnSync('npx', ['--yes', `wrangler@${WRANGLER}`, ...args], {
         cwd: HERE, encoding: 'utf-8', shell: process.platform === 'win32',
         stdio: live ? 'inherit' : ['inherit', 'pipe', 'pipe'],
     });
