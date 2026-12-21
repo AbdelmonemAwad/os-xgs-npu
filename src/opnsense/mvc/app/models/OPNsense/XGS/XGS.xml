@@ -31,7 +31,7 @@
             <offload type="BooleanField">
                 <Required>Y</Required>
                 <!--
-                    On in a new install since 2026-11-14 (the owner's decision D9), with the flow
+                    On in a new install since 2026-11-14 (D9), with the flow
                     maker below; off until then.
 
                     The coprocessor comes up with fw_cfg 0x2 - TCP_SEQ_CHK alone, no offload - and
@@ -148,7 +148,7 @@
                  action IPS and the fast path's IPS switch on (dp.mflow_action / flow.mflow_action,
                  offload.sh), so a connection the two cuts above cut is dropped on the coprocessor by
                  its verdict (scripts/xgs/hwdrop.py) before its pf state is killed. Measured to cost
-                 nothing; on by default, the owner's choice of the same day. -->
+                 nothing; on by default since the same day. -->
             <cut_in_hardware type="BooleanField">
                 <Required>Y</Required>
                 <Default>1</Default>

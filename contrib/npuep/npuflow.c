@@ -2337,8 +2337,8 @@ npuflow_conn_read(uint32_t ci, uint32_t conn_rev, uint32_t *state)
  * meet the gate as a new connection's do.
  *
  * flow.netmap_gate is 1 by default, which changes what this driver did before: a connection on a
- * port in netmap mode used to be made all the same. Item 15 measured and recommends it; whether the
- * default stays 1 is the owner's decision when this is merged.
+ * port in netmap mode used to be made all the same. Item 15 measured and recommends it, and 1 is the
+ * default.
  *
  * In netmap mode is IFCAP_NETMAP among the interface's enabled capabilities: the one test both kinds
  * of adapter answer while a reader holds the port, read in FreeBSD 15.1's sys/dev/netmap. The native
@@ -6106,8 +6106,8 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 	sc->bridge_flows = 1;
 	sc->vlan_flows = 1;
 	/*
-	 * 1 changes what this driver did before; item 15 recommends it, and whether the default stays
-	 * 1 is the owner's decision when this is merged (npuflow_netmap_on's comment).
+	 * 1 changes what this driver did before; item 15 recommends it, and 1 is the default
+	 * (npuflow_netmap_on's comment).
 	 */
 	sc->netmap_gate = 1;
 	sc->netmap_gate_cut = 0;

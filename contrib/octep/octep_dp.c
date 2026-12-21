@@ -6677,8 +6677,8 @@ octep_nhop_bridged(struct octep_softc *sc, int out_dif, const uint8_t *mac, stru
  * them. Given back, its next frames meet the gate as a new connection's do.
  *
  * dp.netmap_gate is 1 by default, which changes what this driver did before: a connection on a
- * port in netmap mode used to be made all the same. Item 15 measured and recommends it; whether
- * the default stays 1 is the owner's decision when this is merged.
+ * port in netmap mode used to be made all the same. Item 15 measured and recommends it, and 1 is
+ * the default.
  *
  * In netmap mode is IFCAP_NETMAP among the interface's enabled capabilities: the one test both kinds
  * of adapter answer while a reader holds the port, read in FreeBSD 15.1's sys/dev/netmap. A native
@@ -10354,8 +10354,8 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    CTLFLAG_RD, &sc->dp_flow_released, 0,
 	    "connections handed back to the host one at a time, from the Flows page");
 	/*
-	 * 1 changes what this driver did before; item 15 recommends it, and whether the default stays
-	 * 1 is the owner's decision when this is merged (octep_netmap_gate).
+	 * 1 changes what this driver did before; item 15 recommends it, and 1 is the default
+	 * (octep_netmap_gate).
 	 */
 	sc->dp_netmap_gate = 1;
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "netmap_gate",

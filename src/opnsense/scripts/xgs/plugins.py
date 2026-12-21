@@ -39,7 +39,7 @@ A file AUTO holding "off" stops all of it; the Plugins tab is as it was.
 
 EACH PLUGIN UPDATES ITSELF. Every one of them carries its own self-update.py - it reads the
 plugin's latest release on GitHub, takes it only when it is ahead of what is installed and, since
-2026-11-07, only as its owner signed it (each one's SIGNED RELEASES), and runs the installer the
+2026-11-07, only as signed (each one's SIGNED RELEASES), and runs the installer the
 release carries - and this only calls it: `self-update.py check` to ask, and `self-update.py` to
 install. Nothing of a plugin is in this repository. Until 2026-10-20 each of them ran itself once a
 day from cron and installed a new release on its own; since then an update is taken here, where the
