@@ -15,6 +15,7 @@ check has found the release. And since 2026-11-06 (the review's G10): one check 
 asked while another runs waits for it and takes its answer - and the page's Check answered at once,
 the check running on in the background.
     python3 tools/test-plugins.py"""
+import fcntl
 import json
 import os
 import subprocess
@@ -186,6 +187,22 @@ second.join(20)
 check('and takes its answer, asking no one again', (len(slow_asks), second_answer['plugins'][0]['latest']),
       (1, 'v1.0.1'))
 check('both done: no check under way', plugins.listing()['checking'], None)
+
+# A check that comes for the lock while the list only looks at it - check_locked() holds it shared for a
+# moment - waited for no check: it asks, rather than take the answer of the check before it as its own.
+# Until 2026-12-21 it took that answer whenever the check before had ended in the same second; the
+# page's Check below met it now and then, on GitHub's runners, and started a second check.
+fast_asks = []
+plugins.ask = lambda path, api: (fast_asks.append(api), FOUND)[1]
+plugins.write_json(plugins.STATE, dict(plugins.read_json(plugins.STATE), at=int(time.time())))
+look = os.open(plugins.CHECK_LOCK, os.O_RDONLY)
+fcntl.flock(look, fcntl.LOCK_SH)
+letgo = threading.Timer(0.3, os.close, (look,))
+letgo.start()
+plugins.check()
+letgo.join()
+check('a check that met only the list looking at the lock asks all the same', len(fast_asks), 1)
+plugins.ask = slow
 
 # The page's Check: started in the background, detached, and the list answered at once with the check
 # under way; a second press while it runs starts nothing. daemon(8) is a thread here.

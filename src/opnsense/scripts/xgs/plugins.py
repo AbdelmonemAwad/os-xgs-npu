@@ -82,8 +82,10 @@ to two minutes each, and configd answers the page for two minutes at most: a slo
 the page as no answer, and the next Check ran beside the one still running - each putting back the
 other's failure where a plugin keeps its last update's record (put_back), as the update's own check
 (sync) could too. So a check holds CHECK_LOCK for as long as it runs, and one asked meanwhile waits
-for it and takes its answer; and the page's Check starts it in the background (check-start), its
-answer the list with "checking", which the page follows until it is gone.
+for it and takes its answer - the answer of a check that ran while it waited, never one from before:
+the list's look at the lock (check_locked()) holds it for a moment too; and the page's Check starts it
+in the background (check-start), its answer the list with "checking", which the page follows until it
+is gone.
 
 THE UPDATE WAITS FOR A PLUGIN A WHILE, NOT FOR EVER (since 2026-11-07). sync ran the updates itself
 and waited for each as long as it took: a plugin whose self-update never ended - its installer
@@ -728,11 +730,15 @@ def check():
     try:
         waited = False
         if fd is not None:
+            before = read_json(STATE).get('at')
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 fcntl.flock(fd, fcntl.LOCK_EX)
-                waited = True
+                # waited for a check that ran meanwhile, its answer in STATE now - or for none: check_locked()
+                # holds the lock shared for a moment, as the page's list does every few seconds, and a check
+                # that came for it then would have taken an older answer as its own
+                waited = read_json(STATE).get('at') != before
         if not waited or (read_json(STATE).get('at') or 0) < asked:
             ask_each()
         mark = read_json(CHECKING)
