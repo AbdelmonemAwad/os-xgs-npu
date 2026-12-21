@@ -28,7 +28,7 @@ variable they have.
 
     python3 tools/test-kernel-follow.py
 
-Regression tests for: #1039
+Regression tests for: #1039, #1402
 """
 import os
 import subprocess
@@ -393,6 +393,53 @@ class Rebuilt(StandIns):
         self.assertEqual(self.read('make.env').strip(),
                          'CC=unset CPPFLAGS=unset CFLAGS=unset LDFLAGS=unset')
         self.assertEqual(self.read('modules/octep.ko.kernel').strip(), KERNEL)
+
+
+class Library(StandIns):
+    """The installer's rebuild (FORCE=1 NOFETCH=1) on an appliance whose module came from the module library,
+    so that the kernel's sources were never fetched onto it, and an update carries no library. Until
+    2026-12-21 NOFETCH=1 kept the library off the network too: the rebuild failed, and the update with it,
+    its release offered again (#1402). The library stands in as a script that says which NONET it was given
+    and, given none, puts a module where it was asked to; fetch-sources.sh notes that it ran."""
+
+    def follow(self, **more):
+        self.module(KERNEL)
+        os.makedirs(self.path('src'))
+        script = self.copy(SCRIPT, 'kernel-follow.sh', (('/usr/bin/logger', self.stub('logger', 'exit 0')),
+                                                        ('/sbin/sysctl', self.stub('sysctl', 'exit 1'))))
+        library = self.stub('fetch-prebuilt.py', "printf '%%s\\n' \"${NONET-unset}\" > '%s'\n"
+                                                 'if [ "${NONET}" = 1 ]; then echo "no prebuilt modules: no carried '
+                                                 'library here"; exit 1; fi\nmkdir -p "$2"\nprintf NEW > "$2/octep.ko"\n'
+                                                 'echo "verified: octep.ko"\necho "PREBUILT=$2"' % self.path('nonet'))
+        env = self.env(OCTEP_FOLLOW_LOCKED='1', FORCE='1', NOFETCH='1',
+                       UNAME=self.stub('uname', 'echo "%s"' % KERNEL), NEXTBOOT=self.stub('nextboot', 'exit 0'),
+                       PYTHON='/bin/sh', PREBUILT_FETCH=library, PREBUILT_DIR=self.path('prebuilt'),
+                       FETCH=self.stub('fetch-noted.sh', "echo ran >> '%s'\necho \"no sources for c962f76493b6 "
+                                       'here, and NONET=1 forbids fetching them."; exit 1' % self.path('fetched')),
+                       **more)
+        env.pop('NOPREBUILT')
+        if 'NONET' not in more:
+            env.pop('NONET', None)
+        return subprocess.run(['/bin/sh', script], env=env, capture_output=True, text=True, timeout=60)
+
+    def test_the_installer_s_rebuild_takes_the_library_over_the_network(self):
+        done = self.follow()
+        said = done.stdout + done.stderr
+        self.assertEqual(done.returncode, 0, said)
+        self.assertEqual(self.read('nonet').strip(), '0')
+        self.assertIn('taking the signed prebuilt octep.ko for %s from the module library' % KERNEL, said)
+        self.assertEqual(self.read('modules/octep.ko'), 'NEW')
+        self.assertEqual(self.read('modules/octep.ko.kernel').strip(), KERNEL)
+        self.assertEqual(self.read('fetched'), '')
+
+    def test_nonet_given_keeps_the_library_off_the_network(self):
+        done = self.follow(NONET='1')
+        said = done.stdout + done.stderr
+        self.assertEqual(self.read('nonet').strip(), '1')
+        self.assertNotIn('from the module library', said)
+        self.assertIn('could not get kernel sources for ' + KERNEL, said)
+        self.assertEqual(self.read('modules/octep.ko'), 'ELF')
+        self.assertEqual(self.read('fetched'), 'ran\n')
 
 
 class AtUpgrade(StandIns):
