@@ -126,7 +126,7 @@ jobs:
 
       # The project's repositories are family.json's, and the appliance models website/data/devices.json's:
       # every list that names them here - the Plugins tab, the problem reporter's parts, the relay, About,
-      # the README's and the site's forms, the site's Worker and pages, the issue forms' Appliance lists,
+      # the site's forms, its Worker and pages, the issue forms' Appliance lists,
       # the site's family cards - is held to them. The eight plugins merged on 2026-11-30 were on none of
       # the lists os-quota had joined ten days before. tools/check-family.py.
       - name: Every list of the family and of the models is its source's
@@ -673,7 +673,8 @@ jobs:
           command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
           python3 tools/test-flow-exclude.py
 
-      # Every model as the README and the site's home page show it, written from models.py.
+      # Every model as the README, the families page (docs/guide/families-and-hardware.md) and the site's
+      # home page show it, written from models.py.
       - name: The device tables are current
         run: python3 tools/devices-table.py --check
 

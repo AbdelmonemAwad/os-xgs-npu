@@ -24,10 +24,12 @@
 THE REPOSITORIES are family.json's. Its comment says who is on which list: the problem reporter's parts
 (reporter.py, the Problem Reports page, the relay and its setup, docs/problem-reports.md), the Plugins
 tab of XGS: Updates (plugins.py and the translations of its labels in updates.volt), XGS: About, the
-README's forms table, the site's counts and mirrors (website/worker/index.js) and the site's pages
-(its forms page, its plugin pages and cards). Until 2026-12-01 each was written by hand, and they
-drifted: os-quota and the three that came with it on 2026-11-20 joined eleven of them, and the eight
-plugins merged on 2026-11-30 none; the site's forms page had stayed at the thirteen of 2026-10-25.
+site's counts and mirrors (website/worker/index.js) and the site's pages (its forms page, by name and,
+in English, by family.json's title, its plugin pages and cards). Until 2026-12-01 each was written by
+hand, and they drifted: os-quota and the three that came with it on 2026-11-20 joined eleven of them,
+and the eight plugins merged on 2026-11-30 none; the site's forms page had stayed at the thirteen of
+2026-10-25. The README carried the same forms table until 2026-12-20, held here by name and title;
+since then it links the site's forms page instead, and the titles are held on the site's English page.
 
 THE IMAGE is family.json's image list: what xgs-image-builder's components.list fetches into every
 image besides the drivers, and what the image builder's page on the site says every image carries
@@ -87,7 +89,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LISTS = ('parts', 'updates', 'about', 'forms', 'cloned', 'site', 'signing', 'image')
+LISTS = ('parts', 'updates', 'about', 'cloned', 'site', 'signing', 'image')
 KINDS = ('drivers', 'plugin', 'translation', 'layout', 'theme', 'builder')
 COVERS = ('run', 'armada', 'octeontx', 'octeontx2', 'octeontx2-98xx', 'topaz', 'gr', 'others', 'lcd', 'all', 'none')
 # The families with a driver, the README's families table names each family by its name.
@@ -187,8 +189,6 @@ def on(m, name):
         return (kind == 'plugin' and built) or kind in ('translation', 'layout')
     if name == 'about':
         return built and kind != 'builder'
-    if name == 'forms':
-        return built and kind != 'drivers'
     if name == 'cloned':
         return built
     if name == 'site':
@@ -476,16 +476,6 @@ def check_repository(root, problems):
     problems.differ(rel, 'the repositories', re.findall(re.escape(GITHUB) + r'([\w-]+)"', read(root, rel)),
                     want['about'])
 
-    # the README's forms table, by name and title
-    rel = 'README.md'
-    text = block(read(root, rel), r'\| plugin \| forms \| \|\n\|[-|]+\|\n(.*?)\n\n', rel, 'the forms table', problems)
-    if text is not None:
-        rows = re.findall(r'^\| \[([\w-]+)\]\(%s\1\) - ([^|]+?) \|' % re.escape(GITHUB), text, re.M)
-        problems.differ(rel, 'the forms table', [n for n, _ in rows], want['forms'])
-        for name, title in rows:
-            if name in by and by[name]['title'] != title:
-                problems.add(rel, name, 'titled %r, family.json says %r' % (title, by[name]['title']))
-
     # the site: its Worker's lists, and its pages
     rel = 'website/worker/index.js'
     text = read(root, rel)
@@ -497,6 +487,11 @@ def check_repository(root, problems):
     for rel in ('website/pages/forms.md', 'website/i18n/ar/forms.md'):
         rows = re.findall(r'^\| \[([\w-]+)\]\(%s\1\) - ' % re.escape(GITHUB), read(root, rel), re.M)
         problems.differ(rel, 'the forms table', rows, [n for n in want['site'] if by[n]['kind'] != 'drivers'])
+    # the English forms page's titles: family.json's, as the README's forms table was held to until 2026-12-20
+    rel = 'website/pages/forms.md'
+    for name, title in re.findall(r'^\| \[([\w-]+)\]\(%s\1\) - ([^|]+?) \|' % re.escape(GITHUB), read(root, rel), re.M):
+        if name in by and by[name]['title'] != title:
+            problems.add(rel, name, 'titled %r, family.json says %r' % (title, by[name]['title']))
     pages = sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(root, 'website', 'data', 'plugins', '*.json')))
     problems.differ('website/data/plugins', 'the plugin pages', pages, sorted(site))
     for f in sorted(glob.glob(os.path.join(root, 'website', 'i18n', '*.json'))):

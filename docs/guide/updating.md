@@ -13,6 +13,16 @@ and built on the appliance otherwise.
 The page does for this plugin what OPNsense's own **System: Firmware** does for OPNsense, which does not
 list the plugin. Nothing on it reboots by itself.
 
+Since [0.1.0-alpha.15](https://github.com/AbdelmonemAwad/os-xgs-npu/releases/tag/v0.1.0-alpha.15)
+(2026-11-07) every release of os-xgs-npu is signed, and the page installs a release only when its
+signature verifies with the project's release key, whose public half is in
+[release-keys](../../src/opnsense/scripts/xgs/release-keys) (`13ed7f86...d33b`). A release the key did
+not sign is neither offered nor installed, whoever serves it - GitHub, or the copy of GitHub's answers on
+npuforge.org. An appliance on 0.1.0-alpha.14 or earlier still has the updater from before, which checks no
+signature: its next update is taken the old way, once, and the release it installs carries the new
+updater. More in [the site's notice](https://npuforge.org/news/update-once-signed-releases/) and
+[RELEASING.md](../../RELEASING.md).
+
 ## 1. What is installed, and what is offered
 
 **Status** shows three cards: what is installed, the newest release, and the last update. Below them
@@ -216,3 +226,18 @@ failed install's own record put it on the list, and it was not tried again). The
 says what became of each, and the reboot is offered once they are done, or after 15 minutes at
 the most ([6. The reboot](#6-the-reboot)). A file
 `/var/db/os-xgs-npu/plugins-auto` holding `off` stops it; the Plugins tab works as before.
+
+## An update of OPNsense
+
+OPNsense itself is updated from **System: Firmware**, not from this page. An update there that brings a
+new kernel reboots by itself, and the kernel follower's hooks give the driver to the new kernel before
+that boot ([XGS: Updates](the-pages.md#xgs-updates)); the **Driver** row says after it what came of it
+([8. An update that did not finish](#8-an-update-that-did-not-finish)).
+
+On 2026-10-30 OPNsense's update took 26.7.7 to 26.7.8, a new kernel among it, and that carried PHP
+8.5.12 as well ([PHP2Shell](https://npuforge.org/news/update-opnsense-php2shell/)); the project's three
+test appliances took it that day, each driver rebuilt for the new kernel before the update's own reboot
+([the XGS 136](../families/armada.md#building-and-running-it),
+[both XGS 3300s](../measurements/xgs3300.md#tested)). The updates to 26.7.9 (2026-11-16), 26.7.10
+(2026-11-30) and 26.7.11 (2026-12-08) are recorded on the same pages, the last with the driver taken
+from the signed library of prebuilt modules.
