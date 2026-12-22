@@ -50,8 +50,8 @@ bring-up had been installing twelve for two days.
 
 The LIF table is addressed `(iface_id << 12) | vlan`, which the driver writes at
 `le32enc(p + 0, ((uint32_t)(sc->rpc_lif_iface & 0x7f) << 12) |`
-(`contrib/octep/octep_rpc.c:432`), and which
-`docs/families/octeon-tx-rpc.md:540` confirms four independent ways.
+(`contrib/octep/octep_rpc.c:904`), and which
+`docs/families/octeon-tx-rpc.md:303` confirms four independent ways.
 
 Interface units were handed out in `dp.if_add` order, at `if_initname(ifp, "oxp", sc->dp_nif)`,
 until 2026-11-06. Since then the bring-up gives each port its unit, `dp.if_unit` before its
@@ -100,7 +100,7 @@ range that contains all twelve.** They have to be probed at the twelve computed 
 each, or in twelve small ranges.
 
 `rpc.s_index` and `rpc.num_entries` are plain sysctls - `"first index wanted"`
-(`contrib/octep/octep_rpc.c:1060`) and `"how many entries"` (`:1057`) - so the range is whatever the
+(`contrib/octep/octep_rpc.c:3526`) and `"how many entries"` (`:3530`) - so the range is whatever the
 reader types, and nothing in the driver or the request computes an index from an interface number.
 
 ### This project has already made this exact mistake once, on the other family
@@ -110,7 +110,7 @@ On ARMADA, recorded at the time:
 > *"**The LIF table reads back empty** at entries 0 to 7 even though counter 37 says a LIF matches.
 > The table is indexed by `iface_id << 12 | vlan`, per the vendor's own dump, so the entry is
 > probably not where it was looked for."*
-> - `docs/families/octeon-tx.md:1144`
+> - `docs/families/octeon-tx.md:1184`
 
 And `docs/npuep/rpc.md` says it as a rule, in the imperative, for whoever reads next:
 
@@ -137,13 +137,13 @@ the expensive way.
 > the handshake on this board. The driver opens this channel a fraction of a second after that same
 > handshake, so its first pass writes into a table that is about to be cleared. Every command is
 > accepted and answered `rc 0`, and nothing survives."*
-> - `docs/npuep/rpc.md:145`
+> - `docs/npuep/rpc.md:161`
 
 And the detail that makes it look like something else entirely:
 
 > *"The port bindings **do** survive, because the fastpath maps those two tables and clears neither.
 > That asymmetry is what made it look like a driver bug."*
-> - `docs/npuep/rpc.md:152`
+> - `docs/npuep/rpc.md:169`
 
 So after the clear, `PPORT_UPDATE`'s two tables are intact and the LIF table is empty. A tag still
 resolves to an interface; that interface has no LIF behind it. Which is a precise description of
@@ -154,7 +154,7 @@ resolves to an interface; that interface has no LIF behind it. Which is a precis
 
 > *"So programming runs on its own thread - not a callout, because every command waits for an answer
 > and a callout may not sleep - and it believes only the read-back."*
-> - `docs/npuep/rpc.md:156`
+> - `docs/npuep/rpc.md:172`
 
 ### `octep` does none of that
 
@@ -189,7 +189,7 @@ the worst shape for a thing nobody reads back.
 
 > *"Two commands per front port, and nothing else - there is no enable bit, no start command, no
 > queue index anywhere in either of them."*
-> - `docs/npuep/rpc.md:109`
+> - `docs/npuep/rpc.md:126`
 
 `LIF_ADD_UPDATE` (3) then `PPORT_UPDATE` (5), in that order. `bringup.sh` already gets the order
 right and says why: *"The logical interface first, then the tag that resolves to it - the vendor's
@@ -201,11 +201,11 @@ usable logical interface behind it yet"* (`src/opnsense/scripts/octep/bringup.sh
 
 > *"Creating is **not idempotent** - `update_mask 0x00FF` on an entry that is still valid is refused
 > with `rc 1` - so the driver reads before it writes."*
-> - `docs/npuep/rpc.md:139`
+> - `docs/npuep/rpc.md:156`
 
 `octep` carries the same rule in its own header, measured rather than quoted: a new entry needs the
 full mask and an existing one a partial mask, with `OCTEP_LIF_M_ALL` as 0xff
-(`contrib/octep/octep.h:1375`), and `bringup.sh` passes `lif_mask=255` unconditionally
+(`contrib/octep/octep.h:3200`), and `bringup.sh` passes `lif_mask=255` unconditionally
 (`src/opnsense/scripts/octep/bringup.sh:505`). So **a second run of `bringup.sh` against a surviving
 table is refused `rc 1` on every port** - and nothing notices, because nothing reads the result.
 That is not a defect today only because the first run's entries are usually gone.
@@ -255,7 +255,7 @@ forwarding state from outside the code that owns it.
 
 `npuep`'s reason is explicit: *"setting it hands every frame to this end rather than letting the
 coprocessor route - which is the whole point of running the firewall on the host"*
-(`docs/npuep/rpc.md:131`). That is correct for a driver that is not trying to accelerate anything.
+(`docs/npuep/rpc.md:148`). That is correct for a driver that is not trying to accelerate anything.
 
 `octep` wants the opposite, because #211 is about acceleration. So `offload_disabled` must stay 0 on
 a LIF whose traffic is to be offloaded - and **that is the per-interface half of the same safety
@@ -264,7 +264,7 @@ interface whose frames the coprocessor may keep. It belongs under the same rule:
 that maintains the flows, cleared on detach.
 
 The `fwd_mode` choice has a consequence worth stating because it already cost a day. In L3 the
-destination-MAC check runs; in L2 it does not (`docs/npuep/rpc.md:133`). `octep` is in L3, so a LIF's MAC
+destination-MAC check runs; in L2 it does not (`docs/npuep/rpc.md:150`). `octep` is in L3, so a LIF's MAC
 is that port's hardware filter - which is exactly the failure the cage loop was fixed for on
 2026-10-03: a LIF installed with `rpc.lif_mac` still at zero *"held a logical interface whose
 address was 00:00:00:00:00:00 and matched nothing"*
@@ -274,7 +274,7 @@ address was 00:00:00:00:00:00 and matched nothing"*
 
 `bringup.sh` installs every LIF with `lif_mtu=1500`
 (`src/opnsense/scripts/octep/bringup.sh:505`), while the NetAgent port table reports an MTU of
-**9182** for every port (`docs/npuep/netagent.md:312`).
+**9182** for every port (`docs/npuep/netagent.md:362`).
 
 `docs/npuep/rpc.md` lists, for ARMADA: *"Silent killers, all of them DROP rather than punt: `fwd_mode == 0`,
 `admin_disabled == 1`, and a frame longer than `mtu`"* (`docs/npuep/rpc.md:152`).
@@ -337,12 +337,12 @@ Three things were missing when this page was written. The read it asked for was 
   than merely plausible.
 - ~~**No entry-size resolution.**~~ **Settled: fourteen.** Every one of the twelve replies reported
   `payload 14 bytes` for `num_entries=1`, so `struct usfp_lif_entry` is fourteen bytes on this
-  family, as `docs/families/octeon-tx-rpc.md:169` says and not the twelve in `docs/npuep/rpc.md:166`.
+  family, as `docs/families/octeon-tx-rpc.md:184` says and not the twelve in `docs/npuep/rpc.md:183`.
   That was not what the read was for; it came out of it because the reply states its own length.
   The first word decodes as six bytes of address followed by `0x05dc`, which is 1500 - the MAC and
   the MTU, in that order.
 - **No measurement of the clear on this board**, and this one still stands. The ARMADA number is
-  recorded as `about thirteen seconds after` the handshake, at `docs/npuep/rpc.md:145`, and it is that
+  recorded as `about thirteen seconds after` the handshake, at `docs/npuep/rpc.md:162`, and it is that
   board's rather than this one's. What the read establishes is narrower than a
   measurement of the clear: the entries were present and correct at an uptime of ten hours, so
   nothing clears them *and leaves them cleared*. Whether the OCTEON TX fast path zeroes the table at

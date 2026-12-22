@@ -99,7 +99,7 @@ Contract, as the code establishes it:
   `IPSEC_ACCEL_DRV_SPI_BYPASS` (`:50`). **This is a second numbering space**, and it is the one that
   appears in every later call and in the per-packet tag. The coprocessor's own `saidx` -
   `+0 saidx uint32_t the index this association takes` in
-  `struct usfp_fpop_req_sa_add` (`docs/families/octeon-tx-rpc.md:609`) - is this driver's business
+  `struct usfp_fpop_req_sa_add` (`docs/families/octeon-tx-rpc.md:643`) - is this driver's business
   and the kernel never sees it. A driver has to keep the map both ways.
 - **`privp` is an out-parameter.** Whatever the driver stores there comes back as `priv` on every
   subsequent call for this association, and is the driver's only handle.
@@ -171,7 +171,7 @@ this one unset; it may not leave the others unset, which section 3 is about.
 
 This is the call that answers the warning already recorded in this repository: *"the host and the
 coprocessor each keep a sequence number and a byte count ... An offload that installs associations
-and never reconciles them will fail a rekey"* (`docs/families/octeon-tx-rpc.md:659`). The
+and never reconciles them will fail a rekey"* (`docs/families/octeon-tx-rpc.md:716`). The
 coprocessor's side of it is `SA_GET_STATS` (32) and `SA_HOST_STAT_SYNC` (35). `if_sa_cnt` is where
 the kernel asks for it, and the `IF_SA_CNT_WHICH` enumeration (`sys/net/if_var.h:141`) says which of
 the four quantities is wanted, with `IF_SA_CNT_UPD` (`:140`) distinguishing a read from a
