@@ -844,7 +844,7 @@ recorded() {
 record() {
 	[ "${DRY}" = "1" ] && return 0
 	rec_at=$(/bin/date +%s)
-	rec_built= rec_from=
+	rec_built='' rec_from=''
 	if [ "$1" = built ]; then
 		rec_built=${rec_at} rec_from=$3
 	elif [ -f "${MODULE}" ] && [ "$(recorded module)" = "${MODULE}" ]; then
