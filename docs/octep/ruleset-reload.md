@@ -173,16 +173,17 @@ Three cases, all of which this hook will meet in normal operation:
 
 ## E. The real problem is not the hook. It is the write gate.
 
-`FW_STATE_REV_SET` is command 0, at `#define OCTEP_RPC_CMD_FW_STATE_REV_SET` (`contrib/octep/octep.h:2767`), a two-byte request carrying the
-revision at `le16enc(p + 0, (uint16_t)sc->rpc_fw_rev)` (`contrib/octep/octep_rpc.c:396`). The
+`FW_STATE_REV_SET` is command 0, at `#define OCTEP_RPC_CMD_FW_STATE_REV_SET` (`contrib/octep/octep.h:2768`), a two-byte request carrying the
+revision at `le16enc(p + 0, (uint16_t)sc->rpc_fw_rev)` (`contrib/octep/octep_rpc.c:674`). The
 driver's own comment says what it does: *"it calls mflow_fpop_invalidate_issue over the whole
 table. Bumping this revision THROWS AWAY every offloaded flow, which is exactly what a ruleset
-reload has to do, and is the reason the field exists"* (`contrib/octep/octep_rpc.c:392`).
+reload has to do, and is the reason the field exists"* (`contrib/octep/octep_rpc.c:670`).
 
-But it is a write, and writes are gated. `octep_rpc_post()` refuses one unless the gate is open, at
-`if (!octep_rpc_cmd_is_read(sc->rpc_cmd_num) && sc->rpc_allow_write == 0)`
-(`contrib/octep/octep_rpc.c:313`). And the bring-up shuts that gate on the way out, at
-`sc ${S}.rpc.allow_write=0` (`src/opnsense/scripts/octep/bringup.sh:1004`), with its reason beside
+But it is a write, and writes are gated. `octep_rpc_post()` refuses one from outside the driver
+unless the gate is open, at
+`if (!octep_rpc_cmd_is_read(sc->rpc_cmd_num) && sc->rpc_allow_write == 0 && sc->rpc_internal == 0)`
+(`contrib/octep/octep_rpc.c:534`). And the bring-up shuts that gate on the way out, at
+`sc ${S}.rpc.allow_write=0` (`src/opnsense/scripts/octep/bringup.sh:1013`), with its reason beside
 it: *"the gate exists so that nobody writes the coprocessor's forwarding state by accident, and a
 gate left open after the one job that needed it is not a gate"*
 (`src/opnsense/scripts/octep/bringup.sh:497`).
@@ -239,11 +240,11 @@ should start somewhere unpredictable rather than at zero and the wrap should be 
 than discovered.
 
 **`FW_L3_FWD_STATE_REV_SET` is a different command and does not invalidate.** It is command 1
-(`contrib/octep/octep.h:1270`), stored at `strh w1,[x0,#6]` with *"no invalidate"*
+(`contrib/octep/octep.h:2769`), stored at `strh w1,[x0,#6]` with *"no invalidate"*
 (`docs/families/octeon-tx-crypto-path.md:335`). Bumping that one on a ruleset reload would change a
 number and discard nothing. The two are one off from each other in the enumeration and one letter
 apart in the driver's sysctls - `fw_rev` at `contrib/octep/octep_rpc.c:3384` and `fw_l3_rev` at
-`:1709`.
+`:3388`.
 
 ## F. The patch sketch
 

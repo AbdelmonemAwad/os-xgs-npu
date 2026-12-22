@@ -161,19 +161,20 @@ may not:
 The driver's RPC path is disqualified twice over, and neither reason is "it sleeps":
 
 - `octep_rpc_post()` asserts its mutex held at `mtx_assert(&sc->mtx, MA_OWNED)`
-  (`contrib/octep/octep_rpc.c:295`), and that mutex is `MTX_DEF`
+  (`contrib/octep/octep_rpc.c:504`), and that mutex is `MTX_DEF`
   (`contrib/octep/octep.c:660`), so taking it inside the epoch is taking a sleepable-class mutex in
   a non-sleepable section;
 - it then **busy-waits**, not sleeps. The completion loop runs
-  `DELAY(1000)` (`contrib/octep/octep_rpc.c:756`) as many times as
-  `OCTEP_RPC_CMD_WAIT_MS` allows (`contrib/octep/octep_rpc.c:1154`), and that constant is **2000**
-  (`contrib/octep/octep.h:3165`).
+  `DELAY(step)` (`contrib/octep/octep_rpc.c:1198`), twenty microseconds a step for the first two
+  milliseconds and one millisecond after that, for as long as
+  `OCTEP_RPC_CMD_WAIT_MS` allows (`contrib/octep/octep_rpc.c:1157`), and that constant is **2000**
+  (`contrib/octep/octep.h:3166`).
 
 So the worst case is two seconds of spinning on a CPU with a driver mutex and the net epoch both
 held. Inside an epoch section that is worse than sleeping would be: it stalls every epoch writer on
 the machine for two seconds while holding a core, and `epoch_wait_preempt` callers block behind it.
 The four-second figure in #211's framing belongs to the NetAgent mailbox rather than to RPC
-(`docs/npuep/netagent.md:166`), but the conclusion is the same and the RPC number is the one that applies.
+(`docs/npuep/netagent.md:214`), but the conclusion is the same and the RPC number is the one that applies.
 
 **So the hook must queue deferred work. It must not issue the request.**
 
@@ -390,12 +391,12 @@ From this project's own reading of the coprocessor, all of it already recorded:
 - **The whole table can be thrown away in one command.** `fw_state_fpop_rev_set` calls
   `mflow_fpop_invalidate_issue` over the entire table as a side effect of storing the revision
   (`docs/families/octeon-tx-crypto-path.md:330`, and the driver comment at
-  `contrib/octep/octep_rpc.c:392`).
+  `contrib/octep/octep_rpc.c:670`).
 - **Every entry carries a revision that is checked.** Which is what makes the bump above a flush
   rather than only a number.
 - **A programmed flow carries a timeout.** `mflow_timeout` is a `uint32_t` at `+0x1c` of
   `struct usfp_fpop_req_program_mflow` (`docs/families/octeon-tx-crypto-path.md:132`), and
-  the platform table reports a *Mflow timeout* of 10 (`docs/families/octeon-tx-rpc.md:473`). **The
+  the platform table reports a *Mflow timeout* of 10 (`docs/families/octeon-tx-rpc.md:489`). **The
   units are not known** and the field has never been sent - see the questions at the end.
 
 ### Proposed: the binding is a lease, not a message
@@ -403,7 +404,7 @@ From this project's own reading of the coprocessor, all of it already recorded:
 `MFLOW_INVALIDATE` failing is not the interesting case, and designing around it is the trap. A flow
 can outlive its state in ways no message can cover: the host panics, the module is unloaded, the
 driver detaches, the RPC ring wedges, the command times out after two seconds
-(`contrib/octep/octep_rpc.c:760`). None of those run a cleanup path, and a correctness argument that
+(`contrib/octep/octep_rpc.c:1201`). None of those run a cleanup path, and a correctness argument that
 depends on one of them running is not an argument.
 
 So, proposed, and untested:
@@ -417,7 +418,7 @@ So, proposed, and untested:
    detach and on module unload. #211 says this already. The hazard is specific: `fw_cfg` has no read
    command, so a write replaces a value nobody has seen
    (`docs/families/octeon-tx-crypto-path.md:307`), and the bit currently lives in a writable sysctl
-   (`contrib/octep/octep_rpc.c:974`, surfaced at `src/opnsense/scripts/xgs/status.py:238`).
+   (`contrib/octep/octep_rpc.c:3366`, surfaced at `src/opnsense/scripts/xgs/status.py:323`).
 3. **Bump the firewall revision on every ruleset reload.** #211's step 4 rather than this one, but
    the same mechanism: it is the correct global flush, it is what the revision field is for, and it
    is cheap.
@@ -454,7 +455,7 @@ This is settled in this repository already, and it contradicts #211's own body, 
 that issue corrects. `conn_fpop_flow_create` writes the *connection* into its slot and then calls
 `mflow_fpop_prog_both`, so **even the command named `FLOW_CREATE_FP` does not create a flow**
 (`docs/families/octeon-tx-crypto-path.md:586`). The division is absolute: the fast path creates
-flows, the host programs them (`:588`).
+flows, the host programs them (`:589`).
 
 So "issue `FLOW_CREATE_FP` when `pf` inserts a state" cannot mean what it says. At insert time the
 flow does not exist, and the programming half of the command is a silent no-op against an entry that
@@ -579,7 +580,7 @@ E), which it was on the older commit.
   way (`npuep_pf_sync`; measured in `docs/measurements/udp-state-136-2026-11-15.md`).
 - **No measurement of the RPC path under load.** The two-second figure is the driver's timeout
   constant, not an observed latency. The observed cost of a NetAgent request is 12 ms healthy and up
-  to four seconds when it is not (`docs/npuep/netagent.md:166`); RPC has no equivalent measurement.
+  to four seconds when it is not (`docs/npuep/netagent.md:214`); RPC has no equivalent measurement.
 
 ## What this needs that is not in the repository
 

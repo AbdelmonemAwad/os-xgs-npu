@@ -349,7 +349,7 @@ are settled ([gcm-12-and-transport-are-not-ours](gcm-12-and-transport-are-not-ou
 HMAC - SHA-1, SHA-256, SHA-384 or SHA-512 - and no other cipher (`contrib/octep/octep_ipsec.c:499-540`;
 `contrib/npuep/npuipsec.c:217-243`). SHA-512 was measured before on both families
 ([the XGS 3300, 2026-10-12](a-block-cipher-at-two-thirds.md); [the XGS 136, 2026-10-14](a-block-cipher-on-the-armada.md)).
-ChaCha20 is left only as a value of octep's raw RPC probe, `rpc.sa_cipher` (`contrib/octep/octep_rpc.c:3381`).
+ChaCha20 is left only as a value of octep's raw RPC probe, `rpc.sa_cipher` (`contrib/octep/octep_rpc.c:3438`).
 
 ### Public-key operations
 
@@ -457,7 +457,7 @@ broadcasts and counted sent, and none reached the host's interfaces or rings, th
 interfaces, the other board or the PC: where they go was not found. And a port with it on loses the
 traffic of a tunnel that arrives there - decrypted, through Dragonfly, then nothing - while plain
 traffic passes. So it stays off, as the vendor's own software leaves it; the XGS 136's vendor version 21 has none.
-Only a lab sysctl of octep's sets the bit, `rpc.lif_df` (`contrib/octep/octep_rpc.c:3243`), sent with
+Only a lab sysctl of octep's sets the bit, `rpc.lif_df` (`contrib/octep/octep_rpc.c:3300`), sent with
 a `LIF_ADD_UPDATE` that `rpc.allow_write` must let through; the plugin never sets it.
 
 ![The XGS 3300's coprocessor log: Dragonfly starting with nDPI and its rules, its settings directory, its flow settings, and the transmit rate limit set for each front port](../images/measurements/discoveries-2026-10-22/02-xgs3300-coprocessor-log.png)
@@ -496,7 +496,7 @@ and how often, and its EDAC counts since 2026-10-25
 And since 2026-10-27 the host looks after the feeder from every boot: every 20 s it asks the
 coprocessor whether its feeder runs, and puts it right when it has stopped, before the watchdog
 resets the coprocessor (`src/etc/rc.syshook.d/start/69-xgs-feeder`;
-`src/opnsense/scripts/xgs/feeder.py:14-32`; `install/install.sh:436-445`).
+`src/opnsense/scripts/xgs/feeder.py:14-32`; `install/install.sh:658-668`).
 
 ## The vendor's stack and board package
 
@@ -540,7 +540,7 @@ it, under the console's lock and standing aside for `npu-run.sh`; the support bu
 kept the coprocessor's port messages nothing else on the host had, and through a coprocessor reset
 that freezes the XGS 3300's host it kept the start of the coprocessor's boot in two runs of five.
 Since the same day it has a page of its own, XGS: Coprocessor Console
-(`src/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml:51`).
+(`src/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml:58`).
 
 ### The XGS 3300's management link, built and not used
 
