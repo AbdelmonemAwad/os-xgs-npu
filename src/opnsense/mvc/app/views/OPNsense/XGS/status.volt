@@ -398,11 +398,15 @@
 
         /* The fast path's share of the frames that arrived on the front ports, since the driver
            attached, and each reason the flow maker left a connection with this firewall, as the
-           driver counts it (status.py, fastpath_share): only the counters this family's driver has. */
+           driver counts it (status.py, fastpath_share): only the counters this family's driver has.
+           netmap and netmap_cut count a connection on any port in netmap mode, whatever reads it
+           there: the driver sees the port's netmap capability, not its reader, so one count holds
+           the ports the Intrusion Detection reads in IPS mode and those Zenarmor protects, and the
+           rows name both (until 2026-12-22 they named the first alone). */
         const REASONS = {
             excluded: "{{ lang._('Never offloaded, as set on XGS: Settings') }}",
-            netmap: "{{ lang._('On a port the Intrusion Detection reads in IPS mode') }}",
-            netmap_cut: "{{ lang._('Inspected, on a port the Intrusion Detection reads in IPS mode') }}",
+            netmap: "{{ lang._('On a port in netmap mode: the Intrusion Detection in IPS mode, or Zenarmor') }}",
+            netmap_cut: "{{ lang._('Inspected, on a port in netmap mode: the Intrusion Detection in IPS mode, or Zenarmor') }}",
             ipv6: "{{ lang._('IPv6 that pf translates') }}",
             ppp: "{{ lang._('Out of a PPP link, such as PPPoE') }}",
             ipsec: "{{ lang._('Covered by an IPsec policy') }}",

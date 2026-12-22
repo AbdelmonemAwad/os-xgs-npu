@@ -1469,7 +1469,35 @@ check('... the follower\'s last run failed: what it said, and when it last built
 recorded(module=NPUEP_KO, result='built', message='rebuilt for the kernel to follow', target=K_NEW, at=AT,
          built_at=AT)
 check('... a record of another module is not taken for this one',
-      (up.driver()['last'], up.driver()['built_at']), (None, None))
+      (up.driver()['last'], up.driver()['built_at'], up.driver()['built_from']), (None, None, None))
+# where the module in place came from (2026-12-22): the follower records built of a module it took from the
+# module library as well, and since that day built_from beside it, carried through the runs after it
+recorded(module=OCTEP_KO, result='built', message='took the signed prebuilt module for the kernel to follow',
+         target=K_NEW, at=AT, built_at=AT, built_from='library')
+check('... a module taken from the library: from the library', up.driver()['built_from'], 'library')
+recorded(module=OCTEP_KO, result='ok', message='matches the kernel to follow', target=K_NEW, at=AT + 300,
+         built_at=AT, built_from='library')
+check('... and after a later run that found it in place, still', up.driver()['built_from'], 'library')
+recorded(module=OCTEP_KO, result='built', message='rebuilt for the kernel to follow', target=K_NEW, at=AT,
+         built_at=AT, built_from='here')
+check('... a module built here: here', up.driver()['built_from'], 'here')
+# a record written before that day has no built_from: the message of the run that installed it tells
+recorded(module=OCTEP_KO, result='built', message='took the signed prebuilt module for the kernel to follow',
+         target=K_NEW, at=AT, built_at=AT)
+check('... an older record of a module taken from the library: by its message', up.driver()['built_from'],
+      'library')
+recorded(module=OCTEP_KO, result='built', message='rebuilt for the kernel to follow', target=K_NEW, at=AT,
+         built_at=AT)
+check('... an older record of a build here: by its message', up.driver()['built_from'], 'here')
+recorded(module=OCTEP_KO, result='ok', message='matches the kernel to follow', target=K_NEW, at=AT + 300,
+         built_at=AT)
+check('... an older record of a later run: nothing tells', up.driver()['built_from'], None)
+recorded(module=OCTEP_KO, result='ok', message='matches the kernel to follow', target=K_NEW, at=AT + 300,
+         built_at=AT, built_from='elsewhere')
+check('... a word it does not know: nothing tells', up.driver()['built_from'], None)
+fresh(boot=K_NEW)
+recorded(module=NPUEP_KO, result='built', message='rebuilt for the kernel to follow', target=K_NEW, at=AT,
+         built_at=AT)
 if up.fcntl is not None:
     with open(up.FOLLOW_LOCK, 'w') as held:
         up.fcntl.flock(held, up.fcntl.LOCK_EX)
@@ -1599,9 +1627,23 @@ check('svc-4-18: the line\'s states, as driver() gives them', len(STATES), 8)
 check('... each with its words on the page', sorted(STATES - keys_of('DRIVER')), [])
 check('... and none on the page that the line never has', sorted(keys_of('DRIVER') - STATES), [])
 with open(os.path.join(HERE, '..', 'install', 'kernel-follow.sh'), encoding='utf-8') as handle:
-    WORDS = set(re.findall(r'^\s*record (\w+) ', handle.read(), re.M))
+    FOLLOW = handle.read()
+WORDS = set(re.findall(r'^\s*record (\w+) ', FOLLOW, re.M))
 check('... the words the follower records', sorted(WORDS), ['built', 'failed', 'ok', 'skipped'])
 check('... each said in the page\'s language', sorted(WORDS - keys_of('FOLLOWER')), [])
+# a module put in place is recorded built whether the follower took it from the module library or built it
+# here, with where it came from beside it; the page says the first as taken, never as rebuilt (2026-12-22)
+PUT_IN = re.findall(r'^\s*record built "([^"]*)" (\S+)$', FOLLOW, re.M)
+check('... the follower\'s two runs that put a module in place, each with where it came from',
+      sorted(source for _, source in PUT_IN), ['here', 'library'])
+check('... the library\'s is the one its message names prebuilt, which update.py reads in an older record',
+      [source for message, source in PUT_IN if 'prebuilt' in message], ['library'])
+check('... and the page says it as taken, not as FOLLOWER\'s rebuilt',
+      bool(re.search(r"const took = last\.result === 'built' && d\.built_from === 'library';\s*"
+                     r"\$follower\.append\(document\.createTextNode\(\(took \? TOOK :", VOLT)), True)
+check('... and after a later run, as installed from the library, not as built',
+      bool(re.search(r"d\.built_from === 'library' \?\s*\"\{\{ lang\._\('last installed from the library'\) \}\}\" : "
+                     r"\"\{\{ lang\._\('last built'\) \}\}\"", VOLT)), True)
 
 for path in (STATE, WORK, KEYS, DRV):
     shutil.rmtree(path, ignore_errors=True)

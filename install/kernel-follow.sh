@@ -827,12 +827,16 @@ kernel_staged() {
 # shows this follower's module beside its own: both read this record of the last whole run - not DRY=1,
 # not PINONLY=1 - written as os-kernelfollow records each of its own modules. One KEY=value a line: the
 # module followed; one word for what was found or done - ok (it matches the kernel to follow), built
-# (rebuilt and installed for it), failed (not, for the reason in message) or skipped (not installed); the
-# line that says why; the kernel followed; when, in seconds since the epoch; and built_at, when this
-# follower last built and installed the module, carried from one record to the next while that module is
-# installed. Until 2026-11-17 a run left its lines in the log and the build's own log alone, and nothing
-# said when the module was built. Written beside and moved into place, and never a reason for a run to
-# stop.
+# (installed for it: rebuilt here, or taken from the module library), failed (not, for the reason in
+# message) or skipped (not installed); the line that says why; the kernel followed; when, in seconds since
+# the epoch; built_at, when this follower last installed a module it built or took; and built_from, where
+# that module came from - library (the signed prebuilt module of the module library) or here (built on
+# this appliance) - both carried from one record to the next while that module is installed. Until
+# 2026-11-17 a run left its lines in the log and the build's own log alone, and nothing said when the
+# module was built. Until 2026-12-22 only a built run's message told a module taken from the library from
+# one built here, and the record of a later run did not tell it at all, so XGS: Updates said "rebuilt" and
+# "last built" of a module taken from the library. Written beside and moved into place, and never a reason
+# for a run to stop.
 : ${RESULT:=/var/db/os-xgs-npu/kernel-follow.result}
 recorded() {
 	/usr/bin/sed -n "s/^$1=//p" "${RESULT}" 2>/dev/null | /usr/bin/tail -1
@@ -840,15 +844,23 @@ recorded() {
 record() {
 	[ "${DRY}" = "1" ] && return 0
 	rec_at=$(/bin/date +%s)
-	rec_built=
+	rec_built='' rec_from=''
 	if [ "$1" = built ]; then
-		rec_built=${rec_at}
+		rec_built=${rec_at} rec_from=$3
 	elif [ -f "${MODULE}" ] && [ "$(recorded module)" = "${MODULE}" ]; then
-		rec_built=$(recorded built_at)
+		rec_built=$(recorded built_at) rec_from=$(recorded built_from)
+		# a record written before built_from was: the message of the run that installed the module tells
+		# where it came from, as update.py's built_from() reads it
+		if [ -z "${rec_from}" ] && [ "$(recorded result)" = built ]; then
+			case "$(recorded message)" in
+			*prebuilt*) rec_from=library ;;
+			*) rec_from=here ;;
+			esac
+		fi
 	fi
 	{ /bin/mkdir -p "${RESULT%/*}" &&
-	    printf 'module=%s\nresult=%s\nmessage=%s\ntarget=%s\nat=%s\nbuilt_at=%s\n' "${MODULE}" "$1" "$2" \
-	        "${TARGET}" "${rec_at}" "${rec_built}" > "${RESULT}.new" &&
+	    printf 'module=%s\nresult=%s\nmessage=%s\ntarget=%s\nat=%s\nbuilt_at=%s\nbuilt_from=%s\n' "${MODULE}" \
+	        "$1" "$2" "${TARGET}" "${rec_at}" "${rec_built}" "${rec_from}" > "${RESULT}.new" &&
 	    /bin/mv "${RESULT}.new" "${RESULT}"; } 2>/dev/null
 	return 0
 }
@@ -1410,9 +1422,9 @@ fi
 log "installed ${MODULE}, stamped for the kernel the next boot will use"
 log "the front ports will come up on that boot without anything else being done"
 if [ "${PBDRV}" = 1 ]; then
-	record built "took the signed prebuilt module for the kernel to follow"
+	record built "took the signed prebuilt module for the kernel to follow" library
 else
-	record built "rebuilt for the kernel to follow"
+	record built "rebuilt for the kernel to follow" here
 fi
 
 # And if an earlier failure had sent the next boot to kernel.old, it no longer has to - with the kernel
