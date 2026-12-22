@@ -597,5 +597,88 @@ class TheRecoveryLockProbed(unittest.TestCase):
         self.assertEqual(done.stdout, '')
 
 
+class TheLogTagFollowsTheDriver(unittest.TestCase):
+    """fastpath.py's lines are tagged with the driver whose heartbeat it reads: npuep on the ARMADA
+    family (the XGS 136), octep on the OCTEON TX one (the XGS 3300). Until 2026-12-22 they were octep on
+    both. A stop is taken through check() as on an appliance, the recovery failing and the appliance
+    restarted for it; sysctl, logger, the reporter, the recovery and the reboot are stand-ins, and
+    nothing is run on this host."""
+
+    NAMES = ('check_lock', 'recovering', 'sysctl', 'setting', 'load_state', 'save_state', 'boot_time',
+             'run_recover', 'subprocess', 'TAG')
+
+    def setUp(self):
+        import tempfile
+        self.real = {name: getattr(fastpath, name) for name in self.NAMES}
+        self.lock = tempfile.NamedTemporaryFile(delete=False)
+        self.state, self.logged, self.driver = {}, [], None
+        test = self
+
+        class Sub:
+            DEVNULL = subprocess.DEVNULL
+            SubprocessError = subprocess.SubprocessError
+
+            @staticmethod
+            def run(args, **kw):
+                if os.path.basename(args[0]) == 'logger':
+                    test.logged.append((args[args.index('-t') + 1], args[-1]))
+                return subprocess.CompletedProcess(args, 0, b'', b'')
+
+            @staticmethod
+            def Popen(args, **kw):
+                test.logged.append(('started', os.path.basename(args[0])))
+
+        def sysctl(name):
+            """The driver's heartbeat taken as stopped and its coprocessor as gone, and nothing once the
+            recovery has left the driver unloaded."""
+            if test.driver is None or not name.startswith('dev.%s.0.' % test.driver):
+                return None
+            if name.endswith('.state'):
+                return 'dead'
+            return '40000' if name.endswith('.since_answer_ms') else '1'
+
+        def recover(seconds=None):
+            test.driver = None
+            return ['the driver did not come back'], False
+
+        def save(kept):
+            self.state.clear()
+            self.state.update(kept)
+        fastpath.check_lock = lambda: os.open(self.lock.name, os.O_RDWR)
+        fastpath.recovering = lambda: False
+        fastpath.sysctl = sysctl
+        fastpath.setting = lambda: 1
+        fastpath.load_state = lambda: dict(self.state)
+        fastpath.save_state = save
+        fastpath.boot_time = lambda: 1000
+        fastpath.run_recover = recover
+        fastpath.subprocess = Sub
+
+    def tearDown(self):
+        for name, value in self.real.items():
+            setattr(fastpath, name, value)
+        self.lock.close()
+        os.unlink(self.lock.name)
+
+    def stop_on(self, driver):
+        self.driver = driver
+        fastpath.check()
+        # taken up again, what the recovery said, and the restart once it did not bring the driver back
+        self.assertEqual(self.logged[-1], ('started', 'rc.reboot'))
+        lines = self.logged[:-1]
+        self.assertEqual(len(lines), 3, lines)
+        self.assertIn('taking it up again in place', lines[0][1])
+        self.assertEqual(lines[1][1], 'recover: the driver did not come back')
+        self.assertIn('restarting the appliance', lines[2][1])
+        return [tag for tag, _ in lines]
+
+    def test_the_armada_family_logs_as_npuep(self):
+        self.assertEqual(self.stop_on('npuep'), ['npuep', 'npuep', 'npuep'])
+
+    def test_the_octeon_tx_family_logs_as_octep(self):
+        fastpath.TAG = 'npuep'		# whatever it was before, the heartbeat read names it
+        self.assertEqual(self.stop_on('octep'), ['octep', 'octep', 'octep'])
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)

@@ -73,9 +73,12 @@ RECOVERIES_PER_DAY = 6
 # the boots before in its future, and a bound on such ages, or such times set to now, would let each
 # boot forget them and restart again (the review's F14; a boot itself is told apart by boot_time).
 DAY = 86400
-# The driver's own tag, so the log shows it beside the driver's lines; a warning, not an error: the
-# report is reporter.py's own kind, and an error line would make a second, generic one (measured
-# 2026-10-22, the first restart test queued a log-error report of this line).
+# The driver's own tag, so the log shows it beside the driver's lines: the driver whose heartbeat is
+# read, octep on the OCTEON TX family and npuep on the ARMADA one, as heartbeat() finds it. Until
+# 2026-12-22 it was octep on every appliance, and the XGS 136's lines stood under the other family's
+# driver. A warning, not an error: the report is reporter.py's own kind, and an error line would make a
+# second, generic one (measured 2026-10-22, the first restart test queued a log-error report of this
+# line).
 TAG = 'octep'
 REPORTER = '/usr/local/opnsense/scripts/xgs/reporter.py'
 REBOOT = '/usr/local/etc/rc.reboot'
@@ -107,11 +110,15 @@ def sysctl(name):
 
 def heartbeat():
     """The heartbeat's state as the driver keeps it, or None on a host without one; with 'gone',
-    whether the driver has taken its coprocessor as gone."""
+    whether the driver has taken its coprocessor as gone. The driver found is the log's TAG from then
+    on: a look that finds none, as after a recovery that did not bring the driver back, keeps the one
+    found before."""
+    global TAG
     for node in NODES:
         state = sysctl(node + '.state')
         if state is None:
             continue
+        TAG = node.split('.')[1]
         hb = {'node': node, 'state': state}
         for key in ('on', 'since_answer_ms', 'sent', 'answered', 'deaths', 'revivals', 'rtt_us', 'gone_ms'):
             v = sysctl('%s.%s' % (node, key))
