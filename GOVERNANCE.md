@@ -23,7 +23,8 @@ in public:
   then the merge. Questions, and what ran, go on the pull request.
 - **A release** is made when [RELEASING.md](RELEASING.md) says: a fix as soon as it is merged and
   checked on the appliance it was broken on, improvements gathered. What each release carries is in
-  [CHANGELOG.md](CHANGELOG.md). Leaving alpha - `1.0.0` - is the developer's decision alone.
+  [CHANGELOG.md](CHANGELOG.md). Leaving alpha - `1.0.0` - goes in stages, beta and then stable, as
+  [RELEASING.md](RELEASING.md#the-number) says.
 - **What is supported** is the newest release and `main`, with no backports ([SECURITY.md](SECURITY.md#what-is-supported)).
 - **A vulnerability** is reported privately, and its fix prepared before anything is public, as
   [SECURITY.md](SECURITY.md) says; the fix is named in the changelog of the release that carries it.
