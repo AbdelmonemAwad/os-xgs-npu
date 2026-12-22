@@ -197,7 +197,7 @@
 | 172 | [IPsec associations on vendor version 23's coprocessor software: refused, then taken, 2026-10-25](measurements/sa23-2026-10-25.md) | | | 2026-10-25 | 2027-04-23 |
 | 173 | [A rule's tag kept out of hardware, router advertisements from listed senders only, a certificate import page and five more additions, each run as a save runs it, 2026-11-15](measurements/settings-batch-2026-11-15.md) | | | 2026-11-15 | 2027-05-14 |
 | 174 | [The coprocessor's vendor version found by the drivers, 2026-10-25](measurements/sfos-versions-2026-10-25.md) | | | 2026-10-25 | 2027-04-23 |
-| 175 | [Fibre modules in the XGS 136's cages: a loop at 1 Gbit/s, and a BiDi module, 2026-12-08](measurements/sfp-fibre-136-2026-12-08.md) | | | 2026-12-16 | 2027-06-14 |
+| 175 | [Fibre modules in the XGS 136's cages: a loop at 1 Gbit/s, and a BiDi module, 2026-12-08](measurements/sfp-fibre-136-2026-12-08.md) | | | 2026-12-22 | 2027-06-20 |
 | 176 | [The Traffic Shaper and a connection in hardware, measured, 2026-10-20](measurements/shaper-3300-2026-10-20.md) | | | 2026-10-20 | 2027-04-18 |
 | 177 | [The plugins' signed releases, run on the first XGS 3300, 2026-11-07](measurements/signed-plugin-releases-2026-11-07.md) | | | 2026-11-07 | 2027-05-06 |
 | 178 | [Signed releases, run on the first XGS 3300, 2026-11-07](measurements/signed-releases-2026-11-07.md) | | | 2026-11-07 | 2027-05-06 |

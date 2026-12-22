@@ -470,6 +470,10 @@ it transmits out of each port in turn and records which port hears it.
   npup13    - nothing -       SFP cage, no fibre to hand
 ```
 
+(F1 and F2 since: on 2026-12-08 an owner's XGS 136 joined them to each other with a fibre loop of
+two 10GBASE-LR modules, linked at 1 Gbit/s, and traffic passed both ways with no frame lost -
+[measured](../measurements/sfp-fibre-136-2026-12-08.md).)
+
 Every pair symmetric, both tag families, and **the sending port's own counter never moved** — so
 the coprocessor's switch does not forward between front ports behind the host's back. That last
 one is not a detail: if it did, traffic would pass between two ports without `pf` ever seeing it.
