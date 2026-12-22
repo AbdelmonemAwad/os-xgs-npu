@@ -8,7 +8,11 @@ the first XGS 3300 were offered the release as usual. The second XGS 3300 at fir
 reason this page shows. Each update, from **Update** to done, took 16 or 17 seconds; the driver was
 built on the appliance itself. Since 0.2.0-alpha.3 it is taken first from the project's signed
 library of prebuilt modules, when the library holds one for the kernel and the driver's sources,
-and built on the appliance otherwise.
+and built on the appliance otherwise. Since [1417](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1417), an update
+started in the first minutes after a release is published, before the library holds that release's
+module, waits instead: it installs nothing, the page says so, and an update a few minutes later takes
+the module. The appliance's own updater makes that check, so it holds from the update after the one
+that installs it.
 
 The page does for this plugin what OPNsense's own **System: Firmware** does for OPNsense, which does not
 list the plugin. Nothing on it reboots by itself.
