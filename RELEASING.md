@@ -54,7 +54,15 @@ part of the work is done, and the number stays alpha until those three say it ca
    since the last tag say into a section of its own, dated today, under the right headings. Read it,
    and correct a line that says less than the change did. Below what it wrote, it names each line a
    later change of the same release may have made untrue - one that says it fixes the same issue, or
-   names it - so that line is read against that change.
+   names it - so that line is read against that change. Above its headings the section says what an
+   owner meets in taking the release, and every release's section says that an appliance on
+   0.1.0-alpha.14 or earlier takes it once with the updater from before, which checks no signature,
+   and that the updater it installs takes only signed releases from then on
+   ([docs/guide/updating.md](docs/guide/updating.md)). The updater from before takes no update lock,
+   so that one update leaves none held: the lock devd and cron kept after one update
+   ([#1112](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1112)) was handed on by the updater of a
+   build of 2026-11-06 with [#1056](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1056) and
+   without [#1102](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1102), which no release carries.
 3. Open a pull request titled `Release 0.1.0-alpha.1.1` with `CHANGELOG.md` and nothing else.
 4. Merge it once its checks pass - `dependencies` among them, which on this pull request reads the
    repository's Dependabot alerts and fails while one holds the release back. On that push the
@@ -184,8 +192,9 @@ A fault found once is given a check that would have caught it, where it can be c
 - **In every build of a driver:** every warning is fatal, and what may refuse to free memory a receive
   servicer still uses - octep's stop, its quiesce, its removal of the interfaces - carries
   `__result_use_check`, so a caller that drops the refusal does not build.
-- **On the lab, first on the old XGS 3300, before a release that changes a driver:**
-  `sh install/verify.sh` on each family, and after any change to octep's stop or detach,
+- **On the lab, before a release that changes a driver - first on the second XGS 3300 (vendor version
+  22), then on the XGS 136 (vendor version 21):** `sh install/verify.sh` on each family, and after any
+  change to octep's stop or detach,
   `sh contrib/octep/test-detach-refusal.sh`, which holds a ring the way a stuck servicer would and
   checks that everything that would free under it refuses, then `sh contrib/octep/test-stop-writes.sh`
   with frames arriving at a front port, which stops the datapath and checks that the coprocessor writes
@@ -193,7 +202,8 @@ A fault found once is given a check that would have caught it, where it can be c
   After any change to npuep's module event handler, its IPsec interposition or reload.sh, on the lab
   XGS 136 with a tunnel up through a front port, `sh contrib/npuep/test-unload-refusal.sh`, which asks
   kldunload and reload.sh to take the driver away and checks that both refuse and change nothing
-  (issue 1230).
+  (issue 1230). The first XGS 3300 (vendor version 23) is on the vendor's system and out of these
+  tests.
 - **In every pull request, too:** `tools/test-unload-guard.py` holds npuep and octep to a module event
   handler that refuses kldunload once an IPsec association's transform points into the module, and
   npuep's reload.sh to asking before it unloads anything (pull request 830, issue 1230).

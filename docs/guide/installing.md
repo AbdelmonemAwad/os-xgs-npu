@@ -352,6 +352,11 @@ an XGS 3300 (with a 4x10G module: fifteen ports in the bridge) and on an XGS 136
 each assigned itself, handed out addresses on its LAN and its MGMT, and reached the internet through
 its WAN.
 
+OPNsense 26.7.11 left a port assigned alone - enabled, with no address, in no bridge and with no other
+role - administratively down: on the second XGS 3300, port `A1`, assigned so with no cable in it, was up
+before the update to 26.7.11 on 2026-12-08 and down after it, while every bridge member and every port
+with an address came up. Such a port with a cable in it was not checked.
+
 > [!CAUTION]
 > **Keep MGMT apart from the coprocessor's ports, always.** MGMT is the host's own port, wired to
 > the host's CPU; every front port and cage belongs to the coprocessor and reaches the host only

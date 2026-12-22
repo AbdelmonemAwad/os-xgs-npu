@@ -496,7 +496,7 @@ and how often, and its EDAC counts since 2026-10-25
 And since 2026-10-27 the host looks after the feeder from every boot: every 20 s it asks the
 coprocessor whether its feeder runs, and puts it right when it has stopped, before the watchdog
 resets the coprocessor (`src/etc/rc.syshook.d/start/69-xgs-feeder`;
-`src/opnsense/scripts/xgs/feeder.py:14-32`; `install/install.sh:658-668`).
+`src/opnsense/scripts/xgs/feeder.py:14-33`; `install/install.sh:658-668`).
 
 ## The vendor's stack and board package
 
