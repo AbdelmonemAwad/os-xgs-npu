@@ -1148,6 +1148,13 @@ jobs:
       - name: What the documents point at still exists
         run: python3 tools/check-doc-references.py .
 
+      # A citation passed while any name on its line was within three lines of where it pointed, so one
+      # whose name was on the line before, or whose line also said `octep`, passed wherever it pointed
+      # (#1415). The check on a made-up tree: each such citation fails, and passes where it points at its
+      # name. tools/test-check-doc-references.py.
+      - name: The citation check's own faults, planted
+        run: python3 tools/test-check-doc-references.py
+
       # Every document here is reachable from README.md or DESIGN.md, and a link that points at
       # a file that was renamed is the usual way a set of notes rots. Images and diagrams are
       # links too: the pages were moved into folders on 2026-10-11 and this is what said the

@@ -37,6 +37,10 @@ by hand and one of which was done wrong:
     `#define OCTEP_RPC_CMD_FW_STATE_REV_SET` - which a mention in a comment would otherwise win;
   - the symbol is a sysctl leaf - `fw_rev` - defined by its quoted name in a SYSCTL_ADD line.
 
+The checker names what it held each citation to, the name just before it or the code it quotes
+(#1415). Where the file has that, it is the one followed, and the other names of the line are tried
+only when it does not. A quoted passage that has drifted is said and left alone.
+
 WHAT IT STILL WILL NOT DO. It prefers a definition over a mention and will not move a citation onto
 a mention when a definition exists anywhere in the file. When two definitions are equally near, or
 when no definition is found and the mentions are many, it says so and stops. It rewrites the number
@@ -54,6 +58,8 @@ COMPLAINT = re.compile(
     r"^doc reference: (?P<doc>[^:]+):(?P<docline>\d+) cites (?P<src>[^:]+):(?P<srcline>\d+) "
     r"for `(?P<sym>[^`]+)`"
 )
+# A quoted passage that has drifted: said, and left for a person to move.
+PASSAGE = re.compile(r"^doc reference: (?P<where>.+ cites \S+) for the passage ")
 TICKED = re.compile(r"`([^`]{2,60})`")
 
 
@@ -130,6 +136,11 @@ def main():
     for line in out.splitlines():
         m = COMPLAINT.match(line)
         if m is None:
+            p = PASSAGE.match(line)
+            if p is not None:
+                print("%s for a quoted passage, which this does not move, leaving it alone"
+                      % p["where"])
+                stuck += 1
             continue
         src = ROOT / m["src"]
         if not src.is_file():
@@ -142,6 +153,20 @@ def main():
         if doc not in doc_cache:
             doc_cache[doc] = doc.read_text(encoding="utf-8").split("\n")
         docline, old = int(m["docline"]), int(m["srcline"])
+        # The checker names what it held the citation to - the name just before it, or the code
+        # it quotes (#1415) - and that, when the file has it, is the one to follow; the names of
+        # the line are for the complaint whose name the file does not have as it is written.
+        reported = m["sym"][:-2] if m["sym"].endswith("()") else m["sym"]
+        if definitions(src_cache[src], reported):
+            pick, why = choose(src_cache[src], [reported], old)
+            if pick is None:
+                print("%s:%d cites %s:%d for `%s`: %s, leaving it alone"
+                      % (m["doc"], docline, m["src"], old, m["sym"], why))
+                stuck += 1
+                continue
+            new, sym = pick
+            edits.setdefault(doc, []).append((docline, m["src"], old, new, sym))
+            continue
         syms = symbols_on(doc_cache[doc], docline) or [m["sym"]]
         # "command 3 is `LIF_ADD_UPDATE` and command 5 is `PPORT_UPDATE` (`h:1265`, `h:1266`)":
         # as many citations as symbols on the line means the k-th cites the k-th, and distance
