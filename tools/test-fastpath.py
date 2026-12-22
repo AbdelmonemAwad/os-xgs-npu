@@ -599,10 +599,9 @@ class TheRecoveryLockProbed(unittest.TestCase):
 
 class TheLogTagFollowsTheDriver(unittest.TestCase):
     """fastpath.py's lines are tagged with the driver whose heartbeat it reads: npuep on the ARMADA
-    family (the XGS 136), octep on the OCTEON TX one (the XGS 3300). Until 2026-12-22 they were octep on
-    both. A stop is taken through check() as on an appliance, the recovery failing and the appliance
-    restarted for it; sysctl, logger, the reporter, the recovery and the reboot are stand-ins, and
-    nothing is run on this host."""
+    family (the XGS 136), octep on the OCTEON TX one (the XGS 3300). A stop is taken through check()
+    as on an appliance, the recovery failing and the appliance restarted for it; sysctl, logger, the
+    reporter, the recovery and the reboot are stand-ins, and nothing is run on this host."""
 
     NAMES = ('check_lock', 'recovering', 'sysctl', 'setting', 'load_state', 'save_state', 'boot_time',
              'run_recover', 'subprocess', 'TAG')

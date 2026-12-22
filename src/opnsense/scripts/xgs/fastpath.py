@@ -74,11 +74,10 @@ RECOVERIES_PER_DAY = 6
 # boot forget them and restart again (the review's F14; a boot itself is told apart by boot_time).
 DAY = 86400
 # The driver's own tag, so the log shows it beside the driver's lines: the driver whose heartbeat is
-# read, octep on the OCTEON TX family and npuep on the ARMADA one, as heartbeat() finds it. Until
-# 2026-12-22 it was octep on every appliance, and the XGS 136's lines stood under the other family's
-# driver. A warning, not an error: the report is reporter.py's own kind, and an error line would make a
-# second, generic one (measured 2026-10-22, the first restart test queued a log-error report of this
-# line).
+# read, octep on the OCTEON TX family and npuep on the ARMADA one, as heartbeat() finds it; octep
+# until a heartbeat is found. A warning, not an error: the report is reporter.py's own kind, and an
+# error line would make a second, generic one (measured 2026-10-22, the first restart test queued a
+# log-error report of this line).
 TAG = 'octep'
 REPORTER = '/usr/local/opnsense/scripts/xgs/reporter.py'
 REBOOT = '/usr/local/etc/rc.reboot'
