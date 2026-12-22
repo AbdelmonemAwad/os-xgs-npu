@@ -173,7 +173,7 @@ Three cases, all of which this hook will meet in normal operation:
 
 ## E. The real problem is not the hook. It is the write gate.
 
-`FW_STATE_REV_SET` is command 0, at `#define OCTEP_RPC_CMD_FW_STATE_REV_SET` (`contrib/octep/octep.h:2767`), a two-byte request carrying the
+`FW_STATE_REV_SET` is command 0, at `#define OCTEP_RPC_CMD_FW_STATE_REV_SET` (`contrib/octep/octep.h:2768`), a two-byte request carrying the
 revision at `le16enc(p + 0, (uint16_t)sc->rpc_fw_rev)` (`contrib/octep/octep_rpc.c:674`). The
 driver's own comment says what it does: *"it calls mflow_fpop_invalidate_issue over the whole
 table. Bumping this revision THROWS AWAY every offloaded flow, which is exactly what a ruleset

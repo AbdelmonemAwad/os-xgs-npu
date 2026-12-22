@@ -455,7 +455,7 @@ This is settled in this repository already, and it contradicts #211's own body, 
 that issue corrects. `conn_fpop_flow_create` writes the *connection* into its slot and then calls
 `mflow_fpop_prog_both`, so **even the command named `FLOW_CREATE_FP` does not create a flow**
 (`docs/families/octeon-tx-crypto-path.md:586`). The division is absolute: the fast path creates
-flows, the host programs them (`:588`).
+flows, the host programs them (`:589`).
 
 So "issue `FLOW_CREATE_FP` when `pf` inserts a state" cannot mean what it says. At insert time the
 flow does not exist, and the programming half of the command is a silent no-op against an entry that
