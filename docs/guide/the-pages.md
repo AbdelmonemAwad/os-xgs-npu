@@ -442,7 +442,7 @@ This appliance follows releases, and is up to date with the newest.
 the next boot takes - one an update of OPNsense has staged and not applied yet, or the one in
 `/boot/kernel`. Under it, the kernel the module is built for, the kernel the next boot takes, and the
 kernel follower's last run: what it found or did, when, why where it failed, and when it last built the
-module. It is read from the follower's own files (`install/kernel-follow.sh` records each whole run
+module or took it from the library. It is read from the follower's own files (`install/kernel-follow.sh` records each whole run
 since that day), so it needs no other plugin. Where the follower has sent the next boot to
 `/boot/kernel.old`, the row judges the module against the kernel that boot takes there - with an update
 staged, the one in `/boot/kernel` now, which applying the update moves there: built for it, one kernel
@@ -468,9 +468,11 @@ the boot what came of it.
 Since 0.2.0-alpha.3 the follower first takes the module of the new kernel from the project's signed
 library of prebuilt modules, and only when the library's signature, the archive's size and SHA-256,
 its members and the digest of the driver sources installed on the appliance all check; otherwise it
-builds the module as before. The row says where the module came from: the signed prebuilt module from
-the library, or a build on the appliance. A boot whose new kernel refuses the module - after a power
-cut or a sudden restart, when no stop hook ran - sends the next boot to `/boot/kernel.old` and restarts
+builds the module as before. The row says where the module came from. After the run that installed it:
+"took the signed prebuilt module from the library", or "rebuilt on this appliance"; after a later run,
+"last installed from the library", or "last built", with the time. Until 2026-12-22 a module taken from
+the library read "rebuilt" there, and "last built". A boot whose new kernel refuses the module - after a
+power cut or a sudden restart, when no stop hook ran - sends the next boot to `/boot/kernel.old` and restarts
 once, and the row shows it as above.
 
 Step by step, each step photographed on the three appliances: [Updating an appliance](updating.md).

@@ -152,14 +152,16 @@
             unread: ['text-warning', "{{ lang._('The kernel the next boot takes could not be read.') }}"],
             none: ['text-muted', "{{ lang._('No driver module is installed.') }}"]
         };
-        /* What the follower's last run found or did, as it records it: one English word, said here in the
-           page's language. */
+        /* What the follower's last run found or did, by the one English word it records, said here in the
+           page's language. It records built of a module it took from the module library as well, and that
+           one is said as it happened (TOOK), not as rebuilt (update.py, built_from). */
         const FOLLOWER = {
             ok: "{{ lang._('matches') }}",
-            built: "{{ lang._('rebuilt') }}",
+            built: "{{ lang._('rebuilt on this appliance') }}",
             failed: "{{ lang._('failed') }}",
             skipped: "{{ lang._('skipped') }}"
         };
+        const TOOK = "{{ lang._('took the signed prebuilt module from the library') }}";
         /* What each plugin of the Plugins tab is, as scripts/xgs/plugins.py names it in English, said here in
            the page's language; a plugin this page does not know yet keeps plugins.py's words. The two are
            held to family.json by tools/check-family.py. */
@@ -227,7 +229,8 @@
             if (d.following) {
                 $follower.append(document.createTextNode("{{ lang._('running now') }}"));
             } else if (last.result) {
-                $follower.append(document.createTextNode((FOLLOWER[last.result] || last.result) +
+                const took = last.result === 'built' && d.built_from === 'library';
+                $follower.append(document.createTextNode((took ? TOOK : (FOLLOWER[last.result] || last.result)) +
                     (last.at ? ', ' + whenAt(last.at) : '')));
                 if (last.target && d.next && last.target !== d.next) {
                     $follower.append(document.createTextNode(' (' + "{{ lang._('for another kernel') }}" + ')'));
@@ -236,17 +239,15 @@
                 if (last.result === 'failed' && last.message) {
                     $follower.append(document.createTextNode(' - ' + plain(last.message)));
                 }
-                /* where the module came from: the library's signed build for this kernel, or a build here */
-                if (last.result === 'built') {
-                    $follower.append(document.createTextNode(' - ' + (String(last.message || '').indexOf('prebuilt') !== -1 ?
-                        "{{ lang._('the signed prebuilt module from the library') }}" :
-                        "{{ lang._('built on this appliance') }}")));
-                }
             } else {
                 $follower.append(document.createTextNode("{{ lang._('no run recorded yet') }}"));
             }
+            /* when the module in place was put there, after a run that did not: taken from the library, or
+               built here */
             if (d.built_at && last.result !== 'built') {
-                $follower.append(document.createTextNode(' \u00b7 ' + "{{ lang._('last built') }}" + ' ' + whenAt(d.built_at)));
+                $follower.append(document.createTextNode(' \u00b7 ' + (d.built_from === 'library' ?
+                    "{{ lang._('last installed from the library') }}" : "{{ lang._('last built') }}") +
+                    ' ' + whenAt(d.built_at)));
             }
             $cell.append($kernels).append($follower);
         }

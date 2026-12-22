@@ -1189,6 +1189,19 @@ def number(text):
     return int(text) if (text or '').isdigit() else None
 
 
+def built_from(record):
+    """Where the module the follower last installed came from, by its record: 'library' or 'here', as
+    install/kernel-follow.sh records it since 2026-12-22 (built_from). A record written before has no such
+    line, and there the message of a run that installed one tells it - the follower says "took the signed
+    prebuilt module" of one it took from the library - and the record of any other run nothing (None)."""
+    said = record.get('built_from')
+    if said in ('library', 'here'):
+        return said
+    if record.get('result') == 'built':
+        return 'library' if 'prebuilt' in (record.get('message') or '') else 'here'
+    return None
+
+
 def fallen_back():
     """Whether the follower has sent the next boot to /boot/kernel.old: its mark, and nextboot's setting
     still naming kernel.old - not one the loader has spent, its first line rewritten to
@@ -1205,9 +1218,11 @@ def driver():
     the next boot takes as the follower reads it (next, and where it was read: 'staged' or 'boot'), the
     kernel running, whether a run of the follower holds its lock now (following), whether the follower
     has sent the next boot to /boot/kernel.old (fallback) and then the kernel that boot takes there
-    (kernel_old), what its last whole run found or did (last: result, message, target, at) and when it
-    last built the module (built_at) - these two only from a record of this module. And state, which the
-    page says in words:
+    (kernel_old), what its last whole run found or did (last: result, message, target, at), when it last
+    installed a module it built or took (built_at) and where that module came from (built_from: 'library',
+    the signed prebuilt module of the module library, or 'here', built on this appliance; None where the
+    record does not tell) - these three only from a record of this module. And state, which the page says
+    in words:
 
         none        no module of this project is installed
         unread      the kernel the next boot takes cannot be read
@@ -1235,7 +1250,7 @@ def driver():
     nxt, where = next_kernel()
     line = {'module': module, 'stamp': None, 'next': nxt, 'where': where, 'running': running_kernel(),
             'following': lock_held(FOLLOW_LOCK), 'fallback': False, 'kernel_old': None, 'last': None,
-            'built_at': None, 'state': 'none'}
+            'built_at': None, 'built_from': None, 'state': 'none'}
     if module is None:
         return line
     stamp = read_text(module + '.kernel').strip() or None
@@ -1244,6 +1259,7 @@ def driver():
         line['last'] = {'result': record.get('result'), 'message': record.get('message'),
                         'target': record.get('target'), 'at': number(record.get('at'))}
         line['built_at'] = number(record.get('built_at'))
+        line['built_from'] = built_from(record)
     boot = nxt
     if fallen_back():
         line['fallback'] = True

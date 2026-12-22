@@ -19,7 +19,8 @@ the module is built for the kernel in /boot. And the mark of a fall-back the fol
 uninstall.sh reads: written once nextboot took it and not for a try that could not arm one, and taken
 away with the fall-back once the module is rebuilt (the review's U12). And since 2026-11-17 what a whole
 run records for XGS: Updates and os-kernelfollow's status: what it found or did, why, and when it last
-built the module, kept through the runs after it. And since the same day a fall-back the follower armed,
+built the module, kept through the runs after it - and since 2026-12-22 where that module came from, the
+module library or a build here, kept with it. And since 2026-11-17 as well a fall-back the follower armed,
 let go by every run that leaves the module built for the kernel the next boot takes - a rebuild for a
 kernel still staged, a run that finds it already built, the fall-back alone at a reboot - and one
 somebody else armed left as it is. logger, sysctl, lockf, tar, pciconf, make and date are
@@ -456,6 +457,11 @@ class Library(StandIns):
         self.assertEqual(self.read('modules/octep.ko'), 'NEW')
         self.assertEqual(self.read('modules/octep.ko.kernel').strip(), KERNEL)
         self.assertEqual(self.read('fetched'), '')
+        # recorded as built, with the library as where it came from: XGS: Updates says it was taken from
+        # there, not rebuilt (2026-12-22)
+        rec = dict(line.split('=', 1) for line in self.read('result').splitlines())
+        self.assertEqual((rec['result'], rec['message'], rec['built_from']),
+                         ('built', 'took the signed prebuilt module for the kernel to follow', 'library'))
 
     def test_nonet_given_keeps_the_library_off_the_network(self):
         done = self.follow(NONET='1')
@@ -847,24 +853,25 @@ class Record(StandIns):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(self.recorded(), {'module': self.path('modules/octep.ko'), 'result': 'built',
                                            'message': 'rebuilt for the kernel to follow', 'target': KERNEL,
-                                           'at': str(self.T), 'built_at': str(self.T)})
+                                           'at': str(self.T), 'built_at': str(self.T), 'built_from': 'here'})
         self.at(self.T + 300)
         done = self.follow()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(self.recorded(), {'module': self.path('modules/octep.ko'), 'result': 'ok',
                                            'message': 'matches the kernel to follow', 'target': KERNEL,
-                                           'at': str(self.T + 300), 'built_at': str(self.T)})
+                                           'at': str(self.T + 300), 'built_at': str(self.T), 'built_from': 'here'})
 
     def test_a_rebuild_that_fails_says_why_and_keeps_the_time_of_the_last_build(self):
         self.module(OLD)
         self.previous(module=self.path('modules/octep.ko'), result='ok', message='matches the kernel to follow',
-                      target=OLD, at=self.T - 600, built_at=self.T - 86400)
+                      target=OLD, at=self.T - 600, built_at=self.T - 86400, built_from='library')
         self.at(self.T)
         done = self.follow(sources=False)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertEqual(self.recorded(), {'module': self.path('modules/octep.ko'), 'result': 'failed',
                                            'message': 'could not get kernel sources for ' + KERNEL,
-                                           'target': KERNEL, 'at': str(self.T), 'built_at': str(self.T - 86400)})
+                                           'target': KERNEL, 'at': str(self.T), 'built_at': str(self.T - 86400),
+                                           'built_from': 'library'})
         # and the rest of the run as it was: the fall-back armed ahead of the fetch, and again once it failed
         self.assertEqual(self.read('nextboot.args').splitlines(), ['-k kernel.old', '-k kernel.old'])
 
@@ -876,17 +883,18 @@ class Record(StandIns):
         done = self.follow()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         rec = self.recorded()
-        self.assertEqual((rec['module'], rec['result'], rec['at'], rec['built_at']),
-                         (self.path('modules/octep.ko'), 'ok', str(self.T), ''))
+        self.assertEqual((rec['module'], rec['result'], rec['at'], rec['built_at'], rec['built_from']),
+                         (self.path('modules/octep.ko'), 'ok', str(self.T), '', ''))
 
     def test_no_module_installed_is_recorded_as_skipped_with_no_build_time(self):
         self.previous(module=self.path('modules/octep.ko'), result='built', message='rebuilt for the kernel to follow',
-                      target=OLD, at=self.T - 600, built_at=self.T - 600)
+                      target=OLD, at=self.T - 600, built_at=self.T - 600, built_from='here')
         self.at(self.T)
         done = self.follow()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         rec = self.recorded()
-        self.assertEqual((rec['result'], rec['message'], rec['built_at']), ('skipped', 'not installed', ''))
+        self.assertEqual((rec['result'], rec['message'], rec['built_at'], rec['built_from']),
+                         ('skipped', 'not installed', '', ''))
 
     def test_a_dry_run_and_the_fall_back_alone_record_nothing(self):
         self.module(KERNEL)
