@@ -13567,15 +13567,33 @@ octep_dp_if_filters(struct octep_softc *sc, struct octep_dp_if *dif)
 	 *
 	 * A port that was never given a LIF index is left alone rather than guessed at.
 	 */
+	/*
+	 * A port that carries a CARP address takes BOTH. CARP answers for its virtual address with a
+	 * MAC of its own, 00:00:5e:00:01 and the vhid (sys/netinet/ip_carp.c), and sets the port
+	 * promiscuous, which opens the port's filter above but not the LIF's, whose own MAC is the
+	 * port's. An owner's XGS 2100 was master and its addresses answered nothing (#1400). Measured
+	 * 2026-12-21 on the second XGS 3300, a CARP address on F1 at run time: in L3 0 of 4 pings to
+	 * it and none reached the host, the port's own address 2 of 2; the LIF set to BOTH by hand,
+	 * 4 of 4 and 2 of 2; back to L3, 0 of 3. ifp->if_carp is read as if_bridge is, and set while
+	 * the port has a vhid (carp_alloc_if). A vhid on a VLAN of the port sets the vlan's if_carp,
+	 * not the port's: that VLAN's own entry takes BOTH instead (octep_vlan_seen_cb).
+	 */
 	if (dif->lif_iface != OCTEP_DP_IF_PORT_AUTO) {
-		want = ((struct ifnet *)dif->ifp)->if_bridge != NULL ?
-		    OCTEP_LIF_FWD_MODE_L2 : OCTEP_LIF_FWD_MODE_L3;
+		struct ifnet *ifn = (struct ifnet *)dif->ifp;
+
+		if (ifn->if_bridge != NULL)
+			want = OCTEP_LIF_FWD_MODE_L2;
+		else if (ifn->if_carp != NULL)
+			want = OCTEP_LIF_FWD_MODE_BOTH;
+		else
+			want = OCTEP_LIF_FWD_MODE_L3;
 		dif->fwd_want = want;
 		if (want != dif->fwd_have) {
 			if (octep_rpc_lif_fwd(sc, dif->lif_iface, 0, (uint32_t)want) == 0) {
 				dif->fwd_have = want;
 				if_printf(dif->ifp, "forwarding mode %s\n",
 				    want == OCTEP_LIF_FWD_MODE_L2 ? "L2, as a bridge member" :
+				    want == OCTEP_LIF_FWD_MODE_BOTH ? "BOTH, as the port of a CARP address" :
 				    "L3, routed");
 			}
 			/*
@@ -13641,9 +13659,10 @@ octep_dp_if_filters(struct octep_softc *sc, struct octep_dp_if *dif)
  * FROM_WIRE_TO_KN_MFLOW_NOT_ACTIVE in place of that counter - and still reached the host tagged.
  *
  * Each pass collects every vlan(4) interface whose parent is a front port, with what its logical
- * interface is made of: the VLAN interface's MAC and MTU, and L3 - a bridge member's VLAN is left
- * without one. A new one is added with the full mask; one that changed is updated. One whose
- * interface went, or joined a bridge, is switched off, not removed - LIF_DELETE (4) removes an entry
+ * interface is made of: the VLAN interface's MAC and MTU, and L3, or BOTH while the VLAN carries a
+ * CARP address - a bridge member's VLAN is left without one. A new one is added with the full mask;
+ * one that changed is updated. One whose interface went, or joined a bridge, is switched off, not
+ * removed - LIF_DELETE (4) removes an entry
  * (measured on the XGS 136, docs/measurements/lif-delete-2026-10-24.md), but what a removed entry
  * does with its frames is not measured -
  * by offload_disabled, which hands its frames to the host as before it was made. Not by
@@ -13691,7 +13710,16 @@ octep_vlan_seen_cb(if_t ifp, void *arg)
 	w->vlan = vtag;
 	w->mtu = (uint16_t)if_getmtu(ifp);
 	memcpy(w->mac, if_getlladdr(ifp), ETHER_ADDR_LEN);
-	w->fwd = OCTEP_LIF_FWD_MODE_L3;
+	/*
+	 * BOTH while the VLAN carries a CARP address, for the reason its port does (octep_dp_if_filters):
+	 * the frames for the virtual address carry CARP's own MAC, and a tagged frame is decided by its
+	 * VLAN's entry, not the port's. A vhid set on a vlan(4) sets that vlan's if_carp and never its
+	 * port's: carp_alloc() takes the interface it was asked on as sc_carpdev (sys/netinet/ip_carp.c).
+	 * Read each pass, so the entry goes back to L3 at the next pass after the last vhid goes
+	 * (carp_free_if clears if_carp).
+	 */
+	w->fwd = ((struct ifnet *)ifp)->if_carp != NULL ?
+	    OCTEP_LIF_FWD_MODE_BOTH : OCTEP_LIF_FWD_MODE_L3;
 	return (0);
 }
 
@@ -13761,7 +13789,8 @@ octep_dp_vlan_lifs(struct octep_softc *sc)
 				sc->dp_vlan_lif_repaired++;
 			if_printf(sc->dp_if[w->dif].ifp, "VLAN %u: logical interface %s, mtu %u, %s\n",
 			    w->vlan, o == NULL ? "made" : "made again - the fast path had lost it",
-			    w->mtu, w->fwd == OCTEP_LIF_FWD_MODE_L2 ? "L2" : "L3");
+			    w->mtu, w->fwd == OCTEP_LIF_FWD_MODE_L2 ? "L2" :
+			    w->fwd == OCTEP_LIF_FWD_MODE_BOTH ? "BOTH, a CARP address on it" : "L3");
 		} else if (err == 0 && rc == 1) {
 			/*
 			 * It is there. New to this table, or changed: set it as it should be, switched
@@ -13779,8 +13808,9 @@ octep_dp_vlan_lifs(struct octep_softc *sc)
 				}
 				if (o == NULL)
 					sc->dp_vlan_lif_added++;
-				if_printf(sc->dp_if[w->dif].ifp, "VLAN %u: logical interface %s, mtu %u\n",
-				    w->vlan, o == NULL ? "there already, switched on" : "changed", w->mtu);
+				if_printf(sc->dp_if[w->dif].ifp, "VLAN %u: logical interface %s, mtu %u, %s\n",
+				    w->vlan, o == NULL ? "there already, switched on" : "changed", w->mtu,
+				    w->fwd == OCTEP_LIF_FWD_MODE_BOTH ? "BOTH, a CARP address on it" : "L3");
 			}
 		} else {
 			sc->dp_vlan_lif_failed++;
@@ -13820,7 +13850,8 @@ octep_sysctl_dp_vlan_lif_table(SYSCTL_HANDLER_ARGS)
 		sbuf_printf(sb, "%s vlan %u  logical interface 0x%05x  mtu %u  %s\n",
 		    sc->dp_if[v[i].dif].ifp != NULL ? if_name(sc->dp_if[v[i].dif].ifp) : "?",
 		    v[i].vlan, (sc->dp_if[v[i].dif].lif_iface << 12) | v[i].vlan, v[i].mtu,
-		    v[i].fwd == OCTEP_LIF_FWD_MODE_L2 ? "L2" : "L3");
+		    v[i].fwd == OCTEP_LIF_FWD_MODE_L2 ? "L2" :
+		    v[i].fwd == OCTEP_LIF_FWD_MODE_BOTH ? "BOTH" : "L3");
 	if (n == 0)
 		sbuf_cat(sb, "no VLAN subinterface on a front port\n");
 	error = sbuf_finish(sb);

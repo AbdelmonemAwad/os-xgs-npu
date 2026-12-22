@@ -1764,6 +1764,10 @@ octep_sysctl_rpc_lif_mac(SYSCTL_HANDLER_ARGS)
  * driver's own. That gate exists so a human writing to the far side has to say so first; this is the
  * driver maintaining a table it already owns, on its own schedule, and borrowing the gate to do it
  * is how a cold boot once came up with the gate standing open.
+ *
+ * The far side's answer is read as octep_rpc_post_write reads it: a mode it refuses returns EIO and
+ * counts in rpc_refused, so the caller records nothing and asks again at its next turn. Until
+ * 2026-12-22 only the post was checked, so a refused mode was logged as set and never asked again.
  */
 int
 octep_rpc_lif_fwd(struct octep_softc *sc, uint32_t iface, uint32_t vlan, uint32_t fwd)
@@ -1789,6 +1793,10 @@ octep_rpc_lif_fwd(struct octep_softc *sc, uint32_t iface, uint32_t vlan, uint32_
 	sc->rpc_internal = 1;
 
 	err = octep_rpc_post(sc);
+	if (err == 0 && (sc->rpc_desc_flags & OCTEP_RPC_DESC_POST_FLAG) == 0 && sc->rpc_last_rc != 0) {
+		sc->rpc_refused++;
+		err = EIO;
+	}
 
 	sc->rpc_lif_iface = s_iface;
 	sc->rpc_lif_vlan = s_vlan;
