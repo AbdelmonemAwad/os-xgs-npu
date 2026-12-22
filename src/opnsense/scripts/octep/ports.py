@@ -10,9 +10,9 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""The coprocessor's ports beyond the panel's twelve - an expansion module's - and how to bind each.
+"""The coprocessor's ports beyond the panel's - an expansion module's - and how to bind each.
 
-    ports.py --count            how many ports there are beyond the panel's twelve, and nothing else -
+    ports.py --count            how many ports there are beyond the panel's, and nothing else -
                                 so the boot reads the console only when there is something to name
     ports.py [platform file]    one line per extra port, for bringup.sh:
                                     <tag> <lifport> <name> <mac> <place>
@@ -50,8 +50,10 @@ S = 'dev.octep.0'
 COUNT = len(sys.argv) > 1 and sys.argv[1] == '--count'
 PLATFORM = sys.argv[1] if len(sys.argv) > 1 and not COUNT else '/var/db/os-xgs-npu/npu-platform.txt'
 JSON_OUT = '/var/db/os-xgs-npu/ports.json'
-# The panel's twelve, which bringup.sh binds by itself: the two cages and the ten behind the switch.
+# The XGS 3300's twelve, which bringup.sh binds by itself: the two cages and the ten behind the switch.
+# The panel of a model models.py does not have, as bringup.sh makes it then; panel() reads the model's.
 KNOWN = {1, 2} | {0x8000 | (p << 8) for p in range(1, 11)}
+MODELS_PY = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'xgs', 'models.py')
 SWITCH_PORTS = 10
 # What is taken from the platform database: a name as the vendor's board files write every one -
 # letters and digits, "F2", "A4" - no longer than dp.if_label holds, and a lifport that is a number.
@@ -94,6 +96,25 @@ def mac_of(tag):
     return None
 
 
+def panel():
+    """The tags the model's panel binds, read from models.py --ports as bringup.sh reads its panel, and
+    KNOWN where models.py has no panel for the model. The XGS 2100 and 2300 have no cages on the
+    coprocessor: their ten are all behind the switch, and tags 1 and 2 are an expansion module's first
+    two ports. Taken as the panel's twelve, those two were bound as cages the panel has no interface
+    for, and an eight-port module showed six (#1400)."""
+    try:
+        out = subprocess.run([sys.executable, MODELS_PY, '--ports'], capture_output=True, text=True,
+                             errors='replace', timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return KNOWN
+    tags = set()
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and re.fullmatch(r'0x[0-9a-fA-F]{1,4}|[0-9]{1,5}', fields[1]):
+            tags.add(int(fields[1], 0))
+    return tags or KNOWN
+
+
 def platform():
     """address -> what the coprocessor's board file says about that port."""
     try:
@@ -128,12 +149,13 @@ def platform():
 
 def main():
     reported = discover()
+    known = panel()
     if COUNT:
-        print(len([t for t, f in reported if f & 1 and t != 0 and t not in KNOWN]))
+        print(len([t for t, f in reported if f & 1 and t != 0 and t not in known]))
         return 0
     by_mac, slots = platform()
     direct = sorted(t for t, f in reported if f & 1 and t != 0 and t < 0x8000)
-    extra = sorted({t for t, f in reported if f & 1 and t != 0 and t not in KNOWN})
+    extra = sorted({t for t, f in reported if f & 1 and t != 0 and t not in known})
     # Each one's place, counted over every port reported, bound or not: THE PLACE above.
     place = {tag: n for n, tag in enumerate(extra)}
     # The ports the database names in a bay: a letter that is not the panel's F or P, as for 'slot' below.

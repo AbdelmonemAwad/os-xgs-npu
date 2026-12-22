@@ -74,6 +74,20 @@ The rows for tags 1, 2, `0x8100` and `0x8a00` agree with what the driver already
 panel's ports, which is what says the join is right; the module's four rows are new. The coprocessor
 lists the same sixteen with `xgs-ports -b`: 1 to 8, F3, F4, F1, F2, A4, A3, A2, A1.
 
+### On an XGS 2100
+
+An owner's XGS 2100 with an eight-port copper module in bay A sent its discover on 2026-12-22
+([1400](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1400)): twenty entries, eighteen front
+ports. Its panel's ten are all behind the switch (`0x8100` - `0x8a00`), so the coprocessor's direct
+ports `0x0001` - `0x0008` are all the module's, with the same table sizes as the XGS 3300's direct
+ports. Its bring-up log binds tags 3 to 8 as A6 to A1, so tags 1 and 2 are A8 and A7; that is
+inferred, not yet read there.
+
+Until 2026-12-22 the bring-up took tags 1 and 2 for the two cages an XGS 3300 has and made no
+interface for them: six of the module's eight. The units follow tag order, as on the XGS 3300, so
+with all eight bound the six that came up before each move by two - A6 from `oxp10` to `oxp12`,
+through A1 from `oxp15` to `oxp17` - and A8 and A7 are `oxp10` and `oxp11`.
+
 ## What the boot does now
 
 `src/opnsense/scripts/octep/bringup.sh`, after it has bound the panel's twelve as before:
@@ -81,8 +95,9 @@ lists the same sixteen with `xgs-ports -b`: 1 to 8, F3, F4, F1, F2, A4, A3, A2, 
 1. `npu-platform.sh` reads the platform database through the console - logging in only if the
    console asks (root, no password), reading with `xgs-platform`, and logging out again - into
    `/var/db/os-xgs-npu/npu-platform.txt`.
-2. `ports.py` issues a discover, takes every port with flag bit 0 set that is not one of the panel's
-   twelve, asks each for its address, and joins it to the database. It prints one line per port for
+2. `ports.py` issues a discover, takes every port with flag bit 0 set that is not one of the model's
+   panel ports - the XGS 3300's twelve, the XGS 2100's ten behind the switch, as `models.py --ports`
+   lists them - asks each for its address, and joins it to the database. It prints one line per port for
    the boot and writes everything known - the module's part number included - to
    `/var/db/os-xgs-npu/ports.json`.
 3. Each port is bound as the board's own cages are: raised, its logical interface installed with its
@@ -90,7 +105,8 @@ lists the same sixteen with `xgs-ports -b`: 1 to 8, F3, F4, F1, F2, A4, A3, A2, 
 4. After the panel's twelve interfaces, each module port is presented with `dp.if_iface` set to its
    lifport and `dp.if_label` to its name, so the driver describes it "XGS front port A1" the way it
    describes the panel's. **`oxp0` to `oxp11` keep the panel's ports**, so an assignment made before
-   the module was fitted still names the same metal.
+   the module was fitted still names the same metal. On an XGS 2100 the panel is ten, `oxp0` to
+   `oxp9`, and the module's ports follow from `oxp10`.
 5. Each interface is given its unit in `dp.if_unit` (since 2026-11-06): a panel port the one the
    model's table has, a module port the one after the panel's at its place - its turn in tag order
    among every port NetAgent reported beyond the panel's, bound or not. Where every port comes up

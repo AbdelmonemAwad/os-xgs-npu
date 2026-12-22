@@ -623,6 +623,15 @@ for pair in "10 1" "11 2"; do
 	CIF=$1
 	CTAG=$2
 
+	# A cage the model's panel does not have is not bound as one. The XGS 2100 and 2300 have no cages
+	# on the coprocessor - their ten are all behind the switch - and tags 1 and 2 there are an expansion
+	# module's first two ports, which ports.py names below with the logical interfaces the coprocessor's
+	# platform database gives them. Bound here against interfaces 10 and 11 and given no interface by
+	# the panel, they were two ports of an eight-port module that never appeared (#1400).
+	if [ -z "$(front_port "${CTAG}")" ]; then
+		continue
+	fi
+
 	# Ask the cage for its own address, exactly as the ten below do.
 	#
 	# This was missing, and it is the whole of why unicast did not reach a cage. The loop set
@@ -768,7 +777,7 @@ log "bound ${UP} of the ten ports behind the switch"
 
 # ------------------------------------------------------- expansion module ports
 #
-# Every port the coprocessor reports beyond the panel's twelve - an expansion module's, in the front
+# Every port the coprocessor reports beyond the model's panel - an expansion module's, in the front
 # bay. NetAgent knows each one's tag and address and not its name; the coprocessor's platform
 # database knows the name printed on the metal, the logical interface and the speed. npu-platform.sh
 # reads the database through the coprocessor's console, ports.py joins the two by address, and each
@@ -865,11 +874,11 @@ else
 		sc ${S}.dp.if_add=${TAG}
 	done
 fi
-# The module's ports after the panel's twelve, so oxp0 to oxp11 keep the ports an assignment made
-# before the module was fitted names. Each by the name the coprocessor gave it, at the unit of its
-# place. A place that is not a number would end this script in the arithmetic, and a port given no
-# unit would take the number of interfaces made before it, which can be another port's: so a port
-# without one is not presented.
+# The module's ports after the panel's - twelve on the XGS 3300, ten on the XGS 2100 - so the panel's
+# units keep the ports an assignment made before the module was fitted names. Each by the name the
+# coprocessor gave it, at the unit of its place. A place that is not a number would end this script
+# in the arithmetic, and a port given no unit would take the number of interfaces made before it,
+# which can be another port's: so a port without one is not presented.
 sc ${S}.dp.if_port=4294967295
 for entry in ${EXTRA}; do
 	set -- $(echo "${entry}" | tr ',' ' ')

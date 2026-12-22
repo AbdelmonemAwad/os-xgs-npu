@@ -62,6 +62,7 @@ import tempfile
 import time
 import tty
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'octep', 'bringup.sh')
@@ -568,6 +569,11 @@ PANEL3300 = [(10, 1), (11, 2)] + [(p - 1, switch(p)) for p in range(1, 11)]
 # The second XGS 3300's 4x10G module as ports.py prints it for the boot - tag, lifport, the name on the
 # metal, address, place: tags 3 to 6 are A4 to A1 at lifports 12 to 15 (docs/octep/expansion-modules.md).
 MODULE = ['%d %d A%d %s %d' % (tag, tag + 9, 7 - tag, address(tag), tag - 3) for tag in range(3, 7)]
+# An XGS 2100's eight-port module as ports.py prints it (#1400): tags 1 to 8, the coprocessor's direct
+# ports on a board with no cages. Its owner's bring-up log of 2026-12-22 binds tags 3 to 8 as A6 to A1;
+# tags 1 and 2 are then A8 and A7, and the eight sit at lifports 12 to 19, where the platform database
+# puts a 1U board's bay A (both inferred, not read on an XGS 2100).
+MODULE2100 = ['%d %d A%d %s %d' % (tag, tag + 11, 9 - tag, address(tag), tag - 1) for tag in range(1, 9)]
 # Every interface of that box as it has always been named: the panel's twelve, then the module's four.
 NAMES3300 = dict([('oxp0', 'F1'), ('oxp1', 'F2')] + [('oxp%d' % (p + 1), 'Port%d' % p) for p in range(1, 9)] +
                  [('oxp10', 'F3'), ('oxp11', 'F4')] + [('oxp%d' % (12 + i), 'A%d' % (4 - i)) for i in range(4)])
@@ -768,11 +774,14 @@ class Binding(Copy):
         self.assertEqual(logged[-1], 'up: 12 front-port interfaces, 2 of them not bound: F2 (oxp1), F4 (oxp11)')
 
     def test_a_cage_the_model_does_not_have_is_not_named(self):
-        # the XGS 2100's panel has no cages on the coprocessor; its F1 is the switch's port 9
+        # the XGS 2100's panel has no cages on the coprocessor; its F1 is the switch's port 9. Since
+        # 2026-12-21 neither tag is asked for its address as a cage - tag 2 only by the wait for
+        # NetAgent - where until then both were, and failed, and were skipped (#1400)
         done, logged, writes = self.bring_up({1: ['status 1'], 2: ['mac', 'status 1'], switch(9): ['timeout']},
                                              assembly=XGS2100)
-        self.assertIn('cage 1: no address from NetAgent after three tries, skipping; the last answer was '
-                      'status 0x00000001', logged)
+        self.assertEqual([line for line in logged if line.startswith('cage ')], [])
+        self.assertNotIn((4, 3, 1), self.asked(writes))
+        self.assertEqual(self.asked(writes).count((4, 3, 2)), 1)
         self.assertEqual(logged[-1], 'up: 10 front-port interfaces, 1 of them not bound: F1 (oxp8)')
 
     # The names (the review's O3) ----------------------------------------------------------------------
@@ -787,6 +796,32 @@ class Binding(Copy):
         done, logged, writes = self.bring_up({}, assembly=XGS2100, extra=MODULE[:2])
         self.assertEqual(self.names(), dict([('oxp%d' % (p - 1), 'Port%d' % p) for p in range(1, 9)] +
                                             [('oxp8', 'F1'), ('oxp9', 'F2'), ('oxp10', 'A4'), ('oxp11', 'A3')]))
+
+    def test_an_xgs_2100_binds_no_cage_and_its_module_s_eight_are_bound_by_ports_py(self):
+        """The XGS 2100 has no cages on the coprocessor, so tags 1 and 2 are an expansion module's first
+        two ports. They were bound as cages, against interfaces 10 and 11, and the panel made no interface
+        for them: six of an eight-port module (#1400). Neither is asked for its address as a cage now -
+        tag 2 only by the wait for NetAgent - the ten are bound, then the module's eight at the logical
+        interfaces ports.py gives, and each comes up after the ten."""
+        done, logged, writes = self.bring_up({}, assembly=XGS2100, extra=MODULE2100)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        asked = self.asked(writes)
+        self.assertNotIn((4, 3, 1), asked)
+        self.assertEqual(asked.count((4, 3, 2)), 1)
+        self.assertBound(writes, [(p - 1, switch(p)) for p in range(1, 11)] + [(t + 11, t) for t in range(1, 9)])
+        self.assertEqual(self.names(), dict([('oxp%d' % (p - 1), 'Port%d' % p) for p in range(1, 9)] +
+                                            [('oxp8', 'F1'), ('oxp9', 'F2')] +
+                                            [('oxp%d' % (9 + t), 'A%d' % (9 - t)) for t in range(1, 9)]))
+        self.assertEqual(logged[-1], 'up: 18 front-port interfaces')
+
+    def test_the_xgs_3300_still_binds_its_two_cages(self):
+        """The same loop on the XGS 3300, whose panel has the two cages: both asked for their address
+        and bound on interfaces 10 and 11, as before."""
+        done, logged, writes = self.bring_up({}, assembly=XGS3300)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn((4, 3, 1), self.asked(writes))
+        self.assertEqual(self.asked(writes).count((4, 3, 2)), 2)
+        self.assertBound(writes, PANEL3300)
 
     def test_a_module_port_that_is_not_bound_leaves_its_unit_empty(self):
         """ports.py prints no line for a port that gave no address - A3, tag 4, at place 1 - and A2 and A1
@@ -881,15 +916,16 @@ class PortsBeyondThePanel(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_ports(self, reported=REPORTED, silent=(), labels=None, lifports=None):
+    def run_ports(self, reported=REPORTED, silent=(), labels=None, lifports=None, ports=None, panel=None,
+                  partno='AMDA0202-0004', module='AMDA0207-0001'):
         """ports.py over a platform database with the board's cages and the module's four - labels and
         lifports put other values in it, by eth - and NetAgent as NetAgentForPorts makes it up. Its
         lines for the boot, what it said on stderr, and the ports.json it wrote."""
         names = {10: 'F1', 11: 'F2', 12: 'A4', 13: 'A3', 14: 'A2', 15: 'A1'}
         names.update(labels or {})
-        lines = ['npu0.assembly.partno=AMDA0202-0004', 'npu0.slotA.present=1',
-                 'npu0.slotA.assembly.partno=AMDA0207-0001']
-        for eth, tag in ((10, 1), (11, 2), (12, 3), (13, 4), (14, 5), (15, 6)):
+        lines = ['npu0.assembly.partno=%s' % partno, 'npu0.slotA.present=1',
+                 'npu0.slotA.assembly.partno=%s' % module]
+        for eth, tag in ports or ((10, 1), (11, 2), (12, 3), (13, 4), (14, 5), (15, 6)):
             lines += ['npu0.phy%d.label=%s' % (eth, names[eth]), 'npu0.phy%d.eth=%d' % (eth, eth),
                       'npu0.eth%d.mac=%s' % (eth, address(tag)),
                       'npu0.eth%d.lifport=%s' % (eth, (lifports or {}).get(eth, eth)),
@@ -899,6 +935,8 @@ class PortsBeyondThePanel(unittest.TestCase):
             f.write('\n'.join(lines) + '\n')
         mod = load_ports()
         mod.sysctl = NetAgentForPorts(reported, silent)
+        # The panel as models.py gives it: the XGS 3300's twelve unless one is given.
+        mod.panel = (lambda: set(panel)) if panel is not None else (lambda: mod.KNOWN)
         mod.PLATFORM = platform
         mod.JSON_OUT = os.path.join(self.dir, 'db', 'ports.json')
         out, err = io.StringIO(), io.StringIO()
@@ -940,6 +978,48 @@ class PortsBeyondThePanel(unittest.TestCase):
         self.assertIn("the coprocessor's platform database names 4 ports in its bays and NetAgent reported 3",
                       err)
         self.assertEqual([line.split()[2] for line in lines], ['A4', 'A3', 'A1'])
+
+    def test_an_xgs_2100_s_module_takes_tags_1_and_2(self):
+        """On the XGS 2100 the panel's ten are all behind the switch, so tags 1 and 2 are the module's
+        first two ports: all eight are printed for the boot, at their places 0 to 7 (#1400). With the
+        XGS 3300's twelve taken for its panel, as until 2026-12-21, tags 3 to 8 alone, six."""
+        reported = [(0, 0)] + [(t, 1) for t in range(1, 9)] + [(0x8000, 0)] + \
+                   [(switch(p), 1) for p in range(1, 11)]
+        ports = [(11 + t, t) for t in range(1, 9)]
+        labels = {11 + t: 'A%d' % (9 - t) for t in range(1, 9)}
+        ten = {switch(p) for p in range(1, 11)}
+        lines, err, written = self.run_ports(reported=reported, ports=ports, labels=labels, panel=ten,
+                                             partno='AMDA0202-0001', module='AMDA0106-0001')
+        self.assertEqual([line.split()[:3] for line in lines],
+                         [[str(t), str(11 + t), 'A%d' % (9 - t)] for t in range(1, 9)])
+        self.assertEqual([e['place'] for e in written['extra']], list(range(8)))
+        self.assertNotIn('ports:', err)
+        lines, err, written = self.run_ports(reported=reported, ports=ports, labels=labels,
+                                             partno='AMDA0202-0001', module='AMDA0106-0001')
+        self.assertEqual([line.split()[2] for line in lines], ['A%d' % (9 - t) for t in range(3, 9)])
+
+    def test_the_count_for_the_boot_is_of_the_ports_beyond_the_model_s_panel(self):
+        reported = [(0, 0)] + [(t, 1) for t in range(1, 9)] + [(0x8000, 0)] + \
+                   [(switch(p), 1) for p in range(1, 11)]
+        for panel, want in (({switch(p) for p in range(1, 11)}, '8'), (None, '6')):
+            mod = load_ports()
+            mod.sysctl = NetAgentForPorts(reported)
+            mod.COUNT = True
+            mod.panel = (lambda p=panel: set(p)) if panel is not None else (lambda: mod.KNOWN)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(mod.main(), 0)
+            self.assertEqual(out.getvalue().strip(), want)
+
+    def test_the_panel_is_the_model_s_as_models_py_prints_it(self):
+        """panel() reads models.py --ports as the boot reads it: the XGS 2100's ten behind the switch,
+        the XGS 3300's twelve, and for a model models.py does not have, the XGS 3300's twelve."""
+        mod = load_ports()
+        mod.MODELS_PY = MODELS
+        for assembly, want in ((XGS2100, {switch(p) for p in range(1, 11)}), (XGS3300, mod.KNOWN),
+                               ('AMDA0202-0009', mod.KNOWN)):
+            with mock.patch.dict(os.environ, {'XGS_PLANAR_SERIAL': 'XYZ' + assembly + '12345678'}):
+                self.assertEqual(mod.panel(), want, assembly)
 
 
 if __name__ == '__main__':
