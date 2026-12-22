@@ -29,7 +29,10 @@ re-pointed to work from this folder.*
 > endpoint on its bus. Each set removes the other's pieces if an older version put them there.
 > The module is built against the running kernel's sources in
 > `/usr/src-<series>-<sha>`; when no module is installed yet - a first install, on either family -
-> the installer fetches them once, about 350 MB from GitHub (`contrib/npuep/fetch-sources.sh`), and
+> the installer fetches them once, about 350 MB from GitHub (`contrib/npuep/fetch-sources.sh`). It
+> does so as well where the module built for the running kernel is kept because the signed module
+> library has none for the driver sources being installed, as on an appliance that follows main
+> ([1417](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1417)).
 > `NOFETCH=1 ./install/install.sh` keeps it from fetching. Until 2026-10-20 it never fetched, and an
 > XGS 126 installed from a checkout came up without its driver
 > ([625](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/625)); see
