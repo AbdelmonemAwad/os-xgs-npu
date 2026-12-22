@@ -678,20 +678,22 @@ def modified_files():
         if now != digest:
             changed.append(name)
     if os.path.exists(path('/usr/local/share/os-xgs-npu/manifest.sources')):
+        # The leftovers that run come first: with them after the folders' files, twenty hand backups
+        # in the folders took every name and a hand-made cron job was only counted (#1379).
         others = []
-        for folder in PLUGIN_FOLDERS:
-            for top, folders, files in os.walk(path(folder)):
-                folders[:] = sorted(entry for entry in folders if entry != '__pycache__')
-                for entry in sorted(files):
-                    name = os.path.join(top, entry)[len(ROOT):] if ROOT else os.path.join(top, entry)
-                    if not entry.endswith('.pyc') and name not in listed:
-                        others.append(name)
         for pattern in PLUGIN_NAMED:
             for found in sorted(glob.glob(path(pattern))):
                 name = found[len(ROOT):] if ROOT else found
                 if os.path.isfile(found) and name not in listed and name not in NOT_THE_PLUGINS \
                         and name not in others:
                     others.append(name)
+        for folder in PLUGIN_FOLDERS:
+            for top, folders, files in os.walk(path(folder)):
+                folders[:] = sorted(entry for entry in folders if entry != '__pycache__')
+                for entry in sorted(files):
+                    name = os.path.join(top, entry)[len(ROOT):] if ROOT else os.path.join(top, entry)
+                    if not entry.endswith('.pyc') and name not in listed and name not in others:
+                        others.append(name)
         changed.extend(name + ' (not from the installer)' for name in others[:NOT_WRITTEN_NAMED])
         if len(others) > NOT_WRITTEN_NAMED:
             changed.append('and %d more not from the installer' % (len(others) - NOT_WRITTEN_NAMED))
