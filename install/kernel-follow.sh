@@ -147,9 +147,13 @@ log() {
 	echo "$*"
 	/usr/bin/logger -t octep-follow -p daemon.notice "$*" 2>/dev/null || true
 }
+# What warn() says goes to the system log as an error, which the problem reporter files as a problem of
+# the plugin; a notice where the installer runs this follower again, fetching the sources, should this
+# run not get them (SOURCES_FOLLOW=1, below).
+WARNPRI=daemon.err
 warn() {
 	echo "$*" >&2
-	/usr/bin/logger -t octep-follow -p daemon.err "$*" 2>/dev/null || true
+	/usr/bin/logger -t octep-follow -p "${WARNPRI}" "$*" 2>/dev/null || true
 }
 
 # ---------------------------------------------------------------- what kernel are we following
@@ -1215,6 +1219,12 @@ else
 	SYSDIR=$(echo "${FETCHLOG}" |
 	    /usr/bin/sed -n 's/^[[:space:]]*SYSDIR=\([^[:space:]]*\).*/\1/p' | /usr/bin/tail -1)
 	if [ -z "${SYSDIR}" ] || [ ! -f "${SYSDIR}/sys/param.h" ]; then
+		# SOURCES_FOLLOW=1 is the installer's word that it runs this follower again, fetching the
+		# sources, when this run cannot get them (install.sh, build_fetching and build_refetching): what
+		# this run says of it goes to the system log as notices, and a second run that fails says why as
+		# errors. Until 2026-12-22 this run's lines were errors there as well, and the problem reporter
+		# would have filed them as a problem after the second run had built the module (#1417).
+		[ "${SOURCES_FOLLOW:-0}" = 1 ] && WARNPRI=daemon.notice
 		warn "could not get kernel sources for ${TARGET}"
 		echo "${FETCHLOG}" | /usr/bin/tail -8 | while read -r l; do warn "  ${l}"; done
 		# Why, in words XGS: Updates can show beside the driver's line: issue 881's appliance said only

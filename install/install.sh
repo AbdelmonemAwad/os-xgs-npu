@@ -1026,6 +1026,20 @@ if on_this_machine "the driver built against the appliance's kernel and put in /
         build_follow "$1"
     }
 
+    # 1 where a first run of the follower that cannot get the kernel's sources is followed by one that
+    # fetches them - build_fetching where no module is installed, build_refetching where the one for the
+    # running kernel is kept - and 0 where none follows. Given to that first run as SOURCES_FOLLOW, so
+    # that what it says of the sources is a notice in the system log and not an error the problem
+    # reporter files: the second run says why as an error if it fails too (#1417).
+    sources_follow() {
+        if [ "${NOFETCH:-0}" != 1 ] && { [ ! -f "/boot/modules/$1.ko" ] ||
+            [ "$(cat "/boot/modules/$1.ko.kernel" 2>/dev/null)" = "$(uname -v)" ]; }; then
+            echo 1
+        else
+            echo 0
+        fi
+    }
+
     # The follower run for build_fetching and build_refetching: its account goes on after the first
     # run's, which said why that one built nothing.
     build_follow() {
@@ -1056,7 +1070,7 @@ if on_this_machine "the driver built against the appliance's kernel and put in /
         # one made minutes before from a fresh checkout, both stamped for the same kernel, and said
         # nothing (issue 372). A build made here, now, needs no such preference.
         KO=""
-        if { echo "${BUILD_RUN}"; DRIVER=npuep FORCE=1 NOFETCH=1 sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"; } > /var/db/os-xgs-npu/install-build.log 2>&1; then
+        if { echo "${BUILD_RUN}"; DRIVER=npuep FORCE=1 NOFETCH=1 SOURCES_FOLLOW=$(sources_follow npuep) sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"; } > /var/db/os-xgs-npu/install-build.log 2>&1; then
             echo "   built and installed through the kernel follower:"
             grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
             KO=followed
@@ -1135,7 +1149,7 @@ if on_this_machine "the driver built against the appliance's kernel and put in /
     # installed module was untouched - and a module built in a checkout with a bare `make` carries no
     # stamp, so the next boot would have loaded it with no kernel check at all.
     if [ "${OCTEONTX}" = 1 ]; then
-        if { echo "${BUILD_RUN}"; FORCE=1 NOFETCH=1 sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"; } > /var/db/os-xgs-npu/install-build.log 2>&1; then
+        if { echo "${BUILD_RUN}"; FORCE=1 NOFETCH=1 SOURCES_FOLLOW=$(sources_follow octep) sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"; } > /var/db/os-xgs-npu/install-build.log 2>&1; then
             echo "   built and installed through the kernel follower:"
             grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
         else

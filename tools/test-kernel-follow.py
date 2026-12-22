@@ -175,6 +175,31 @@ class NoSources(StandIns):
         with open(self.path('modules/octep.ko.kernel')) as f:
             self.assertEqual(f.read(), KERNEL + '\n')
 
+    def test_the_installer_s_word_that_it_fetches_next_makes_its_lines_notices(self):
+        """SOURCES_FOLLOW=1, given by the installer where a run that fetches the sources follows this one:
+        what this run says of them goes to the system log as notices, which the problem reporter does not
+        file, and without it as errors, as before (#1417)."""
+        self.module(KERNEL)
+        for follow, priority in (('1', 'daemon.notice'), (None, 'daemon.err')):
+            with self.subTest(SOURCES_FOLLOW=follow):
+                if os.path.exists(self.path('log')):
+                    os.remove(self.path('log'))
+                script = self.copy(SCRIPT, 'kernel-follow.sh', (('/usr/bin/logger', self.recorder('logger', 'log')),
+                                                                ('/sbin/sysctl', self.stub('sysctl', 'exit 1'))))
+                env = self.env(OCTEP_FOLLOW_LOCKED='1', FORCE='1', NOFETCH='1',
+                               UNAME=self.stub('uname', 'echo "%s"' % KERNEL))
+                env.pop('SOURCES_FOLLOW', None)
+                if follow:
+                    env['SOURCES_FOLLOW'] = follow
+                done = subprocess.run(['/bin/sh', script], env=env, capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                logged = self.read('log').splitlines()
+                said = [line for line in logged if 'could not get kernel sources for ' + KERNEL in line]
+                self.assertEqual(said, ['-t octep-follow -p %s could not get kernel sources for %s'
+                                        % (priority, KERNEL)])
+                kept = [line for line in logged if 'it is kept' in line]
+                self.assertTrue(kept and all(' -p %s ' % priority in line for line in kept), logged)
+
     def test_a_failed_build_of_the_module_built_for_this_kernel_arms_nothing(self):
         """The same rebuild with the sources there and the build failing: the module in place is kept
         and nothing is armed, as above, with a .prev for kernel.old there to arm it for."""
@@ -535,6 +560,24 @@ class InstallerFetch(StandIns):
         self.assertEqual(self.read('ran'), 'DRIVER=npuep FORCE=1 NOFETCH=unset\n')
         self.assertIn('the sources could not be fetched, or the build failed. Why:', done.stdout)
         self.assertIn('     kernel sources: fetch failed', done.stdout)
+
+    def test_the_first_run_is_told_whether_a_fetch_follows(self):
+        cases = ((dict(stamp=KERNEL), '1'), (dict(stamp=None), '1'), (dict(stamp=OLD), '0'),
+                 (dict(stamp=KERNEL, NOFETCH='1'), '0'))
+        for given, expected in cases:
+            with self.subTest(**{k: v or '<none>' for k, v in given.items()}):
+                self.refetch(**given)
+                env = dict(os.environ)
+                env.pop('NOFETCH', None)
+                if 'NOFETCH' in given:
+                    env['NOFETCH'] = given['NOFETCH']
+                done = subprocess.run(['/bin/sh', '-c', self.functions() + '\nsources_follow npuep'],
+                                      env=env, capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.stdout.strip(), expected, done.stderr)
+        with open(INSTALL, encoding='utf-8') as f:
+            text = f.read()
+        self.assertIn('DRIVER=npuep FORCE=1 NOFETCH=1 SOURCES_FOLLOW=$(sources_follow npuep) sh ', text)
+        self.assertIn('FORCE=1 NOFETCH=1 SOURCES_FOLLOW=$(sources_follow octep) sh ', text)
 
     def test_both_families_ask_for_it_where_the_module_is_kept(self):
         with open(INSTALL, encoding='utf-8') as f:
