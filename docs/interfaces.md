@@ -74,7 +74,7 @@ Granted by the privileges "XGS: Overview, Ports, Transceivers, IPsec, Offloaded 
 | `get` | GET |  | `xgs ipsec` | The IPsec engine's state as scripts/xgs/ipsec.py reads it, with what XGS: Settings asks for beside what the driver was started with, and the associations it holds, counted in words. |
 | `associations` | GET | the grid's `current`, `rowCount`, `sort`, `searchPhrase` | `xgs ipsec` | The associations as rows for the page's grid, as scripts/xgs/ipsec.py made them for either family: on the XGS 3300 what its engine table holds, on the XGS 136 what the kernel still has of the associations offered to a front port, each saying whether the engine took it. |
 | `profile` | GET | the grid's `current`, `rowCount`, `sort`, `searchPhrase` | `xgs ipsec` | The encryption profile as OPNsense configured it under VPN: IPsec, one row per child: its ESP proposals, whether the engine takes them, its mode, the connection's IKE proposals and dead peer detection. |
-| `counters` | GET | `?zeros=`, the grid's `current`, `rowCount`, `sort`, `searchPhrase` | `xgs ipsec` | Every counter of the engine's IPsec subtree, with the group it belongs to; the ones at zero only when the page asks for them (zeros=1), because most of them are, most of the time. |
+| `counters` | GET | `?zeros=`, the grid's `current`, `rowCount`, `sort`, `searchPhrase` | `xgs ipsec` | Every counter of the engine's IPsec subtree, with the group it belongs to and what the driver says it counts (its sysctl description, empty when it has none); the ones at zero only when the page asks for them (zeros=1), because most of them are, most of the time. |
 
 ### `/api/xgs/offload/`
 

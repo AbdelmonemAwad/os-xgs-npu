@@ -22,12 +22,25 @@ sa_refused counts only what the association's own port declined. That order is r
 contrib/octep/octep_ipsec.c (OCTEP_IPSEC_C names another copy, to see the check fail), and the card's
 note from the two counters is run.
 
+The Counters tab: each counter labelled by what its driver says it counts, its sysctl description as
+`sysctl -de` prints it, the sysctl name beside it, and the name alone where the description is empty.
+ipsec.py's report over each driver's subtree, then IpsecController::countersAction's rows made from
+that report with PHP and no OPNsense; without PHP that part is skipped and said so. And the page, read
+as text: its Counters grid wraps its cells, since OPNsense's grid keeps a cell on one line and cuts it
+with an ellipsis, and a description that runs to a paragraph would hide the name after it.
+
     python3 tools/test-ipsec.py
 """
+import contextlib
 import importlib.util
+import io
+import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location(
@@ -279,7 +292,6 @@ connections {
 """
 conf = ip.swanctl_blocks(SWAN)
 check('swanctl.conf: a child read', conf['connections']['c1']['children']['k1']['mode'], 'tunnel')
-import tempfile
 with tempfile.NamedTemporaryFile('w', suffix='.conf', delete=False) as f:
     f.write(SWAN)
 ip.SWANCTL = f.name
@@ -312,6 +324,203 @@ other = re.search(r'dir = octep_ipsec_direction\(ifp, saidx\);\n\tif \(dir < 0\)
 refused = newkey.find('sc->ipsec_sa_refused++')
 check('the driver: an offer to another port counted in sa_other_port and declined', other is not None, True)
 check('the driver: that before the first sa_refused', other is not None and 0 <= other.start() < refused, True)
+
+# The Counters tab names each counter by what its driver says it counts, its sysctl description, with
+# the sysctl name beside it; a counter the driver gives no description keeps its name alone. Each
+# driver's subtree as `sysctl -e` and `sysctl -de` print it: the subtree's own line first, a text node
+# (table, sas) that is not a counter, a counter with an empty description (sa_full here), and a
+# description holding a "=" of its own (accept_decrypt's, as npuipsec.c words it).
+OCTEP = 'dev.octep.0.ipsec'
+OCTEP_VALUES = """dev.octep.0.ipsec.on=1
+dev.octep.0.ipsec.table=  1 handle 2 rev 1  decrypt  spi 0xcdba8404  2001:db8::1 -> 2001:db8::2  lif 0x7000  oxp9  drv_spi 12  win 32  after seq 0
+dev.octep.0.ipsec.sa_installed=20
+dev.octep.0.ipsec.sa_refused=0
+dev.octep.0.ipsec.sa_full=0
+dev.octep.0.ipsec.rx_done=900
+"""
+OCTEP_DESCRIBED = """dev.octep.0.ipsec=the kernel's IPsec offload contract, answered by the coprocessor's crypto engine
+dev.octep.0.ipsec.on=accept security associations the kernel offers to the front ports
+dev.octep.0.ipsec.table=every association mirrored to the coprocessor
+dev.octep.0.ipsec.sa_installed=associations the coprocessor took
+dev.octep.0.ipsec.sa_refused=associations declined by the port that owns one of their ends
+dev.octep.0.ipsec.sa_full=
+dev.octep.0.ipsec.rx_done=frames the coprocessor decrypted, terminated here and queued to IP
+"""
+NPUEP = 'dev.npuep.0.ipsec'
+NPUEP_VALUES = """dev.npuep.0.ipsec.sas=offered 1 (encrypt 0 decrypt 1)
+dev.npuep.0.ipsec.offered=1
+dev.npuep.0.ipsec.accept_decrypt=1
+dev.npuep.0.ipsec.accepted=1
+dev.npuep.0.ipsec.removed=0
+"""
+NPUEP_DESCRIBED = """dev.npuep.0.ipsec=the kernel's IPsec offload offers to the front ports
+dev.npuep.0.ipsec.sas=associations the kernel has offered to a front port
+dev.npuep.0.ipsec.offered=associations the kernel offered to a front port that owns an end
+dev.npuep.0.ipsec.accept_decrypt=accept an offered AES-GCM DECRYPT association, on at attach with the tunable hw.npuep.ipsec_on=1
+dev.npuep.0.ipsec.accepted=decrypt associations installed on the engine and kept
+"""
+
+
+def subtree(board, base, values, described, calls):
+    """A fake run(): the board, the driver's subtree read either way, and nothing else there."""
+    def fake(argv):
+        calls.append(argv)
+        if argv[:2] == ['/bin/sh', '/usr/local/opnsense/scripts/xgs/board.sh']:
+            return board
+        if argv == ['/sbin/sysctl', '-e', base]:
+            return values
+        if argv == ['/sbin/sysctl', '-de', base]:
+            return described
+        return None
+    return fake
+
+
+def report(board, base, values, described):
+    """main()'s JSON over a fake subtree, and every command it ran."""
+    calls = []
+    ip.run = subtree(board, base, values, described, calls)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        ip.main()
+    return json.loads(out.getvalue()), calls
+
+
+describe = getattr(ip, 'counter_descriptions', None)
+check("ipsec.py reads the counters' descriptions", callable(describe), True)
+if callable(describe):
+    ip.run = subtree('202 octeontx\n', OCTEP, OCTEP_VALUES, OCTEP_DESCRIBED, [])
+    check('the XGS 3300: each counter with its description, the node, the table and an empty one left out',
+          describe(OCTEP, {'on': 1, 'sa_installed': 20, 'sa_refused': 0, 'sa_full': 0, 'rx_done': 900}),
+          {'on': 'accept security associations the kernel offers to the front ports',
+           'sa_installed': 'associations the coprocessor took',
+           'sa_refused': 'associations declined by the port that owns one of their ends',
+           'rx_done': 'frames the coprocessor decrypted, terminated here and queued to IP'})
+    ip.run = subtree('201 armada\n', NPUEP, NPUEP_VALUES, NPUEP_DESCRIBED, [])
+    check('the XGS 136: a description holding a "=" read whole',
+          describe(NPUEP, {'accept_decrypt': 1}).get('accept_decrypt'),
+          'accept an offered AES-GCM DECRYPT association, on at attach with the tunable hw.npuep.ipsec_on=1')
+    ip.run = lambda argv: None
+    check('no driver: no descriptions', describe(OCTEP, {'sa_installed': 1}), {})
+
+out, calls = report('202 octeontx\n', OCTEP, OCTEP_VALUES, OCTEP_DESCRIBED)
+check('the XGS 3300 report: the counters as before', out.get('counters'),
+      {'on': 1, 'sa_installed': 20, 'sa_refused': 0, 'sa_full': 0, 'rx_done': 900})
+check('the XGS 3300 report: a description for each counter that has one', sorted(out.get('descriptions') or {}),
+      ['on', 'rx_done', 'sa_installed', 'sa_refused'])
+check('the descriptions read in one call a run', calls.count(['/sbin/sysctl', '-de', OCTEP]), 1)
+out136, _ = report('201 armada\n', NPUEP, NPUEP_VALUES, NPUEP_DESCRIBED)
+check('the XGS 136 report: its own names described, the list (sas) left out',
+      sorted(out136.get('descriptions') or {}), ['accept_decrypt', 'accepted', 'offered'])
+check('the XGS 136 report: the counter with no line in sysctl -de keeps no description',
+      'removed' in (out136.get('descriptions') or {}), False)
+gone, calls = report('202 octeontx\n', OCTEP, None, None)
+check('no driver: no counters, no descriptions, and no sysctl -de', (gone.get('counters'), gone.get('descriptions'),
+      ['/sbin/sysctl', '-de', OCTEP] in calls), ({}, {}, False))
+
+# The Counters tab's rows, as IpsecController::countersAction makes them from that report, with PHP and
+# no OPNsense: the controller's base class, the backend and the model are stand-ins, the backend
+# answering with the report above. Each row carries its description, empty where the driver gave none.
+CONTROLLER = os.path.join(HERE, '..', 'src', 'opnsense', 'mvc', 'app', 'controllers', 'OPNsense', 'XGS', 'Api',
+                          'IpsecController.php')
+HARNESS = r'''
+namespace OPNsense\Base {
+    class ApiControllerBase
+    {
+        public $request;
+        protected function searchRecordsetBase($rows)
+        {
+            return $rows;
+        }
+    }
+}
+namespace OPNsense\Core {
+    class Backend
+    {
+        public function configdRun($action)
+        {
+            return $action === 'xgs ipsec' ? file_get_contents($GLOBALS['argv'][2]) : '';
+        }
+    }
+}
+namespace OPNsense\XGS {
+    class XGS
+    {
+        public $general;
+        public function __construct()
+        {
+            $this->general = (object)['ipsec_offload' => '1', 'ipsec_flows' => '0'];
+        }
+    }
+}
+namespace {
+    if (!function_exists('gettext')) {
+        function gettext($s)
+        {
+            return $s;
+        }
+        function ngettext($one, $many, $n)
+        {
+            return $n == 1 ? $one : $many;
+        }
+    }
+    class Asked
+    {
+        public function get($name)
+        {
+            return $name === 'zeros' ? $GLOBALS['argv'][3] : null;
+        }
+    }
+    require $argv[1];
+    $c = new \OPNsense\XGS\Api\IpsecController();
+    $c->request = new Asked();
+    echo json_encode($c->countersAction());
+}
+'''
+
+
+def counter_rows(report, zeros):
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
+        json.dump(report, f)
+    try:
+        ran = subprocess.run(['php', '-d', 'display_errors=stderr', '-r', HARNESS, '--', CONTROLLER, f.name, zeros],
+                             capture_output=True, text=True, timeout=60)
+    finally:
+        os.unlink(f.name)
+    if ran.returncode != 0:
+        return 'php failed: ' + (ran.stderr or ran.stdout).strip()[:300]
+    return json.loads(ran.stdout)
+
+
+if shutil.which('php') is None:
+    print('skip the Counters rows: php is not installed')
+else:
+    rows = counter_rows(out, '1')
+    check('the rows: each counter with its group, value and description',
+          rows if isinstance(rows, str) else [(r['group'], r['name'], r['value'], r.get('description')) for r in rows],
+          [('Associations', 'sa_full', 0, ''),
+           ('Associations', 'sa_installed', 20, 'associations the coprocessor took'),
+           ('Associations', 'sa_refused', 0, 'associations declined by the port that owns one of their ends'),
+           ('Receive', 'rx_done', 900, 'frames the coprocessor decrypted, terminated here and queued to IP'),
+           ('Other', 'on', 1, 'accept security associations the kernel offers to the front ports')])
+    rows = counter_rows(out, '0')
+    check('the rows: the ones at zero left out unless asked for',
+          rows if isinstance(rows, str) else [r['name'] for r in rows], ['sa_installed', 'rx_done', 'on'])
+    rows = counter_rows(dict(out, descriptions=None), '0')
+    check('the rows: a report with no descriptions gives each an empty one',
+          rows if isinstance(rows, str) else [r.get('description') for r in rows], ['', '', ''])
+
+# The page: the Counter column made by the formatter that sets the description before the name, in a
+# grid given the wrapper's `responsive` option. Without it OPNsense's grid (Tabulator) keeps each cell on
+# one line, overflow hidden and an ellipsis at the end, and the drivers' longer descriptions - a
+# paragraph for ipsec.on or ipsec.flows - push the sysctl name out of the cell.
+VIEW = os.path.join(HERE, '..', 'src', 'opnsense', 'mvc', 'app', 'views', 'OPNsense', 'XGS', 'ipsec.volt')
+with open(VIEW, encoding='utf-8') as f:
+    page = f.read()
+start = page.find("$('#grid-counters').UIBootgrid(")
+grid = page[start:page.find('});', start)] if start >= 0 else ''
+check('the page: the Counter column made by the counter formatter',
+      ('data-column-id="name" data-formatter="counter"' in page, 'counter: function (column, row)' in grid), (True, True))
+check("the page: the Counters grid's cells wrap", re.search(r'\bresponsive:\s*true\b', grid) is not None, True)
 
 print('all passed' if not failures else f'{failures} failed')
 sys.exit(1 if failures else 0)

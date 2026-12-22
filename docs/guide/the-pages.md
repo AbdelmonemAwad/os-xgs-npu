@@ -384,7 +384,10 @@ where they always are, under **VPN: IPsec**; whether their associations go to th
 way. **Associations in the engine** lists them - direction, SPI,
 the tunnel's two ends, the port, the replay window and the handle - and **Counters** shows the
 engine's work: frames decrypted on arrival (`rx_done`), frames encrypted on the way out
-(`tx_encrypt`), and the connections made through the tunnel. Since 2026-10-25 a **Counted** column
+(`tx_encrypt`), and the connections made through the tunnel. Each counter is named by what its driver
+says it counts, its description as `sysctl -d` prints it, with its sysctl name beside it in smaller type,
+so a name in these pages or in a log can still be found; a counter its driver gives no description is
+shown by its name alone. Since 2026-10-25 a **Counted** column
 gives each association's counts as the kernel keeps them - what its byte and packet lifetimes run
 on - and, in grey, the packets of them the coprocessor carried and the driver reported (#761, #774).
 

@@ -45,6 +45,11 @@ ready).
               each child's ESP proposals and whether the engine takes them, its mode, the IKE
               proposals and dead peer detection. Shown here; it is set under VPN: IPsec.
 
+    descriptions
+              what the driver says each counter counts, its sysctl description (`sysctl -d`), by
+              the counter's name; a counter with an empty description is not in it, and the page
+              shows that counter's name alone
+
 Read-only: sysctl reads, kenv, setkey -D, ifconfig, swanctl.conf and config.xml.
 """
 
@@ -427,6 +432,22 @@ def octep_declined_note(counters):
     return 'front ports only' if 'sa_other_port' in counters else 'other ports included'
 
 
+def counter_descriptions(base, names):
+    """What the driver says each of these counters counts, {name: text}, from `sysctl -de` over the
+    subtree: one line a node, "name=description", the subtree's own line first. Read once a run, in
+    one call. A counter whose description is empty, and every node that is not one of the counters,
+    is left out."""
+    found = {}
+    for line in (run(['/sbin/sysctl', '-de', base]) or '').splitlines():
+        name, sep, text = line.partition('=')
+        if not sep or not name.startswith(base + '.'):
+            continue
+        leaf = name[len(base) + 1:]
+        if leaf in names and text.strip():
+            found[leaf] = text.strip()
+    return found
+
+
 def main():
     parts = (run(['/bin/sh', '/usr/local/opnsense/scripts/xgs/board.sh']) or '').split()
     fam = parts[1] if len(parts) > 1 else None
@@ -452,6 +473,7 @@ def main():
         'present': bool(tree),
         'tunable': {'name': tunable, 'value': (run(['/bin/kenv', '-q', tunable]) or '').strip() or None},
         'counters': counters,
+        'descriptions': counter_descriptions(base, counters) if counters else {},
         'texts': texts,
     }
     flows = 'hw.octep.ipsec_flows' if fam == 'octeontx' else 'hw.npuep.ipsec_flows'

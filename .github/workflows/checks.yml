@@ -342,10 +342,13 @@ jobs:
         run: python3 tools/test-anomaly.py
 
       # The XGS 136's rows on the IPsec page, from the driver's list and setkey -D: an association in
-      # UDP (NAT-T), its ports in brackets after its addresses, is a row like any other.
-      # tools/test-ipsec.py.
+      # UDP (NAT-T), its ports in brackets after its addresses, is a row like any other. And the
+      # Counters tab: each counter labelled by its sysctl description, IpsecController's rows with PHP
+      # and no OPNsense, and a grid whose cells wrap so the name stays in view. tools/test-ipsec.py.
       - name: The IPsec page's associations
-        run: python3 tools/test-ipsec.py
+        run: |
+          command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
+          python3 tools/test-ipsec.py
 
       # The drivers that interpose the kernel's ESP transform keep their module loaded once they have:
       # each one's module event handler refuses kldunload while an association's transform points into it,

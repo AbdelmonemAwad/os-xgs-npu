@@ -209,13 +209,22 @@
             search: '/api/xgs/ipsec/counters',
             options: {
                 selection: false,
+                /* a description runs to a paragraph: the grid's cells wrap, as on OPNsense's own
+                   rule pages, so the label is read whole and the name after it stays in view */
+                responsive: true,
                 requestHandler: function (request) {
                     request['zeros'] = $('#show-zero').is(':checked') ? '1' : '0';
                     return request;
                 },
                 formatters: {
-                    mono: function (column, row) {
-                        return '<code>' + row[column.id] + '</code>';
+                    /* what the driver says the counter counts (its sysctl description) as its label,
+                       its sysctl name beside it, smaller, to match a name in the docs or a log; the
+                       name alone where the driver gives no description */
+                    counter: function (column, row) {
+                        /* the description is the driver's free text: put in as text, not as markup */
+                        return row.description ? $('<span/>').text(row.description).html() +
+                            ' <small class="text-muted"><code>' + row.name + '</code></small>' :
+                            '<code>' + row.name + '</code>';
                     },
                     number: function (column, row) {
                         return Number(row.value).toLocaleString();
@@ -346,7 +355,7 @@
             <thead>
                 <tr>
                     <th data-column-id="group" data-type="string" data-width="12em">{{ lang._('Group') }}</th>
-                    <th data-column-id="name" data-formatter="mono" data-type="string" data-identifier="true">{{ lang._('Counter') }}</th>
+                    <th data-column-id="name" data-formatter="counter" data-type="string" data-identifier="true">{{ lang._('Counter') }}</th>
                     <th data-column-id="value" data-formatter="number" data-type="numeric" data-width="10em">{{ lang._('Value') }}</th>
                 </tr>
             </thead>
