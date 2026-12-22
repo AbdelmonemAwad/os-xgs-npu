@@ -2614,6 +2614,9 @@ class ResetReasonTest(unittest.TestCase):
         spec.loader.exec_module(self.module)
         self.module.log = lambda message: None
         self.module.boot_time = lambda: BOOT
+        # and no kenv: on FreeBSD the real one would set the mark of a read in the test machine's own
+        # kernel environment, which every later run there took for this boot's read (issue 1427)
+        self.module.KENV = os.path.join(self.tmp, 'no-kenv')
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
