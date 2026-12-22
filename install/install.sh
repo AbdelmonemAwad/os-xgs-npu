@@ -1003,6 +1003,32 @@ if on_this_machine "the driver built against the appliance's kernel and put in /
         fi
         echo "   no $1.ko is installed and the kernel's sources are not here: fetching them once - about"
         echo "   350 MB from GitHub - and building (NOFETCH=1 given to this installer skips this)"
+        build_follow "$1"
+    }
+
+    # And once where a module for the running kernel is installed and kept, the module library has
+    # none for the driver sources this install lays down, and the kernel's sources are not here - the
+    # follower could not get them, NOFETCH=1 forbidding the fetch. An appliance whose module came from
+    # the library has never had them, and its update stopped there whenever the sources it installed
+    # were not the newest release's, the library being built for those: on an owner's XGS 107Wr1
+    # following main on 2026-12-22, after a change of comments in npuflow.c only, the module was kept
+    # and the update not recorded, and offered again (#1417). The module kept runs on while the sources
+    # come; NOFETCH=1 given to this installer keeps it from fetching here too.
+    build_refetching() {
+        if [ "${NOFETCH:-0}" = 1 ] || [ ! -f "/boot/modules/$1.ko" ] ||
+            [ "$(cat "/boot/modules/$1.ko.kernel" 2>/dev/null)" != "$(uname -v)" ] ||
+            ! grep -q '^could not get kernel sources for ' /var/db/os-xgs-npu/install-build.log 2>/dev/null; then
+            return 1
+        fi
+        echo "   the module library has no $1.ko for these driver sources, and the kernel's sources are"
+        echo "   not here: fetching them once - about 350 MB from GitHub - and building, the module in"
+        echo "   /boot/modules running on meanwhile (NOFETCH=1 given to this installer skips this)"
+        build_follow "$1"
+    }
+
+    # The follower run for build_fetching and build_refetching: its account goes on after the first
+    # run's, which said why that one built nothing.
+    build_follow() {
         if DRIVER="$1" FORCE=1 sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh" >> /var/db/os-xgs-npu/install-build.log 2>&1; then
             echo "   fetched, built and installed through the kernel follower:"
             grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
@@ -1041,8 +1067,12 @@ if on_this_machine "the driver built against the appliance's kernel and put in /
             # working one; the next boot panicked on that lock at every start.
             echo "   THE BUILD FAILED - the module in /boot/modules is untouched and still the last good one."
             tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
-            KO=kept
-            BUILD_FAILED=1
+            if build_refetching npuep; then
+                KO=followed
+            else
+                KO=kept
+                BUILD_FAILED=1
+            fi
         else
             echo "   the follower built nothing, and no module for this kernel is installed. Why:"
             tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
@@ -1111,7 +1141,7 @@ if on_this_machine "the driver built against the appliance's kernel and put in /
         else
             echo "   no module built - the module in /boot/modules is untouched. Why:"
             tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
-            build_fetching octep || BUILD_FAILED=1
+            build_fetching octep || build_refetching octep || BUILD_FAILED=1
         fi
     fi
 fi
