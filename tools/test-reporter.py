@@ -1560,6 +1560,40 @@ class ReporterTest(unittest.TestCase):
                          cause('the update stopped before it finished - the appliance restarted under it, or '
                                'it was stopped - and nothing after that step was done; check for updates'))
 
+    def test_a_driver_not_rebuilt_carries_the_build_logs_end(self):
+        # #1417: the update's log carried the build log's last four lines, but its own last 30 did not
+        # reach them, ten plugins' lines coming after; the report said only that the build log says why
+        self.write('/var/db/os-xgs-npu/update/apply.log', '\n'.join(
+            ['   THE BUILD FAILED - the module in /boot/modules is untouched and still the last good one.'] +
+            ['   os-plugin%d: updated v1.0.2' % i for i in range(40)]) + '\n')
+        self.write('/var/db/os-xgs-npu/install-build.log',
+                   'kernel-follow: building npuep.ko here from the kernel\'s sources\n\n'
+                   'no sources for 650e2eeef125 here, and NONET=1 forbids fetching them.\n')
+        driver = ('install/install.sh installed everything but the driver: its build failed '
+                  '(/var/db/os-xgs-npu/install-build.log says why), so the driver that runs is the one from before')
+        self.write('/var/db/os-xgs-npu/update/apply.json', json.dumps(
+            {'status': 'failed', 'sha': 'f236a0b3e9440000', 'started_at': 1793595300, 'finished_at': 1793595900,
+             'message': driver}))
+        self.collect()
+        row = next(r for r in self.reporter.listing()['rows'] if r['kind'] == 'update-failed')
+        evidence = self.reporter.entries()[row['id']]['evidence']
+        self.assertIn('/var/db/os-xgs-npu/install-build.log, its last 2 lines:', evidence)
+        self.assertIn('  no sources for 650e2eeef125 here, and NONET=1 forbids fetching them.', evidence)
+        # the update's own last lines are all still there, before the build log's
+        self.assertIn('   os-plugin39: updated v1.0.2', evidence)
+        self.assertIn('   os-plugin10: updated v1.0.2', evidence)
+        self.assertLess(evidence.index('   os-plugin39: updated v1.0.2'),
+                        evidence.index('/var/db/os-xgs-npu/install-build.log, its last 2 lines:'))
+        # a failed download says nothing of the build log
+        self.write('/var/db/os-xgs-npu/update/apply.json', json.dumps(
+            {'status': 'failed', 'sha': 'f236a0b3e9440000', 'started_at': 1793682000, 'finished_at': 1793682060,
+             'message': 'the download failed: timed out'}))
+        self.collect()
+        row = next(r for r in self.reporter.listing()['rows']
+                   if r['kind'] == 'update-failed' and 'download' in r['title'])
+        evidence = self.reporter.entries()[row['id']]['evidence']
+        self.assertFalse([line for line in evidence if 'install-build.log' in line])
+
     def test_an_update_the_appliance_restarted_under_is_told_as_one(self):
         # #1237: an update left "running" by a restart under it was called failed only once XGS: Updates
         # was opened, and a report sent before that named the files it had copied as modified, under
