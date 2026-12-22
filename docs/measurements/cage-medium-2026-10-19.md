@@ -30,7 +30,7 @@ been told.
   medium at a gigabit and at ten, with two exceptions:
   - a module with an RJ45 connector is copper whatever its codes say;
   - some copper 10GBASE-T modules claim 10GBASE-SR and an LC connector outright. The two in the
-    XGS 3300's F1 and F2 do, and the owner confirmed both are copper. So a part number with a `T` of
+    XGS 3300's F1 and F2 do, and both were checked to be copper. So a part number with a `T` of
     its own (`SFP-10G-T`, `10G-SFP+-T`, `SFP-GE-T`) is taken as copper, and the page says that is
     where it came from.
 - **When the script writes it**: at every read, every five minutes from the cron and on **Read
@@ -78,7 +78,7 @@ SX module without a link, is told `1000BASE-SX` for when it has one.
 
 ## Not measured
 
-- **The Transceivers page itself**, its new column, in the browser: the GUI's login is the owner's.
+- **The Transceivers page itself**, its new column, in the browser: it needs the GUI's login.
   The page reads the same file the script writes, as before.
 - **A 1000BASE-SX module with a link.** F3 on the XGS 3300 has none; it is told, and has not shown
   it.

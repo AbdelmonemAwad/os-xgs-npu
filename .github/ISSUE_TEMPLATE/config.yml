@@ -9,7 +9,7 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
-# The choices offered by New issue. A blank issue stays possible: the owner's own notes are free text.
+# The choices offered by New issue. A blank issue stays possible: the project's own notes are free text.
 blank_issues_enabled: true
 contact_links:
   - name: A security vulnerability

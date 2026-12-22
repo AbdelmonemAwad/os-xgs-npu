@@ -7,10 +7,10 @@ answer chose what the Plugins tab of XGS: Updates installed, as it had for this 
 until [signed releases](signed-releases-2026-11-07.md) ([1072](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1072),
 G3 and U5).
 
-Now a plugin's release is installed only as its owner signed it, as this project's is. Each release
+Now a plugin's release is installed only as signed, as this project's is. Each release
 carries three more files: the tag's tree as an archive, `release.json` naming the tag, its commit and
 date and the archive's SHA-256 and size, and `release.json.sig`, the manifest's Ed25519 signature, made
-with the project's release key by the owner's private signing repository. A plugin's own release
+with the project's release key by the private signing repository. A plugin's own release
 workflow makes the release a draft, with its package, and that repository signs and publishes it. Each
 plugin installs the public key beside its `self-update.py`, fingerprint
 `13ed7f86a4a7669bdaee666d01894443e151da4051c1f500cb6406d7888fd33b`. A check reads the latest release's
@@ -151,7 +151,7 @@ throwaway keys.
 The same day nine of them were released, each signed with the release key: os-netreport 1.0.6, os-fanctl
 1.1.7, os-frontpanel 1.0.7, os-linkhealth 1.0.8, os-watchdog 1.0.3, os-kernelfollow 1.0.4, os-blocklists
 1.0.2, os-portguard 1.0.2 and os-fallbackcrypto 1.0.2, published from 11:44 to 12:15 UTC. Each release's
-workflow built its package and made the release a draft; the owner's signing repository signed it and
+workflow built its package and made the release a draft; the project's signing repository signed it and
 published it, its archive, its manifest and the manifest's signature beside the package. opnsense-arabic
 and opnsense-rtl carry the same change and have no release of it yet.
 

@@ -102,8 +102,8 @@ module that image built at its first boot, from this release's source.
 
 ## The first XGS 3300: flow offload over vendor version 23
 
-The same board, the same night, after the owner updated it to OPNsense 26.7.7 (PHP 8.5.12) and
-turned its XGS settings on - hardware offload with its flows made automatically among them; it was
+The same board, the same night, after it was updated to OPNsense 26.7.7 (PHP 8.5.12) and
+its XGS settings were turned on - hardware offload with its flows made automatically among them; it was
 rebooted between the second run below and the third to apply them. octep.ko `8564b25d` is the module
 rebuilt at that update, from the same source, for the kernel the second XGS 3300 runs, and the same
 bytes as that board's.

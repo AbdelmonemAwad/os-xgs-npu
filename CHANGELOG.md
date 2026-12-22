@@ -719,8 +719,8 @@ releases from then on. Update such an appliance now ([the notice](https://npufor
 - octep, bringup.sh, ports.py, portmap.py, portstats.py: every front port named by its place, so one that does not come up renames no other ([#1109](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1109))
 - octep, npuep, hwdrop.py: the flow table read past its first page, so a cut reaches every connection ([#1110](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1110))
 - plugins.py: the project's update waits for a plugin 15 minutes at most, and never stops one ([#1113](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1113))
-- update.py: a release is installed only as its owner signed it ([#1115](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1115))
-- release.yml: a release is signed by the owner's private signing repository, started as soon as the release is made ([#1117](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1117))
+- update.py: a release is installed only as signed with the project's release key ([#1115](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1115))
+- release.yml: a release is signed by the project's private signing repository, started as soon as the release is made ([#1117](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1117))
 - release.yml: a release made a draft, signed and then published by the signing repository; released.yml does what follows it ([#1118](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1118))
 - plugins.py: a plugin that is not here is installed only as signed ([#1121](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1121))
 

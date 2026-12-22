@@ -16,7 +16,7 @@ name: release
 # A release is what every appliance's Updates page offers, so it is never made by a push: it is made
 # by merging a pull request that adds a version section to CHANGELOG.md (tools/changelog.py --release).
 # This finds the newest version there, and if no tag carries it, tags the merge commit and makes the
-# release - that section its notes, named by its number alone - a DRAFT. The owner's private signing
+# release - that section its notes, named by its number alone - a DRAFT. The project's private signing
 # repository then signs it: its three files (RELEASING.md, step 5) added to the draft, and the release
 # published and marked the latest - the number says alpha; a pre-release would leave the repository's
 # page showing only tags. Published first and signed after, as until 2026-11-07, it could not be

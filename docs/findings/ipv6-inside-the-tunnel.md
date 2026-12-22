@@ -73,7 +73,7 @@ the inner family.
 ## The forwarded path, the same afternoon
 
 The bench machine given a temporary address in the appliance's LAN /64 and a route to the peer's
-/64 through the appliance (its owner approving the elevation), the same lab raised again:
+/64 through the appliance, the same lab raised again:
 
 | | |
 |---|---|

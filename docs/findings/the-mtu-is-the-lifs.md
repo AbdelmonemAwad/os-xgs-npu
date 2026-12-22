@@ -87,7 +87,7 @@ and a decrypted connection crosses it. That is the peer's setting, not this path
   whose coprocessor boot sets them back to 2,048 (`scripts/xgs/switch-jumbo.sh`); on the XGS 136 by the
   same hook from 2026-10-17, and since 2026-10-24 by the network agent from each port's MTU
   ([the measurement](../measurements/switch-frame-limit-2026-10-24.md)). The machine on
-  the bench behind one of them keeps a 1,500 MTU that only its owner can raise. The cage ports of
+  the bench behind one of them keeps a 1,500 MTU that is not this lab's to raise. The cage ports of
   the measurements above are the two 10G ones on the coprocessor itself; the driver's side is the
   same for all twelve.
 - **The bridge.** FreeBSD's bridge sets its members' MTU when its own is set, so OPNsense's LAN

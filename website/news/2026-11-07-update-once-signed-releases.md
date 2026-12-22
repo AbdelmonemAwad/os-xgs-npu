@@ -23,7 +23,7 @@ Each release carries three files beside its notes:
 - a manifest naming the release: its tag, its commit, and the archive's SHA-256 and size;
 - the manifest's Ed25519 signature.
 
-The key that signs is the project owner's. The signing is done away from this repository and its CI.
+The key that signs is the project's release key. The signing is done away from this repository and its CI.
 The public half is on every appliance; its SHA-256 is
 `13ed7f86a4a7669bdaee666d01894443e151da4051c1f500cb6406d7888fd33b`.
 

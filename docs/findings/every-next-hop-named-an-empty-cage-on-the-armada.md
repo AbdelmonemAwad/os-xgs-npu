@@ -93,7 +93,7 @@ not move (165 in, 202 out). The maker turned off: `14 of 14` shut, every flag ba
 the next ten seconds Port8 counted fifty in and fifty-one out - the same session, now through the
 host - which delivered all 300 of its lines across both. The connection made stays in the table
 until pf lets its state go, its frames no longer reaching the fast path. The setting was put back
-off after the test, as the owner has it on this unit.
+off after the test, as this unit runs it.
 
 ## What this corrects
 

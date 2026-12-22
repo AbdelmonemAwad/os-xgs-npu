@@ -6,7 +6,7 @@ association, the kernel offers it to the front ports, the driver puts it on the 
 then on the coprocessor runs every cipher operation of the tunnel** - inbound and outbound - with no
 command typed anywhere. A web page fetched through the tunnel from the LAN came back `200`, the
 peer's capture held the coprocessor's ESP frames with the real SPI, and the peer decrypted 330 of the
-331 it was sent. That is issue 185's product, in its owner's terms: driven by OPNsense, the sysctls
+331 it was sent. That is issue 185's product, in the terms it set: driven by OPNsense, the sysctls
 only instruments.
 
 It took four modules in one afternoon, and the measurement at the end is honest in the other

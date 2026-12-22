@@ -1,16 +1,16 @@
 # Governance
 
-os-xgs-npu is one person's project. **Abdelmonem Awad is its developer**: he wrote it, the copyright
-in it is his ([AUTHORS](AUTHORS)), and he makes its decisions. This file says how those decisions are
-made, where they are written down, who does what, who holds what, and how access is given. The plugins
-and the image builder that [family.json](family.json) lists are in repositories of their own; they are
-developed by the same developer, and each is released from its own repository
+os-xgs-npu is one person's project. **Abdelmonem Awad is its developer**: he wrote it, and the
+copyright in it is his ([AUTHORS](AUTHORS)). This file says how its decisions are made, where they are
+written down, who does what, who holds what, and how access is given. The plugins and the image
+builder that [family.json](family.json) lists are in repositories of their own; they are developed by
+the same developer, and each is released from its own repository
 ([RELEASING.md](RELEASING.md#the-plugins)).
 
 ## How decisions are made
 
-The developer decides what is built, what is merged, when a release is made and what is supported.
-There is no committee and no vote. A decision is made where the work it concerns is, and said there,
+There is no committee and no vote. What is built, what is merged, when a release is made and what is
+supported is decided where the work it concerns is - its issue or its pull request - and said there,
 in public:
 
 - **A request** - something that does not work, an appliance and what works on it, a measurement, an
@@ -60,7 +60,7 @@ without a file's header lines, LICENSE, NOTICE, AUTHORS or the notice at the top
 
 | role | who | what they do |
 |---|---|---|
-| **Developer** | Abdelmonem Awad | Decides what is built, merged and released. Writes and reviews the code and the pages, runs a change on the lab's appliances before its merge, and merges. Makes and signs the releases, and holds the release key. Answers security reports and fixes what they find. Enforces the [Code of Conduct](CODE_OF_CONDUCT.md). Holds the copyright, and with it the right to change the licence. |
+| **Developer** | Abdelmonem Awad | Writes and reviews the code and the pages, runs a change on the lab's appliances before its merge, and merges. Makes and signs the releases, and holds the release key. Answers security reports and fixes what they find. Enforces the [Code of Conduct](CODE_OF_CONDUCT.md). Holds the copyright, and with it the right to change the licence. |
 | **Contributor** | anyone who sends a pull request | Sends the change with its test and what ran on an appliance, as [the pull request's template](.github/pull_request_template.md) asks. Agrees to the terms in [CONTRIBUTING.md](CONTRIBUTING.md#copyright-and-what-a-contribution-agrees-to), and keeps their own copyright. Until their first pull request is merged, its checks wait for the developer to let them run. |
 | **Appliance owner** | anyone who runs os-xgs-npu | Reports what works and what does not, through the forms or the appliance's own problem reporter, and decides what leaves the appliance ([docs/problem-reports.md](docs/problem-reports.md)). Says whether a fix works: an issue a release fixes stays open until its reporter says so. |
 | **Security reporter** | anyone | Reports a vulnerability privately ([SECURITY.md](SECURITY.md)), and is credited in the changelog of the release that fixes it unless they ask not to be. |

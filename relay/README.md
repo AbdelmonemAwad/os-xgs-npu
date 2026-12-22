@@ -62,7 +62,7 @@ the project's repositories that the reporter files in. The owner of an appliance
 
 ## Setting it up, the quick way
 
-Done once, by the owner of the project, on his own machine, with Node 18 or later:
+Done once, on a private machine, with Node 18 or later:
 
 ```sh
 cd relay
@@ -83,7 +83,7 @@ the accounts, and has not been yet.
 
 ## Setting it up by hand
 
-Done once, by the owner of the project; nothing here is done by the plugin.
+Done once, by hand; nothing here is done by the plugin.
 
 1. **The GitHub App.** GitHub, Settings, Developer settings, GitHub Apps, New GitHub App. Name it, give
    it any homepage, turn the webhook off. Repository permissions: **Issues: Read and write** (Metadata:

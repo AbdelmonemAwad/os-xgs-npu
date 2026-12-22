@@ -748,7 +748,7 @@ fi
 # /usr/src-<series>-<sha>, and an image carries its kernel's archive in the pool. Nothing removed them
 # (uninstall.sh says so), so each OPNsense update added hundreds of megabytes that stayed.
 #
-# They go, but only once the new kernel has proven itself - the owner's condition, 2026-10-21: it is
+# They go, but only once the new kernel has proven itself (since 2026-10-21): it is
 # the kernel running, the module is stamped for it, the driver is attached, and the boot is a day old
 # (SETTLE). Until then the old sources are what a rebuild for the old kernel would need. After it,
 # nothing does: a fall-back to kernel.old takes ${MODULE}.prev, kept with its own stamp, and needs no

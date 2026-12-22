@@ -1,7 +1,7 @@
 <!-- reviewed: 2026-10-14 -->
 # The resolver asked lo0 for a neighbour: `looutput: af=35 unexpected`, once a second
 
-2026-10-14, the XGS 136, found by the owner on the appliance's console while the IPsec work of the
+2026-10-14, the XGS 136, found on the appliance's console while the IPsec work of the
 day was being measured; issue #402. Not the coprocessor's: the host driver's.
 
 ## What the console said, and what it is
@@ -47,4 +47,4 @@ built and tested on that appliance in its own session.
 A route's interface is not always one you can resolve on: a destination the host owns routes by
 `lo0`, and a resolver that takes the route's interface on trust - or lets a hint port stand in for it
 - sends ARP where ARP cannot go. No counter of the driver's moved; the console said it once a second,
-and the owner read it.
+and it was read there.

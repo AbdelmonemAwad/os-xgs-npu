@@ -47,7 +47,7 @@ and the country Cloudflare places your connection in - not the address itself.
 **Why.** To read your message and answer it. Nothing else: no newsletter, no marketing, no list.
 
 **Where it goes and for how long.** The message is kept in Cloudflare's storage for this site for
-**one year**, then deleted automatically, and a copy is sent by e-mail to the owner's mailbox, where
+**one year**, then deleted automatically, and a copy is sent by e-mail to the project's mailbox, where
 it stays as correspondence does. It is never published on the site or shared with anyone.
 
 **The check that you are a person.** The form uses Cloudflare Turnstile, which looks at signals from

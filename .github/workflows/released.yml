@@ -11,7 +11,7 @@
 #
 name: released
 
-# What follows a release once it is published. release.yml makes the release a draft, and the owner's
+# What follows a release once it is published. release.yml makes the release a draft, and the project's
 # private signing repository publishes it once its three files are up (RELEASING.md, step 5) - with
 # that repository's own token, which starts this, as a release published with this repository's own
 # token never would. Until 2026-11-07 these steps were release.yml's own, right after it published.
@@ -93,8 +93,8 @@ jobs:
           fi
 
       # A main release has its ready-made images built at once, by xgs-image-builder's own workflow;
-      # a small release - its number has a fourth part, 0.1.0-alpha.5.6 - gets none (the owner's
-      # word, 2026-10-24). That workflow is another repository's, which this run's own token cannot
+      # a small release - its number has a fourth part, 0.1.0-alpha.5.6 - gets none (since
+      # 2026-10-24). That workflow is another repository's, which this run's own token cannot
       # start: IMAGES_DISPATCH_TOKEN is a fine-grained token with Actions read and write on
       # xgs-image-builder alone. Without it, the builder's own look every six hours finds the release.
       - name: Start the ready-made images of a main release

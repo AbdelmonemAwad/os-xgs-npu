@@ -98,7 +98,7 @@ have been.
 
 ## Measured: a real translated flow, accelerated
 
-Done on the appliance with its owner's agreement, on his own live traffic, because a flow that
+Done on the appliance, on live traffic, because a flow that
 transits the box cannot be manufactured from the box - traffic the host originates takes the
 `FROM_KN` path, which has no microflow gate at all.
 

@@ -9,8 +9,8 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 """tools/reminder.py against made-up issues and a stand-in GitHub: one reminder, a week after the
-owner asked, to the person asked; never twice, never early, never a closing; and the label off when
-somebody answers.
+repository's own account asked, to the person asked; never twice, never early, never a closing; and
+the label off when somebody answers.
 
     python3 tools/test-reminder.py"""
 import datetime
@@ -70,7 +70,7 @@ def sweep(gh, dry_run=False):
     return said
 
 
-# The owner asked the issue's author eight days ago: one reminder to the author.
+# The repository's own account asked the issue's author eight days ago: one reminder to the author.
 gh = GitHub({1: issue(1, user('asker'), [{'user': user('asker'), 'created_at': ago(10), 'body': 'It hangs.'},
                                          {'user': OWNER, 'created_at': ago(8), 'body': 'Can you send dmesg?'}])})
 sweep(gh)
@@ -93,7 +93,7 @@ gh = GitHub({2: issue(2, user('asker'), [{'user': OWNER, 'created_at': ago(6), '
 sweep(gh)
 check('not before a week', gh.written, [])
 
-# The owner asked somebody else by name, on an issue the problem reporter opened.
+# The repository's own account asked somebody else by name, on an issue the problem reporter opened.
 gh = GitHub({3: issue(3, user('os-xgs-npu-problem-reports[bot]', 'Bot'),
                       [{'user': OWNER, 'created_at': ago(8),
                         'body': '@stauraum, could you run the three commands? Thanks @AbdelmonemAwad'}])})
@@ -121,7 +121,7 @@ said = sweep(gh, dry_run=True)
 check('a dry run writes nothing', (gh.written, said[0].startswith('would write on #7:')), ([], True))
 
 
-# An answer takes the label off; the owner's comment or a bot's does not.
+# An answer takes the label off; a comment of the repository's own account or a bot's does not.
 def comment(login, kind='User', labelled=True):
     gh = GitHub({})
     labels = [{'name': reminder.LABEL}] if labelled else []
@@ -131,7 +131,7 @@ def comment(login, kind='User', labelled=True):
 
 
 check('an answer takes the label off', comment('asker'), [('DELETE', '9/labels/waiting%20for%20reply', None)])
-check("the owner's comment leaves it", comment(reminder.OWNER), [])
+check("the repository account's comment leaves it", comment(reminder.OWNER), [])
 check("a bot's comment leaves it", comment('github-actions[bot]', 'Bot'), [])
 check('an issue without the label is left', comment('asker', labelled=False), [])
 

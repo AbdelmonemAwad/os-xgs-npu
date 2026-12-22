@@ -62,7 +62,7 @@ part of the work is done, and the number stays alpha until those three say it ca
    tag yet, makes the release's software bill of materials and checks it
    ([below](#the-bill-of-materials)), tags the merge commit `v0.1.0-alpha.1.1` and makes the release a
    draft, with that version's section as its notes and the bill as its first file.
-5. It is signed and published. The release workflow starts the owner's private signing repository,
+5. It is signed and published. The release workflow starts the project's private signing repository,
    `AbdelmonemAwad/os-xgs-npu-release-signing`, as soon as the draft is made - given
    `SIGNING_DISPATCH_TOKEN` here, a fine-grained token with Actions read and write on that repository
    alone; without it, that repository's own look every six hours finds the draft. A start that fails
@@ -73,9 +73,9 @@ part of the work is done, and the number stays alpha until those three say it ca
    releases are immutable, and a published one takes no file more, so a release is signed before it is
    published or never (v0.1.0-alpha.14, published before, could not be). A release whose signing fails
    stays a draft, which no appliance and no visitor sees. The key and the token that puts the files up
-   and publishes are that repository's secrets, set from the owner's signing tool; the signature is
+   and publishes are that repository's secrets, set from the project's signing tool; the signature is
    checked there with the public keys `main` holds before anything goes up, and what goes up is read
-   back and compared. The owner can sign on the owner's own machine instead, with the same tool; this
+   back and compared. A release can be signed on a private machine instead, with the same tool; this
    repository's CI never signs. Once the release is published, `.github/workflows/released.yml` does
    what follows it: the site built again, the issues it fixes told, "A release is due" closed,
    the ready-made images started, Software Heritage asked to save the repository. The three files:
