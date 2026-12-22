@@ -63,7 +63,10 @@ What makes a good one:
 - **Everything back.** The runner checks it: before `state` and after `restore` it reads
   `config.xml`'s checksum, the list of `/conf/backup`, pf's rule and NAT counts, anchors and tables,
   ipfw's rules and dummynet's pipes and queues where they are loaded, the kernel modules, the
-  interfaces, the jails, and the daemons - the processes whose parent is init. A test after which any
+  interfaces, the jails, and the daemons - the processes whose parent is init. A daemon gone by the
+  end counts only if it had run a minute when the box was read before: a short-lived process another
+  job started has init as its parent too once its own parent has ended
+  ([1377](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1377)). A test after which any
   of these is not as it was fails, even when the behaviour held: `config` for `config.xml`,
   `leftover` for the rest, with what changed. The runner also keeps its own copy of `config.xml` and
   a tar of `/conf/backup` before `state`, in `/root/behaviour-keep` (`--keep`), and puts back what the
