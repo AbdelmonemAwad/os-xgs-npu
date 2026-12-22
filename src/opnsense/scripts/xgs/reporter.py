@@ -1410,6 +1410,14 @@ def from_update(cursor):
         return []
     cursor['update_failed'] = attempt
     log = read('/var/db/os-xgs-npu/update/apply.log').splitlines()[-EVIDENCE_LINES:]
+    # A driver that was not rebuilt: why is in the installer's build log. The update's log names it and
+    # carries its last four lines, but its own last EVIDENCE_LINES did not reach them on an XGS 107Wr1 on
+    # 2026-12-22, ten plugins' lines coming after (#1417), so its last lines are added after the update's.
+    built = []
+    if not stopped and 'everything but the driver' in str(record.get('message', '')):
+        built = [line for line in read(INSTALL_LOG).splitlines() if line.strip()][-BUILD_LOG_LINES:]
+        if built:
+            built = ['', '%s, its last %d lines:' % (INSTALL_LOG, len(built))] + ['  ' + line for line in built]
     target = str(record.get('target') or record.get('sha') or '')[:12]
     # urllib gives its reason in angle brackets - "<urlopen error [Errno 51] Network is unreachable>" -
     # and the strip of tags below took it whole: #971's title ended at "the download failed: ".
@@ -1420,7 +1428,8 @@ def from_update(cursor):
                                                re.sub(r'<[^>]+>', '', message)[:100]),
         'summary': STOPPED_SUMMARY if stopped else 'The update from XGS: Updates did not complete.',
         'at': record.get('finished_at') or None,
-        'evidence': log, 'signature': 'update failed: ' + update_cause(message),
+        'evidence': log + built, 'evidence_lines': EVIDENCE_LINES + len(built),
+        'signature': 'update failed: ' + update_cause(message),
     }]
 
 
