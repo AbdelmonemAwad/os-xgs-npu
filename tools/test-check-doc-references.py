@@ -248,6 +248,11 @@ class Checked(unittest.TestCase):
             self.drifted(out, 4, H + ':20', '`int nwa_busy;`')
             rc, out = self.tree.check(page % (H, 55))
             self.assertEqual(rc, 0, out)
+        # without the `- `, the line after the code is the start of what follows it, not a note on it
+        rc, out = self.tree.check('The field:\n\n    int\t\t nwa_busy;\n%s:20\n' % H)
+        self.assertEqual(rc, 0, out)
+        self.assertIn('not checked: docs/t.md:4 cites %s:20 with no name beside it to check it by'
+                      % H, out)
 
     def test_a_bare_citation_in_a_sentence_is_said_and_passes(self):
         # `See` is in the driver, at line 30: the words in front of the citation are not code
@@ -255,8 +260,8 @@ class Checked(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn('not checked: docs/t.md:1 cites %s:150 with no name beside it to check it by'
                       % DP, out)
-        # nor is a sentence's next line, indented
-        rc, out = self.tree.check('See the field\n    %s:20 for it.\n' % H)
+        # nor is a sentence's next line, indented, with words in front of the citation there too
+        rc, out = self.tree.check('See the field\n    nwa_busy at %s:20 for it.\n' % H)
         self.assertEqual(rc, 0, out)
         self.assertIn('not checked: docs/t.md:2 cites %s:20 with no name beside it to check it by'
                       % H, out)
