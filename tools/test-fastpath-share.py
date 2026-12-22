@@ -10,10 +10,13 @@
 # lines, or presenting such a work without them, infringes the author's copyright.
 """scripts/xgs/status.py's fastpath_share: the fast path's share of the frames that arrived on the
 front ports, from each driver's lif_counted ("in" only) against the frames it handed the host, and the
-reason counters each family's driver has - read from a made-up sysctl tree, nothing else.
+reason counters each family's driver has - read from a made-up sysctl tree, nothing else. And XGS:
+Overview's words for them (status.volt, REASONS): a row for each reason, and the two netmap rows naming
+both readers of a port in netmap mode, which the one count holds (discussion 1276).
 
     python3 tools/test-fastpath-share.py"""
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -57,6 +60,32 @@ tree({
 fp = status.fastpath_share('armada')
 check('XGS 136: nothing counted, no share', fp['share'], None)
 check('XGS 136: its own counter names', [r['counter'] for r in fp['reasons']], ['flow.ipsec_refused'])
+
+# The two netmap rows: the drivers count a connection on a port in netmap mode whatever reads it there -
+# the Intrusion Detection in IPS mode, or Zenarmor's emulated netmap - as they see the port's netmap
+# capability and not its reader. Each family has both counters.
+tree({'dev.octep.0.dp.netmap_refused': '3', 'dev.octep.0.dp.netmap_cut_refused': '1'})
+check('XGS 3300: both netmap counters',
+      [(r['key'], r['count'], r['counter']) for r in status.fastpath_share('octeontx')['reasons']],
+      [('netmap', 3, 'dp.netmap_refused'), ('netmap_cut', 1, 'dp.netmap_cut_refused')])
+tree({'dev.npuep.0.flow.netmap_refused': '5', 'dev.npuep.0.flow.netmap_cut_refused': '2'})
+check('XGS 136: both netmap counters',
+      [(r['key'], r['count'], r['counter']) for r in status.fastpath_share('armada')['reasons']],
+      [('netmap', 5, 'flow.netmap_refused'), ('netmap_cut', 2, 'flow.netmap_cut_refused')])
+
+with open(os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'views', 'OPNsense', 'XGS', 'status.volt'),
+          encoding='utf-8') as handle:
+    VOLT = handle.read()
+BLOCK = re.search(r'const REASONS = \{(.*?)\n        \};', VOLT, re.S)
+LABELS = dict(re.findall(r"^\s*(\w+): \"\{\{ lang\._\('(.*?)'\) \}\}\"", BLOCK.group(1), re.M)) if BLOCK else {}
+check('the Overview: a row for each reason status.py gives',
+      sorted(set(row[0] for row in status.FASTPATH_REASONS) - set(LABELS)), [])
+check('... and none it never gives', sorted(set(LABELS) - set(row[0] for row in status.FASTPATH_REASONS)), [])
+for key in ('netmap', 'netmap_cut'):
+    label = LABELS.get(key, '')
+    check('... the %s row names the port in netmap mode and both its readers' % key,
+          ('netmap mode' in label, 'Intrusion Detection in IPS mode' in label, 'Zenarmor' in label),
+          (True, True, True))
 
 tree({})
 fp = status.fastpath_share('armada')

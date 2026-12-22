@@ -99,8 +99,9 @@ second XGS 3300 that day: twenty cores at a load of 19, which its fast path keep
 3,165 MB available; on the XGS 136 four cores at 3.2 and 1,544 MB available) - **This board's limits** - the connections and next hops the board holds, with a
 bar of how much of each is in use - then **The fast path, and what stayed with this firewall**: the
 frames the coprocessor forwarded itself, the frames it handed the firewall, and each count the driver
-keeps of why the flow maker left a connection with the firewall (a port the Intrusion Detection reads
-in IPS mode, Never offloaded, IPv6 that pf translates, a full table and the others its driver has),
+keeps of why the flow maker left a connection with the firewall (a port in netmap mode, which the
+Intrusion Detection in IPS mode or Zenarmor reads, Never offloaded, IPv6 that pf translates, a full
+table and the others its driver has),
 each with the counter it reads - and the control facility. **Datapath counters**, **Coprocessor**
 and **Technical details** are its other tabs. In the photograph two associations are in the
 engine, and fan 0 is under speed, which the Appliance health card shows in amber.
