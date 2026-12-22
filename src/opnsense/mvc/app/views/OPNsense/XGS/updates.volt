@@ -449,6 +449,11 @@
             if (ap.status === 'failed') {
                 $('#apply-row').show();
                 $('#apply-state').attr('class', 'text-danger').text(plain(ap.message) || "{{ lang._('The update failed.') }}");
+            } else if (ap.status === 'waiting') {
+                /* a release published minutes ago whose signed module is still being made (update.py,
+                   modules_coming): nothing installed, the installer log says the rest (#1417) */
+                $('#apply-row').show();
+                $('#apply-state').attr('class', 'text-warning').text("{{ lang._('Not installed yet: the signed driver module of this release is still being built, which takes some ten minutes after a release is published. Nothing was changed; update again in a few minutes.') }}");
             } else if (ap.status === 'done') {
                 $('#apply-row').show();
                 $('#apply-state').attr('class', 'text-success').text(st.pending_reboot ?
@@ -477,6 +482,7 @@
             }
             const last = ap.status === 'failed' ? card('bad', 'fa-times', "{{ lang._('Last update') }}", "{{ lang._('Failed') }}", '') :
                 ap.status === 'running' ? card('warn', 'fa-spinner', "{{ lang._('Last update') }}", "{{ lang._('Running') }}", '') :
+                ap.status === 'waiting' ? card('warn', 'fa-clock-o', "{{ lang._('Last update') }}", "{{ lang._('Waiting for its module') }}", '') :
                 ap.status === 'done' ? card(st.pending_reboot ? 'warn' : 'ok', 'fa-check', "{{ lang._('Last update') }}",
                     st.pending_reboot ? "{{ lang._('Waits for a reboot') }}" : "{{ lang._('Installed') }}", short(ap.sha)) :
                 card('', 'fa-history', "{{ lang._('Last update') }}", "{{ lang._('None from this page') }}", '');

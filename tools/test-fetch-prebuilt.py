@@ -12,11 +12,14 @@
 #
 """Tests of scripts/octep/fetch-prebuilt.py against a carried library (NONET=1), signed with a key made
 for the test: it takes a set only when the list's signature, the archive's digest, the sources' digest
-and every stamp check, and refuses each of them wrong. Needs openssl with Ed25519 (FreeBSD, Linux, WSL)."""
+and every stamp check, and refuses each of them wrong. And --has, which update.py asks before it installs a
+release (issue 1417), read from the carried library and from a published one through file://. Needs openssl
+with Ed25519 (FreeBSD, Linux, WSL)."""
 import hashlib
 import io
 import json
 import os
+import pathlib
 import subprocess
 import sys
 import tarfile
@@ -137,6 +140,36 @@ def main():
 
         code, text = run(work, args, {'XGS_MODULE_LIBRARY_DIR': os.path.join(work, 'none')})
         check('no carried library is said', code == 1 and 'no carried library' in text, text)
+
+        # --has (issue 1417): the signed list alone, nothing downloaded beside it. The published library
+        # is the one in lib read through file://, with no carried one; LIBRARY= the tag its list names.
+        has = ['--has', KERNEL, 'octep.ko=' + src]
+        published = {'NONET': '0', 'XGS_MODULE_LIBRARY': pathlib.Path(lib).as_uri() + '/',
+                     'XGS_MODULE_LIBRARY_DIR': os.path.join(work, 'none')}
+        publish(good, sha='0' * 64)
+        code, text = run(work, has)
+        check('--has: the carried list has it: 0, and the archive not read (its digest wrong here)',
+              code == 0 and 'carried library has it' in text, text)
+        code, text = run(work, has, published)
+        check('--has: the published list has it: 0', code == 0 and 'published library has it' in text, text)
+        publish(good, sources={'octep.ko': 'f' * 64}, tag='modules-20261222T101500Z')
+        code, text = run(work, has, published)
+        check('--has: the published list has the kernel from other sources only: 1, and its tag',
+              code == 1 and 'other driver sources' in text and
+              text.splitlines()[-1] == 'LIBRARY=modules-20261222T101500Z', text)
+        publish(good, kernel='FreeBSD 15.1-RELEASE-p8 another')
+        code, text = run(work, has, published)
+        check('--has: the published list has no such kernel: 1, and its tag',
+              code == 1 and 'no modules for this kernel' in text and 'LIBRARY=modules-20261205T080000Z' in text, text)
+        code, text = run(work, has)
+        check('--has: the carried list alone has none: 3, since the published one may have it',
+              code == 3 and 'LIBRARY=' not in text, text)
+        publish(good, sources={'octep.ko': 'f' * 64}, sign=False)
+        code, text = run(work, has, published)
+        check('--has: a list that does not verify: 3, nothing taken from it',
+              code == 3 and 'signature' in text and 'LIBRARY=' not in text, text)
+        code, text = run(work, has, dict(published, XGS_MODULE_LIBRARY=pathlib.Path(work, 'none').as_uri() + '/'))
+        check('--has: no list to read: 3', code == 3 and 'LIBRARY=' not in text, text)
 
     print('%d failure(s)' % len(failures))
     return 1 if failures else 0

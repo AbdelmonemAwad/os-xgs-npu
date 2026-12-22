@@ -33,7 +33,7 @@ And the fixes whose cases came later: a branch build downloaded by the commit th
 a tag (#521); a diverged build offered the newer release or commit, a branch's too (#541); and a reboot
 asked for when a boot step changed and the driver did not (#802).
 
-Regression tests for: #521, #541, #802, #1300
+Regression tests for: #521, #541, #802, #1300, #1417
 """
 import datetime
 import hashlib
@@ -1207,6 +1207,110 @@ up.tag_commit = lambda tag: 'f' * 40
 r, record, asked, log = update(GOOD_SIGNED)
 check('GitHub saying the tag is another commit than the one signed: failed, nothing downloaded',
       (record.get('status'), asked), ('failed', []))
+up.tag_commit = lambda tag: SIGNED_SHA
+
+# #1417: a release published minutes ago whose module the library is still making - the update waits,
+# nothing installed. fetch-prebuilt.py --has stood in: it answers what ASKED_FOR says and notes how it
+# was asked; the release's archive carries the ARMADA driver's sources, and npuep.ko is the module here.
+HAS = os.path.join(WORK, 'has.py')
+ASKED_FOR, HAS_ASKED = os.path.join(WORK, 'has.json'), os.path.join(WORK, 'has-asked.json')
+with open(HAS, 'w') as f:
+    f.write('import json, sys\n'
+            'json.dump(sys.argv[1:], open(%r, "w"))\n'
+            'said = json.load(open(%r))\n'
+            'print(said["out"])\n'
+            'sys.exit(said["code"])\n' % (HAS_ASKED, ASKED_FOR))
+KERNEL_LINE = 'FreeBSD 15.1-RELEASE-p8 stable/26.7-n284369-650e2eeef125 SMP'
+saved_modules = (up.PREBUILT_FETCH, up.FOLLOWED, up.next_kernel)
+up.PREBUILT_FETCH, up.FOLLOWED = HAS, (OCTEP, NPUEP)
+up.next_kernel = lambda: (KERNEL_LINE, 'boot')
+module(NPUEP, 'npuep as the boot loaded it')
+RAN = os.path.join(WORK, 'installer-ran')
+
+
+def held_tarball(sources=True):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w:gz') as tar:
+        files = {'install/install.sh': "#!/bin/sh\nprintf ran > '%s'\n" % RAN}
+        if sources:
+            files['contrib/npuep/Makefile'] = 'KMOD=npuep\n'
+        for name, text in files.items():
+            info = tarfile.TarInfo('os-xgs-npu-%s/%s' % (SIGNED_SHA, name))
+            info.size, info.mode = len(text.encode()), 0o755
+            tar.addfile(info, io.BytesIO(text.encode()))
+    return buf.getvalue()
+
+
+def library_made(seconds):
+    return 'modules-' + time.strftime('%Y%m%dT%H%M%SZ', time.gmtime(seconds))
+
+
+def held(published_ago, code=1, made=None, archive=None, follows=True):
+    """One update of the signed release, published that many seconds ago, the library answering code
+    and naming a library made at made (an epoch); the record, the log, how the library was asked (None
+    when it was not) and whether the installer ran."""
+    now = time.time()
+    data = archive or held_tarball()
+    publish(manifest(TAG, SIGNED_SHA, SIGNED_DATE, data), archive=data)
+    up.run_check = lambda: {'status': 'ok', 'update_available': True,
+                            'target': {'sha': SIGNED_SHA, 'date': SIGNED_DATE, 'tag': TAG},
+                            'notes': {'release': TAG, 'date': time.strftime('%Y-%m-%dT%H:%M:%SZ',
+                                                                            time.gmtime(now - published_ago))}}
+    out = 'no prebuilt modules: the library\'s modules for this kernel are built from other driver sources'
+    if code == 1:
+        out += '\nLIBRARY=' + library_made(made if made is not None else now - published_ago - 3600)
+    with open(ASKED_FOR, 'w') as f:
+        json.dump({'code': code, 'out': out}, f)
+    for path in (HAS_ASKED, RAN):
+        if os.path.exists(path):
+            os.unlink(path)
+    if not follows:
+        os.rename(NPUEP, NPUEP + '.aside')
+    try:
+        r, record, asked, log = update(data)
+    finally:
+        if not follows:
+            os.rename(NPUEP + '.aside', NPUEP)
+    return record, log, up.read_json(HAS_ASKED, None), os.path.exists(RAN)
+
+
+record, log, has_asked, ran = held(300)
+check('#1417: published 5 minutes ago, the library made before it has no module: waiting',
+      record.get('status'), 'waiting')
+check('#1417: ... the installer not run, and the tree taken away', (ran, os.path.exists(SIGNED_TREE)), (False, False))
+check('#1417: ... the library asked for npuep.ko of the release\'s sources, for the kernel the next boot takes',
+      has_asked, ['--has', KERNEL_LINE, 'npuep.ko=' + os.path.join(SIGNED_TREE, 'contrib', 'npuep')])
+check('#1417: ... the record and the log say why, and to update again',
+      (TAG + ' was published 5 minutes ago' in record.get('message', ''), 'update again in a few minutes'
+       in record.get('message', ''), record.get('message', '') in log), (True, True, True))
+check('#1417: ... the record nothing the reporter files, and no bar for it',
+      (record.get('status') != 'failed', up.progress(record)), (True, None))
+record, log, has_asked, ran = held(3 * 3600)
+check('#1417: published three hours ago: installed, the library not asked', (record.get('status'), ran, has_asked),
+      ('done', True, None))
+record, log, has_asked, ran = held(300, made=time.time() - 120)
+check('#1417: the library made after the release, with no module for it: installed, waiting would not bring it',
+      (record.get('status'), ran, has_asked is not None), ('done', True, True))
+record, log, has_asked, ran = held(300, code=0)
+check('#1417: the library has the module: installed', (record.get('status'), ran), ('done', True))
+record, log, has_asked, ran = held(300, code=3)
+check('#1417: the library cannot be read: installed, as before', (record.get('status'), ran), ('done', True))
+record, log, has_asked, ran = held(300, follows=False)
+check('#1417: no module installed to follow: installed, the library not asked', (record.get('status'), ran, has_asked),
+      ('done', True, None))
+record, log, has_asked, ran = held(300, archive=held_tarball(sources=False))
+check('#1417: a release without the driver\'s sources: installed, the library not asked',
+      (record.get('status'), ran, has_asked), ('done', True, None))
+up.next_kernel = lambda: (None, 'boot')
+record, log, has_asked, ran = held(300)
+check('#1417: the kernel the next boot takes unreadable: installed, the library not asked',
+      (record.get('status'), ran, has_asked), ('done', True, None))
+up.next_kernel = lambda: (KERNEL_LINE, 'boot')
+check('#1417: the stand-in for fetch-prebuilt.py is the real one\'s path by default',
+      saved_modules[0].replace('\\', '/').endswith('scripts/octep/fetch-prebuilt.py'), True)
+up.PREBUILT_FETCH, up.FOLLOWED, up.next_kernel = saved_modules
+up.run_check = lambda: {'status': 'ok', 'update_available': True,
+                        'target': {'sha': SIGNED_SHA, 'date': SIGNED_DATE, 'tag': TAG}}
 up.time.sleep = real_sleep
 
 # K11 (the release check's review, 2026-11-07): what install.sh records of the tree it installs - read here from
