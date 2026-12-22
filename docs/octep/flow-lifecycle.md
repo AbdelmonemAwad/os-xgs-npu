@@ -166,7 +166,7 @@ The driver's RPC path is disqualified twice over, and neither reason is "it slee
   a non-sleepable section;
 - it then **busy-waits**, not sleeps. The completion loop runs
   `DELAY(step)` (`contrib/octep/octep_rpc.c:1198`), twenty microseconds a step for the first two
-  milliseconds and one after that, for as long as
+  milliseconds and one millisecond after that, for as long as
   `OCTEP_RPC_CMD_WAIT_MS` allows (`contrib/octep/octep_rpc.c:1157`), and that constant is **2000**
   (`contrib/octep/octep.h:3166`).
 

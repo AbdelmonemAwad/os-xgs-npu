@@ -195,7 +195,7 @@ drops, sleeps unconditionally for the full tick, and reacquires. Three consequen
    side is healthy and up to four seconds when it is not"* (`docs/npuep/netagent.md:214`).
 3. **It cannot notice that it should stop.** `npuep`'s wait checks two things each tick that `octep`'s
    does not: `if (v == 0xFFFFFFFFU)` (`contrib/npuep/npunwa.c:273`), the endpoint having
-   stopped decoding, and `if (!sc->running)` (`:273`) - *"detach is waiting; do not make it wait"*.
+   stopped decoding, and `if (!sc->running)` (`:277`) - *"detach is waiting; do not make it wait"*.
 
 ### And the other half: pass the arguments
 
