@@ -56,7 +56,7 @@ The LIF table is addressed `(iface_id << 12) | vlan`, which the driver writes at
 Interface units were handed out in `dp.if_add` order, at `if_initname(ifp, "oxp", sc->dp_nif)`,
 until 2026-11-06. Since then the bring-up gives each port its unit, `dp.if_unit` before its
 `dp.if_add` - its place on the model's panel, which is the same order - at
-`if_initname(ifp, "oxp", (int)unit)` - `contrib/octep/octep_dp.c:14508` - so that a port whose
+`if_initname(ifp, "oxp", (int)unit)` - `contrib/octep/octep_dp.c:14539` - so that a port whose
 interface is not made leaves its unit empty rather than renaming the ports after it (the review's
 O3). The bring-up script adds the two cages first and then the ten switch ports, so:
 
@@ -303,8 +303,9 @@ so a tagged frame found no entry and the fast path handed it to the host without
 host. Both drivers now make one for each vlan(4) interface whose parent is a front port
 (`octep_dp_vlan_lifs`, and the XGS 136 driver's `npuflow_vlan_lifs`):
 
-- index `(iface_id << 12) | vlan`, with the VLAN interface's own MAC and MTU - L3 here, L2 on the XGS
-  136 as its ports' own entries are;
+- index `(iface_id << 12) | vlan`, with the VLAN interface's own MAC and MTU - L3 here, or BOTH while
+  the VLAN carries a CARP address ([1400](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1400)),
+  L2 on the XGS 136 as its ports' own entries are;
 - added with the full mask, 0xff. A full add over an entry that is still there is refused with rc 1
   (section D), so the add is repeated every 30 seconds as the check: it costs one command, and finds
   an entry the fast path has lost at a restart of its own and makes it again;
@@ -365,7 +366,7 @@ done
 ```
 
 Twelve reads, each one entry. `LO_LIF_READ` is a read command, so `rpc.allow_write` is not needed
-(`contrib/octep/octep_rpc.c:3131`).
+(`contrib/octep/octep_rpc.c:3139`).
 
 Three outcomes were possible, and the first is the one that happened.
 

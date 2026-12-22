@@ -2613,7 +2613,7 @@ struct octep_dp_if {
 	 * consequence: with the offload gate open, a bridge member left in L3 drops every frame
 	 * addressed to the bridge. Read from the ifnet each poll, like the two above.
 	 */
-	int			 fwd_want;	/* L2 while this port is a bridge member, else L3 */
+	int			 fwd_want;	/* L2 a bridge member, BOTH a CARP address's port, else L3 */
 	int			 fwd_have;	/* what the far side was successfully told */
 	uint32_t		 lif_iface;	/* this port's LIF index, staged by dp.if_iface */
 	/* the coprocessor's count of this port's LIF (type 0) since attach: [0] arrived, [1] left */
