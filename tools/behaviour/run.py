@@ -44,7 +44,11 @@ config.xml (--conf), the list of its backups (the backup directory beside it), t
 plugin's installed.json, and what runs: pf's rule and NAT counts, anchors and tables, ipfw's rules and
 dummynet's pipes and queues where they are loaded, the kernel modules, the interfaces, the jails and the
 daemons (the processes whose parent is init). Then it keeps config.xml and a tar of the backups in a
-directory of its own (--keep). After restore it reads all of it again:
+directory of its own (--keep). After restore it reads all of it again - a daemon gone by the end
+counts only if it had run a minute when the box was read before: a short-lived process another job
+started has init as its parent too once its own parent has ended, and its end during a test failed the
+test as 'daemons -ping' or '-strings' (issue 1377). A daemon a test starts, and one it stops and leaves
+stopped, are still found:
 
   - config.xml not as it was: the test FAILS, and the runner puts it back from its copy (nothing is
     reloaded); backups made or removed since are put back too, a PASS kept.
@@ -133,6 +137,8 @@ echo "modules: $(kldstat 2>/dev/null | awk 'NR > 1 {print $5}' | words)"
 echo "interfaces: $(ifconfig -l 2>/dev/null | tr ' ' '\n' | words)"
 echo "jails: $(jls name 2>/dev/null | words)"
 echo "daemons: $(ps -A -o ppid= -o comm= 2>/dev/null | awk '$1 == 1 {print $2}' | words)"
+echo "daemons-settled: $(ps -A -o ppid= -o etimes= -o comm= 2>/dev/null |
+	awk '$1 == 1 && $2 >= 60 {print $3}' | words)"
 '''
 # What is compared after restore beyond config.xml, and which of it is a set of words.
 RUNTIME = ('pf-rules', 'pf-nat', 'pf-anchors', 'pf-tables', 'ipfw', 'dummynet', 'modules', 'interfaces',
@@ -307,7 +313,7 @@ class Box:
         seen = {}
         for line in out.splitlines():
             key, sep, value = line.partition(':')
-            if sep and key in ('conf', 'backup', 'opnsense', 'plugin') + RUNTIME:
+            if sep and key in ('conf', 'backup', 'opnsense', 'plugin', 'daemons-settled') + RUNTIME:
                 seen[key] = value.strip()
         if rc != 0 or 'conf' not in seen:
             return {}, said('look', rc, out)
@@ -346,10 +352,14 @@ def left(before, after):
             continue
         if key in SETS and a is not None and b is not None:
             was, is_ = set(a.split()), set(b.split())
-            if was == is_:
+            added, gone = is_ - was, was - is_
+            if key == 'daemons' and before.get('daemons-settled') is not None:
+                # gone counts only for a daemon that had run a minute before the test (issue 1377)
+                gone &= set(before['daemons-settled'].split())
+            if not added and not gone:
                 continue
-            out[key] = '%s %s' % (key, ' '.join(['+' + w for w in sorted(is_ - was)] +
-                                                ['-' + w for w in sorted(was - is_)]))
+            out[key] = '%s %s' % (key, ' '.join(['+' + w for w in sorted(added)] +
+                                                ['-' + w for w in sorted(gone)]))
         else:
             out[key] = '%s %s -> %s' % (key, a if a is not None else '(none)', b if b is not None else '(none)')
     return out

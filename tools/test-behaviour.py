@@ -113,7 +113,18 @@ RUNTIME = {
     'ifconfig -l': 'em0 lo0\n',
     'jls name': '',
     'ps -A -o ppid= -o comm=': '    0 kernel\n    1 cron\n    1 sshd\n  512 sh\n',
+    'ps -A -o ppid= -o etimes= -o comm=': '    0 90000 kernel\n    1 86400 cron\n    1 86400 sshd\n  512 3 sh\n',
 }
+PS = 'ps -A -o ppid= -o comm='
+PS_AGE = 'ps -A -o ppid= -o etimes= -o comm='
+
+
+def processes(*procs):
+    """The two ps answers for (ppid, seconds running, name), as a test writes them on the fake box."""
+    plain = ''.join('%5d %s\n' % (ppid, name) for ppid, _, name in procs)
+    aged = ''.join('%5d %d %s\n' % (ppid, age, name) for ppid, age, name in procs)
+    return ('printf %%s %s > "$BOX_ROOT/runtime/%s"\nprintf %%s %s > "$BOX_ROOT/runtime/%s"'
+            % (shlex.quote(plain), PS, shlex.quote(aged), PS_AGE))
 
 
 def test_file(name, state='echo "have: everything"', test='echo "measured: 10:5"',
@@ -291,8 +302,8 @@ class Runner(unittest.TestCase):
                                      r'timeout -k 5 \d+ sh -s$')
         # the box read before state: config.xml, its backups, the OPNsense version, the plugin, what runs
         self.assertEqual(sorted(by['a-pass']['box']),
-                         ['backup', 'conf', 'daemons', 'dummynet', 'interfaces', 'ipfw', 'jails', 'modules',
-                          'opnsense', 'pf-anchors', 'pf-nat', 'pf-rules', 'pf-tables', 'plugin'])
+                         ['backup', 'conf', 'daemons', 'daemons-settled', 'dummynet', 'interfaces', 'ipfw', 'jails',
+                          'modules', 'opnsense', 'pf-anchors', 'pf-nat', 'pf-rules', 'pf-tables', 'plugin'])
         self.assertEqual(by['a-pass']['box']['plugin'], 'not installed')
         self.assertEqual(by['a-pass']['box']['pf-rules'], '2')
         self.assertEqual(by['a-pass']['box']['modules'].split(), ['kernel', 'pf.ko'])
@@ -315,6 +326,26 @@ class Runner(unittest.TestCase):
         self.assertIn('test: exit 255, ssh: the box not reached or the session cut', t['detail'])
         # the test went on on the box after its session was cut, and restore waited for it
         self.assertEqual(self.read('order').split(), ['ended', 'restored'])
+
+    def test_a_daemon_gone_by_the_end_counts_only_if_it_had_run_a_minute(self):
+        # issue 1377: a short-lived process with init as its parent, gone during the test, is not left
+        before = ((0, 90000, 'kernel'), (1, 86400, 'cron'), (1, 86400, 'sshd'), (1, 600, 'ping'), (1, 5, 'strings'))
+        with open(os.path.join(self.box, 'runtime', PS), 'w') as f:
+            f.write(''.join('%5d %s\n' % (p, n) for p, _, n in before))
+        with open(os.path.join(self.box, 'runtime', PS_AGE), 'w') as f:
+            f.write(''.join('%5d %d %s\n' % (p, a, n) for p, a, n in before))
+        self.add_test('o-short-lived', test_file('o-short-lived',
+                                                 test=processes(*before[:4]) + '\necho "measured: 1:1"'))
+        rc, out = self.run_it('--only', 'o-short-lived')
+        t = self.split(out)[1]['tests'][0]
+        self.assertEqual((rc, t['status'], t['why']), (0, 'PASS', None), out)
+        # a daemon that had run ten minutes and was stopped is still left, and so is one the test started
+        self.add_test('p-stopped', test_file('p-stopped', test=processes(*(before[:3] + ((1, 2, 'lighttpd'),))) +
+                                             '\necho "measured: 1:1"'))
+        rc, out = self.run_it('--only', 'p-stopped')
+        t = self.split(out)[1]['tests'][0]
+        self.assertEqual((rc, t['status'], t['why']), (1, 'FAIL', 'leftover'), out)
+        self.assertIn('left changed on the box: daemons +lighttpd -ping', t['detail'])
 
     def test_only_and_exit_codes(self):
         self.assertEqual(self.run_it('--only', 'a-pass')[0], 0)
