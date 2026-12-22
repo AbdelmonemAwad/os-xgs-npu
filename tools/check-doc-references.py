@@ -32,8 +32,8 @@ what a reader actually types - and a leaf renamed in the driver leaves every doc
 quietly wrong.
 
 A citation with nothing beside it to check it by - a comment cited without its words, a table, a
-name too common in its file to tell one line from another - passes, and is listed as not checked,
-for a reader to look at by eye.
+path written bare in a sentence, a name too common in its file to tell one line from another -
+passes, and is listed as not checked, for a reader to look at by eye.
 
 The fourth cannot run in CI, which has no vendor tree, and is for whoever holds one. Run it after
 unpacking a different SDK drop: a new release renumbers every line of every file while every
@@ -62,6 +62,7 @@ VENDOR_REF = re.compile(r'(?<![\w/.-])([A-Za-z0-9_-]+\.(?:c|h)):(\d+)(?!\d)')
 SYSCTL = re.compile(r'\bdev\.([a-z]+)\.\d+\.([a-z_]+(?:\.[a-z_]+)*)')
 CONST = re.compile(r'\b((?:OCTEP|NPUEP|NPUGIU|NPUNWA)_[A-Z0-9_]{3,})\b')
 FENCE = re.compile(r'^\s*```')
+CODE_LINE = re.compile(r'^(?: {4}|\t)')
 # What a citation is checked by. A span of the document in backticks is one of: another citation or
 # path; a file's own name, `bringup.sh`, which says nothing about a line; a name - an identifier, a
 # function, a sysctl path; or an expression or a setting quoted from the code - `lif_mask=255`,
@@ -80,8 +81,13 @@ KEYWORDS = frozenset('if else for while do return break continue switch case def
 JOINING = re.compile(r'[\s,;:.()\[\]*_-]+|\b(?:and|or|to|through)\b')
 # A name on so many of a file's lines that one is within three lines of a fifth of them tells one
 # line from another little better than chance does: `octep` is within three lines of 44% of
-# octep_dp.c's, and a citation checked by it passed wherever it pointed (#1415).
+# octep_dp.c's, and a citation checked by it passed wherever it pointed (#1415). In a short file a
+# fifth is too few lines to mean that: a name on one line is within three lines of seven, a fifth of
+# a 35-line file, so every name of a shorter one would be common and every citation into it would go
+# unchecked. A name is common only when it is near more than twenty lines as well: on three lines at
+# least, set apart.
 COMMON = 0.2
+COMMON_LINES = 20
 
 SKIP_DIRS = {'.git', 'node_modules', '__pycache__'}
 
@@ -192,8 +198,11 @@ def subjects(lines):
     "`SA_ADD` through `SA_HOST_STAT_SYNC`": the citation is right if it lands on any of them.
     Citations written one after another, `a.c:12`, `a.c:40`, share that name; as many of them as
     there are names before them, "command 3 is `LIF_ADD_UPDATE` and command 5 is `PPORT_UPDATE`
-    (`h:2771`, `h:2998`)", take them in turn. A citation outside backticks, on an indented line of
-    code, is checked by the code in front of it. None is a citation with nothing to check it by."""
+    (`h:2771`, `h:2998`)", take them in turn. A citation outside backticks is checked by the code
+    in front of it on an indented line of code, four spaces or a tab in, or by the line of code
+    above it when it stands alone or after a `- ` under that code. Outside such code, what is in
+    front of a bare citation is a sentence, and it has nothing to check it by. None is a citation
+    with nothing to check it by."""
     out = {}
     names = ('name', 'expr', 'quote')
     refs_kinds = ('cite', 'ref')
@@ -204,6 +213,12 @@ def subjects(lines):
             pos += len(line) + 1
         joined = NEWLINE.join(line for _, line in unit)
         masked = list(joined)
+        # An indented block of code: the lines of the run, from its first, that are each four spaces
+        # or a tab in. It cannot start inside a paragraph, so the indented next line of a sentence
+        # is not code.
+        code_run = 0
+        while code_run < len(unit) and CODE_LINE.match(unit[code_run][1]):
+            code_run += 1
         # (start, end, kind, text, where the citation's path starts) - a citation in backticks
         # spans its backticks, so that two of them with a comma between are seen to be one group
         toks = []
@@ -271,14 +286,24 @@ def subjects(lines):
             n, line = unit[li]
             key = (n, rs - starts[li])
             if rs not in in_span:
-                # an indented line of code: `uint32_t nwa_req_op;  contrib/octep/octep.h:4592`
-                found = None
+                # An indented line of code, `uint32_t nwa_req_op;  contrib/octep/octep.h:4592`, is
+                # checked by the code in front of the citation; a citation alone on its line, or on
+                # a `- ` line under the code, by the line of code above it. Anywhere else, in a
+                # sentence, what is in front of a bare citation is prose - "See a.c:1157 for the
+                # wait" - and there is nothing to check it by.
+                lead = line[:rs - starts[li]]
+                before = lead.strip().lstrip('-*>').strip()
+                above = unit[li - 1][1] if li > 0 else ''
+                code = None
                 if '`' not in line:
-                    before = line[:rs - starts[li]].strip().lstrip('-*>').strip()
-                    if not before and li > 0 and '`' not in unit[li - 1][1]:
-                        before = unit[li - 1][1].strip()
-                    if before and kind_of(before) in names:
-                        found = [(kind_of(before), ' '.join(before.split()))]
+                    if li < code_run and before:
+                        code = before
+                    elif not before and 0 < li <= code_run and '`' not in above and \
+                            (li < code_run or lead.strip() == '-'):
+                        code = above.strip()
+                found = None
+                if code and kind_of(code) in names:
+                    found = [(kind_of(code), ' '.join(code.split()))]
                 out[key] = found
                 continue
 
@@ -426,7 +451,7 @@ class Source:
         near_one = set()
         for h in hits:
             near_one.update(range(max(1, h - 3), min(len(self.lines), h + 3) + 1))
-        return len(near_one) > COMMON * len(self.lines)
+        return len(near_one) > max(COMMON * len(self.lines), COMMON_LINES)
 
 
 def confirm_one(src, lo, hi, kind, text):
