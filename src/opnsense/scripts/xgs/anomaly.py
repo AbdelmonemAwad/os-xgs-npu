@@ -23,11 +23,12 @@ them. Then two kinds of alert, each to the XGS log (tag xgs-anomaly) and to the 
     download is not news - is reported, once the host has WARMUP windows of history.
 
 An inbound state is read once per connection - its "<-" state, on the interface it arrived on - so a
-routed connection, which pf keeps a state for on each interface, is not counted twice. On the XGS
-3300, with "Count hardware traffic in pf" on, a state holds what the coprocessor forwarded too; on
-the XGS 136 a connection in hardware stops adding to its state, so the volumes there undercount and
-the connection patterns are what is complete. XGS: Settings, "Watch for unusual traffic", turns this
-on or off; on in a new install since 2026-11-14.
+routed connection, which pf keeps a state for on each interface, is not counted twice. With "Count
+hardware traffic in pf" on (count_to_pf, on in a new install), a state holds what the coprocessor
+forwarded too, on the XGS 3300 and the XGS 136 alike; with it off, a connection in hardware stops
+adding to its state, so the volumes undercount and the connection patterns are what is complete.
+XGS: Settings, "Watch for unusual traffic", turns this on or off; on in a new install since
+2026-11-14.
 
     anomaly.py --for 50     one window of 50 seconds (cron, every minute)
     anomaly.py --status     the last window, the hosts followed, the last alerts
