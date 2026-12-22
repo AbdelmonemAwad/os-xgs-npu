@@ -18,7 +18,7 @@ is a function. Every line of log and every name here is invented; nothing comes 
     python3 tools/test-reporter.py
 
 Regression tests for: #470, #510, #605, #632, #772, #788, #832, #982
-Regression tests for: #1020, #1039, #1130, #1199, #1221, #1285, #1294, #1403
+Regression tests for: #1020, #1039, #1130, #1199, #1221, #1285, #1294, #1403, #1425
 """
 
 import base64
@@ -1593,6 +1593,40 @@ class ReporterTest(unittest.TestCase):
                    if r['kind'] == 'update-failed' and 'download' in r['title'])
         evidence = self.reporter.entries()[row['id']]['evidence']
         self.assertFalse([line for line in evidence if 'install-build.log' in line])
+
+    def test_a_hand_made_cron_job_is_named_whatever_number_of_stray_files_come_before_it(self):
+        # #1379: a hand copy and a hand-made cron job put beside 54 hand backups of earlier work in the
+        # plugin's folders. The backups took the twenty names, and the cron job, a leftover that runs,
+        # was only counted among the rest.
+        import hashlib
+        written = '/usr/local/opnsense/scripts/xgs/status.py'
+        self.write(written, 'print("status")\n')
+        self.write('/usr/local/share/os-xgs-npu/manifest.sha256', '%s %s\n' % (
+            hashlib.sha256(b'print("status")\n').hexdigest(), written))
+        self.write('/usr/local/share/os-xgs-npu/manifest.sources',
+                   '%s\tsrc/opnsense/scripts/xgs/status.py\n' % written)
+        for n in range(54):
+            self.write('/usr/local/opnsense/scripts/xgs/a-%02d.py.before-lab' % n, 'by hand\n')
+        self.write('/usr/local/opnsense/scripts/xgs/lab-hand.py', 'by hand\n')
+        os.makedirs(os.path.join(self.root, 'usr/local/etc/cron.d'))
+        self.write('/usr/local/etc/cron.d/xgs-lab-extra', '*/5 * * * * root /bin/true\n')
+        got = self.reporter.modified_files()
+        named = [name for name in got if name.endswith(' (not from the installer)')]
+        self.assertEqual(len(named), 20)
+        self.assertEqual(named[0], '/usr/local/etc/cron.d/xgs-lab-extra (not from the installer)')
+        self.assertEqual(got[-1], 'and 36 more not from the installer')
+        # and in the system block a report carries
+        self.assertIn('/usr/local/etc/cron.d/xgs-lab-extra (not from the installer)',
+                      self.reporter.system_table(self.reporter.system_block()))
+        # the folders' files fill what the leftovers that run leave of the twenty, in the order they had
+        self.assertEqual(named[1:], ['/usr/local/opnsense/scripts/xgs/a-%02d.py.before-lab (not from the installer)'
+                                     % n for n in range(19)])
+        # with no stray file in the folders, the cron job and the hand copy are both named, nothing counted
+        for n in range(54):
+            os.remove(os.path.join(self.root, 'usr/local/opnsense/scripts/xgs/a-%02d.py.before-lab' % n))
+        self.assertEqual(self.reporter.modified_files(),
+                         ['/usr/local/etc/cron.d/xgs-lab-extra (not from the installer)',
+                          '/usr/local/opnsense/scripts/xgs/lab-hand.py (not from the installer)'])
 
     def test_an_update_the_appliance_restarted_under_is_told_as_one(self):
         # #1237: an update left "running" by a restart under it was called failed only once XGS: Updates
