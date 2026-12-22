@@ -412,6 +412,7 @@ check('and one runner only was spawned for the two', len(spawned), 1)
 for thread in runners:
     thread.join(20)
 
+
 # issue 1411: sync() started its runner as start() did before issue 1409 - its look for a runner, then the
 # check and the fetches, then its queue and spawn(), none of it under START_LOCK. Its runner here, as a
 # start's, says its number 0.3 s after it is spawned and is through 1 s later. A start asked while sync()
