@@ -23,7 +23,8 @@ path asks instead. This reads contrib/npuep/npuflow.c and holds it to:
 - the makes resting a hundredth of a second after every run: a run begun sooner makes nothing and
   leaves the queue, so that a slow coprocessor does not have runs that make follow each other unbroken;
 - the sweep clearing the held slots, still making on its own, and staying one second;
-- the knobs and counters registered with the defaults the XGS 3300's driver has;
+- the knobs and counters registered with the defaults the XGS 3300's driver has, and that driver's own
+  dp.fast_make text naming its two limits and their defaults as octep.h has them;
 
 Then the asking and the run themselves - npuflow_fast_ask, npuflow_fast_make and their helpers, cut out
 of npuflow.c - are compiled with stand-ins for the rest of the driver, every warning fatal, and run: when
@@ -100,6 +101,21 @@ for name, want in (('NPUFLOW_FAST_MAKE_LOG2', '4'), ('NPUFLOW_FAST_MAKE_PER_RUN'
                    ('NPUFLOW_FAST_MAKE_PER_SEC', '8000')):
     m = re.search(r'#define\s+' + name + r'\s+(\S+)', src)
     check(f'{name} is {want}', m is not None and m.group(1) == want, m.group(1) if m else 'not defined')
+# And the XGS 3300's dev.octep.0.dp.fast_make says the limits it has: dp.fast_make_per_run and
+# dp.fast_make_per_sec, with the defaults octep.h gives them. Its text said four a run and sixty-four a
+# second, the figures it was written with, long after the two knobs had replaced them.
+octep_h = strip_comments(read('contrib/octep/octep.h'))
+m = re.search(r'"fast_make",\s*CTLFLAG_RW,\s*&sc->dp_fast_make,\s*0,((?:\s*"(?:[^"\\]|\\.)*")+)\s*\);',
+              read('contrib/octep/octep_dp.c'))
+fast_make_text = ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))) if m else ''
+check('octep_dp.c: dp.fast_make has a text', bool(fast_make_text))
+octep_limits = [re.search(r'#define\s+OCTEP_FAST_MAKE_%s\s+(\d+)\b' % n, octep_h) for n in ('PER_RUN', 'PER_SEC')]
+check('octep.h: OCTEP_FAST_MAKE_PER_RUN and OCTEP_FAST_MAKE_PER_SEC are numbers', all(octep_limits))
+if all(octep_limits):
+    want = ('at most dp.fast_make_per_run a run and dp.fast_make_per_sec a second, whose defaults are %s and %s.'
+            % (octep_limits[0].group(1), octep_limits[1].group(1)))
+    check('octep_dp.c: dp.fast_make\'s text names its two limits and the defaults octep.h gives them',
+          want in fast_make_text, fast_make_text)
 # The rest after a run: a hundredth of a second, a tick at least.
 m = re.search(r'#define\s+NPUFLOW_FAST_GAP\s+(.+)$', src, flags=re.M)
 check('NPUFLOW_FAST_GAP is a hundredth of a second, a tick at least',

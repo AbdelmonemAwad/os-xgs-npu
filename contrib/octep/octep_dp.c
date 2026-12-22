@@ -9885,10 +9885,10 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	sc->dp_fast_make = 1;
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_make",
 	    CTLFLAG_RW, &sc->dp_fast_make, 0,
-	    "a connection is made between polls, when one of its directions has had a run of "
-	    "frames punted, instead of at the next one-second poll: TCP and UDP, at most "
-	    "four a run and sixty-four a second. 1 by default; 0 leaves the making to the poll, "
-	    "which is how the difference is measured. Needs dp.fast");
+	    "a connection is made between polls, when one of its directions has had a run of frames "
+	    "punted, instead of at the next one-second poll: TCP and UDP, at most dp.fast_make_per_run "
+	    "a run and dp.fast_make_per_sec a second, whose defaults are 16 and 8000. 1 by default; 0 "
+	    "leaves the making to the poll, which is how the difference is measured. Needs dp.fast");
 	sc->dp_fast_make_log2 = OCTEP_FAST_MAKE_LOG2;
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fast_make_log2",
 	    CTLFLAG_RW, &sc->dp_fast_make_log2, 0,
