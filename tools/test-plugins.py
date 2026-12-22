@@ -412,6 +412,76 @@ check('and one runner only was spawned for the two', len(spawned), 1)
 for thread in runners:
     thread.join(20)
 
+
+# issue 1411: sync() started its runner as start() did before issue 1409 - its look for a runner, then the
+# check and the fetches, then its queue and spawn(), none of it under START_LOCK. Its runner here, as a
+# start's, says its number 0.3 s after it is spawned and is through 1 s later. A start asked while sync()
+# checks must leave sync() nothing to spawn; a start asked just after sync() has spawned must be busy.
+def said_late(names):
+    spawned.append(names)
+
+    def late():
+        time.sleep(0.3)
+        prog = plugins.read_json(plugins.PROGRESS)
+        prog['runner'] = os.getpid()
+        plugins.write_json(plugins.PROGRESS, prog)
+        time.sleep(1)
+        prog = plugins.read_json(plugins.PROGRESS)
+        prog['finished_at'], prog['runner'] = int(time.time()) + 1, None
+        plugins.write_json(plugins.PROGRESS, prog)
+    thread = threading.Thread(target=late)
+    thread.start()
+    runners.append(thread)
+
+
+REAL_CHECK = plugins.check
+in_check = threading.Event()
+
+
+def slow_check():
+    in_check.set()
+    time.sleep(0.3)
+    return REAL_CHECK()
+
+
+plugins.write_json(plugins.PROGRESS, {})
+plugins.spawn, plugins.check = said_late, slow_check
+spawned, answered = [], {}
+syncing = threading.Thread(target=lambda: answered.__setitem__('sync', plugins.sync()))
+syncing.start()
+in_check.wait(20)
+answered['start'] = plugins.start(['os-b'])
+syncing.join(20)
+check('a start from the Plugins tab while sync() checks: started, and sync() spawns no second runner (issue 1411)',
+      (answered['start']['status'], len(spawned)), ('started', 1))
+check('and sync() says the Plugins tab has them', (answered.get('sync') or [''])[-1].split(':')[0],
+      'the Plugins tab started updates while this one looked')
+for thread in runners:
+    thread.join(20)
+
+plugins.check = REAL_CHECK
+plugins.write_json(plugins.PROGRESS, {})
+spawned, answered = [], {}
+spawned_once = threading.Event()
+
+
+def said_late_seen(names):
+    said_late(names)
+    spawned_once.set()
+
+
+plugins.spawn = said_late_seen
+syncing = threading.Thread(target=lambda: answered.__setitem__('sync', plugins.sync()))
+syncing.start()
+spawned_once.wait(20)
+time.sleep(0.05)
+answered['start'] = plugins.start(['os-b'])
+syncing.join(20)
+check('a start from the Plugins tab just after sync() spawned its runner: busy, one runner only (issue 1411)',
+      (answered['start']['status'], len(spawned)), ('busy', 1))
+for thread in runners:
+    thread.join(20)
+
 # the runner's own first write: run() itself, on an empty queue (no update, so no network), says its
 # process number before anything else is written to progress
 REAL_WRITE_JSON = plugins.write_json

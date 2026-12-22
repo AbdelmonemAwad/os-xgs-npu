@@ -98,6 +98,7 @@ after it, and the update ends; the runner goes on with them, and the Plugins tab
 done.
 """
 
+import contextlib
 import fcntl
 import glob
 import hashlib
@@ -132,7 +133,7 @@ AUTO = '/var/db/os-xgs-npu/plugins-auto'
 CHECK_LOCK = '/var/run/xgs-plugins-check.lock'
 CHECKING = '/var/run/xgs-plugins-check.json'
 CHECK_STARTING = 15
-# a start under way (start()): held from its look for a runner to the runner's first write of its process number
+# a start under way (start(), sync()): held from its look for a runner to the runner's first write of its process number
 START_LOCK = '/var/run/xgs-plugins-start.lock'
 WORK = '/var/tmp'
 # a check whose connection failed within RETRY_FAST seconds is asked again after RETRY_PAUSE (ask_again)
@@ -790,6 +791,13 @@ def start(names, install=False):
     ONE START AT A TIME (START_LOCK): a runner says its process number only once it runs, so a start
     asked in between found no runner and spawned a second one (issue 1409). The lock is held until
     the runner spawned has said its number, and a start that waits for it is answered busy."""
+    with start_lock():
+        return start_locked(names, install)
+
+
+@contextlib.contextmanager
+def start_lock():
+    """START_LOCK held for what is under it (ONE START AT A TIME, start()); sync() takes it too."""
     try:
         fd = os.open(START_LOCK, os.O_RDWR | os.O_CREAT, 0o644)
     except OSError as error:
@@ -799,7 +807,7 @@ def start(names, install=False):
     try:
         if fd is not None:
             fcntl.flock(fd, fcntl.LOCK_EX)
-        return start_locked(names, install)
+        yield
     finally:
         if fd is not None:
             os.close(fd)
@@ -870,8 +878,9 @@ def spawn(names):
 def wait_for(names, since):
     """sync's wait for the runner it started at since: [] once the runner is through names - or gone,
     or never started, which the jobs it left say - and the names from the one that has run SYNC_WAIT
-    seconds on, which the runner goes on with, when one has."""
-    asked = time.time()
+    seconds on, which the runner goes on with, when one has. RUNNER_START is counted from since, the
+    queue's write: sync() has waited from there under START_LOCK for the runner to say its number."""
+    asked = since
     while True:
         prog = read_json(PROGRESS)
         if (prog.get('finished_at') or 0) >= since:
@@ -898,7 +907,11 @@ def sync():
     this appliance - one at a time, by the runner the Plugins tab starts, and waited for, so that the
     update ends after them and its reboot is not offered while one is still being installed; but for
     SYNC_WAIT at most a plugin, never stopping one (THE UPDATE WAITS FOR A PLUGIN A WHILE). Returns
-    what became of each, a line apiece, for the update's log."""
+    what became of each, a line apiece, for the update's log.
+    Its start is start()'s, under START_LOCK: the check and the fetches take seconds, and a start from the
+    Plugins tab in them, or before the runner has said its number, found no runner and spawned a second
+    one over this one's queue (issue 1411). So the runner is looked for again under the lock, and the lock
+    is held until the runner spawned has said its number; the check and the fetches stay before it."""
     try:
         with open(AUTO, encoding='utf-8') as handle:
             off = handle.read().strip() == 'off'
@@ -927,14 +940,19 @@ def sync():
     names = updates + installs
     if not names:
         return lines + ['every installed plugin is at its latest release, and none is missing']
-    now = int(time.time())
-    prog = read_json(PROGRESS)
-    jobs = prog.get('jobs') or {}
-    for name in names:
-        jobs[name] = {'status': 'queued', 'queued_at': now, 'step': 'queued', 'percent': 0}
-    write_json(PROGRESS, {'queue': names, 'started_at': now, 'jobs': jobs, 'scripts': scripts,
-                          'history': prog.get('history') or {}})
-    spawn(names)
+    with start_lock():
+        prog = read_json(PROGRESS)
+        if runner_alive(prog):
+            return lines + ['the Plugins tab started updates while this one looked: they are left to finish, '
+                            'and the Plugins tab of XGS: Updates takes the rest by hand']
+        now = int(time.time())
+        jobs = prog.get('jobs') or {}
+        for name in names:
+            jobs[name] = {'status': 'queued', 'queued_at': now, 'step': 'queued', 'percent': 0}
+        write_json(PROGRESS, {'queue': names, 'started_at': now, 'jobs': jobs, 'scripts': scripts,
+                              'history': prog.get('history') or {}})
+        spawn(names)
+        runner_said()
     left = wait_for(names, now)
     jobs = read_json(PROGRESS).get('jobs') or {}
     for name in names:
