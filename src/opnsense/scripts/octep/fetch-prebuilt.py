@@ -21,6 +21,7 @@ release key (modules.json.sig, Ed25519, the same key as release.json).
 
     fetch-prebuilt.py <kernel version line> <directory> <module>=<its source tree> ...
     fetch-prebuilt.py --digest <source tree>
+    fetch-prebuilt.py --has <kernel version line> <module>=<its source tree> ...
 
 The first form writes into <directory> each module named whose prebuilt build is from the same driver
 sources as the tree given beside it - the digest of its Makefile, *.c and *.h (the second form prints
@@ -32,6 +33,13 @@ for, word for word. Any other outcome prints one line saying why and exits 1, an
 from the sources as before; nothing here installs anything. NONET=1 reads a library carried onto the
 appliance (LIBRARY_DIR) and never the network; without it a carried library is read first, and the
 library on GitHub when the carried one has nothing for this kernel.
+
+The third form downloads no module: it reads the signed list alone, the carried one and then GitHub's
+as the first form does, and says whether it has a module named built for that kernel from those
+sources. Exit 0, a line saying where, when one has; exit 1 when the list read and verified has none,
+with LIBRARY=<its tag> after the reason; exit 3 when nothing can tell - no list could be read, or none
+verified. update.py asks it before an update installs a release, whose library is built after the
+release is published (issue 1417).
 
 The project's releases are immutable - a published one takes no file more - so the library is not one
 release kept up to date but a new one each time it changes: a pre-release tagged modules-<UTC time>,
@@ -74,6 +82,15 @@ SHA256 = re.compile(r'[0-9a-f]{64}\Z')
 
 class Refused(Exception):
     pass
+
+
+class Absent(Refused):
+    """A list read and verified that has no module for the kernel and the sources asked for; tag, the
+    library the list was signed for."""
+
+    def __init__(self, reason, tag):
+        super().__init__(reason)
+        self.tag = tag
 
 
 def digest(tree):
@@ -209,9 +226,9 @@ def entry_for(kernel, wanted):
     if best:
         return best[1]
     if seen:
-        raise Refused("the library's modules for this kernel are built from other driver sources "
-                      'than the ones installed here')
-    raise Refused('the library has no modules for this kernel yet')
+        raise Absent("the library's modules for this kernel are built from other driver sources "
+                     'than the ones installed here', tag)
+    raise Absent('the library has no modules for this kernel yet', tag)
 
 
 def unpack(entry, kernel, wanted):
@@ -250,27 +267,68 @@ def write(where, modules, got):
                 handle.write(got[file])
 
 
+def wanted_from(pairs):
+    wanted = {}
+    for pair in pairs:
+        name, tree = pair.split('=', 1)
+        wanted[name] = digest(tree)
+    return wanted
+
+
+def tries():
+    """The copy an image carries first, then - unless NONET=1 - the release, for a kernel newer than it
+    or for a module the carried copy lacks."""
+    return [True] if os.environ.get('NONET') == '1' else (
+        [True, False] if os.path.isfile(os.path.join(LIBRARY_DIR, LIST)) else [False])
+
+
+def has(kernel, wanted):
+    """The third form: whether a signed list has a module named built for kernel from the sources
+    given, read as the first form reads it and nothing downloaded beside it. 0 it has, 1 the list
+    published on GitHub, read and verified, has none (LIBRARY=<its tag> said), 3 nothing can tell."""
+    said, absent = 'no list was read', None
+    for carried in tries():
+        CARRIED[0] = carried
+        try:
+            entry = entry_for(kernel, wanted)
+        except Absent as why:
+            said = why
+            if not carried:
+                absent = why.tag
+            continue
+        except Refused as why:
+            said = why
+            continue
+        except (OSError, subprocess.SubprocessError, http.client.HTTPException) as error:
+            said = error
+            continue
+        print('the %s library has it: %s' % ('carried' if carried else 'published', entry['archive']))
+        return 0
+    print('no prebuilt modules: %s' % said)
+    if absent is None:
+        return 3
+    print('LIBRARY=%s' % absent)
+    return 1
+
+
 def main(argv):
     if len(argv) == 3 and argv[1] == '--digest':
         print(digest(argv[2]))
         return 0
+    if len(argv) >= 4 and argv[1] == '--has' and argv[2] and all('=' in a for a in argv[3:]):
+        return has(argv[2], wanted_from(argv[3:]))
     if len(argv) < 4 or not argv[1] or not argv[2].startswith('/') or \
             not all('=' in a for a in argv[3:]):
         print('usage: fetch-prebuilt.py <kernel version line> </absolute/directory> '
-              '<module>=<source tree> ...', file=sys.stderr)
+              '<module>=<source tree> ...\n'
+              '       fetch-prebuilt.py --has <kernel version line> <module>=<source tree> ...\n'
+              '       fetch-prebuilt.py --digest <source tree>', file=sys.stderr)
         return 2
     kernel, where = argv[1], argv[2]
-    wanted = {}
-    for pair in argv[3:]:
-        name, tree = pair.split('=', 1)
-        wanted[name] = digest(tree)
-    # The copy an image carries first, then - unless NONET=1 - the release, for a kernel newer than it
-    # or for a module the carried copy lacks.
-    tries = [True] if os.environ.get('NONET') == '1' else (
-        [True, False] if os.path.isfile(os.path.join(LIBRARY_DIR, LIST)) else [False])
+    wanted = wanted_from(argv[3:])
     every = set(n for n in NAMES if wanted.get(n))
     best = None
-    for carried in tries:
+    for carried in tries():
         CARRIED[0] = carried
         try:
             found = unpack(entry_for(kernel, wanted), kernel, wanted)

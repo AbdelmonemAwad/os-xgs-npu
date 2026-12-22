@@ -1306,6 +1306,61 @@ def log():
     return out({'status': 'ok', 'log': text[-20000:]})
 
 
+# THE RELEASE'S MODULES BEFORE ITS INSTALL (issue 1417, 2026-12-22). The module library
+# (scripts/octep/fetch-prebuilt.py) is built on GitHub once a release is published - 3.1's, 4.0's and
+# 4.1's seven and a half to eleven minutes after - and an update made in between installs driver
+# sources it has no module for yet: the installer then builds the driver here from the kernel's own sources, 350 MB
+# fetched for a module that comes signed a few minutes later (install.sh, build_fetching and
+# build_refetching). So before the installer runs, the library is asked (fetch-prebuilt.py --has)
+# whether it has the module this appliance follows, built from the release's driver sources for the
+# kernel the follower builds for - the one the next boot takes (next_kernel). The update waits only
+# when the signed list has none, the release was published less than MODULES_WAIT ago, and that list
+# is of a library made before the release was published: nothing is installed, its record is
+# 'waiting' with the reason, and an update a few minutes on finds the module. A library made after the
+# release is the one made for it, and one with nothing for this kernel will not get it by waiting, so
+# the update goes on, as it does when the library has the module, cannot be read, or the release is
+# older; and on a branch, whose sources no library is made for.
+PREBUILT_FETCH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'octep',
+                              'fetch-prebuilt.py')
+MODULES_WAIT = 2 * 3600
+LIBRARY_MADE = re.compile(r'modules-([0-9]{8}T[0-9]{6}Z)\Z')
+
+
+def modules_coming(tree, found, tag):
+    """Why the update of release tag, unpacked in tree, waits for the release's modules (THE RELEASE'S
+    MODULES BEFORE ITS INSTALL), or '' when it goes on; found is the check apply_locked() made."""
+    notes = found.get('notes') or {}
+    published = when(notes.get('date')) if notes.get('release') == tag else 0
+    if not published or not 0 <= time.time() - published < MODULES_WAIT:
+        return ''
+    module = next((path for path in FOLLOWED if os.path.exists(path)), None)
+    kernel = next_kernel()[0]
+    if not module or not kernel or not os.path.isfile(PREBUILT_FETCH):
+        return ''
+    name = os.path.basename(module)
+    sources = os.path.join(tree, 'contrib', name[:-len('.ko')])
+    if not os.path.isfile(os.path.join(sources, 'Makefile')):
+        return ''
+    try:
+        asked = subprocess.run([sys.executable, PREBUILT_FETCH, '--has', kernel, '%s=%s' % (name, sources)],
+                               capture_output=True, text=True, errors='replace', timeout=180)
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    said = asked.stdout.splitlines()
+    library = LIBRARY_MADE.match(said[-1][len('LIBRARY='):] if said and said[-1].startswith('LIBRARY=') else '')
+    if asked.returncode != 1 or not library:
+        return ''
+    made = datetime.datetime.strptime(library.group(1), '%Y%m%dT%H%M%SZ').replace(
+        tzinfo=datetime.timezone.utc).timestamp()
+    if made >= published:
+        return ''
+    return ('%s was published %d minutes ago, and the module library is still being made for it: its '
+            'newest list, %s, has no %s built from this release\'s driver sources for the kernel the next '
+            'boot takes. Nothing was installed; update again in a few minutes, and the signed module is '
+            'taken instead of building it here from 350 MB of kernel sources'
+            % (tag, (time.time() - published) // 60, 'modules-' + library.group(1), name))
+
+
 def apply():
     """One update, under the lock from its first step to its last (take_apply_lock). An error nobody
     expected - a download cut short (IncompleteRead), an archive that ends early (EOFError), a full
@@ -1495,6 +1550,15 @@ def apply_locked(lock, made):
     # image's stamp.
     with open(os.path.join(tree, '.update-commit'), 'w', encoding='utf-8') as handle:
         handle.write('%s %s %s\n' % (sha, found['target']['date'], found['target'].get('tag', '')))
+    # A release published minutes ago whose module the library is still making: waited for, nothing
+    # installed (THE RELEASE'S MODULES BEFORE ITS INSTALL).
+    why = modules_coming(tree, found, tag) if signed else ''
+    if why:
+        say(why)
+        write_json(APPLY, {'status': 'waiting', 'sha': sha, 'message': why, 'started_at': started,
+                           'finished_at': int(time.time())})
+        logf.close()
+        return out({'status': 'waiting', 'message': why})
 
     # The driver and the boot hooks this boot loaded, to tell afterwards whether the install changed
     # them (loaded_modules, boot_snapshot).
