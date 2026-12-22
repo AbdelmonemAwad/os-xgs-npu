@@ -100,7 +100,7 @@ range that contains all twelve.** They have to be probed at the twelve computed 
 each, or in twelve small ranges.
 
 `rpc.s_index` and `rpc.num_entries` are plain sysctls - `"first index wanted"`
-(`contrib/octep/octep_rpc.c:3526`) and `"how many entries"` (`:3530`) - so the range is whatever the
+(`contrib/octep/octep_rpc.c:3534`) and `"how many entries"` (`:3538`) - so the range is whatever the
 reader types, and nothing in the driver or the request computes an index from an interface number.
 
 ### This project has already made this exact mistake once, on the other family
