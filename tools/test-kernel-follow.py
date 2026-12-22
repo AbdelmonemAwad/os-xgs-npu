@@ -875,6 +875,24 @@ class Record(StandIns):
         # and the rest of the run as it was: the fall-back armed ahead of the fetch, and again once it failed
         self.assertEqual(self.read('nextboot.args').splitlines(), ['-k kernel.old', '-k kernel.old'])
 
+    def test_a_record_from_before_built_from_hands_on_where_its_module_came_from(self):
+        # the record a follower of an earlier release left, when it took the module from the library
+        self.module(KERNEL)
+        self.previous(module=self.path('modules/octep.ko'), result='built',
+                      message='took the signed prebuilt module for the kernel to follow', target=KERNEL,
+                      at=self.T - 600, built_at=self.T - 600)
+        self.at(self.T)
+        done = self.follow()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        rec = self.recorded()
+        self.assertEqual((rec['result'], rec['built_at'], rec['built_from']), ('ok', str(self.T - 600), 'library'))
+        # and one that built it here
+        self.previous(module=self.path('modules/octep.ko'), result='built', message='rebuilt for the kernel to follow',
+                      target=KERNEL, at=self.T - 600, built_at=self.T - 600)
+        done = self.follow()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.recorded()['built_from'], 'here')
+
     def test_a_record_of_another_module_lends_it_no_build_time(self):
         self.module(KERNEL)
         self.previous(module=self.path('modules/npuep.ko'), result='built', message='rebuilt for the kernel to follow',

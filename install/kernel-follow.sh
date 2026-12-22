@@ -849,6 +849,14 @@ record() {
 		rec_built=${rec_at} rec_from=$3
 	elif [ -f "${MODULE}" ] && [ "$(recorded module)" = "${MODULE}" ]; then
 		rec_built=$(recorded built_at) rec_from=$(recorded built_from)
+		# a record written before built_from was: the message of the run that installed the module tells
+		# where it came from, as update.py's built_from() reads it
+		if [ -z "${rec_from}" ] && [ "$(recorded result)" = built ]; then
+			case "$(recorded message)" in
+			*prebuilt*) rec_from=library ;;
+			*) rec_from=here ;;
+			esac
+		fi
 	fi
 	{ /bin/mkdir -p "${RESULT%/*}" &&
 	    printf 'module=%s\nresult=%s\nmessage=%s\ntarget=%s\nat=%s\nbuilt_at=%s\nbuilt_from=%s\n' "${MODULE}" \
