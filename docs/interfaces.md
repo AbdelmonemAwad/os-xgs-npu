@@ -1579,7 +1579,7 @@ many as the job gives, and each field it does not give is `*`:
 | `*` | `/usr/local/opnsense/scripts/xgs/gw_probe.py > /dev/null` |
 | worked out when the list is made: its minute and hour | `/usr/local/bin/php /usr/local/opnsense/scripts/xgs/pppoe_reconnect.php > /dev/null` |
 
-Its log tags, which the log page of the XGS section shows: `octep`, `npuep`, `npuctl`, `xgs-assign`, `xgs-switch`, `xgs-lists`, `xgs-ja4`, `xgs-anomaly`, `xgs-sensors`, `xgs-npu-clock`, `xgs-feeder`, `xgs-console`, `xgs-watchdog`, `xgs-poe`, `xgs-cp`, `xgs-reset-reason`, `xgs-bundle`, `xgs-count`, `xgs-npu-log`, `xgs-defaults`, `xgs-coprocessor`.
+Its log tags, which the log page of the XGS section shows: `octep`, `npuep`, `npuctl`, `xgs-assign`, `xgs-switch`, `xgs-lists`, `xgs-ja4`, `xgs-anomaly`, `xgs-sensors`, `xgs-npu-clock`, `xgs-feeder`, `xgs-console`, `xgs-watchdog`, `xgs-poe`, `xgs-cp`, `xgs-reset-reason`, `xgs-bundle`, `xgs-count`, `xgs-npu-log`, `xgs-defaults`, `xgs-coprocessor`, `xgs-carp`, `xgs-failclose`, `xgs-gateway`, `xgs-ftw`, `fchemmc-guard`.
 
 Kept at run time and read by another plugin of the family - so its form is an interface too:
 

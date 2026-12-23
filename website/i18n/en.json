@@ -110,7 +110,7 @@
       {
         "value": "2,000,000",
         "unit": "connections",
-        "label": "the XGS 3300's flow table, the size the board itself states; 1,500,000 on the XGS 136",
+        "label": "the XGS 3300's flow table, the size the board itself states; 1,195,441 on the XGS 136",
         "link": "docs/families/board-limits/"
       },
       {

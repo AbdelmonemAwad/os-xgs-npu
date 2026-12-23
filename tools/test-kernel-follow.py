@@ -31,7 +31,7 @@ variable they have.
 
     python3 tools/test-kernel-follow.py
 
-Regression tests for: #1039, #1402, #1417
+Regression tests for: #1039, #1404, #1419
 """
 import os
 import re

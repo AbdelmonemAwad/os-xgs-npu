@@ -40,8 +40,9 @@ from here at all.
 Offloading`. The children of System: Settings carry no `order` attribute, so they sort by name, and
 that name lands between General and Miscellaneous without a number being invented for it.~~
 So the setting went **beside** Miscellaneous instead of inside it, as `System: Settings: Hardware
-Offloading`. Since 2026-10-17 it is the Settings page of the plugin's own section of the menu, XGS
-Coprocessor, with every other setting the plugin has - [coprocessor-section.md](coprocessor-section.md).
+Offloading`. Since 2026-10-17 it is the Settings page of the plugin's own section of the menu, ~~XGS
+Coprocessor~~ XGS (so named since 2026-10-18; corrected 2026-12-23), with every other setting the plugin
+has - [coprocessor-section.md](coprocessor-section.md).
 
 ## The one setting
 

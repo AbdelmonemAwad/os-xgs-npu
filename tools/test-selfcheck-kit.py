@@ -24,6 +24,8 @@ hook, the installers, a README and a checks.yml, as every plugin of the family h
   - the generated test (test_selfcheck_core.py) passes in that plugin: the common part held to it.
 
     python3 tools/test-selfcheck-kit.py
+
+Regression tests for: #1384, #1414
 """
 import importlib.util
 import json

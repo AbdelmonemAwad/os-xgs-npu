@@ -18,7 +18,7 @@ is a function. Every line of log and every name here is invented; nothing comes 
     python3 tools/test-reporter.py
 
 Regression tests for: #470, #510, #605, #632, #772, #788, #832, #982
-Regression tests for: #1020, #1039, #1130, #1199, #1221, #1285, #1294, #1403, #1425
+Regression tests for: #1020, #1039, #1130, #1199, #1221, #1285, #1294, #1388, #1396, #1405, #1418, #1425
 """
 
 import base64

@@ -323,7 +323,7 @@ Every badge links to the page that holds its number, and the page names the modu
 <td><a href="docs/measurements/xgs3300.md#the-clear-text-path-at-a-gigabit-through-the-host-and-with-the-flow-table"><img alt="flow offload: 99.6 percent of frames in hardware" src="https://img.shields.io/badge/flow%20offload-99.6%20%25%20of%20frames%20in%20hardware-brightgreen.svg?style=flat-square"></a></td>
 </tr>
 <tr>
-<td><a href="docs/families/board-limits.md"><img alt="flow table: 1,500,000 connections, the size the board itself states" src="https://img.shields.io/badge/flow%20table-1%2C500%2C000%20connections%20(board%20limit)-brightgreen.svg?style=flat-square"></a></td>
+<td><a href="docs/families/board-limits.md"><img alt="flow table: 1,195,441 connections, what the host's 8 GB hold of the board's 1,500,000" src="https://img.shields.io/badge/flow%20table-1%2C195%2C441%20connections%20(host%20memory)-brightgreen.svg?style=flat-square"></a></td>
 <td><a href="docs/families/board-limits.md"><img alt="flow table: 2,000,000 connections, the size the board itself states" src="https://img.shields.io/badge/flow%20table-2%2C000%2C000%20connections%20(board%20limit)-brightgreen.svg?style=flat-square"></a></td>
 </tr>
 <tr>
@@ -447,7 +447,7 @@ Every badge links to the page that holds its number, and the page names the modu
 </tr>
 <tr>
 <td><a href="docs/families/parity.md#the-table"><img alt="fail-to-wire relay: none on this model" src="https://img.shields.io/badge/fail--to--wire-none%20on%20this%20model-inactive.svg?style=flat-square"></a></td>
-<td><a href="docs/families/parity.md#the-table"><img alt="fail-to-wire relay: read, deliberately not driven" src="https://img.shields.io/badge/fail--to--wire-read%2C%20deliberately%20not%20driven-yellow.svg?style=flat-square"></a></td>
+<td><a href="docs/families/parity.md#the-table"><img alt="fail-to-wire relay: read, put back to normal at boot, never armed by the plugin" src="https://img.shields.io/badge/fail--to--wire-read%2C%20normal%20at%20boot%2C%20not%20armed%20by%20the%20plugin-yellow.svg?style=flat-square"></a></td>
 </tr>
 <tr>
 <td rowspan="3" valign="top"><b>reliability</b></td>

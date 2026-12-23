@@ -37,10 +37,12 @@ photographed. All of them, with every other image in the repository, are listed 
 | 6 | [XGS: Offloaded Flows](#xgs-offloaded-flows) | XGS | the connections the coprocessor forwards itself |
 | 7 | [XGS: Updates](#xgs-updates) | XGS | the project's releases, installed from the page |
 | 8 | [XGS: Problem Reports](#xgs-problem-reports) | XGS | what goes wrong, cleaned and filed as an issue |
+| 8a | [XGS: Certificate Import](#xgs-certificate-import) | XGS | a certificate file in DER, PKCS#7 or PKCS#12 read into System: Trust |
 | 9 | [XGS: Log File](#xgs-log-file) | XGS | the project's own log |
 | 9a | [XGS: Coprocessor Console](#xgs-coprocessor-console) | XGS | what the coprocessor wrote on its console, kept from every boot |
 | 9b | [XGS: Coprocessor Log](#xgs-coprocessor-log) | XGS | the coprocessor's own log, sent to the host as it is written |
 | 9c | [XGS: About](#xgs-about) | XGS | the project, its author, its links and addresses, the disclaimer |
+| 9d | [XGS: Boot Records](#xgs-boot-records) | XGS | each boot as the boot screen drew it, and every line of it, kept |
 | 10 | [XGS: Network Report](#xgs-network-report) | os-netreport | a report of the network by mail, on a schedule |
 | 11 | [XGS: Fan Control](#xgs-fan-control) | os-fanctl | temperatures and fans |
 | 12 | [XGS: Front Panel](#xgs-front-panel) | os-frontpanel | the LCD and the keys beside it |
@@ -67,11 +69,12 @@ photographed. All of them, with every other image in the repository, are listed 
 
 ## Lobby: Dashboard
 
-![Lobby: Dashboard on the second XGS 3300, in English: the system information, memory and disk, the gateways, the drawing of the appliance, the firewall's rules, the interface statistics, the traffic graph and the Fan Control widget with both fans and the NPU die](../images/screens/en/00-lobby-dashboard.png)
+![Lobby: Dashboard on the second XGS 3300, in English: the system information, memory and disk, the gateways, a picture of the appliance, the firewall's rules, the interface statistics, the traffic graph and the Fan Control widget with both fans and the NPU die](../images/screens/en/00-lobby-dashboard.png)
 
-OPNsense's own dashboard, as the image leaves it. The drawing of the appliance - the XGS 3300 with its
-expansion module here - is the theme's, [os-theme-xgs](https://github.com/AbdelmonemAwad/os-theme-xgs);
-**Fan Control** is os-fanctl's widget, with the fans and every temperature the board gives, the
+OPNsense's own dashboard. The picture of the appliance - the XGS 3300 with its expansion module here -
+is a photograph added to that appliance's dashboard in OPNsense's own **Picture** widget; neither the
+image, the theme ([os-theme-xgs](https://github.com/AbdelmonemAwad/os-theme-xgs)) nor this project puts
+it there. **Fan Control** is os-fanctl's widget, with the fans and every temperature the board gives, the
 coprocessor's among them. The dashboard also takes **XGS Offloaded Flows**, a widget of this project,
 from its widget list.
 
@@ -156,9 +159,11 @@ with what the other holds, its eMMC, its persistent partition and its boot firmw
   a moment, for its build and what its `/boot` holds.
 
 Nothing on the tab changes the coprocessor, and it says why: which copy it starts is set in its
-U-Boot environment, which nothing in this project writes; restarting it on its own stops an XGS
-3300's host ([768](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/768)); and a write to its
-flash or eMMC can leave it unable to start.
+U-Boot environment, which nothing in this project writes; restarting it on its own stops every front
+port until it is taken up again - an XGS 3300's host stays up through such a reset since 0.1.0-alpha.14
+([1030](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1030)), and the cases not tried yet are in
+[768](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/768); and a write to its flash or eMMC can
+leave it unable to start.
 
 Also since 2026-10-25: two more cards on that tab, the coprocessor's own **Watchdog** (sbsa-gwdt on
 both families, and how often it is fed) and its **Memory errors** - the corrected and uncorrected
@@ -480,9 +485,8 @@ once, and the row shows it as above.
 
 Step by step, each step photographed on the three appliances: [Updating an appliance](updating.md).
 
-**Plugins** is the appliance plugins' own updates - Arabic, right-to-left, fan control, the front panel, link
-health, the network report, the hardware watchdog, the kernel follower, block lists, port guard and
-fallback crypto, those installed: what each has installed, its latest
+**Plugins** is the appliance plugins' own updates - every plugin of the family, the twenty-four
+[Updating an appliance](updating.md#the-appliance-plugins) lists: what each has installed, its latest
 release, and an **Update** for each, which runs the plugin's own updater. Nothing is installed on its
 own: until 2026-10-20 each plugin took its new releases by itself once a day; since then a release is
 installed from here, by hand - and since 0.1.0-alpha.8.2 an update of the project brings each plugin
@@ -698,9 +702,10 @@ In the XGS section since 2026-10-25 when os-xgs-npu is installed; under System: 
 
 [os-fanctl](https://github.com/AbdelmonemAwad/os-fanctl): every temperature the board gives - the
 coprocessor's die, the processor cores, the inlet air - with its lowest, mean and highest over the
-chosen time, and the fans with their speed. On the XGS 3300 the fans are read and left to the
-hardware, which the cards say: the board gives the host no register to set them. **Settings** and
-**Hardware** are its other tabs.
+chosen time, and the fans with their speed. On the XGS 3300 the fans follow the board's own curve,
+which the cards say, and no fan duty can be set: **Board fan curve** on the Settings tab chooses the
+standard curve or the quieter one (since os-fanctl 1.1.6). **Settings** and **Hardware** are its
+other tabs.
 
 <details markdown="1"><summary>The same page in Arabic</summary>
 
@@ -715,8 +720,9 @@ hardware, which the cards say: the board gives the host no register to set them.
 In the XGS section since 2026-10-25 when os-xgs-npu is installed; under System: Front Panel without it.
 
 [os-frontpanel](https://github.com/AbdelmonemAwad/os-frontpanel): the LCD on the front of an appliance
-that has one, through LCDproc - the panel, its serial port, the screens it rotates through and the
-keys beside it. **Buttons**, **Preview** and **Diagnostics** are its other tabs. For an appliance
+that has one - the panel, its serial port, the screens it rotates through and the keys beside it -
+drawn by the plugin itself where its panel table says so, as on the XGS 3300, and through LCDproc
+on the rest. **Buttons**, **Preview** and **Diagnostics** are its other tabs. For an appliance
 without a panel, like the XGS 136, the image builder's **No front panel** leaves the plugin out.
 
 ![XGS: Front Panel's Preview tab on the second XGS 3300: the seven screens as the 20x2 panel draws them - name and address, internet, throughput, processor, memory and uptime, temperature, port health and a message](../images/screens/en/12b-front-panel-preview.png)
@@ -787,8 +793,10 @@ other tabs. Under System: Kernel Follower without os-xgs-npu.
 
 [os-blocklists](https://github.com/AbdelmonemAwad/os-blocklists), since 2026-10-25: address, DNS,
 country and JA4 block lists in one page. On a Sophos XGS a connection to an address that becomes
-listed is cut, and taken out of the coprocessor with its state. **DNS**, **JA4** and **Settings** are
-its other tabs. Under Firewall: Block Lists without os-xgs-npu.
+listed is cut, and taken out of the coprocessor with its state. **DNS**, **Web categories**, **Web
+policies**, **JA4**, **IPS drops**, **Lookup** and **Settings** are its other tabs: Web categories, IPS
+drops and Lookup since os-blocklists 1.0.4, Web policies since 1.0.5; the photograph, of 2026-11-08,
+is of 1.0.2. Under Firewall: Block Lists without os-xgs-npu.
 
 <details markdown="1"><summary>The same page in Arabic</summary>
 
@@ -802,8 +810,9 @@ its other tabs. Under Firewall: Block Lists without os-xgs-npu.
 
 [os-portguard](https://github.com/AbdelmonemAwad/os-portguard), since 2026-10-25: devices blocked at the
 firewall by their MAC address, and the devices it has seen to choose from (**Devices seen**, not
-photographed: it lists their hardware addresses); **Settings** is its third tab. Under Firewall: Port
-Guard without os-xgs-npu.
+photographed: it lists their hardware addresses); **Isolated devices**, since os-portguard 1.0.3, and
+**Settings** are its other tabs; the photograph, of 2026-11-08, is of 1.0.2. Under Firewall: Port Guard
+without os-xgs-npu.
 
 <details markdown="1"><summary>The same page in Arabic</summary>
 

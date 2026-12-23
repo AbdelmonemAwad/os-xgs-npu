@@ -427,9 +427,10 @@ descriptor.
 **And the display is 20 columns by 2 lines.** Two lines from the vendor's own `0x28` function set,
 and from a 20x4 ruler whose rows three and four landed on top of rows one and two; twenty columns
 from counting glyphs in a photograph of a full row. So the `20` in `GMRU20X4` is the width. What
-painted it is the separate **os-frontpanel** plugin, through LCDproc's `hd44780` driver with
-`ConnectionType=ezio` - which fixes the line at 2400 on its own, so `Speed=9600` has to be set
-explicitly. Nothing in this repository has been seen painting the panel.
+painted it on 2026-10-02 was the separate **os-frontpanel** plugin, through LCDproc's `hd44780` driver
+with `ConnectionType=ezio` - which fixes the line at 2400 on its own, so `Speed=9600` had to be set
+explicitly. Since os-frontpanel 1.0.1 (its pull request 20, 2026-10-17) that plugin draws this panel
+itself, without LCDd. Nothing in this repository has been seen painting the panel.
 
 ### The fail-to-wire relays
 

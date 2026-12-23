@@ -22,6 +22,8 @@ input; --only, --check, --local, --json and --log; the exit codes; and tools/beh
 as it is.
 
     python3 tools/test-behaviour.py
+
+Regression tests for: #1423
 """
 import json
 import os

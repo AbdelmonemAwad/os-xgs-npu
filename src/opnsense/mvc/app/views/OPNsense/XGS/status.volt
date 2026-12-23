@@ -1213,7 +1213,7 @@
                 <tr><th><div class="xgs-head"><b>{{ lang._('Actions') }}</b></div></th></tr>
             </thead>
             <tbody>
-                <tr><td>{{ lang._('Read-only. Not offered: choosing the boot copy (U-Boot environment, a mistake leaves the coprocessor unbootable), restarting the coprocessor alone (stops an XGS 3300 host, issue 768), writing its flash or eMMC. Safe changes have their own pages: PoE on XGS: Ports, port identify on Link Health.') }}</td></tr>
+                <tr><td>{{ lang._('Read-only. Not offered: choosing the boot copy (U-Boot environment, a mistake leaves the coprocessor unbootable), restarting the coprocessor alone (every front port stops until it is taken up again; since 0.1.0-alpha.14 the host of an XGS 3300 stays up through such a reset, #1030), writing its flash or eMMC. Safe changes have their own pages: PoE on XGS: Ports, port identify on Link Health.') }}</td></tr>
             </tbody>
         </table>
         <div id="copro_when" style="padding: 0 10px 10px; opacity: 0.7;"></div>

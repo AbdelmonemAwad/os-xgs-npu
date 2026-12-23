@@ -3,7 +3,10 @@
 
 *Moved here from the [README](../../README.md) on 2026-10-18, word for word, when the README was
 made shorter. Struck claims stay struck, with what replaced them beside them; links were only
-re-pointed to work from this folder.*
+re-pointed to work from this folder. One badge has been withdrawn since and shows the one that
+replaced it: the XGS 136's flow offload, whose sweep had put 11 connections in hardware over 2
+next-hop entries and delivered none, because every next hop named an empty cage until 2026-10-18
+([the finding](../findings/every-next-hop-named-an-empty-cage-on-the-armada.md)).*
 
 <p align="center"><img alt="1 - general: the repository" src="https://img.shields.io/badge/1-G%20E%20N%20E%20R%20A%20L-555555?style=for-the-badge&labelColor=1f3a5f"></p>
 <p align="center"><sub>the repository: what checks it, what it is licensed under, what it covers</sub></p>
@@ -38,7 +41,7 @@ re-pointed to work from this folder.*
   <img alt="data path" src="https://img.shields.io/badge/-data%20path-1f3a5f.svg?style=flat-square">
   <a href="../measurements/mtu-2026-10-17.md#the-xgs-136-over-the-gigabit-link"><img alt="MTU 9000 through both switch chips: one stream 989 Mbit/s clear, 982 through the IPsec tunnel" src="https://img.shields.io/badge/MTU%209000-989%20clear%20%C2%B7%20982%20IPsec%20Mbit%2Fs-brightgreen.svg?style=flat-square"></a>
   <a href="../findings/a-hundred-polls-a-second-on-the-armada.md"><img alt="host receive: one TCP stream 773 Mbit/s in and 934 out, was 18.3 and 347 with a 10 ms poll; issue 415" src="https://img.shields.io/badge/host%20receive-773%20in%20%C2%B7%20934%20out%20Mbit%2Fs%20(was%2018)%20%C2%B7%20%23415-brightgreen.svg?style=flat-square"></a>
-  <a href="../findings/one-next-hop-for-many-flows-on-the-armada.md"><img alt="flow offload: the driver's sweep put 11 connections in hardware over 2 next-hop entries" src="https://img.shields.io/badge/flow%20offload-11%20connections%20%C2%B7%202%20next%20hops%2C%20by%20the%20sweep-brightgreen.svg?style=flat-square"></a>
+  <a href="../measurements/xgs136-hardware-2026-10-18.md"><img alt="flow offload: a connection in hardware at 941 Mbit/s with the host's CPUs at 0.4 per cent, translated LAN to WAN too" src="https://img.shields.io/badge/flow%20offload-941%20Mbit%2Fs%20in%20hardware%20%C2%B7%20CPU%200.4%20%25%20%C2%B7%20NAT-brightgreen.svg?style=flat-square"></a>
   <a href="../findings/the-revision-barrier-on-the-armada.md"><img alt="ruleset reload: every offloaded flow discarded by the revision barrier" src="https://img.shields.io/badge/ruleset%20reload-every%20flow%20discarded%20at%20once-brightgreen.svg?style=flat-square"></a>
 </p>
 

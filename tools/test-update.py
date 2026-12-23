@@ -33,7 +33,7 @@ And the fixes whose cases came later: a branch build downloaded by the commit th
 a tag (#521); a diverged build offered the newer release or commit, a branch's too (#541); and a reboot
 asked for when a boot step changed and the driver did not (#802).
 
-Regression tests for: #521, #541, #802, #1300, #1417
+Regression tests for: #521, #541, #802, #1300, #1420
 """
 import datetime
 import hashlib

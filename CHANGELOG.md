@@ -11,7 +11,55 @@ release on an appliance you can reach before you trust it with a network you dep
 
 ## Unreleased
 
-Nothing yet.
+### Fixes
+
+- selfcheck kit: a skipped class skips its methods too ([#1384](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1384))
+- reporter: keep the dump's panic over an earlier boot's trap in the message buffer ([#1388](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1388))
+- reporter: do not call a running update stopped while its apply lock is held or it runs this boot ([#1396](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1396))
+- The follower reads the module library over the network under NOFETCH=1 ([#1404](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1404))
+- Reporter: a failed update's cause in its signature, a coprocessor lost after its handshake told as that ([#1405](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1405))
+- Plugins: two updates started a moment apart both run (issue 1409) ([#1410](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1410))
+- self-check kit: cron looked for by its pid file, not by its name ([#1414](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1414))
+- plugins.py: sync() starts its runner under the start lock, as start() does ([#1416](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1416))
+- reporter.py: a failed update whose driver was not rebuilt carries the build log's end ([#1418](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1418))
+- install.sh: fetches the kernel's sources once where the library has no module and the one kept runs ([#1419](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1419))
+- update.py: an update of a release published minutes ago waits for the release's signed module ([#1420](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1420))
+- The bring-up takes the panel's ports from the model's table, so an XGS 2100's module keeps tags 1 and 2 ([#1421](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1421))
+- Behaviour tests: a daemon gone by the end counts only if it had run a minute before the test ([#1423](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1423))
+- A port or a VLAN that carries a CARP address takes BOTH, and a mode the coprocessor refuses is asked again ([#1422](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1422))
+- reporter.py: a hand-made cron job is named however many stray files the plugin's folders hold ([#1425](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1425))
+
+### Improvements and additions
+
+- website, relay: wrangler named at one exact version, which Dependabot moves ([#1389](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1389))
+- build(deps): bump shivammathur/setup-php from 2.40.0 to 2.41.0 in the actions group ([#1390](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1390))
+- tools/add-copyright.py: the count it prints is the files it reads ([#1392](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1392))
+- Completion tables level with what was measured and found since October ([#1393](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1393))
+- Self-check kit: configd or cron not found is looked for again for a minute before services fails (S10) ([#1398](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1398))
+- Plugins: a check that met only the list's look at the lock asks GitHub all the same ([#1399](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1399))
+- Completion: what is out of reach listed outside the weights, the figures with one decimal ([#1406](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1406))
+- XGS: Problem Reports: the preview's relay row reads Report relay ([#1407](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1407))
+- Releasing: leaving alpha goes in stages, beta and then stable ([#1412](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1412))
+- Wording: decisions, signing and lab records stated without naming a person ([#1413](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1413))
+- Watch for unusual traffic: hardware traffic counts in the volumes on every appliance ([#1424](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1424))
+- XGS: Updates and Overview: a module taken from the library reads as taken, and the netmap rows name Zenarmor ([#1426](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1426))
+- test-reporter.py: ResetReasonTest keeps reset_reason.py away from the real kenv ([#1428](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1428))
+- fastpath.py: logs under the driver whose heartbeat it reads, npuep on the ARMADA family ([#1429](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1429))
+- octep: dp.fast_make's description names its two limits and their defaults ([#1431](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1431))
+- check-doc-references.py: a citation is held to the name just before it, not to any name of its line ([#1430](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1430))
+- Docs: the lab's test order, the updater from before, a port 26.7.11 left down, feeder.py on the freeze ([#1433](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1433))
+- XGS: IPsec, Counters: each counter named by its driver's description, its sysctl name beside it ([#1435](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1435))
+- kernel-follow.sh: a stamp that cannot be written names its file and why, the module left as it was ([#1436](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1436))
+- Docs: the installer fetches the sources where the module is kept, and an update waits for a release's module ([#1437](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1437))
+- Expansion modules: an XGS 2100's A8 and A7 read from its platform database ([#1438](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1438))
+- README: the contributors as drawn cards, sovking among them, and every change in AUTHORS ([#1439](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1439))
+- Docs: the defaults since 2026-11-14 and 2026-10-26, vendor version 19.0, the boards the installer serves, the plugins with the self-check ([#1444](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1444))
+- Soak record: an OCTEON TX soak's line can give its frames received and receive-ring stalls, per million frames and frames per stall ([#1446](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1446))
+
+### Documentation
+
+- README: what the project is first, installing before the measurements ([#1387](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1387))
+- docs/measurements: fibre modules in the XGS 136's cages, a loop at 1G and a BiDi module ([#1335](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1335))
 
 ## 0.2.0-alpha.4.3 - 2026-12-20
 

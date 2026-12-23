@@ -14,7 +14,10 @@ during the check keeps its own; and a failure an older check wrote there is not 
 check has found the release. And since 2026-11-06 (the review's G10): one check at a time - one
 asked while another runs waits for it and takes its answer - and the page's Check answered at once,
 the check running on in the background.
-    python3 tools/test-plugins.py"""
+    python3 tools/test-plugins.py
+
+Regression tests for: #1410, #1416
+"""
 import fcntl
 import json
 import os
