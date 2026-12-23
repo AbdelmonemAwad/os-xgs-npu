@@ -52,7 +52,7 @@ fault() { /usr/bin/logger -t xgs-sensors -p daemon.warning "$1"; say "$1"; }
 # kernel has no kern.boot_id.
 TOKEN=/var/run/xgs-sensors-boot
 boot_token() {
-	[ -s "${TOKEN}" ] || /usr/bin/od -An -N8 -tx8 /dev/urandom 2>/dev/null | /usr/bin/tr -d ' \n' > "${TOKEN}"
+	[ -s "${TOKEN}" ] || /usr/bin/od -An -N8 -tx1 /dev/urandom 2>/dev/null | /usr/bin/tr -d ' \n' > "${TOKEN}"
 	TOK=$(/bin/cat "${TOKEN}" 2>/dev/null)
 	echo "${TOK:--}"
 }

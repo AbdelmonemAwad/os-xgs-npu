@@ -54,7 +54,7 @@ log() { /usr/bin/logger -t npuep -p daemon.notice "$1"; }
 [ -x "${OFFLOAD}" ] || exit 0
 
 if [ ! -s "${BOOT_TOKEN}" ]; then
-    /usr/bin/od -An -N8 -tx8 /dev/urandom 2>/dev/null | /usr/bin/tr -d ' \n' > "${BOOT_TOKEN}"
+    /usr/bin/od -An -N8 -tx1 /dev/urandom 2>/dev/null | /usr/bin/tr -d ' \n' > "${BOOT_TOKEN}"
     echo >> "${BOOT_TOKEN}"
 fi
 

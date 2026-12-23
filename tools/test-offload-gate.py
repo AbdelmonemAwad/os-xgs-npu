@@ -289,6 +289,19 @@ class Recovery(Appliance):
         self.assertEqual(self.lines('commands'), ['02 07 00 00 00'])
         self.assertEqual(self.shown(), 7)
 
+    def test_the_token_is_sixteen_digits_where_od_pads_a_word_with_spaces(self):
+        """#1440: FreeBSD's od pads a -tx8 word with spaces, and tr -d ' ' then takes a word whose first
+        digit is 0 down to fifteen digits. A FreeBSD-style od stands in for it here, and the token must
+        still be sixteen digits."""
+        self.script(os.path.join(self.bin, 'od'), r'''case " $* " in
+*" -tx8 "*) echo " 706050403020100" ;;
+*) exec /usr/bin/od "$@" ;;
+esac''')
+        self.channel_opens_after(30)
+        done = self.recover(self.early(self.offload()))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertRegex(self.read('xgs-npuep-boot'), '^[0-9a-f]{16}$')
+
     def test_a_channel_that_never_opens_shows_no_word(self):
         """The gate not written after the reset: the page shows none, not the one from before it."""
         self.channel_opens_after(NEVER)
