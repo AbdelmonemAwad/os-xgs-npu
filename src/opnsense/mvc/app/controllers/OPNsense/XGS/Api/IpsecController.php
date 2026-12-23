@@ -144,7 +144,8 @@ class IpsecController extends ApiControllerBase
     }
 
     /**
-     * Every counter of the engine's IPsec subtree, with the group it belongs to; the ones at zero
+     * Every counter of the engine's IPsec subtree, with the group it belongs to and what the
+     * driver says it counts (its sysctl description, empty when it has none); the ones at zero
      * only when the page asks for them (zeros=1), because most of them are, most of the time.
      */
     public function countersAction()
@@ -159,6 +160,7 @@ class IpsecController extends ApiControllerBase
             [gettext('Flows'), '/^flow/'],
             [gettext('Other'), '/./'],
         ];
+        $described = is_array($d['descriptions'] ?? null) ? $d['descriptions'] : [];
         $rows = [];
         $taken = [];
         foreach ($groups as $group) {
@@ -172,7 +174,8 @@ class IpsecController extends ApiControllerBase
             ksort($names);
             foreach ($names as $name => $value) {
                 if ($zeros || $value !== 0) {
-                    $rows[] = ['group' => $group[0], 'name' => $name, 'value' => $value];
+                    $rows[] = ['group' => $group[0], 'name' => $name, 'value' => $value,
+                        'description' => (string)($described[$name] ?? '')];
                 }
             }
         }
