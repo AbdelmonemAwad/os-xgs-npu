@@ -11,6 +11,76 @@ release on an appliance you can reach before you trust it with a network you dep
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.2.0-alpha.5 - 2026-12-23
+
+The fixes and additions merged since 0.2.0-alpha.4.3, gathered: the ARMADA family's bring-up waits for a
+coprocessor that comes up late, an update no longer fetches the kernel's sources for a module the library
+signs minutes later, CARP works on the OCTEON TX family's ports and VLANs, and the problem reporter tells
+apart the faults it had taken as one.
+- **The ARMADA family (XGS 87, 107, 116, 126 and 136), a coprocessor that comes up late:** the driver
+  waits for it within a bring-up window, instead of leaving every front port down until it is loaded
+  again by hand. An owner's XGS 136 of vendor version 22 brought no port up at any boot: its
+  coprocessor's software started only at a later load's handshake (#1450, #1434).
+- **Updates and the module library:** an update of a release published minutes ago waits for that
+  release's signed module, which the library builds on GitHub 7 to 12 minutes after a release, instead
+  of fetching about 350 MB of the kernel's sources to build the driver itself (#1420, #1417). Where the
+  library has no module for the driver sources installed and the module kept runs, the installer fetches
+  the kernel's sources once and builds (#1419), and a rebuild under `NOFETCH=1` still reads the library
+  over the network (#1404). A rebuild that cannot get the sources for a module already built for its
+  kernel logs notices, not errors, so the problem reporter no longer files them (#1448); a stamp that
+  cannot be written names its file and why (#1436).
+- **The OCTEON TX family (XGS 2100, 2300, 3100 and 3300), CARP:** a port or a VLAN that carries a CARP
+  address takes the coprocessor's BOTH mode, so the frames for the virtual address reach the host, and a
+  mode the coprocessor refuses is asked again (#1422, #1400). An XGS 2100's expansion module keeps its
+  first two ports: the bring-up takes the panel's ports from the model's table, not the XGS 3300's twelve
+  (#1421, #1438).
+- **The OCTEON TX family, vendor version 21:** the fast path's heartbeat, which octep does not ask on
+  that version, is said by `fastpath-monit.sh` and `verify.sh`, not alerted for (#1447).
+- **Plugins:** two updates started a moment apart run one after the other, not both at once (#1410), the
+  project's own update starts its plugins' runner under the same lock (#1416), and a check that met the
+  list's look at the lock still asks GitHub (#1399).
+- **Problem reports:** a dump's panic is kept over an earlier boot's trap (#1388); a running update is
+  not called stopped when the clock steps within a boot (#1396); a failed update's cause is in its
+  signature, so different failures are different problems, and a coprocessor lost after its handshake is
+  told as that (#1405); a driver not rebuilt carries the build log's end (#1418); a hand-made cron job is
+  named among the stray files (#1425).
+- **The boot token:** made with `od -tx1`, so a token whose first digit is 0 keeps its sixteen digits on
+  FreeBSD; on the XGS 136, 309 tokens of 5,000 made the old way had lost one (#1452).
+- **Pages:** XGS: IPsec, Counters names each counter by its driver's description (#1435); XGS: Updates
+  and Overview say when a module was taken from the library (#1426); Watch for unusual traffic counts
+  hardware traffic on every appliance (#1424).
+
+jay23606's changes in this release: #1384, #1388, #1396, #1410 and #1452.
+
+npuep and octep both changed, so on every model the update takes effect at the next boot.
+
+Tried before this release, on 2026-12-23, each installed by XGS: Updates from main at 591281a3, the
+commit this release is made from:
+- the XGS 136 (vendor version 21): npuep built on the appliance, the boot drawn as eight stages, 8 PASS
+  in 74.7 s, the boot token sixteen digits, all 14 front ports bound, `verify.sh` 15 passed and 0 failed;
+- the second XGS 3300 (vendor version 22): octep built on the appliance, 8 PASS in 118.9 s, `verify.sh`
+  10 passed and 0 failed;
+- 30 minutes of connection soak through the XGS 136: 24,767,138 connections, 609,720 made in hardware,
+  no port frozen, the coprocessor's free memory 50 % at the start and at the end;
+- 30 minutes of connection soak through the second XGS 3300: 21,703,750 connections, 600,598 made in
+  hardware, no port frozen;
+- each change's own trial on the lab appliances, recorded in its pull request: the bring-up window and
+  a soak of it on the XGS 136 (#1450), the heartbeat's wording (#1447) and the follower's notices (#1448)
+  on both, the boot token on both (#1452);
+- npuep and octep built with the kernel's module flags and warnings as errors: no warning; every check of
+  the checks workflow passed on the commit.
+
+Not tried before this release:
+- the update from 0.2.0-alpha.4.3 to this release through XGS: Updates' releases channel: it is tried
+  on both lab appliances once the release is published;
+- a coprocessor that comes up late: the lab's come up on time, and the bring-up window stayed shut at
+  every boot; #1434's appliance is an owner's;
+- CARP with a second appliance as BACKUP: the lab has one OCTEON TX appliance in reach; an owner's
+  cluster is on #1400;
+- an OCTEON TX appliance of vendor version 21, and an XGS 2100: the lab has neither.
+
 ### Fixes
 
 - selfcheck kit: a skipped class skips its methods too ([#1384](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1384))
@@ -38,7 +108,6 @@ release on an appliance you can reach before you trust it with a network you dep
 - website, relay: wrangler named at one exact version, which Dependabot moves ([#1389](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1389))
 - build(deps): bump shivammathur/setup-php from 2.40.0 to 2.41.0 in the actions group ([#1390](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1390))
 - tools/add-copyright.py: the count it prints is the files it reads ([#1392](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1392))
-- Completion tables level with what was measured and found since October ([#1393](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1393))
 - Self-check kit: configd or cron not found is looked for again for a minute before services fails (S10) ([#1398](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1398))
 - Plugins: a check that met only the list's look at the lock asks GitHub all the same ([#1399](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1399))
 - Completion: what is out of reach listed outside the weights, the figures with one decimal ([#1406](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1406))
@@ -54,7 +123,6 @@ release on an appliance you can reach before you trust it with a network you dep
 - Docs: the lab's test order, the updater from before, a port 26.7.11 left down, feeder.py on the freeze ([#1433](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1433))
 - XGS: IPsec, Counters: each counter named by its driver's description, its sysctl name beside it ([#1435](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1435))
 - kernel-follow.sh: a stamp that cannot be written names its file and why, the module left as it was ([#1436](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1436))
-- Docs: the installer fetches the sources where the module is kept, and an update waits for a release's module ([#1437](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1437))
 - Expansion modules: an XGS 2100's A8 and A7 read from its platform database ([#1438](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1438))
 - README: the contributors as drawn cards, sovking among them, and every change in AUTHORS ([#1439](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1439))
 - Docs: the defaults since 2026-11-14 and 2026-10-26, vendor version 19.0, the boards the installer serves, the plugins with the self-check ([#1444](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1444))
@@ -67,6 +135,8 @@ release on an appliance you can reach before you trust it with a network you dep
 - README: what the project is first, installing before the measurements ([#1387](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1387))
 - docs/measurements: fibre modules in the XGS 136's cages, a loop at 1G and a BiDi module ([#1335](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1335))
 - Docs and texts level with main: table sizes, the XGS log's tags, the give-back count ([#1445](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1445))
+- Completion tables level with what was measured and found since October ([#1393](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1393))
+- Docs: the installer fetches the sources where the module is kept, and an update waits for a release's module ([#1437](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1437))
 
 ## 0.2.0-alpha.4.3 - 2026-12-20
 
