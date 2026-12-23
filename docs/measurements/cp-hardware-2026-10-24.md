@@ -6,7 +6,8 @@ lets a client through and stops it again in the firewall, and a connection the c
 outlives the pf state the portal kills at a logout. The coprocessor has its own answer to that, the
 live users ([discovery 5, measured](luid-2026-10-23.md)): a connection made with a user is given back
 at once, every one of them, when the user is deleted. XGS: Settings **Captive Portal clients in
-hardware**, off by default, puts it to use:
+hardware**, ~~off by default~~ on in a new install since 2026-11-14
+([#1158](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1158); corrected 2026-12-23), puts it to use:
 
 - **Each session the portal has is a live user.** `scripts/xgs/cp_users.py`, every two seconds,
   gives each portal session a user number and writes its addresses to the driver

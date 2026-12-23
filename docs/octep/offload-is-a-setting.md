@@ -47,8 +47,11 @@ Coprocessor, with every other setting the plugin has - [coprocessor-section.md](
 
 `FW_CFG_OFFLOAD`, bit 0 of `fw_cfg`, written with RPC command 2. It decides whether the fast path
 may forward a frame instead of handing it to the host - which means a frame it handles does not
-reach `pf`. That is why it is off by default and why it has an ACL tag of its own rather than
-sharing the status page's.
+reach `pf`. That is why it ~~is off by default~~ was off by default until 2026-11-14 - on in a new
+install since, with the flow maker, once the netmap gate kept every connection on a port Suricata
+reads through netmap with the host ([#1158](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1158),
+`src/opnsense/mvc/app/models/OPNsense/XGS/XGS.xml`) - and why it has an ACL tag of its own rather
+than sharing the status page's.
 
 Nothing else from the `rpc` sysctl tree is exposed, deliberately. Those are instruments: they stage
 a request, they have no idea what the firewall is doing, and a wrong value in one of them is a
