@@ -13,7 +13,7 @@
 """The ARMADA driver's wait for the GIU's DEV_READY, away from any appliance: npugiu_wait_status and the
 limit npugiu_attach gives it, in contrib/npuep/npugiu.c.
 
-Regression tests for: #1290
+Regression tests for: #1290, #1450
 
 On an owner's XGS 136 the attach logged "giu: timed out waiting for DEV_READY" (#1181): the wait was a
 thousand looks ten milliseconds apart, and the status printed after it already had the bit. Since #1290

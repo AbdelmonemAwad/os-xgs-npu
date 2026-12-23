@@ -20,7 +20,7 @@ not ask, that it is not asked, and no alert (#819).
 
     python3 tools/test-fastpath.py
 
-Regression tests for: #991, #1095
+Regression tests for: #991, #1095, #1447
 """
 
 import importlib.util

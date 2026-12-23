@@ -33,7 +33,7 @@ the kernel that is running, and every other path is a variable they have.
 
     python3 tools/test-kernel-follow.py
 
-Regression tests for: #1039, #1404, #1419
+Regression tests for: #1039, #1404, #1419, #1448
 """
 import importlib.util
 import os

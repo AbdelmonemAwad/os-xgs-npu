@@ -14,6 +14,8 @@
 of contrib/npuep/npuep.c (NPUEP_BOOT_WAIT), its heartbeat from the handshake on, and the network agent's
 and the command channel's waits past their own limits (npunwa.c, npurpc.c).
 
+Regression tests for: #1450
+
 #1432 (#1434): an owner's XGS 136 on vendor version 22 brought no front port up at any boot. The handshake
 read 0x0b one second after the reset pulse, the GIU's thirty seconds for DEV_READY ran out, the network
 agent's sixty and the command channel's 120 after them, and the coprocessor's software started only when
