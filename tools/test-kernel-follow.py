@@ -25,14 +25,17 @@ let go by every run that leaves the module built for the kernel the next boot ta
 kernel still staged, a run that finds it already built, the fall-back alone at a reboot - and one
 somebody else armed left as it is. And since 2026-12-22 a write of the module's install that fails,
 named with the system's own words for it, on npuep.ko as on octep.ko (#1308), npuep.ko's stamp being
-the one 07-npuep reads at boot. logger, sysctl, lockf, tar, pciconf, make and date are
-stand-ins in copies of the scripts, uname answers the kernel that is running, and every other path is a
-variable they have.
+the one 07-npuep reads at boot. And since 2026-12-23 a rebuild whose kernel sources cannot be had, as the
+system log and the problem reporter see it: notices, and nothing filed, where the module in place is
+built for the kernel to follow already, and errors, filed, where it is built for another (#628).
+logger, sysctl, lockf, tar, pciconf, make and date are stand-ins in copies of the scripts, uname answers
+the kernel that is running, and every other path is a variable they have.
 
     python3 tools/test-kernel-follow.py
 
 Regression tests for: #1039, #1404, #1419
 """
+import importlib.util
 import os
 import re
 import subprocess
@@ -42,6 +45,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, '..', 'install', 'kernel-follow.sh')
+REPORTER = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'reporter.py')
 STOP = os.path.join(HERE, '..', 'src', 'etc', 'rc.syshook.d', 'stop', '20-octep')
 UPGRADE = os.path.join(HERE, '..', 'src', 'etc', 'rc.syshook.d', 'upgrade', '20-octep')
 KERNEL = 'FreeBSD 15.1-RELEASE-p6 stable/26.7-n284176-c962f76493b6 SMP'
@@ -182,8 +186,8 @@ class NoSources(StandIns):
     def test_the_installer_s_word_that_it_fetches_next_makes_its_lines_notices(self):
         """SOURCES_FOLLOW=1, given by the installer where a run that fetches the sources follows this one:
         what this run says of them goes to the system log as notices, which the problem reporter does not
-        file, and without it as errors, as before (#1417)."""
-        self.module(KERNEL)
+        file, and without it as errors, as before (#1417). With no module installed, as at a first
+        install: a module kept for this kernel is said as notices either way (KeptOrRefused, below)."""
         for follow, priority in (('1', 'daemon.notice'), (None, 'daemon.err')):
             with self.subTest(SOURCES_FOLLOW=follow):
                 if os.path.exists(self.path('log')):
@@ -201,12 +205,14 @@ class NoSources(StandIns):
                 said = [line for line in logged if 'could not get kernel sources for ' + KERNEL in line]
                 self.assertEqual(said, ['-t octep-follow -p %s could not get kernel sources for %s'
                                         % (priority, KERNEL)])
-                kept = [line for line in logged if 'it is kept' in line]
-                self.assertTrue(kept and all(' -p %s ' % priority in line for line in kept), logged)
+                no_ports = [line for line in logged if 'the next boot brings no front ports up' in line]
+                self.assertTrue(no_ports and all(' -p %s ' % priority in line for line in no_ports), logged)
 
     def test_a_failed_build_of_the_module_built_for_this_kernel_arms_nothing(self):
         """The same rebuild with the sources there and the build failing: the module in place is kept
-        and nothing is armed, as above, with a .prev for kernel.old there to arm it for."""
+        and nothing is armed, as above, with a .prev for kernel.old there to arm it for. The build's
+        failure is an error in the system log, the module kept or not: the driver's sources did not build
+        against this kernel's. Only kernel sources that cannot be had are notices there (#628)."""
         self.module(KERNEL)
         self.kernel('kernel.old', OLD)
         with open(self.path('modules/octep.ko.prev'), 'w') as f:
@@ -219,7 +225,7 @@ class NoSources(StandIns):
         os.makedirs(self.path('sys/sys'))
         open(self.path('sys/sys/param.h'), 'w').close()
         script = self.copy(SCRIPT, 'kernel-follow.sh', (
-            ('/usr/bin/logger', self.stub('logger', 'exit 0')),
+            ('/usr/bin/logger', self.recorder('logger', 'log')),
             ('/sbin/sysctl', self.stub('sysctl', 'exit 1')),
             ('/var/db/os-xgs-npu/build.log', self.path('build.log')),
             ('/usr/bin/make', self.stub('make', "echo 'octep.c:1: error: a stand-in'; exit 1"))))
@@ -233,6 +239,9 @@ class NoSources(StandIns):
         self.assertIn('the module in place is built for this kernel already: it is kept', said)
         self.assertEqual(self.read('nextboot.args'), '')
         self.assertFalse(os.path.exists(self.path('armed')))
+        failed = [line for line in self.read('log').splitlines() if 'the build failed' in line]
+        self.assertEqual(len(failed), 1, self.read('log'))
+        self.assertTrue(failed[0].startswith('-t octep-follow -p daemon.err the build failed; '), failed)
 
     def test_without_the_keep_the_same_boot_is_sent_to_kernel_old(self):
         """The same /boot with the line taken out of no_fallback: the fall-back is armed, as it was on
@@ -246,7 +255,7 @@ class NoSources(StandIns):
         self.recorder('nextboot', 'nextboot.args')
         with open(SCRIPT, encoding='utf-8') as f:
             text = f.read()
-        keep = 'if [ -z "${STAGED}" ] && [ -n "${STAMP}" ] && [ "${STAMP}" = "${TARGET}" ]; then'
+        keep = 'if kept_in_place; then'
         self.assertIn(keep, text)
         script = self.path('kernel-follow-before.sh')
         with open(script, 'w', encoding='utf-8', newline='\n') as f:
@@ -258,6 +267,104 @@ class NoSources(StandIns):
         done = subprocess.run(['/bin/sh', script], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 1)
         self.assertEqual(self.read('nextboot.args').splitlines(), ['-k kernel.old'])
+
+
+class KeptOrRefused(StandIns):
+    """A rebuild (FORCE=1) whose kernel sources cannot be had, as the system log and the problem reporter
+    see it. Where the module in place is built for the kernel to follow already, it is kept and the next
+    boot loads it as the last one did: every line goes to the log as a notice, and nothing is filed. On
+    2026-12-21 and 2026-12-22 an XGS 107Wr1's were errors, filed as a problem of the plugin seven times
+    (#628). Where the module is built for another kernel the next boot refuses it: errors, filed as
+    before. The logger here writes its lines as syslog-ng does, and reporter.py reads them."""
+
+    LOG = 'var/log/system/system_20261221.log'
+    # what fetch-sources.sh says where fetching is allowed and fails, as on 2026-10-29 (#628)
+    UNRESOLVED = 'echo "fetch: the source host: Non-recoverable resolver failure"; exit 1'
+
+    def follow(self, **more):
+        os.makedirs(self.path(os.path.dirname(self.LOG)), exist_ok=True)
+        logger = self.stub('logger', '\n'.join((
+            'case "$4" in',
+            'daemon.err) p=27 ;;',
+            'daemon.notice) p=29 ;;',
+            '*) p=30 ;;',
+            'esac',
+            "printf '<%%s>1 %%s appliance.example.org %%s 123 - [meta sequenceId=\"1\"] %%s\\n' \"$p\" "
+            "\"$(date -u +%%Y-%%m-%%dT%%H:%%M:%%S+00:00)\" \"$2\" \"$5\" >> '%s'" % self.path(self.LOG))))
+        script = self.copy(SCRIPT, 'kernel-follow.sh', (('/usr/bin/logger', logger),
+                                                        ('/sbin/sysctl', self.stub('sysctl', 'exit 1'))))
+        env = self.env(OCTEP_FOLLOW_LOCKED='1', FORCE='1', UNAME=self.stub('uname', 'echo "%s"' % KERNEL),
+                       NEXTBOOT=self.recorder('nextboot', 'nextboot.args'))
+        for name in ('NOFETCH', 'SOURCES_FOLLOW'):
+            env.pop(name, None)
+        env.update(more)
+        return subprocess.run(['/bin/sh', script], env=env, capture_output=True, text=True, timeout=60)
+
+    def logged(self):
+        """(priority, message) of each line the follower wrote to the system log"""
+        lines = []
+        for line in self.read(self.LOG).splitlines():
+            match = re.match(r'^<(\d+)>1 \S+ \S+ octep-follow \S+ \S+ \[[^\]]*\] (.*)$', line)
+            self.assertTrue(match, line)
+            lines.append((int(match.group(1)), match.group(2)))
+        return lines
+
+    def filed(self):
+        """What the problem reporter takes from that log: the kind and title of each problem"""
+        saved = {name: os.environ.get(name) for name in ('XGS_REPORT_ROOT', 'XGS_REPORT_STATE')}
+        os.environ.update(XGS_REPORT_ROOT=self.dir, XGS_REPORT_STATE=self.path('reports'))
+        try:
+            spec = importlib.util.spec_from_file_location('reporter_of_the_follower', REPORTER)
+            reporter = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(reporter)
+        finally:
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+        parts = [part for part in reporter.PARTS if part['name'] == 'os-xgs-npu']
+        return [(p['kind'], p['title']) for p in reporter.from_logs(parts, {}, False)]
+
+    def test_a_module_kept_for_this_kernel_logs_notices_and_nothing_is_filed(self):
+        """The installer's first run (NOFETCH=1, the sources not here) and the run after it that fetches
+        them and fails, each with SOURCES_FOLLOW=1 and without: the module and its stamp as they were,
+        nothing armed, and not one line at error level."""
+        cases = (({'NOFETCH': '1'}, 'NONET=1 forbids fetching them'),
+                 ({'FETCH': self.stub('fetch-unresolved.sh', self.UNRESOLVED)}, 'resolver failure'))
+        for more, why in cases:
+            for follow in (None, '1'):
+                with self.subTest(NOFETCH=more.get('NOFETCH'), SOURCES_FOLLOW=follow):
+                    for name in (self.LOG, 'nextboot.args', 'armed'):
+                        if os.path.exists(self.path(name)):
+                            os.remove(self.path(name))
+                    self.module(KERNEL)
+                    done = self.follow(**dict(more, **({'SOURCES_FOLLOW': follow} if follow else {})))
+                    self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                    logged = self.logged()
+                    said = [message for _, message in logged]
+                    self.assertIn('could not get kernel sources for ' + KERNEL, said)
+                    self.assertTrue(any(why in message for message in said), said)
+                    self.assertIn('the module cannot be built for %s here' % KERNEL, said)
+                    self.assertIn('the module in place is built for this kernel already: it is kept, and the '
+                                  'next boot loads it as the last one did', said)
+                    self.assertEqual([line for line in logged if line[0] != 29], [])
+                    self.assertEqual(self.filed(), [])
+                    self.assertEqual(self.read('modules/octep.ko'), 'ELF')
+                    self.assertEqual(self.read('modules/octep.ko.kernel'), KERNEL + '\n')
+                    self.assertEqual(self.read('nextboot.args'), '')
+                    self.assertFalse(os.path.exists(self.path('armed')))
+
+    def test_a_module_for_another_kernel_is_an_error_and_filed(self):
+        """The same run with the module built for the kernel before, which the next boot refuses, and no
+        kernel.old to fall back to: errors, and one problem filed, titled by the first of them."""
+        self.module(OLD)
+        done = self.follow(NOFETCH='1')
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        errors = [message for priority, message in self.logged() if priority == 27]
+        self.assertEqual(errors[0], 'could not get kernel sources for ' + KERNEL)
+        self.assertIn('the next boot will refuse the module and the front ports will not come up', errors)
+        self.assertEqual(self.filed(), [('log-error', 'octep-follow: could not get kernel sources for ' + KERNEL)])
 
 
 class AtShutdown(StandIns):
