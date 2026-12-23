@@ -127,6 +127,18 @@
  * before it runs past the limit. The wait is bounded: a device that never answers costs the boot
  * the limit and no more, and the attach goes on without the GIU, as before.
  *
+ * Past the limit only inside the driver's bring-up window (#1432, NPUEP_BOOT_WAIT in npuep.c): on an
+ * owner's XGS 136 on vendor version 22 the thirty seconds ran out at every boot with the status 0, and
+ * the coprocessor's software started only when the driver was loaded again by hand. So the DEV_READY
+ * of the attach goes on, looked at every 100 ms, while the coprocessor shows it is still coming up
+ * (npuep_coming_up, asked once a second), up to the window's end - six minutes from the driver's
+ * attach unless hw.npuep.boot_wait says otherwise. kldload returns only then, so the ports a late
+ * coprocessor brings exist before OPNsense configures its interfaces (07-npuep). A status of all ones
+ * inside the window is looked at again a second later while the coprocessor shows the same: on that
+ * appliance a load made as its software started read the window all ones once ("giu: endpoint not
+ * decoding") and the next load found DEV_READY at once. A coprocessor on time never reaches any of
+ * this, and a function's wait (npugiu_attach_vf) has no window.
+ *
  * DEV_MGMT_READY comes back in one to two - or never, on a second load, and no amount of waiting
  * changes that: thirty seconds was tried and measured, and the answer never came.
  */
@@ -138,6 +150,18 @@
 #define	NPUGIU_CMD_WAIT		500	/* x 10 ms, for one command's answer */
 static int npugiu_ready_wait = NPUGIU_READY_WAIT_S;
 TUNABLE_INT("hw.npuep.giu.ready_wait", &npugiu_ready_wait);
+
+/*
+ * An instrument for the wait past the limit (#1432): DEV_READY taken as not there for this many
+ * seconds of the attach's wait, whatever the status says - as hw.npuep.rpc_claim_test does for the
+ * command channel's claim. The lab's XGS 136 says DEV_READY in under ten seconds (9.039 s at a cold
+ * boot, 8.459 to 9.312 s after reloads), under the shortest ready_wait there is, so no ready_wait it can
+ * be given reaches that wait there. Only a wait with the bring-up window takes it - a function's and
+ * DEV_MGMT_READY's never do - and the window's end still ends it. 0, the default, reads the status and
+ * nothing else.
+ */
+static int npugiu_ready_test = 0;
+TUNABLE_INT("hw.npuep.giu.ready_test", &npugiu_ready_test);
 
 #define	NPUGIU_DMA_LOWADDR	0xFFFFFFFFFULL	/* 36 bits - see docs/npuep/mvmgmt.md */
 
@@ -4190,39 +4214,84 @@ npugiu_bringup(struct npugiu_softc *sc)
  * #1181 it gave up first and then read the status again to say it, and an owner's XGS 136 said
  * 0x00000001 for a wait for DEV_READY that had just failed. *tookp, when tookp is not NULL, is how
  * long it took in milliseconds; a wait longer than NPUGIU_READY_SLOW_MS says so.
+ *
+ * boot_ms is the driver's bring-up window as this wait starts, in milliseconds, 0 for none (#1432):
+ * inside it, a status past `ms`, or one of all ones, is not the end while the coprocessor shows it is
+ * still coming up - npuep_coming_up, asked at most once a second; one that does not answer config
+ * space ends the wait at once, and one that shows nothing at two looks in a row ends it there. Each
+ * way it goes on is said once. Past the limit the status is looked at every 100 ms, and while it reads
+ * all ones once a second. A wait with the window takes hw.npuep.giu.ready_test too (npugiu_ready_test):
+ * the bit is not taken in the first that many seconds, and that is said once at the start.
  */
 static int
-npugiu_wait_status(struct npugiu_softc *sc, uint32_t bit, int ms, const char *what, int *tookp)
+npugiu_wait_status(struct npugiu_softc *sc, uint32_t bit, int ms, int boot_ms, const char *what,
+    int *tookp)
 {
-	char who[32];
+	char who[32], why[96];
 	sbintime_t start;
 	uint32_t st;
-	int took;
+	int took, next = 0, misses = 0, up = 1, said_ones = 0, said_more = 0, past = 0, held_ms = 0;
 
 	who[0] = '\0';
+	why[0] = '\0';
 	if (sc->is_vf)
 		snprintf(who, sizeof(who), "function %d's ", sc->vf_id + 1);
+	/* The instrument, held to the window and a second: past it the window's end decides. */
+	if (boot_ms > 0 && npugiu_ready_test > 0) {
+		held_ms = imin(npugiu_ready_test, boot_ms / 1000 + 1) * 1000;
+		device_printf(sc->fac.dev, "giu: %s%s taken as not there for %d s, whatever the status "
+		    "says (hw.npuep.giu.ready_test)\n", who, what, held_ms / 1000);
+	}
 	start = sbinuptime();
 	for (;;) {
 		st = cfg_rd(sc, AGNIC_CFG_STATUS);
 		took = (int)sbttoms(sbinuptime() - start);
-		if (st == 0xFFFFFFFFU) {
-			device_printf(sc->fac.dev, "giu: endpoint not decoding\n");
-			return (ENXIO);
-		}
-		if ((st & bit) != 0)
+		if (st != 0xFFFFFFFFU && (st & bit) != 0 && took >= held_ms)
 			break;
-		if (took >= ms) {
-			device_printf(sc->fac.dev,
-			    "giu: timed out waiting for %s%s after %d.%03d s (status 0x%08x)\n",
-			    who, what, took / 1000, took % 1000, st);
-			return (ETIMEDOUT);
+		if (st == 0xFFFFFFFFU || took >= ms) {
+			/* In the window, and the coprocessor still coming up: on (#1432). */
+			if (took < boot_ms && took >= next) {
+				up = npuep_coming_up(sc->fac.dev, why, sizeof(why));
+				misses = up == 1 ? 0 : misses + 1;
+				next = took + 1000;
+			}
+			if (took >= boot_ms || up < 0 || misses >= 2) {
+				if (took < boot_ms)
+					device_printf(sc->fac.dev, "giu: the coprocessor is not coming "
+					    "up: %s\n", why);
+				if (st == 0xFFFFFFFFU) {
+					device_printf(sc->fac.dev, "giu: endpoint not decoding\n");
+					return (ENXIO);
+				}
+				device_printf(sc->fac.dev,
+				    "giu: timed out waiting for %s%s after %d.%03d s (status 0x%08x)\n",
+				    who, what, took / 1000, took % 1000, st);
+				return (ETIMEDOUT);
+			}
+			past |= took >= ms;
+			if (up == 1 && st == 0xFFFFFFFFU && !said_ones) {
+				device_printf(sc->fac.dev, "giu: the window reads all ones after %d.%03d s, "
+				    "but the coprocessor is still coming up (%s) - looking again, up to %d s "
+				    "in all (hw.npuep.boot_wait)\n", took / 1000, took % 1000, why,
+				    boot_ms / 1000);
+				said_ones = 1;
+			} else if (up == 1 && st != 0xFFFFFFFFU && !said_more) {
+				device_printf(sc->fac.dev, "giu: no %s%s in %d s, but the coprocessor is "
+				    "still coming up (%s) - waiting up to %d s in all (hw.npuep.boot_wait)\n",
+				    who, what, ms / 1000, why, boot_ms / 1000);
+				said_more = 1;
+			}
 		}
-		pause("npugiu", imax(1, hz / 100));
+		pause("npugiu", st == 0xFFFFFFFFU ? hz : took >= ms ? imax(1, hz / 10) :
+		    imax(1, hz / 100));
 	}
 	if (tookp != NULL)
 		*tookp = took;
-	if (took > NPUGIU_READY_SLOW_MS)
+	if (past)
+		device_printf(sc->fac.dev,
+		    "giu: %s%s came after %d.%03d s, past its own %d, while the coprocessor was still "
+		    "coming up (#1432)\n", who, what, took / 1000, took % 1000, ms / 1000);
+	else if (took > NPUGIU_READY_SLOW_MS)
 		device_printf(sc->fac.dev,
 		    "giu: %s%s came after %d.%03d s of the %d allowed - more than ten\n",
 		    who, what, took / 1000, took % 1000, ms / 1000);
@@ -5042,8 +5111,8 @@ npugiu_add_sysctls(struct npugiu_softc *sc)
 	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "buf_size", CTLFLAG_RD, &sc->buf_size, 0,
 	    "receive buffer size, as the device asked for it");
 	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "ready_wait", CTLFLAG_RD, &sc->ready_wait, 0,
-	    "seconds DEV_READY is waited for at most at attach (hw.npuep.giu.ready_wait at the "
-	    "loader, 10 to 120)");
+	    "seconds DEV_READY is waited for at attach, and past them only while the coprocessor "
+	    "is still coming up, within boot_wait (hw.npuep.giu.ready_wait at the loader, 10 to 120)");
 	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "ready_ms", CTLFLAG_RD, &sc->ready_ms, 0,
 	    "how long the device took to say DEV_READY at this attach, in milliseconds");
 	SYSCTL_ADD_PROC(ctx, child, OID_AUTO, "rings",
@@ -5455,7 +5524,7 @@ npugiu_attach_vf(const struct npuep_facility *pf, int vf)
 	    cfg_rd(sc, AGNIC_CFG_STATUS));
 	cfg_wr(sc, AGNIC_CFG_STATUS, AGNIC_CFG_STATUS_HOST_RESET);
 	bus_barrier(sc->fac.res, sc->fac.off, AGNIC_CFG_SIZE, BUS_SPACE_BARRIER_WRITE);
-	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_READY, sc->ready_wait * 1000, "DEV_READY",
+	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_READY, sc->ready_wait * 1000, 0, "DEV_READY",
 	    &sc->ready_ms);
 	if (err != 0)
 		goto fail;
@@ -5488,7 +5557,7 @@ npugiu_attach_vf(const struct npuep_facility *pf, int vf)
 	bus_barrier(sc->fac.res, sc->fac.off, AGNIC_CFG_SIZE, BUS_SPACE_BARRIER_WRITE);
 	cfg_wr(sc, AGNIC_CFG_STATUS,
 	    cfg_rd(sc, AGNIC_CFG_STATUS) | AGNIC_CFG_STATUS_HOST_MGMT_READY);
-	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_MGMT_READY, NPUGIU_MGMT_READY_MS,
+	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_MGMT_READY, NPUGIU_MGMT_READY_MS, 0,
 	    "DEV_MGMT_READY", NULL);
 	if (err != 0)
 		goto fail;
@@ -5664,12 +5733,14 @@ npugiu_attach(struct npuep_facility *fac)
 
 	/*
 	 * Nothing else in the window may be read until the device says it is ready - for up to
-	 * hw.npuep.giu.ready_wait seconds, thirty unless the loader says otherwise (#1181).
+	 * hw.npuep.giu.ready_wait seconds, thirty unless the loader says otherwise (#1181), and past
+	 * that for what is left of the driver's bring-up window while the coprocessor is still coming
+	 * up (#1432).
 	 */
 	sc->ready_wait = imax(NPUGIU_READY_WAIT_MIN,
 	    imin(NPUGIU_READY_WAIT_MAX, npugiu_ready_wait));
 	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_READY, sc->ready_wait * 1000,
-	    "DEV_READY", &sc->ready_ms);
+	    npuep_boot_left(fac->dev) * 1000, "DEV_READY", &sc->ready_ms);
 	if (err != 0)
 		goto fail;
 
@@ -5788,7 +5859,7 @@ npugiu_attach(struct npuep_facility *fac)
 		cfg_wr(sc, AGNIC_CFG_STATUS,
 	    cfg_rd(sc, AGNIC_CFG_STATUS) | AGNIC_CFG_STATUS_HOST_MGMT_READY);
 
-	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_MGMT_READY, NPUGIU_MGMT_READY_MS,
+	err = npugiu_wait_status(sc, AGNIC_CFG_STATUS_DEV_MGMT_READY, NPUGIU_MGMT_READY_MS, 0,
 	    "DEV_MGMT_READY", NULL);
 	if (err != 0) {
 		/*
@@ -5906,6 +5977,7 @@ npugiu_attach(struct npuep_facility *fac)
 	else {
 		int k;
 
+		npuep_bringup_done(fac->dev);	/* the heartbeat gives HOST_INIT no more (#1432) */
 		npugiu_add_sysctls(sc);
 		device_printf(fac->dev,
 		    "giu: datapath enabled - %d interfaces, %d descriptors each way\n",

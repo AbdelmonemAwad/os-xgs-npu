@@ -82,6 +82,13 @@
  */
 #define	NPUNWA_READY_RETRY	(hz / 2)
 #define	NPUNWA_READY_TRIES	120
+/*
+ * And past those sixty seconds for what is left of the driver's bring-up window at this attach, while
+ * the coprocessor shows it is still coming up (#1432, NPUEP_BOOT_WAIT in npuep.c): on an owner's XGS
+ * 136 on vendor version 22 the agent's cookie was still 0 at the sixty seconds of every boot, the
+ * coprocessor's software not started yet. A look after the sixty asks npuep_coming_up, and one that is
+ * not coming up ends the wait there; the task polls in either case, so no boot waits for this.
+ */
 
 /*
  * Link state, once the ports are up. One port per tick rather than all ten at once: each read is
@@ -192,6 +199,8 @@ struct npunwa_softc {
 	struct taskqueue	*tq;
 	struct timeout_task	 task;
 	int			 tries;
+	int			 ready_tries;	/* NPUNWA_READY_TRIES, or more in the bring-up window */
+	int			 said_more;	/* the wait past NPUNWA_READY_TRIES said */
 	/*
 	 * Two flags, not one, and the difference matters. running says the driver is alive and a
 	 * mailbox wait is allowed to wait. stop says the periodic task must not run again and must
@@ -1501,6 +1510,32 @@ npunwa_add_sysctls(struct npunwa_softc *sc)
 }
 
 /*
+ * Whether to look for the agent again after sc->tries looks (#1432): within NPUNWA_READY_TRIES always,
+ * past them up to ready_tries while the coprocessor shows it is still coming up.
+ */
+static int
+npunwa_wait_more(struct npunwa_softc *sc)
+{
+	char why[96];
+
+	if (sc->tries < NPUNWA_READY_TRIES)
+		return (1);
+	if (sc->tries >= sc->ready_tries)
+		return (0);
+	if (npuep_coming_up(sc->fac.dev, why, sizeof(why)) != 1) {
+		device_printf(sc->fac.dev, "nwa: the coprocessor is not coming up: %s\n", why);
+		return (0);
+	}
+	if (!sc->said_more) {
+		device_printf(sc->fac.dev, "nwa: no network agent in %d seconds, but the coprocessor is "
+		    "still coming up (%s) - looking for it up to %d seconds in all "
+		    "(hw.npuep.boot_wait)\n", sc->tries / 2, why, sc->ready_tries / 2);
+		sc->said_more = 1;
+	}
+	return (1);
+}
+
+/*
  * Poll for the far side, then do the whole of the once-only setup and stop.
  *
  * Everything here reads a value the coprocessor published, so it all belongs on this side of the
@@ -1515,11 +1550,12 @@ npunwa_ready_step(struct npunwa_softc *sc)
 
 	cookie = nwa_rd(sc, NWA_COOKIE);
 	if (cookie != NWA_COOKIE_VALUE) {
-		if (++sc->tries >= NPUNWA_READY_TRIES) {
+		++sc->tries;
+		if (!npunwa_wait_more(sc)) {
 			device_printf(sc->fac.dev,
 			    "nwa: the network agent never appeared - cookie still 0x%08x after "
 			    "%d seconds. The front ports stay down.\n",
-			    cookie, NPUNWA_READY_TRIES / 2);
+			    cookie, sc->tries / 2);
 			return (0);
 		}
 		if (sc->tries == 1)
@@ -1643,6 +1679,7 @@ npunwa_attach(struct npuep_facility *fac)
 	sc->mac_heal = 1;
 	sc->mac_heal_quiet = NPUNWA_HEAL_QUIET;
 	sc->heal_test = -1;
+	sc->ready_tries = imax(NPUNWA_READY_TRIES, npuep_boot_left(fac->dev) * 2);	/* #1432 */
 	mtx_init(&sc->mtx, "npunwa", NULL, MTX_DEF);
 	sc->tq = taskqueue_create("npunwa", M_WAITOK, taskqueue_thread_enqueue, &sc->tq);
 	TIMEOUT_TASK_INIT(sc->tq, &sc->task, 0, npunwa_task, sc);

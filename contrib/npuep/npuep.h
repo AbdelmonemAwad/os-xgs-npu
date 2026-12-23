@@ -191,6 +191,15 @@ extern const char *npuep_assembly;
  */
 extern volatile u_int npuep_gone;
 void	npuep_set_gone(const char *why);
+/*
+ * The bring-up window (#1432, NPUEP_BOOT_WAIT in npuep.c): a facility's wait goes on past its own limit
+ * for at most npuep_boot_left() seconds, taken at its attach, and only while npuep_coming_up() says 1;
+ * -1 is an endpoint that does not answer config space, whose memory is not read again. The GIU says
+ * npuep_bringup_done() once its datapath is up.
+ */
+int	npuep_boot_left(device_t dev);
+int	npuep_coming_up(device_t dev, char *why, size_t len);
+void	npuep_bringup_done(device_t dev);
 void	npuep_ports_select(void);
 /* Where every facility adds its sysctls: freed first in detach, before their locks go (#988). */
 struct sysctl_ctx_list *npuep_sysctl_ctx(device_t dev);
