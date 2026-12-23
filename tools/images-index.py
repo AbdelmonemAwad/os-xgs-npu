@@ -43,7 +43,7 @@ FOLDERS = {
     'hardware/bench': 'The bench the appliances are measured on',
     'measurements': "Each measurement's photographs, in a folder named after its page",
     'screens': 'The web interface, page by page, in English and in Arabic',
-    'readme': "The README's banner and status board, drawn by tools/readme-art.py",
+    'readme': "The README's banner, status board and contributors, drawn by tools/readme-art.py",
 }
 
 

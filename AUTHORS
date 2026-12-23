@@ -11,6 +11,19 @@ Contributors
 - Joka07 (https://github.com/Joka07): the XGS 116 r1 reset guard in
   src/etc/rc.syshook.d/early/06-npuctl and its test, tools/test-npuctl-guard.py (#1040, merged
   2026-11-05), after reporting the XGS 116 r1 that booted without its front ports (#1037).
+- killahop (https://github.com/killahop): the readings from their own XGS 87 in
+  docs/measurements/xgs87-killahop/ (appliance.md, emmc.md, ext-csd.md; #1374, merged 2026-12-20),
+  posted in #1204, #1205 and #1218 and kept here under CC BY 4.0, as each file says.
+- sovking (https://github.com/sovking): the measurements of the first fibre modules in an XGS 136's
+  cages, docs/measurements/sfp-fibre-136-2026-12-08.md and its row in docs/measurements/README.md
+  (#1335, merged 2026-12-22), for issue #1307.
 - jay23606 (https://github.com/jay23606): epair devices left out of the management-port check in
   src/opnsense/scripts/xgs/subnets.py, and its test in tools/test-subnets.py (#1322, merged
-  2026-12-11), for issue #1229.
+  2026-12-11), for issue #1229; backtraces for panics without traps in
+  src/opnsense/scripts/xgs/reporter.py and docs/problem-reports.md, with tools/test-reporter.py
+  (#1355, merged 2026-12-20); a skipped class skipping its methods in tools/selfcheck/generate.py,
+  with tools/test-selfcheck-kit.py (#1384); the dump's panic kept over an earlier boot's trap (#1388)
+  and a running update not called stopped while its apply lock is held (#1396), both in
+  src/opnsense/scripts/xgs/reporter.py with tools/test-reporter.py; and two updates started a moment
+  apart both running, in src/opnsense/scripts/xgs/plugins.py with tools/test-plugins.py (#1410), all
+  merged 2026-12-21.

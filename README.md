@@ -505,19 +505,18 @@ A page string may come without its Arabic from a contributor who does not write 
 
 ## 🤝 Contributors
 
-The people whose work is in os-xgs-npu, in the order of their first contribution. What each wrote here
-is in [AUTHORS](AUTHORS); how to join them is in [CONTRIBUTING.md](CONTRIBUTING.md), with
-[small tasks for a first contribution](CONTRIBUTING.md#small-tasks-for-a-first-contribution).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/contributors-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/contributors-light.svg">
+  <img src="docs/images/readme/contributors-light.svg" alt="os-xgs-npu contributors: Abdelmonem Awad, the developer; Joka07, killahop and rmamao, contributors since November 2026; sovking and jay23606, since December 2026" width="100%">
+</picture>
 
-<table>
-  <tr>
-    <td align="center" valign="top" width="20%"><a href="https://github.com/AbdelmonemAwad"><img src="https://avatars.githubusercontent.com/u/25832699?s=160&v=4" width="80" height="80" alt="AbdelmonemAwad"><br><b>Abdelmonem Awad</b></a><br>Developer: the drivers, the plugin, the tools and the pages</td>
-    <td align="center" valign="top" width="20%"><a href="https://github.com/Joka07"><img src="https://avatars.githubusercontent.com/u/108748104?s=160&v=4" width="80" height="80" alt="Joka07"><br><b>Joka07</b></a><br>XGS 116 r1 reset guard and its test (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1040">#1040</a>), after reporting the appliance that booted without its front ports (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1037">#1037</a>): the first outside contribution</td>
-    <td align="center" valign="top" width="20%"><a href="https://github.com/killahop"><img src="https://avatars.githubusercontent.com/u/25725842?s=160&v=4" width="80" height="80" alt="killahop"><br><b>killahop</b></a><br>Readings, updates and tests on their own XGS 87, from its internal eMMC (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1205">#1205</a>, <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1218">#1218</a>) to IPsec in the coprocessor's engine (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1204">#1204</a>)</td>
-    <td align="center" valign="top" width="20%"><a href="https://github.com/rmamao"><img src="https://avatars.githubusercontent.com/u/342066566?s=160&v=4" width="80" height="80" alt="rmamao"><br><b>rmamao</b></a><br>Readings and tests on hardware the drivers do not support yet</td>
-    <td align="center" valign="top" width="20%"><a href="https://github.com/jay23606"><img src="https://avatars.githubusercontent.com/u/4602056?s=160&v=4" width="80" height="80" alt="jay23606"><br><b>jay23606</b></a><br>Epair devices out of the management-port check, with its test (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1322">#1322</a>)</td>
-  </tr>
-</table>
+<p align="center"><a href="https://github.com/AbdelmonemAwad"><b>Abdelmonem Awad</b></a> &middot; <a href="https://github.com/Joka07"><b>Joka07</b></a> (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1040">#1040</a>) &middot; <a href="https://github.com/killahop"><b>killahop</b></a> (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1374">#1374</a>) &middot; <a href="https://github.com/rmamao"><b>rmamao</b></a> &middot; <a href="https://github.com/sovking"><b>sovking</b></a> (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1335">#1335</a>) &middot; <a href="https://github.com/jay23606"><b>jay23606</b></a> (<a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1322">#1322</a>, <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1355">#1355</a>, <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1384">#1384</a>, <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1388">#1388</a>, <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1396">#1396</a>, <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1410">#1410</a>)</p>
+
+What each wrote here, file by file, is in [AUTHORS](AUTHORS). A fix, a test, or a reading from an
+appliance of your own: each is a contribution. [CONTRIBUTING.md](CONTRIBUTING.md) says how a change is
+made and reviewed, and the [small tasks for a first contribution](CONTRIBUTING.md#small-tasks-for-a-first-contribution)
+are a place to start.
 
 <a name="licence"></a>
 

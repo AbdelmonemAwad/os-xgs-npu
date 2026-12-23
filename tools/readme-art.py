@@ -8,7 +8,7 @@
 # this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
-"""Draw the README's banner and its status board, each in a dark and a light version.
+"""Draw the README's banner, its status board and its contributors, each in a dark and a light version.
 
     python3 tools/readme-art.py
 
@@ -22,18 +22,27 @@ computed here from its family page's table (WEIGHED), so re-weighing a row is al
 
     python3 tools/readme-art.py               write the SVGs into docs/images/readme
     python3 tools/readme-art.py --out DIR     write them into DIR (website/build.py, for npuforge.org)
+    python3 tools/readme-art.py --contributors
+                                              draw docs/images/readme/contributors-{dark,light}.svg
+                                              from PEOPLE, with each one's GitHub picture inside
     python3 tools/readme-art.py --check       say whether every page that states a completion states
-                                              the one its table weighs, and fail when one does not
+                                              the one its table weighs, whether every contributor in
+                                              AUTHORS has a card and the contributors drawings are
+                                              the cards', and fail when one is not
 
 The README shows the status board from npuforge.org, which draws it at every build of the site, so
 the picture follows the tables without a commit.
 """
+import base64
+import html
 import pathlib
 import re
 import sys
+import urllib.request
 
-OUT = pathlib.Path(__file__).resolve().parent.parent / 'docs' / 'images' / 'readme'
-DOCS = pathlib.Path(__file__).resolve().parent.parent / 'docs'
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = README_ART = ROOT / 'docs' / 'images' / 'readme'
+DOCS = ROOT / 'docs'
 
 # The page whose table weighs each card's completion.
 WEIGHED = {'XGS 3300': 'families/octeon-tx-reference.md', 'XGS 136': 'families/armada.md'}
@@ -92,7 +101,7 @@ def check():
         for where, got in places:
             if got != want:
                 bad.append('%s: %s says %g%%, its table weighs %.1f%%' % (page if where != 'parity.md' else name, where, got, want))
-    bad += check_figures()
+    bad += check_figures() + check_people()
     for b in bad:
         print(b)
     print('%d place(s) out of step with their tables' % len(bad) if bad else
@@ -547,12 +556,188 @@ def notice(theme):
 '''
 
 
+# -------------------------------------------------------- contributors ----
+# One card per person whose work is in the repository, in the order of their first contribution.
+# 'changes' are their pull requests in main, each one named in their entry in AUTHORS; the checks
+# fail when AUTHORS names a contributor who has no card here, when a card names a change their
+# entry does not, and when the drawings in docs/images/readme are not the ones these cards draw.
+# A '{changes}' in a line is the number of its changes, in words.
+PEOPLE = [
+    dict(login='AbdelmonemAwad', uid=25832699, name='Abdelmonem Awad', role='Developer', since=None,
+         line='The drivers, the plugin and its plugins, the tools and the pages',
+         tags=('Code', 'Tests', 'Docs', 'Tools'), changes=()),
+    dict(login='Joka07', uid=108748104, name='Joka07', role='Contributor', since='Nov 2026',
+         line='The XGS\u00a0116 r1 reset guard and its test: the first outside contribution',
+         tags=('Code', 'Tests', 'Reports'), changes=(1040,)),
+    dict(login='killahop', uid=25725842, name='killahop', role='Contributor', since='Nov 2026',
+         line='Readings, updates and tests on their own XGS\u00a087, kept here under CC BY 4.0',
+         tags=('Readings', 'Tests', 'Docs', 'Reports'), changes=(1374,)),
+    dict(login='rmamao', uid=342066566, name='rmamao', role='Contributor', since='Nov 2026',
+         line='Readings and tests on hardware the drivers do not support yet',
+         tags=('Readings', 'Tests'), changes=()),
+    dict(login='sovking', uid=15155775, name='sovking', role='Contributor', since='Dec 2026',
+         line='Their XGS\u00a0136, and the first fibre modules in its cages, measured',
+         tags=('Reports', 'Readings', 'Docs'), changes=(1335,)),
+    dict(login='jay23606', uid=4602056, name='jay23606', role='Contributor', since='Dec 2026',
+         line='{changes} changes with their tests: the problem reporter, updates and checks',
+         tags=('Code', 'Tests'), changes=(1322, 1355, 1384, 1388, 1396, 1410)),
+]
+WORDS = ('No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten')
+# The card's own colours: the page behind the cards and the cards themselves; the rest is THEMES'.
+PANEL = {'dark': dict(panel='#161B22', raise_='#1C2128', shade=0.35),
+         'light': dict(panel='#F6F8FA', raise_='#FFFFFF', shade=0.07)}
+PW, PAD, GAP, COLS = 1200, 46, 20, 3
+PCW = (PW - 2 * PAD - (COLS - 1) * GAP) / COLS     # a card's width
+PCH = 338                                           # a card's height
+GRID_Y = 150
+LINE_CHARS = 44   # a card's line at 14.5 px: about 7 px a character, inside the card's 320 px
+
+
+def people_line(p):
+    n = len(p['changes'])
+    return p['line'].replace('{changes}', WORDS[n] if n < len(WORDS) else str(n))
+
+
+def wrap(s, limit):
+    """A card's line in lines of at most limit characters, broken at spaces only (a no-break space
+    keeps a model's name with its number)."""
+    lines, cur = [], ''
+    for w in s.split(' '):
+        if cur and len(cur) + 1 + len(w) > limit:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = (cur + ' ' + w) if cur else w
+    return lines + [cur]
+
+
+def people_alt():
+    parts = ['os-xgs-npu contributors, in the order of their first contribution: %d people, %d outside '
+             'changes in main.' % (len(PEOPLE), sum(len(p['changes']) for p in PEOPLE))]
+    for p in PEOPLE:
+        who = p['role'].lower() + (' since ' + p['since'] if p['since'] else '')
+        parts.append('%s, %s: %s (%s).' % (p['name'], who, people_line(p).replace('\u00a0', ' '),
+                                           ', '.join(p['tags']).lower()))
+    return ' '.join(parts).replace('"', '')
+
+
+def avatar(uid):
+    """A contributor's GitHub picture as a data: URI. An SVG shown as an image never fetches the
+    pictures it links to, so each one goes inside the drawing."""
+    url = 'https://avatars.githubusercontent.com/u/%d?s=216&v=4' % uid
+    with urllib.request.urlopen(url, timeout=30) as r:
+        data = r.read()
+    kinds = {b'\x89PNG': 'png', b'\xff\xd8\xff': 'jpeg', b'GIF8': 'gif', b'RIFF': 'webp'}
+    kind = next((k for magic, k in kinds.items() if data.startswith(magic)), None)
+    if not kind:
+        sys.exit('%s: not a picture this drawing knows' % url)
+    return 'data:image/%s;base64,%s' % (kind, base64.b64encode(data).decode('ascii'))
+
+
+def person(i, p, t, pc, pictures):
+    col, row = i % COLS, i // COLS
+    x, y = PAD + col * (PCW + GAP), GRID_Y + row * (PCH + GAP)
+    cx, cy = x + PCW / 2, y + 88
+    acc = t['wip'] if p['role'] == 'Developer' else t['ok']
+    lines = wrap(people_line(p), LINE_CHARS)
+    if len(lines) > 2:
+        sys.exit('%s: the card line takes %d lines, and the card has room for 2' % (p['login'], len(lines)))
+    pill = len(p['role']) * 6.4 + 24
+    since = len(p['since']) * 6.3 if p['since'] else 0
+    px = cx - (pill + (10 + since if since else 0)) / 2
+    out = [f'<clipPath id="card{i}"><rect x="{x:.1f}" y="{y}" width="{PCW:.1f}" height="{PCH}" rx="16"/></clipPath>',
+           f'<clipPath id="face{i}"><circle cx="{cx:.1f}" cy="{cy}" r="52"/></clipPath>',
+           f'<rect x="{x:.1f}" y="{y}" width="{PCW:.1f}" height="{PCH}" rx="16" fill="{pc["raise_"]}" '
+           f'stroke="{t["line"]}" filter="url(#shade)"/>',
+           f'<rect x="{x:.1f}" y="{y}" width="{PCW:.1f}" height="6" fill="{acc}" clip-path="url(#card{i})"/>',
+           f'<circle cx="{cx:.1f}" cy="{cy}" r="58" fill="{acc}"/>',
+           f'<circle cx="{cx:.1f}" cy="{cy}" r="55" fill="{pc["raise_"]}"/>',
+           f'<image href="{pictures[p["uid"]]}" x="{cx - 52:.1f}" y="{cy - 52}" width="104" height="104" '
+           f'preserveAspectRatio="xMidYMid slice" clip-path="url(#face{i})"/>',
+           text(f'{cx:.1f}', y + 180, html.escape(p['name']), 21, t['fg'], 700, anchor='middle'),
+           f'<rect x="{px:.1f}" y="{y + 197}" width="{pill:.1f}" height="26" rx="13" fill="{acc}"/>',
+           text(f'{px + pill / 2:.1f}', y + 214.5, p['role'], 12.5, t['bg'], 600, anchor='middle')]
+    if p['since']:
+        out.append(text(f'{px + pill + 10:.1f}', y + 214.5, 'since ' + p['since'], 13, t['sub']))
+    for k, s in enumerate(lines):
+        out.append(text(f'{cx:.1f}', y + 252 + 21 * k, html.escape(s), 14.5, t['fg'], anchor='middle'))
+    widths = [len(tag) * 6.6 + 22 for tag in p['tags']]
+    tx = cx - (sum(widths) + 6 * (len(widths) - 1)) / 2
+    for tag, w in zip(p['tags'], widths):
+        out.append(f'<rect x="{tx:.1f}" y="{y + PCH - 42}" width="{w:.1f}" height="24" rx="8" fill="{t["track"]}"/>')
+        out.append(text(f'{tx + w / 2:.1f}', y + PCH - 25.5, tag, 12, t['fg'], 600, anchor='middle'))
+        tx += w + 6
+    return ''.join(out)
+
+
+def people(theme, pictures):
+    t, pc = THEMES[theme], PANEL[theme]
+    rows = -(-len(PEOPLE) // COLS)
+    foot = GRID_Y + rows * PCH + (rows - 1) * GAP + 40
+    h = foot + 34
+    stats = [(str(len(PEOPLE)), 'contributors'),
+             (str(sum(len(p['changes']) for p in PEOPLE)), 'outside changes in main')]
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {PW} {h}" width="{PW}" height="{h}" '
+           f'role="img" aria-label="{people_alt()}">',
+           f'<defs><filter id="shade" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" '
+           f'stdDeviation="10" flood-color="#000000" flood-opacity="{pc["shade"]}"/></filter></defs>',
+           f'<rect x="1" y="1" width="{PW - 2}" height="{h - 2}" rx="20" fill="{pc["panel"]}" stroke="{t["line"]}"/>',
+           text(PAD, 84, 'Contributors', 34, t['fg'], 700, extra=' letter-spacing="-0.5"'),
+           text(PAD, 114, 'The people whose work is in os-xgs-npu, in the order of their first contribution',
+                16, t['sub'])]
+    sx = PW - PAD
+    for big, small in reversed(stats):
+        w = len(small) * 7 + 40
+        sx -= w
+        out.append(f'<rect x="{sx:.1f}" y="36" width="{w:.1f}" height="66" rx="14" fill="{pc["raise_"]}" '
+                   f'stroke="{t["line"]}"/>')
+        out.append(text(f'{sx + w / 2:.1f}', 69, big, 24, t['fg'], 700, anchor='middle'))
+        out.append(text(f'{sx + w / 2:.1f}', 90, small, 12.5, t['sub'], anchor='middle'))
+        sx -= 14
+    out += [person(i, p, t, pc, pictures) for i, p in enumerate(PEOPLE)]
+    out.append(text(PAD, foot, 'What each wrote here is in AUTHORS', 13, t['sub']))
+    out.append(text(PW - PAD, foot, 'github.com/AbdelmonemAwad/os-xgs-npu', 13, t['sub'], anchor='end'))
+    out.append('</svg>')
+    return '\n'.join(out) + '\n'
+
+
+def check_people():
+    """The cards against AUTHORS, and the drawings in docs/images/readme against the cards."""
+    bad = []
+    authors = (ROOT / 'AUTHORS').read_text(encoding='utf-8').replace('\r\n', '\n')
+    entries = {}
+    for e in authors.split('\nContributors\n', 1)[-1].split('\n- ')[1:]:
+        m = re.match(r'\S+ \(https://github\.com/([^)/]+)\)', e)
+        if m:
+            entries[m.group(1)] = e
+    cards = {p['login'] for p in PEOPLE}
+    for login in entries:
+        if login not in cards:
+            bad.append('AUTHORS: %s is a contributor, and the contributors drawing has no card for them' % login)
+    for p in PEOPLE:
+        for n in p['changes']:
+            if not re.search(r'#%d\b' % n, entries.get(p['login'], '')):
+                bad.append('AUTHORS: the card for %s names #%d, and their entry does not' % (p['login'], n))
+    for theme in THEMES:
+        f = README_ART / f'contributors-{theme}.svg'
+        if not f.exists() or f'aria-label="{people_alt()}"' not in f.read_text(encoding='utf-8'):
+            bad.append('docs/images/readme/%s is not the drawing of the cards in tools/readme-art.py: '
+                       'python3 tools/readme-art.py --contributors draws it' % f.name)
+    return bad
+
+
 if __name__ == '__main__':
     if '--check' in sys.argv:
         sys.exit(0 if check() else 1)
     if '--out' in sys.argv:
         OUT = pathlib.Path(sys.argv[sys.argv.index('--out') + 1])
     OUT.mkdir(parents=True, exist_ok=True)
+    if '--contributors' in sys.argv:
+        pictures = {p['uid']: avatar(p['uid']) for p in PEOPLE}
+        for theme in THEMES:
+            (OUT / f'contributors-{theme}.svg').write_text(people(theme, pictures), encoding='utf-8', newline='\n')
+        print(f'wrote {OUT}/contributors-{{dark,light}}.svg: {len(PEOPLE)} cards')
+        sys.exit(0)
     for theme in THEMES:
         (OUT / f'status-{theme}.svg').write_text(status(theme), encoding='utf-8', newline='\n')
         (OUT / f'banner-{theme}.svg').write_text(banner(theme), encoding='utf-8', newline='\n')
