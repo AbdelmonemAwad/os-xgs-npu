@@ -131,6 +131,14 @@ long as the driver does, 120 seconds from its attach (`NPURPC_CLAIM_WAIT` in
 `contrib/npuep/npurpc.c`). `tools/test-offload-gate.py` runs both scripts with the early hook and
 `offload.sh` themselves.
 
+The driver itself waits past those 120 seconds, inside its bring-up window (`dev.npuep.0.boot_wait`,
+six minutes from its attach), while the coprocessor shows that it is still coming up (#1432). So
+both `settings` and `07-npuep-gate` wait past their own 120 and ninety seconds while the driver's
+interface table, `dev.npuep.0.iftable`, says `not yet`, for at most that window, and end at their
+own once it has given up. `07-npuep-gate` does so only with the driver's datapath up
+(`dev.npuep.0.giu`): without it there are no ports for the gate, and the boot is not held past the
+ninety seconds for it, which it still waits as before.
+
 ## Two defects found while doing this
 
 **`rm -f /tmp/opnsense_menu_cache.xml`** has been in `install.sh` since the status page was added

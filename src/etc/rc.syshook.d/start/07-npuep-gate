@@ -45,6 +45,13 @@
 # contrib/npuep/reload.sh make the token again as they reset the coprocessor under the running
 # host, so it names the coprocessor's boot, which is what the gate goes with. On a machine
 # without the ARMADA driver it exits at once.
+#
+# Past WAIT only while the driver says it still waits for the channel itself - its interface
+# table's word "not yet" (dev.npuep.0.iftable) - with its datapath up (dev.npuep.0.giu), and for at
+# most its bring-up window (dev.npuep.0.boot_wait): a coprocessor that came up late is still within
+# it here, and the driver goes on waiting for its claim while it shows it is coming up (#1432,
+# contrib/npuep/npurpc.c). With no datapath there are no ports for the gate to send to hardware, and
+# the boot is not held past WAIT for it - WAIT itself is as it was.
 : ${BOOT_TOKEN:=/var/run/xgs-npuep-boot}
 : ${OFFLOAD:=/usr/local/opnsense/scripts/xgs/offload.sh}
 : ${WAIT:=90}
@@ -58,11 +65,22 @@ if [ ! -s "${BOOT_TOKEN}" ]; then
     echo >> "${BOOT_TOKEN}"
 fi
 
+MOST=$(/sbin/sysctl -n dev.npuep.0.boot_wait 2>/dev/null)
+case "${MOST}" in
+''|*[!0-9]*) MOST=${WAIT} ;;
+esac
+[ "${MOST}" -ge "${WAIT}" ] || MOST=${WAIT}
 i=0
-while [ ${i} -lt "${WAIT}" ]; do
+while [ ${i} -lt "${MOST}" ]; do
     case "$(/sbin/sysctl -n dev.npuep.0.rpc_channel.state 2>/dev/null | head -1)" in
     open*) break ;;
     esac
+    if [ ${i} -ge "${WAIT}" ]; then
+        case "$(/sbin/sysctl -n dev.npuep.0.iftable 2>/dev/null)" in
+        "not yet"*) /sbin/sysctl -n dev.npuep.0.giu.ready_ms >/dev/null 2>&1 || break ;;
+        *) break ;;
+        esac
+    fi
     i=$((i + 1))
     sleep 1
 done

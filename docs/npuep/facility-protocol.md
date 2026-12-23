@@ -119,6 +119,27 @@ sets it once and stops is a host the facility decides has gone away. The GIU dat
 keep-alive of its own - `NC_PF_KEEP_ALIVE` on the notification ring, and `mv_giu_drv`'s
 `feature_enable` bit 0 - and that is a different mechanism from this bit.
 
+So npuep sets bit 3 from the handshake on, once a second, before any facility attaches (#1432).
+Until then the beat started only at the end of the attach, and nothing set bit 3 while the
+facilities attached - up to thirty seconds inside the GIU's wait for `DEV_READY` alone. And for the
+driver's bring-up window, six minutes from its attach (`hw.npuep.boot_wait`, 60 to 600 seconds;
+`dev.npuep.0.boot_wait` is the one in use), until the GIU's datapath is up, each beat does two
+things more:
+
+- with the cookie not there it writes nothing to the word, and says so once: a coprocessor setting
+  its control facility up again;
+- with bit 0 set and bit 1 not - the coprocessor's side set up afresh after this host's handshake -
+  it sets bit 1 again, as the attach does. It says so once, `handshake 0x...: the coprocessor has
+  set its side up again since this host's handshake - HOST_INIT given again`, and counts it in
+  `dev.npuep.0.handshake_again`.
+
+An owner's XGS 136 on vendor version 22 brought no front port up at any boot: the handshake read
+`0x0b` one second after the reset pulse, and the coprocessor's software started only when the
+driver was loaded again by hand, minutes later, at that load's handshake (#1434). What made the
+first handshake go unanswered is not measured; a coprocessor that set its side up after it, or one
+that took the host as gone in the seconds without a beat, would both look like that, and both are
+answered by the above.
+
 ## Doorbells
 
 Five target-to-host doorbells: one for `mvmgmt`, four for `giu`, numbered as a flat index in

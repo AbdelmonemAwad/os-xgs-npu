@@ -871,11 +871,12 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-358 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+360 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
 | `<facility>_db<N>` | u64 | read | doorbell interrupts taken |
+| `boot_wait` | int | read | seconds from the attach that the waits for a coprocessor still coming up go on for at most (hw.npuep.boot_wait at the loader, 60 to 600) |
 | `doorbells` | string | read | the host-to-target doorbells the coprocessor published: where to write, and what |
 | `doorbells_rung` | u64 | read | host-to-target doorbells this driver has rung |
 | `flow` | node |  | the driver's side of the fast path's flows |
@@ -1041,7 +1042,7 @@ the page their value comes from.
 | `giu.queue_stats` | string | read | the device's per-queue packet counts, each direction |
 | `giu.queues` | int | read | queues each way the datapath is set up with: as many as there are CPUs, at most four, as the vendor's host driver takes (#890; hw.npuep.giu.queues forces 1 to 4) |
 | `giu.ready_ms` | int | read | how long the device took to say DEV_READY at this attach, in milliseconds |
-| `giu.ready_wait` | int | read | seconds DEV_READY is waited for at most at attach (hw.npuep.giu.ready_wait at the loader, 10 to 120) |
+| `giu.ready_wait` | int | read | seconds DEV_READY is waited for at attach, and past them only while the coprocessor is still coming up, within boot_wait (hw.npuep.giu.ready_wait at the loader, 10 to 120) |
 | `giu.rings` | string | read | both ends of every transmit, receive and buffer-pool ring, read live, as producer/consumer |
 | `giu.rx_addr_last` | string | read | the last descriptor that named a buffer other than its cookie's, and both buffers' shapes (#890) |
 | `giu.rx_addr_mismatch` | u64 | read | descriptors whose own buffer address is not the buffer their cookie names (#890) |
@@ -1105,6 +1106,7 @@ the page their value comes from.
 | `giu.wan_filter_tag` | u16 | read-write | set to a port tag (e.g. the WAN's) to capture that port's frames in last_wan_meta, so a decrypted frame's metadata is not overwritten by the management session's LAN frames; 0 off |
 | `gone` | uint | read | 1 once the coprocessor is taken as gone - a read answered all ones, or its fast path stopped answering the heartbeat; nothing more is read from it until the driver is brought up again |
 | `handshake` | u64 | read | handshake word as last read by the heartbeat |
+| `handshake_again` | u64 | read | beats that gave HOST_INIT again in the bring-up window: the coprocessor had set its side of the handshake up afresh since this host's (#1432) |
 | `heartbeat` | node |  | the heartbeat with the fast path: asked every period_ms, answered with its sequence |
 | `heartbeat.answered` | u64 | read | beats the fast path took off queue 0 - its answer on this family |
 | `heartbeat.dead_ms` | uint | read-write | no answer for this long and the fast path is taken as stopped, said once |
@@ -1272,10 +1274,12 @@ reads the tunable says how.
 | `hw.octep.rpc_platform_test` | `0` | into `octep_rpc_platform_test` |  | [`octep_rpc.c`](../contrib/octep/octep_rpc.c) |
 | `dev.octep.0.dp.link_extra` | | the sysctl of the same name ([above](#sysctls)) |  | [`octep_dp.c`](../contrib/octep/octep_dp.c) |
 | `dev.octep.0.rpc.hi_post` | | the sysctl of the same name ([above](#sysctls)) |  | [`octep_rpc.c`](../contrib/octep/octep_rpc.c) |
+| `hw.npuep.boot_wait` | `360` | into `npuep_boot_wait` |  | [`npuep.c`](../contrib/npuep/npuep.c) |
 | `hw.npuep.pcie_relaxed` | `0` | into `npuep_pcie_relaxed` |  | [`npuep.c`](../contrib/npuep/npuep.c) |
 | `hw.npuep.flow_max` |  | `npuflow_tables_alloc()` | XGS: Settings | [`npuflow.c`](../contrib/npuep/npuflow.c) |
 | `hw.npuep.ipsec_flows` |  | `npuflow_attach()` | XGS: Settings | [`npuflow.c`](../contrib/npuep/npuflow.c) |
 | `hw.npuep.giu.ready_wait` | `30` | into `npugiu_ready_wait` |  | [`npugiu.c`](../contrib/npuep/npugiu.c) |
+| `hw.npuep.giu.ready_test` | `0` | into `npugiu_ready_test` |  | [`npugiu.c`](../contrib/npuep/npugiu.c) |
 | `hw.npuep.giu.pkt_offset` | `0` | into `npugiu_pkt_offset` |  | [`npugiu.c`](../contrib/npuep/npugiu.c) |
 | `hw.npuep.giu.poll_ms` | `1` | into `npugiu_poll_ms` | XGS: Settings | [`npugiu.c`](../contrib/npuep/npugiu.c) |
 | `hw.npuep.giu.txq` | `4` | into `npugiu_txq` | XGS: Settings | [`npugiu.c`](../contrib/npuep/npugiu.c) |
