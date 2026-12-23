@@ -13,7 +13,10 @@
 """
 What src/opnsense/scripts/xgs/fastpath.py decides when the fast path stops answering its
 heartbeat, away from the appliance: the decision is a function of the heartbeat, the setting and
-the restarts already made, and is asked here for each case that matters. Nothing is restarted.
+the restarts already made, and is asked here for each case that matters. Nothing is restarted. And
+what scripts/xgs/fastpath-monit.sh, the program the guide gives Monit, says and exits with on a made-up
+tree of the driver's nodes: on the OCTEON TX family's vendor version 21, whose fast path the driver does
+not ask, that it is not asked, and no alert (#819).
 
     python3 tools/test-fastpath.py
 
@@ -677,6 +680,120 @@ class TheLogTagFollowsTheDriver(unittest.TestCase):
     def test_the_octeon_tx_family_logs_as_octep(self):
         fastpath.TAG = 'npuep'		# whatever it was before, the heartbeat read names it
         self.assertEqual(self.stop_on('octep'), ['octep', 'octep', 'octep'])
+
+
+MONIT = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'fastpath-monit.sh')
+GUIDE = os.path.join(HERE, '..', 'docs', 'guide', 'the-pages.md')
+POSIX = os.path.exists('/bin/sh') and sys.platform != 'win32'
+NOT_ASKED = ('fast path heartbeat not asked (octep): vendor version 21 has no answer to it; a stop of this fast '
+             'path is not seen this way')
+GONE = ('the driver has taken the coprocessor as gone and uses it no more until it is brought up again '
+        '(XGS: Settings, When the fast path stops)')
+
+
+@unittest.skipUnless(POSIX, 'fastpath-monit.sh runs under /bin/sh')
+class TheMonitScript(unittest.TestCase):
+    """scripts/xgs/fastpath-monit.sh, the program the guide gives Services: Monit, whose test "status != 0"
+    alerts on its exit: a copy whose PATH puts first a stand-in for sysctl, which answers from a made-up
+    tree of the driver's nodes. On the OCTEON TX family's vendor version 21 the driver does not ask the
+    heartbeat (#1364) - its state off, heartbeat.on 1, rpc.sfos 21 - and until 2026-12-23 the script exited
+    1 there on every look, an alert that never cleared and told of no stop (#819). Every other case as
+    before: vendors 22 and 23, a heartbeat switched off, the ARMADA family, which is asked on vendor
+    version 21 too."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        self.bin, self.nodes = os.path.join(d, 'bin'), os.path.join(d, 'sysctl')
+        os.makedirs(self.bin)
+        os.makedirs(self.nodes)
+        # sysctl -n <node>: the node's file, or no such node
+        stub = os.path.join(self.bin, 'sysctl')
+        with open(stub, 'w', encoding='utf-8', newline='\n') as f:
+            f.write('#!/bin/sh\n[ "$1" = -n ] || exit 1\n[ -f "%s/$2" ] || exit 1\ncat "%s/$2"\n'
+                    % (self.nodes, self.nodes))
+        os.chmod(stub, 0o755)
+        with open(MONIT, encoding='utf-8') as f:
+            text = f.read()
+        real = '\nPATH=/sbin:/bin:/usr/sbin:/usr/bin\n'
+        self.assertIn(real, text, 'nothing in fastpath-monit.sh to stand in for: its PATH')
+        self.script = os.path.join(d, 'fastpath-monit.sh')
+        with open(self.script, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text.replace(real, '\nPATH=%s:/usr/bin:/bin\n' % self.bin))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def driver(self, drv, nodes):
+        for name, value in nodes.items():
+            with open(os.path.join(self.nodes, 'dev.%s.0.%s' % (drv, name)), 'w', encoding='utf-8',
+                      newline='\n') as f:
+                f.write('%s\n' % value)
+
+    def monit(self):
+        done = subprocess.run(['/bin/sh', self.script], capture_output=True, text=True, errors='replace',
+                              timeout=30)
+        return done.returncode, done.stdout.strip()
+
+    @staticmethod
+    def octep(sfos, state, since, on=1, gone=0):
+        return {'heartbeat.state': state, 'heartbeat.since_answer_ms': since, 'heartbeat.on': on,
+                'rpc.sfos': sfos, 'gone': gone}
+
+    def test_vendor_21_not_asked_is_said_and_not_alerted_for(self):
+        self.driver('octep', self.octep(21, 'off', 0))
+        self.assertEqual(self.monit(), (0, NOT_ASKED))
+
+    def test_vendor_21_taken_as_gone_is_still_alerted_for(self):
+        self.driver('octep', self.octep(21, 'off', 0, gone=1))
+        self.assertEqual(self.monit(), (1, 'fast path heartbeat not asked (octep): vendor version 21 has no answer '
+                                           'to it; ' + GONE))
+
+    def test_vendor_21_switched_off_by_hand_is_alerted_for_as_before(self):
+        self.driver('octep', self.octep(21, 'off', 0, on=0))
+        self.assertEqual(self.monit(), (1, 'fast path heartbeat off (octep), 0 ms since its last answer'))
+
+    def test_vendors_22_and_23_as_before(self):
+        for sfos in (22, 23):
+            with self.subTest(sfos=sfos):
+                self.driver('octep', self.octep(sfos, 'alive', 912))
+                self.assertEqual(self.monit(), (0, 'fast path heartbeat alive (octep), last answer 912 ms ago'))
+                self.driver('octep', self.octep(sfos, 'dead', 41000))
+                self.assertEqual(self.monit(), (1, 'fast path heartbeat dead (octep), 41000 ms since its last answer'))
+                # before the fast path runs, or with the driver not knowing which software it talks to
+                self.driver('octep', self.octep(sfos, 'off', 0))
+                self.assertEqual(self.monit(), (1, 'fast path heartbeat off (octep), 0 ms since its last answer'))
+                self.driver('octep', self.octep(sfos, 'alive', 912, gone=1))
+                self.assertEqual(self.monit(), (1, 'fast path heartbeat alive (octep), 912 ms since its last answer; '
+                                                   + GONE))
+
+    def test_the_armada_family_on_vendor_21_as_before(self):
+        nodes = {'heartbeat.state': 'alive', 'heartbeat.since_answer_ms': 3, 'heartbeat.on': 1,
+                 'rpc_channel.sfos': 21, 'gone': 0}
+        self.driver('npuep', nodes)
+        self.assertEqual(self.monit(), (0, 'fast path heartbeat alive (npuep), last answer 3 ms ago'))
+        self.driver('npuep', dict(nodes, **{'heartbeat.state': 'off', 'heartbeat.since_answer_ms': 0}))
+        self.assertEqual(self.monit(), (1, 'fast path heartbeat off (npuep), 0 ms since its last answer'))
+
+    def test_no_heartbeat_on_this_host(self):
+        self.assertEqual(self.monit(), (1, 'no fast path heartbeat on this host (neither dev.octep.0.heartbeat nor '
+                                           'dev.npuep.0.heartbeat)'))
+
+
+class TheGuideOnTheMonitScript(unittest.TestCase):
+    """The guide's Monit section (docs/guide/the-pages.md, "Being told when the fast path stops") quotes
+    the lines the script says, the vendor version 21 one among them."""
+
+    def test_the_guide_quotes_the_lines_it_says(self):
+        with open(MONIT, encoding='utf-8') as f:
+            script = f.read()
+        self.assertIn('echo "%s"' % NOT_ASKED, script)
+        self.assertIn('echo "fast path heartbeat alive (${drv}), last answer ${ms:-?} ms ago"', script)
+        with open(GUIDE, encoding='utf-8') as f:
+            guide = ' '.join(f.read().split())
+        self.assertIn('`%s`' % NOT_ASKED, guide)
+        self.assertIn('`fast path heartbeat alive (octep), last answer 912 ms ago`', guide)
 
 
 if __name__ == '__main__':
