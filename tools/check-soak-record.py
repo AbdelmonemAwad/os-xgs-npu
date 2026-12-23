@@ -42,6 +42,22 @@ a change that fails its soak is not merged. A line may stand in a list or a quot
 One line for each family whose files changed: npuflow.c is soaked on an ARMADA appliance, octep_dp.c
 on an OCTEON TX one.
 
+AN OCTEON TX SOAK'S RECEIVE-RING STALLS. Its line also gives the frames the datapath received in the
+soak and the receive-ring stalls the driver's watchdog counted in them - dev.octep.0.dp.rx_done and
+dev.octep.0.dp.rxwd_stalls, the last reading less the first - with the stalls per million frames and
+the frames per stall, as stall_field() writes them; the soak of 2026-12-02 06:05 UTC on the second
+XGS 3300 would have written
+
+    209,406,932 frames received, 508 receive-ring stalls (2.43 per million frames, one in 412,218 frames)
+
+and "receive-ring stalls not read" stands where a count was not read, or went back in the soak
+(rx_done counts from the ring's coming up). Under the cycled load that XGS 3300 counts one stall in
+about 400,000 frames, 45 times the rate once measured, and the stall's cause is not known (issue 1380):
+the rate is seen, not judged, so that a release can be read against the soaks before it, until one is
+chosen to fail above. Where the part is there it must be in that form and its figures must agree with
+each other, or the line does not hold; an OCTEON TX line without it passes, and the check says the part
+is not there - a line written before it was added has none.
+
 A CHANGE TO COMMENTS ALONE. A file of the path whose change is confined to its comments - lines
 inside /* */ or // comments added, removed or changed, every code token as it was - needs no soak. What
 such a change does to a module was measured on 2026-12-02, with three lines added to the header of every
@@ -105,6 +121,55 @@ RECORD = re.compile(r'\b(soak-[\w.-]+\.json)\s+sha256\s+([0-9a-f]{8,64})\b')
 EXAMPLE = ('Soak record: PASS - XGS 136 (npuep 1a2b3c4d), 30 min, 1,234,567 connections, 4 streams; closings '
            'refused 0 of 1,234,000 judged; frozen ports 0; table peak 4.9 %; coprocessor memory free 49 % -> 48 %; '
            'soak-136-20261202T1000Z.json sha256 1a2b3c4d5e6f7a8b')
+# an OCTEON TX soak's frames received and receive-ring stalls (issue 1380): stall_field() writes them
+STALLS = re.compile(r'\b(\d[\d,]*) frames received, (\d[\d,]*) receive-ring stalls? '
+                    r'\((\d+(?:\.(\d+))?) per million frames(?:, one in (\d[\d,]*) frames)?\)')
+STALLS_UNREAD = 'receive-ring stalls not read'
+STALLS_NAMED = re.compile(r'receive-ring stall', re.I)
+STALL_COUNTERS = ('dev.octep.0.dp.rx_done', 'dev.octep.0.dp.rxwd_stalls')
+
+
+def per_stall(frames, stalls):
+    """The frames received for each stall, to the nearest frame (a half up)."""
+    return (2 * frames + stalls) // (2 * stalls)
+
+
+def stall_field(frames, stalls):
+    """The part of an OCTEON TX soak's line that gives the frames received and the receive-ring stalls
+    counted in them, each the soak's last reading of its counter (STALL_COUNTERS) less its first:
+    "209,406,932 frames received, 508 receive-ring stalls (2.43 per million frames, one in 412,218
+    frames)". STALLS_UNREAD where either was not read, either went back, or no frame was received."""
+    if frames is None or stalls is None or frames <= 0 or stalls < 0:
+        return STALLS_UNREAD
+    rate = '%.2f per million frames' % (stalls * 1e6 / frames)
+    if stalls:
+        rate += ', one in %s frames' % format(per_stall(frames, stalls), ',')
+    return '%s frames received, %s receive-ring %s (%s)' % (
+        format(frames, ','), format(stalls, ','), 'stall' if stalls == 1 else 'stalls', rate)
+
+
+def stall_problem(m):
+    """What does not agree in a line's frames received and receive-ring stalls (a STALLS match), or None.
+    A figure written may be rounded or cut to the places it gives: it is held to one unit of its last."""
+    frames, stalls = int(m.group(1).replace(',', '')), int(m.group(2).replace(',', ''))
+    per_million, places, one_in = float(m.group(3)), len(m.group(4) or ''), m.group(5)
+    if frames <= 0:
+        return 'it counts receive-ring stalls in no frame received'
+    rate = stalls * 1e6 / frames
+    said = 'from its %s stalls in %s frames' % (format(stalls, ','), format(frames, ','))
+    if abs(per_million - rate) > 10 ** -places + 1e-9:
+        return '%s per million frames written, %.2f %s' % (m.group(3), rate, said)
+    if stalls and one_in is None:
+        return 'it gives no "one in ... frames" for its %s stalls' % format(stalls, ',')
+    if not stalls and one_in is not None:
+        return 'it gives "one in %s frames" for no stall' % one_in
+    if one_in is not None and abs(int(one_in.replace(',', '')) - frames / stalls) > 1:
+        return 'one in %s frames written, one in %s %s' % (one_in, format(per_stall(frames, stalls), ','), said)
+    return None
+
+
+EXAMPLE_OCTEONTX = (EXAMPLE.replace('XGS 136 (npuep', 'XGS 3300 (octep')
+                    .replace('; soak-136-', '; %s; soak-3300-' % stall_field(123456789, 300)))
 
 
 def families():
@@ -226,6 +291,10 @@ def records(body, models):
         length = LENGTH.search(text)
         count = CONNECTIONS.search(text)
         record = RECORD.search(text)
+        stalls = STALLS.search(text)
+        r['frames'] = int(stalls.group(1).replace(',', '')) if stalls else None
+        r['stalls'] = int(stalls.group(2).replace(',', '')) if stalls else None
+        r['stalls_said'] = stalls.group(0) if stalls else STALLS_UNREAD if STALLS_UNREAD in text else None
         r['verdict'] = verdict.group(1) if verdict else None
         r['model'] = model.group(1) if model else None
         r['family'] = family_of(model.group(1), models) if model else None
@@ -246,8 +315,26 @@ def records(body, models):
             r['problem'] = 'it names no record with its sha256 ("soak-....json sha256 1a2b3c4d")'
         elif r['verdict'] == 'FAIL':
             r['problem'] = 'the soak failed: a change that fails its soak is not merged'
+        elif stalls and stall_problem(stalls):
+            r['problem'] = 'its frames received and receive-ring stalls do not agree: %s' % stall_problem(stalls)
+        elif not r['stalls_said'] and STALLS_NAMED.search(text):
+            r['problem'] = ('it names receive-ring stalls, and not as "%s" or "%s"'
+                            % (stall_field(123456789, 300), STALLS_UNREAD))
         out.append(r)
     return out
+
+
+def stalls_said(r):
+    """What the check says of a record's receive-ring stalls: seen, not judged (issue 1380). None for a
+    line of another family that does not give them."""
+    if r['frames'] is not None:
+        return 'receive-ring stalls, seen and not judged (issue 1380): %s' % r['stalls_said']
+    if r['stalls_said']:
+        return 'receive-ring stalls, seen and not judged (issue 1380): not read in this soak'
+    if r['family'] == 'octeontx':
+        return ('receive-ring stalls: not in the record - an OCTEON TX soak gives its frames received and its '
+                'receive-ring stalls, as "%s" (issue 1380)' % stall_field(123456789, 300))
+    return None
 
 
 def judge(files, body, models, lines_of=None, comments_only=None):
@@ -258,7 +345,7 @@ def judge(files, body, models, lines_of=None, comments_only=None):
     if not need:
         return True, lines + ['no code of the connection path changed: no soak record needed']
     found = records(body, models)
-    passed = True
+    failed = []
     for family in sorted(need):
         lines.append('changed, %s - soaked on one of: %s' % (FAMILY[family], members(family, models)))
         lines.extend('  %s - %s' % (name, what) for name, what in need[family])
@@ -268,8 +355,10 @@ def judge(files, body, models, lines_of=None, comments_only=None):
             r = good[0]
             lines.append('  soaked: %s, %d min, %s connections, %s' % (
                 r['model'], r['minutes'], format(r['connections'], ','), r['record']))
+            if stalls_said(r):
+                lines.append('  ' + stalls_said(r))
             continue
-        passed = False
+        failed.append(family)
         if mine:
             for r in mine:
                 lines.append('  FAILED: the soak record of %s does not hold: %s' % (r['model'], r['problem']))
@@ -279,12 +368,15 @@ def judge(files, body, models, lines_of=None, comments_only=None):
     for r in found:
         if r['family'] is None or r['family'] not in need:
             lines.append('  (a "Soak record:" line read and not needed here: %s)' % (r['problem'] or r['model']))
-    if not passed:
+    if failed:
         lines.append('A change to these files is soaked before it is merged (RELEASING.md, "What keeps a fault '
                      'from coming back"): add the soak\'s line to the body, as')
         lines.append('  ' + EXAMPLE)
+        if 'octeontx' in failed:
+            lines.append('and on an OCTEON TX appliance with its frames received and receive-ring stalls, as')
+            lines.append('  ' + EXAMPLE_OCTEONTX)
         lines.append('then run this check again - it reads the body as it stands.')
-    return passed, lines
+    return not failed, lines
 
 
 def api(path):
