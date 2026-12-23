@@ -571,8 +571,8 @@ PANEL3300 = [(10, 1), (11, 2)] + [(p - 1, switch(p)) for p in range(1, 11)]
 MODULE = ['%d %d A%d %s %d' % (tag, tag + 9, 7 - tag, address(tag), tag - 3) for tag in range(3, 7)]
 # An XGS 2100's eight-port module as ports.py prints it (#1400): tags 1 to 8, the coprocessor's direct
 # ports on a board with no cages. Its owner's bring-up log of 2026-12-22 binds tags 3 to 8 as A6 to A1;
-# tags 1 and 2 are then A8 and A7, and the eight sit at lifports 12 to 19, where the platform database
-# puts a 1U board's bay A (both inferred, not read on an XGS 2100).
+# tags 1 and 2 are then A8 and A7, and the eight sit at lifports 12 to 19, as its platform database,
+# read there the same day, has them.
 MODULE2100 = ['%d %d A%d %s %d' % (tag, tag + 11, 9 - tag, address(tag), tag - 1) for tag in range(1, 9)]
 # Every interface of that box as it has always been named: the panel's twelve, then the module's four.
 NAMES3300 = dict([('oxp0', 'F1'), ('oxp1', 'F2')] + [('oxp%d' % (p + 1), 'Port%d' % p) for p in range(1, 9)] +

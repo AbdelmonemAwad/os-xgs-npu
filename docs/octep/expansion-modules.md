@@ -80,8 +80,9 @@ An owner's XGS 2100 with an eight-port copper module in bay A sent its discover 
 ([1400](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1400)): twenty entries, eighteen front
 ports. Its panel's ten are all behind the switch (`0x8100` - `0x8a00`), so the coprocessor's direct
 ports `0x0001` - `0x0008` are all the module's, with the same table sizes as the XGS 3300's direct
-ports. Its bring-up log binds tags 3 to 8 as A6 to A1, so tags 1 and 2 are A8 and A7; that is
-inferred, not yet read there.
+ports. Its bring-up log binds tags 3 to 8 as A6 to A1, and its platform database, read there the
+same day, names the module's eight A8 to A1 at lifports 12 to 19, in that order: tags 1 and 2 are the
+two left, A8 and A7.
 
 Until 2026-12-22 the bring-up took tags 1 and 2 for the two cages an XGS 3300 has and made no
 interface for them: six of the module's eight. The units follow tag order, as on the XGS 3300, so
