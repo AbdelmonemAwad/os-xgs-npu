@@ -35,7 +35,7 @@ own reader's answer. Nothing here comes from an appliance.
 
     python3 tools/test-offload-gate.py
 
-Regression tests for: #1231, #1450
+Regression tests for: #1231, #1450, #1452
 """
 import importlib.util
 import os

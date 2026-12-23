@@ -31,6 +31,7 @@ release on an appliance you can reach before you trust it with a network you dep
 - npuep: a coprocessor that comes up late is waited for, within a bring-up window ([#1450](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1450))
 - fastpath-monit.sh, verify.sh: the heartbeat octep does not ask on vendor version 21 is said, not alerted for ([#1447](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1447))
 - kernel-follow.sh: sources that cannot be had for a module kept for its kernel are notices ([#1448](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1448))
+- Boot token: use od -tx1 so FreeBSD's space padding cannot drop a digit ([#1452](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1452))
 
 ### Improvements and additions
 
