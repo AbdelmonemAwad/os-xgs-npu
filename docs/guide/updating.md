@@ -20,7 +20,18 @@ signature verifies with the project's release key, whose public half is in
 not sign is neither offered nor installed, whoever serves it - GitHub, or the copy of GitHub's answers on
 npuforge.org. An appliance on 0.1.0-alpha.14 or earlier still has the updater from before, which checks no
 signature: its next update is taken the old way, once, and the release it installs carries the new
-updater. More in [the site's notice](https://npuforge.org/news/update-once-signed-releases/) and
+updater. The updater from before takes no update lock - it tells a running update by its process -
+so that one update leaves none held. Only builds of 2026-11-06 that have
+[#1056](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1056) and not
+[#1102](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1102) - `main` from 083b44ed to the commit
+before 9a54c1ff - hand their lock to the installer on a descriptor it does not close, and no release
+carries one: an appliance on such a build - from the **Test** channel, or installed by hand - runs that
+updater for its next update, after which devd and cron, restarted by the installer, hold the lock on,
+and an **Update** asked for then is refused - "an update is already running" - until the appliance
+restarts. On the second XGS 3300 on 2026-11-06, updated from such a build (6a89aa4b) to one with
+#1102, devd and cron held the lock after that one update, and the restart it asked for - its driver had
+changed - let it go ([#1112](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1112)). More in
+[the site's notice](https://npuforge.org/news/update-once-signed-releases/) and
 [RELEASING.md](../../RELEASING.md).
 
 ## 1. What is installed, and what is offered

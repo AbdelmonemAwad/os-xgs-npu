@@ -19,11 +19,12 @@ The coprocessor's own watchdog feeder, looked after from the host (#768).
 WHY. The coprocessor's Linux arms its hardware watchdog at boot and feeds it every five seconds from
 busybox's `watchdog -t 5 /dev/watchdog`, which /etc/init.d/S15watchdog starts - the same on vendor
 versions 21, 22 and 23. If that one process stops while the rest of the coprocessor runs, the watchdog
-resets the coprocessor about a minute later. An XGS 3300's host does not come back from that reset: a
-read of the device while it boots never completes, and the host's own watchdog restarts the appliance
-some four minutes on (#768). An XGS 136 takes its coprocessor up again, without the restart but not
-without the minutes with nothing passing. A feeder that stopped alone costs either one a reset it did
-not need.
+resets the coprocessor about a minute later. Until 2026-11-04 an XGS 3300's host did not come back from
+that reset: a read of BAR2 made in it never completed, and the host's own watchdog restarted the
+appliance some four minutes on (#768). Since octep reads BAR2 only while BAR0's readiness register holds
+its magic (#1030), the host has lived it - on both XGS 3300s, 2026-11-04 - and fastpath.py takes the
+coprocessor up again in place, as an XGS 136 does: without the restart, but not without the minutes
+with nothing passing. A feeder that stopped alone costs either one a reset it did not need.
 HOW. Every EVERY seconds the coprocessor is asked, through scripts/xgs/npu-run.sh - the management
 link, or the console when that does not answer - for its uptime and its feeder's state:
   running            nothing to do;
@@ -57,10 +58,12 @@ record once (STATE keeps their digests), and marked as read only once that log h
 that comes to nothing is tried again PSTORE_AGAIN seconds on, PSTORE_TRIES times in a boot at most.
 Its console record is not: the console's log has that.
 A LINUX THAT STOPS WITHOUT A PANIC (#768). The coprocessor's own watchdog resets it about a minute after
-its Linux stops feeding it, and the XGS 3300's host does not come back from its driver's accesses across
-that reset (2026-11-02: with the root port's completion timeout at 1 to 10 ms, and with the coprocessor's
-bus mastering off). A panic is slowed down instead - see A PANIC, SLOWED DOWN below; a hang has to be
-seen coming. So every POLL seconds one echo request goes to
+its Linux stops feeding it, and until 2026-11-04 the XGS 3300's host did not come back from its driver's
+accesses across that reset (2026-11-02: with the root port's completion timeout at 1 to 10 ms, and with
+the coprocessor's bus mastering off) - the one that hung was a read of BAR2 in the reset, which octep
+has not made since its guard (#1030). The watch below still tells octep before the reset, so that the
+driver lets go of the coprocessor ahead of it. A panic is slowed down instead - see A PANIC, SLOWED DOWN
+below; a hang is seen coming. So every POLL seconds one echo request goes to
 the coprocessor's end of the management link (LINK), and once it has gone EARLY seconds without an
 answer the console is asked alone, ahead of every other caller of npu-run.sh (URGENT) - but only when
 the link had answered for STEADY seconds without a gap longer than GAP before it went silent, no
@@ -68,10 +71,11 @@ recovery is running (recover.sh's lock), the fast path's heartbeat is alive and 
 gone - a reading that can say otherwise at the next poll, a heartbeat late or a sysctl not read in its
 time, read again then, for FOR_NOW seconds at most. A console that answers means the link alone is
 down: the same session continues the watchdog
-feeder if it is stopped (CONTINUE) - left to a later session, a stopped feeder's reset froze the host
-(#1002) - and the link is given its address again if it stays silent RETELL seconds, at most once in
-RETELL_EVERY seconds and not while a recovery runs. A console that shows no prompt to two carriage
-returns is asked once more when the link has been silent SILENT seconds, with one carriage return;
+feeder if it is stopped (CONTINUE) - left to a later session, a stopped feeder was reset, which froze
+the host before octep's guard (#1002) - and the link is given its address again if it stays silent
+RETELL seconds, at most once in RETELL_EVERY seconds and not while a recovery runs. A console that
+shows no prompt to two carriage returns is asked once more when the link has been silent SILENT
+seconds, with one carriage return;
 still silent, and the link not answering one more echo, its Linux has stopped, and octep is told
 (QUIESCE) to stop touching the coprocessor before its watchdog resets it; the stop above follows, and
 fastpath.py takes it up again. The looks run in a thread of their own, so that the polls go on while
@@ -176,9 +180,10 @@ PSTORE_TRIES = 3
 # A stopped feeder is sent SIGCONT in the same session that finds it - "continued <pid>" - not in a
 # second one. Over the console each session is a login of its own, and with the management link down a
 # look and its SIGCONT did not fit in the minute the coprocessor's watchdog gives: the second XGS
-# 3300's host froze at its reset, 2 of 2 (#1002). The watch's own ask of the console sends it too. At
-# any uptime: a SIGCONT is harmless, and a feeder stopped in a boot's first SETTLE seconds is reset as
-# surely as a later one (the review of the fix for #1002, A3).
+# 3300's host froze at its reset, 2 of 2 (#1002), before octep's guard (#1030); with the guard the
+# host has lived that reset with the link up (U1, both XGS 3300s, 2026-11-04). The watch's own ask of
+# the console sends it too. At any uptime: a SIGCONT is harmless, and a feeder stopped in a boot's
+# first SETTLE seconds is reset as surely as a later one (the review of the fix for #1002, A3).
 CONTINUE = '[ -n "$p" ] && grep -q "^State:.[Tt]" /proc/$p/status && kill -CONT $p && echo "continued $p"'
 # One command, read back line by line: the coprocessor's uptime in seconds, the feeder's pid or
 # "none", its State line from /proc as it was found, and "continued <pid>" if it was stopped.
@@ -190,7 +195,9 @@ ASK = ('cut -d. -f1 /proc/uptime; p=$(pidof watchdog | cut -d" " -f1); echo "pid
 # five panics on the first XGS 3300 and in the one tried on the second. Told to wait PANIC_WAIT seconds
 # instead, its fast path stops with it, the driver takes it as gone when the heartbeat dies at 30 s,
 # and the restart comes after: the host stayed up in all four such runs, two on each XGS 3300 - the
-# last with the value set by this look itself - the coprocessor taken up again in place. The value is
+# last with the value set by this look itself - the coprocessor taken up again in place. Since octep's
+# guard (#1030) the host has lived the restart a second after a panic too, octep finding it from BAR0
+# (both XGS 3300s, 2026-11-04); the wait is still set, so that the driver lets go first. The value is
 # a run-time one, gone with every boot of the coprocessor, so each look sets it again and reads it
 # back - "panic <before> <after>". Only where octep is: the XGS 136's link goes down with its
 # coprocessor, and its driver lets go at once.
@@ -826,7 +833,8 @@ def watch_userland(link, now=None):
     without a Linux prompt to two carriage returns (NO_PROMPT), the link's ssh not answering it either, is
     said once for each run of answers - with whether a look over ssh had an answer earlier in the run -
     and not acted on. Its userland may have stopped under a kernel that answers every echo (the review's
-    F6: the host froze at the reset); but a console that is alive shows no prompt as well - a login
+    F6: the host froze at the reset, on both XGS 3300s before octep's guard, #1030 - no stopped userland
+    has been run with the guard since); but a console that is alive shows no prompt as well - a login
     asking for a password, as one was left on the XGS 136 (#1010), a shell in a continuation prompt, a
     command in the foreground - and octep told of a reset that does not come ends in a recovery that finds
     no prompt to reboot the coprocessor at, and so in a restart of the appliance (2026-11-02). Until
