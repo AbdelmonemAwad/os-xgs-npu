@@ -222,7 +222,14 @@ A fault found once is given a check that would have caught it, where it can be c
   (...), 30 min, ... connections, ...`, which goes into the pull request's body, and
   `tools/check-soak-record.py` refuses a pull request that changes these files without one, or with one
   that failed. A fix for issue 679 passed every check and every short lab point, and refused ordinary
-  FINs only under a long load: 312,782 refused against 17,411 passed in a two-hour run.
+  FINs only under a long load: 312,782 refused against 17,411 passed in a two-hour run. On an OCTEON TX
+  appliance the line can also give the frames the datapath received in the soak and the receive-ring
+  stalls the driver's watchdog counted in them (`dev.octep.0.dp.rx_done` and `dev.octep.0.dp.rxwd_stalls`,
+  the last reading less the first), with the stalls per million frames and the frames per stall - for
+  the soak of 2026-12-02 06:05 UTC on the second XGS 3300, `209,406,932 frames received, 508
+  receive-ring stalls (2.43 per million frames, one in 412,218 frames)` - so that a release can be read
+  against the soaks before it. The check reads that part and refuses one it cannot read or whose
+  figures do not agree; it judges no rate yet, as the stalls' cause is not known (issue 1380).
 
 ## The plugins
 

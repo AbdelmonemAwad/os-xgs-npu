@@ -19,6 +19,7 @@ failed, or never ran, taken for one that passed.
 import importlib.util
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -164,6 +165,81 @@ ok, lines = csr.judge(['contrib/octep/octep_dp.c'], LINE136.replace('PASS', 'FAI
 check('a failure names the file and the family', any('octep_dp.c' in x for x in lines) and
       any('OCTEON TX' in x for x in lines), True)
 check('a failure prints the line to add', any(csr.EXAMPLE in x for x in lines), True)
+
+# an OCTEON TX soak's frames received and receive-ring stalls (issue 1380): written, read and checked, not judged
+check('the part, as the soak of 2026-12-02 06:05 UTC would have written it', csr.stall_field(209406932, 508),
+      '209,406,932 frames received, 508 receive-ring stalls (2.43 per million frames, one in 412,218 frames)')
+check('the load before the cycled one: one in 6,400,835 (a half up)', csr.stall_field(147219194, 23),
+      '147,219,194 frames received, 23 receive-ring stalls (0.16 per million frames, one in 6,400,835 frames)')
+check('one stall', csr.stall_field(1000000, 1),
+      '1,000,000 frames received, 1 receive-ring stall (1.00 per million frames, one in 1,000,000 frames)')
+check('no stall: no "one in"', csr.stall_field(5000000, 0),
+      '5,000,000 frames received, 0 receive-ring stalls (0.00 per million frames)')
+check('a count not read, a count gone back, no frame received: not read',
+      [csr.stall_field(f, s) for f, s in ((None, 3), (100, None), (-5, 3), (100, -1), (0, 0))],
+      [csr.STALLS_UNREAD] * 5)
+# the line the lab's soak wrote on 2026-12-19, merged with pull request 1364, before the part was added
+MERGED = ('Soak record: PASS - XGS 3300 (octep 95e0d945), 30 min, 21,875,472 connections, 100 streams each way; '
+          '585,449 made in hardware; closings refused: not counted by this driver; frozen ports 0; table peak 426 '
+          'of 2,000,000 (0.0 %); coprocessor memory free 5 % -> 5 %; soak-3300-20261219T153225Z.json sha256 '
+          '7e55d05e9e6bb99b')
+WITH = MERGED.replace('; soak-3300-', '; %s; soak-3300-' % csr.stall_field(234839870, 647))
+ok, lines = csr.judge(['contrib/octep/octep_dp.c'], '- ' + MERGED, MODELS)
+check('a line written before the part (pull request 1364): passes', ok, True)
+check('... and the check says the part is not in it',
+      [x.split(' - ')[0] for x in lines if 'receive-ring' in x], ['  receive-ring stalls: not in the record'])
+check('the part in the line: passes', passed(['contrib/octep/octep_dp.c'], WITH), True)
+r = csr.records(WITH, MODELS)[0]
+check('the part read, and the rest of the line as before', (r['frames'], r['stalls'], r['connections'], r['record']),
+      (234839870, 647, 21875472, 'soak-3300-20261219T153225Z.json'))
+ok, lines = csr.judge(['contrib/octep/octep_dp.c'], WITH, MODELS)
+check('the part said, seen and not judged', [x for x in lines if 'receive-ring' in x],
+      ['  receive-ring stalls, seen and not judged (issue 1380): 234,839,870 frames received, 647 receive-ring '
+       'stalls (2.76 per million frames, one in 362,967 frames)'])
+ok, lines = csr.judge(['contrib/octep/octep_dp.c'], WITH.replace(csr.stall_field(234839870, 647), csr.STALLS_UNREAD),
+                      MODELS)
+check('"not read": passes, and is said', (ok, [x for x in lines if 'receive-ring' in x]),
+      (True, ['  receive-ring stalls, seen and not judged (issue 1380): not read in this soak']))
+ok, lines = csr.judge(['contrib/npuep/npuflow.c'], LINE136, MODELS)
+check('an ARMADA line: nothing said of receive-ring stalls', (ok, [x for x in lines if 'receive-ring' in x]),
+      (True, []))
+check('the rate cut to fewer places: passes', passed(['contrib/octep/octep_dp.c'], WITH.replace('2.76 per', '2.7 per')),
+      True)
+check('a rate that does not follow: fails', passed(['contrib/octep/octep_dp.c'], WITH.replace('2.76 per', '2.86 per')),
+      False)
+check('frames per stall a frame off: passes',
+      passed(['contrib/octep/octep_dp.c'], WITH.replace('one in 362,967', 'one in 362,968')), True)
+check('frames per stall that do not follow: fails',
+      passed(['contrib/octep/octep_dp.c'], WITH.replace('one in 362,967', 'one in 36,296')), False)
+check('stalls without "one in": fails',
+      passed(['contrib/octep/octep_dp.c'], WITH.replace(', one in 362,967 frames', '')), False)
+check('"one in" for no stall: fails', passed(['contrib/octep/octep_dp.c'], WITH.replace(
+    '647 receive-ring stalls (2.76 per million frames', '0 receive-ring stalls (0.00 per million frames')), False)
+check('stalls in no frame received: fails', passed(['contrib/octep/octep_dp.c'], WITH.replace(
+    '234,839,870 frames received', '0 frames received')), False)
+check('the part in another form: fails', passed(['contrib/octep/octep_dp.c'], WITH.replace(
+    '(2.76 per million frames, one in 362,967 frames)', '(about 2.8 a million)')), False)
+r = csr.records(WITH.replace('2.76 per', '2.86 per'), MODELS)[0]
+check('a part that does not agree says why', r['problem'], 'its frames received and receive-ring stalls do not '
+      'agree: 2.86 per million frames written, 2.76 from its 647 stalls in 234,839,870 frames')
+check('a FAIL line with the part: the soak failed', csr.records(WITH.replace('PASS', 'FAIL'), MODELS)[0]['problem'],
+      'the soak failed: a change that fails its soak is not merged')
+r = csr.records(csr.EXAMPLE_OCTEONTX, MODELS)[0]
+check('the OCTEON TX example holds and gives the part', (passed(['contrib/octep/octep_dp.c'], csr.EXAMPLE_OCTEONTX),
+                                                         r['model'], r['frames'], r['stalls']),
+      (True, 'XGS 3300', 123456789, 300))
+ok, lines = csr.judge(['contrib/octep/octep_dp.c'], '', MODELS)
+check('an OCTEON TX failure prints the OCTEON TX example too', any(csr.EXAMPLE_OCTEONTX in x for x in lines), True)
+ok, lines = csr.judge(['contrib/npuep/npuflow.c'], '', MODELS)
+check('an ARMADA failure prints its example alone', any(csr.EXAMPLE_OCTEONTX in x for x in lines), False)
+# the counters the part is read from are the OCTEON TX driver's, under its dp node
+with open(os.path.join(HERE, '..', 'contrib', 'octep', 'octep_dp.c'), encoding='utf-8', errors='replace') as f:
+    DP = f.read()
+check('the counters are octep_dp.c\'s dp.rx_done and dp.rxwd_stalls', [
+    bool(n.startswith('dev.octep.0.dp.') and re.search(
+        r'SYSCTL_ADD_U64\(ctx, SYSCTL_CHILDREN\(node\), OID_AUTO, "%s",' % re.escape(n.rsplit('.', 1)[1]), DP))
+    for n in csr.STALL_COUNTERS] + [bool(re.search(r'SYSCTL_ADD_NODE\(ctx, top, OID_AUTO, "dp",', DP))],
+    [True, True, True])
 
 # main(): not a pull request; a pull request read from its event, the API not asked
 saved = dict(os.environ)
