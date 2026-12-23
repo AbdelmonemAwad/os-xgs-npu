@@ -169,7 +169,8 @@ Every page below is photographed on an appliance, in English and in Arabic, in
 
 Everything is in one section of the main menu, **XGS** - shortened on
 2026-10-18, because the long name broke over two lines in the collapsed menu - between Interfaces and
-Firewall: **Overview**, **Settings**, **Ports**, **IPsec**, **Updates** and **Log File**. The
+Firewall: fifteen pages, from **Overview** to **About**, all but Coprocessor Ping described in
+[the-pages.md](the-pages.md). The
 settings page has every setting the plugin has - offloading, the flow maker, IPsec in the engine,
 the XGS 3300's tunnel flows, the XGS 136's receive poll and its crypto pin, the switch chip's jumbo
 mode - and shows only the ones the appliance has; each is written where it takes effect, and the
@@ -311,7 +312,8 @@ for a reason. See [docs/octep/appliance-defaults.md](../octep/appliance-defaults
 **XGS - Updates.** This project is not in
 OPNsense's package repository, so System - Firmware - Updates never offers it; this page does.
 
-- **Check for updates** asks GitHub for the newest **release** (since 2026-10-18), and lists every
+- **Check for updates** asks for the newest **release** (since 2026-10-18) - of npuforge.org's copy of
+  GitHub's API, and of GitHub itself when the site cannot answer - and lists every
   release since the installed one by the lines of its notes - which are its section of
   [CHANGELOG.md](../../CHANGELOG.md). A release is made when a fix is ready, or when improvements
   have been gathered ([RELEASING.md](../../RELEASING.md)), so a day's merges are not offered one by
@@ -342,8 +344,10 @@ OPNsense's package repository, so System - Firmware - Updates never offers it; t
 What is installed is recorded in `/usr/local/share/os-xgs-npu/installed.json` - the commit, read
 from a git checkout, from the stamp an update leaves, or from the one an
 [xgs-image-builder](https://github.com/AbdelmonemAwad/xgs-image-builder) image carries. The check
-is unauthenticated, and GitHub allows sixty such requests an hour from one address; a check costs
-up to seven.
+is unauthenticated, and GitHub allows sixty such requests an hour from one address. A check is three
+requests, and three more for each plugin on the Plugins tab; they count against GitHub's sixty only
+when npuforge.org cannot answer and GitHub is asked itself, and for the older pages of releases that
+an appliance more than twenty releases behind reads from GitHub.
 
 Tested in a QEMU virtual machine installed from an XGS 3300 image (the OCTEON TX set, without the
 coprocessor): check, update from the page, the buttons held while it builds, **Reboot now**, and

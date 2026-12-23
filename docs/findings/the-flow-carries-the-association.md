@@ -149,8 +149,11 @@ separate way to be wrong.
   answers - for a plain connection too, since a plain connection that exists in hardware with no
   record here would forward in the clear after a tunnel came up over it. The same audit asks of
   every tunnelled connection, every second, whether the associations it rests on still exist.
-- **The fast path gives a connection back.** Ten packets in a row in one direction with the same
-  acknowledgement, end and window is its sign of a retransmission storm; it stops using the
+- **The fast path gives a connection back.** ~~Ten packets in a row~~ A twelfth packet in a row - the
+  first, ten repeats, then the one after (corrected 2026-12-23, as
+  [a give-back is answered at once](a-give-back-is-answered-at-once.md#what-the-fast-path-does-read-in-its-own-code)
+  reads it) - in one direction with the same acknowledgement, end and window is its sign of a
+  retransmission storm; it stops using the
   connection and hands every frame to the host until the host reclaims it. A tunnelled connection
   is asked about at the first poll that sees it punted and made again from the same frame. With
   only the encrypting direction in hardware a *download* trips that rule on every lost segment -

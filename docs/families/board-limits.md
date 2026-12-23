@@ -52,10 +52,14 @@ the board's own size; if a board never answers, it allocates its family default 
 **The next-hop table** is the board's figure (65,536 on both) and only the part in use is searched.
 
 **The rate connections are handed over.** On the XGS 3300, flow writes go to the high-priority ring
-the board asks for, posted without waiting for each answer; up to 8,000 a second. On the XGS 136 every
-command now waits for its answer by spinning for up to 2 ms instead of sleeping 10 ms each time: the
-average answer took 138 microseconds over the first 399 commands after a boot, and the sweep makes up
-to 256 connections a second (`flow.make_per_sweep`). Since
+the board asks for, posted without waiting for each answer; up to 8,000 a second. On the XGS 136 ~~every
+command now waits for its answer~~ flow writes go to the high-priority ring as well, posted, since
+2026-10-18 ([measured](../measurements/xgs136-hardware-2026-10-18.md#a-thousand-connections-taken-out-at-once)),
+and since 2026-12 a take-back's reclaim alone is waited for again, for the slot's totals its answer ends
+with ([1234](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1234)), as [parity](parity.md#the-table)
+says (corrected 2026-12-23); a command that is waited for spins for up to 2 ms instead of sleeping 10 ms
+each time: the average answer took 138 microseconds over the first 399 commands after a boot, and the
+sweep makes up to 256 connections a second (`flow.make_per_sweep`). Since
 [issue 885](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/885) a new connection is also made between
 sweeps, when one of its directions has had sixteen frames handed to the host, as the XGS 3300 makes one
 between polls: up to 16 a run (`flow.fast_make_per_run`), and a run makes only when it began a
@@ -102,7 +106,10 @@ All are loader tunables (System: Settings: Tunables, then a reboot) or sysctls t
 | `dev.npuep.0.flow.fast_make_per_sec` | ARMADA | connections made between sweeps a second at most, besides the sweep's; below the runs' pace only with more than 80 a run | 8000 |
 | `hw.npuep.giu.txq` | ARMADA | transmit queues the stack sends on; 1 sends everything on the first, as before 2026-10-18 | 4, capped by CPUs |
 
-The driver says on every boot which it used and why:
+The driver says on every boot which it used and why. The two lines below were printed on 2026-10-18,
+before the entry grew ([1250](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1250)); the same lines now
+give the XGS 3300's table 1,032 MB, and the XGS 136's 1,195,441 connections in 531 MB, as the table
+above says (added 2026-12-23):
 
     octep0: flow table: 2000000 connections, 2097152 chains, 568388608 bytes - this host's own size (the family's 2000000; a 16th of 16282 MB of memory holds 3757274)
     npuep0: flow table: 1500000 connections, 2097152 chains, 65536 next hops, 262223616 bytes - this host's own size (the board's 1500000; a 16th of 8098 MB of memory holds 3085905)
@@ -112,9 +119,12 @@ The driver says on every boot which it used and why:
 | family | coprocessor | boards (from the assembly map) | this page applies |
 |---|---|---|---|
 | OCTEON TX | `177d:a300` | the 1US boards, AMDA0202: XGS 2100, 2300, 3100, 3300 | yes - measured on the XGS 3300 |
-| ARMADA | `11ab:7080` | AMDA0200 XGS 87/107, AMDA0201 XGS 126/136, AMDA0208 XGS 116 | yes - measured on the XGS 136 |
+| ARMADA | `11ab:7080` | AMDA0200 XGS 87/107, AMDA0201 XGS 126/136, AMDA0208 XGS 116, AMDA0224 XGS 138 | yes - measured on the XGS 136 |
 | OCTEON TX2, TX2 98XX | `177d:b200`, `177d:b100` | the larger boards | no driver here yet |
 | GR, TOPAZ | none | boards without a coprocessor | nothing here applies |
 
-Which family the 1UL boards (AMDA0203, XGS 4300/4500) and the 88-138 generation belong to has not
-been read off a board; the driver that attaches is the answer.
+~~Which family the 1UL boards (AMDA0203, XGS 4300/4500) and the 88-138 generation belong to has not
+been read off a board; the driver that attaches is the answer.~~ The assembly map
+([families](README.md#assembly-to-platform)) puts the 1UL boards (AMDA0203, XGS 4300/4500) in OCTEON
+TX2 and AMDA0224 (XGS 138) in ARMADA; the XGS 88, 108, 118 and 128 (AMDA0220 to AMDA0223) are TOPAZ,
+with no coprocessor ([TOPAZ](topaz.md)). None of them has been run here (corrected 2026-12-23).

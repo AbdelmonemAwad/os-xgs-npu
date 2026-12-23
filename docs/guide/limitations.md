@@ -90,8 +90,9 @@ counts and says so plainly, because an instrument that prints a zero reading lik
 worse than one that admits it cannot see.
 
 **On the XGS 136, part of a stream whose data comes from the far side still crosses the host.** The
-fast path hands a connection back when ten packets in a row carry the same acknowledgement, end and
-window - its rule for a retransmission, and one nothing turns off. Each time a connection is made or
+fast path hands a connection back at the twelfth packet in a row with the same acknowledgement, end and
+window - the first, the ten repeats its limit lets pass, then the one after - its rule for a
+retransmission, and one nothing turns off. Each time a connection is made or
 revived in hardware, its frames there overtake the ones still in the host's path; the receiver answers
 with duplicate acknowledgements, and the rule fires again. Since 0.1.0-alpha.6 npuep revives a
 connection every time it is handed back (#726): in heavy downloads the host carried most of the stream

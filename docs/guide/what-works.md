@@ -24,8 +24,9 @@ struck, with what replaced them beside them; links were only re-pointed to work 
   Both coprocessors count each connection they forward, and the drivers read those counts:
   with pf's, they are what crossed the wire, and given to pf they put the whole connection in its
   state and on its rule, where OPNsense's own pages show it ([XGS 3300](../measurements/hw-counters-2026-10-19.md),
-  [XGS 136](../measurements/xgs136-counts-2026-10-19.md#the-reader-measured)). Each driver sizes its table by what the board itself says it holds -
-  2,000,000 connections on the XGS 3300, 1,500,000 on the XGS 136
+  [XGS 136](../measurements/xgs136-counts-2026-10-19.md#the-reader-measured)). Each driver sizes its table by what the board itself says it holds,
+  or by what a sixteenth of the host's memory holds if that is fewer - 2,000,000 connections on the
+  XGS 3300, 1,195,441 on the XGS 136, whose board states 1,500,000
   ([board-limits.md](../families/board-limits.md)). A DSCP a normalization rule sets goes into
   hardware with the connection: the coprocessor writes pf's mark into every frame
   ([measured on both](../measurements/flow-dscp-2026-10-24.md)). A connection a bridge carries
@@ -151,7 +152,7 @@ oxp10  PortF3   the two 1G SFP cages, also behind the switch
 oxp11  PortF4
 ```
 
-Twelve interfaces, twelve distinct addresses, in the board file's own `lifport` order. **What is done and what is not** is a weighted table in [octeon-tx-reference.md](../families/octeon-tx-reference.md#where-this-stands) - the short version is 97% - and every number behind it, with how it was taken, is in [docs/measurements/xgs3300.md](../measurements/xgs3300.md). **Traffic is
+Twelve interfaces, twelve distinct addresses, in the board file's own `lifport` order. **What is done and what is not** is a weighted table in [octeon-tx-reference.md](../families/octeon-tx-reference.md#where-this-stands) - the short version is 96.9% - and every number behind it, with how it was taken, is in [docs/measurements/xgs3300.md](../measurements/xgs3300.md). **Traffic is
 proven on the three that have cables in them** - a 10G cage and two copper panel ports - and the
 other nine are bound, addressed and presented the same way.
 

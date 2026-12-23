@@ -110,7 +110,7 @@
       {
         "value": "2.000.000",
         "unit": "conexiones",
-        "label": "la tabla de flujos del XGS 3300, del tamaño que indica la propia placa; 1.500.000 en el XGS 136",
+        "label": "la tabla de flujos del XGS 3300, del tamaño que indica la propia placa; 1.195.441 en el XGS 136",
         "link": "/docs/families/board-limits/"
       },
       {

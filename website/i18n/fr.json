@@ -110,7 +110,7 @@
       {
         "value": "2 000 000",
         "unit": "connexions",
-        "label": "la table de flux du XGS 3300, à la taille qu'indique la carte elle-même ; 1 500 000 sur le XGS 136",
+        "label": "la table de flux du XGS 3300, à la taille qu'indique la carte elle-même ; 1 195 441 sur le XGS 136",
         "link": "/docs/families/board-limits/"
       },
       {

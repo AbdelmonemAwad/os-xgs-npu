@@ -307,12 +307,16 @@ function xgs_syslog()
     /*
      * Every tag the plugin logs under, so the Log File page of the coprocessor's menu section shows
      * them all: 'octep' (the XGS 3300's bring-up, and through syslog-ng's unanchored match also
-     * octep-follow and octep-stop), 'npuep' and 'npuctl' (the XGS 136's driver hook, gate and
+     * octep-follow, octep-stop and octep-boot), 'npuep' and 'npuctl' (the XGS 136's driver hook, gate and
      * reset), 'xgs-assign' (the first-boot port assignment) and 'xgs-switch' (the switch chip's
      * jumbo mode). Without this the messages are only in the general log and nobody finds them.
      * The same list as the filter in templates/OPNsense/Syslog/local/xgs.conf, which is what
      * syslog-ng writes /var/log/xgs from - the two had drifted apart, and eight tags, the XGS
-     * 3300's power supply and fan flags among them, reached neither (2026-10-28).
+     * 3300's power supply and fan flags among them, reached neither (2026-10-28). And five more
+     * since 2026-12-23, which went to the general log alone: 'xgs-carp' (the flow maker on a CARP
+     * change), 'xgs-failclose' (the IPS loop's fail-closed knob), 'xgs-gateway' (the gateway
+     * alerts), 'xgs-ftw' (the XGS 3300's fail-to-wire relay put back to normal) and 'fchemmc-guard'
+     * (the XGS 87's eMMC boot guard).
      */
     $logfacilities = [];
 
@@ -320,7 +324,7 @@ function xgs_syslog()
         'octep', 'npuep', 'npuctl', 'xgs-assign', 'xgs-switch', 'xgs-lists', 'xgs-ja4', 'xgs-anomaly',
         'xgs-sensors', 'xgs-npu-clock', 'xgs-feeder', 'xgs-console', 'xgs-watchdog', 'xgs-poe',
         'xgs-cp', 'xgs-reset-reason', 'xgs-bundle', 'xgs-count', 'xgs-npu-log', 'xgs-defaults',
-        'xgs-coprocessor',
+        'xgs-coprocessor', 'xgs-carp', 'xgs-failclose', 'xgs-gateway', 'xgs-ftw', 'fchemmc-guard',
     ]];
 
     return $logfacilities;

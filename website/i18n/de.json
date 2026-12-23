@@ -110,7 +110,7 @@
       {
         "value": "2.000.000",
         "unit": "Verbindungen",
-        "label": "die Flow-Tabelle der XGS 3300, so groß, wie die Platine selbst angibt; 1.500.000 bei der XGS 136",
+        "label": "die Flow-Tabelle der XGS 3300, so groß, wie die Platine selbst angibt; 1.195.441 bei der XGS 136",
         "link": "/docs/families/board-limits/"
       },
       {

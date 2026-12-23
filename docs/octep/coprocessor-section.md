@@ -4,8 +4,9 @@
 Written 2026-10-17, when the plugin's pages were gathered into one section and every setting it
 has was put on its settings page.
 
-Everything the plugin puts in the web interface is in one section of the main menu, **XGS
-Coprocessor**, between Interfaces and Firewall. It replaced three entries in three places: the
+Everything the plugin puts in the web interface is in one section of the main menu, ~~**XGS
+Coprocessor**~~ **XGS** (named XGS Coprocessor until 2026-10-18, when the long name broke over two lines
+in the collapsed menu; corrected 2026-12-23), between Interfaces and Firewall. It replaced three entries in three places: the
 settings under System: Settings (as "Hardware Offloading"), the status under Interfaces:
 Diagnostics, and the updates under System: Firmware. An owner looking for one of them had to know
 which errand OPNsense files it under; now they are where the hardware is.
@@ -20,7 +21,7 @@ which errand OPNsense files it under; now they are where the hardware is.
 | Offloaded Flows | `/ui/xgs/flows` | since 2026-10-17: every connection the coprocessor forwards by itself - protocol, the two ends, the port it arrives on by its panel name, NAT, whether it goes through IPsec with its association in hardware, its state - read from the driver's own table (`dev.octep.0.dp.flow_table` on the XGS 3300, `dev.npuep.0.flow.flows` on the XGS 136) by `scripts/xgs/flows.py`; four cards: in hardware now, the flow maker on or off, through IPsec, taken back since the driver loaded; since 2026-10-18 a **Return to host** button on each row (`scripts/xgs/flows.py release`, granted with the settings) and a fifth card, **Kept with the host** |
 | Updates | `/ui/xgs/updates` | the updates page that was under System: Firmware, laid out as that page is since 2026-10-17: a Status tab (source, installed, latest, last update, the reboot it waits for, the two buttons in the table), What changed, and the installer's log |
 | Problem Reports | `/ui/xgs/reports` | how this appliance reports what goes wrong - automatic, manual or off - and the reports, each with exactly what is sent: [docs/problem-reports.md](../problem-reports.md) (since 2026-10-17) |
-| Log File | `/ui/diagnostics/log/core/xgs` | every tag the plugin logs under: `octep` (and `octep-follow`, `octep-stop`), `npuep`, `npuctl`, `xgs-assign`, `xgs-switch`, `xgs-lists`, `xgs-ja4`, `xgs-anomaly`, and since 2026-10-28 `xgs-sensors`, `xgs-npu-clock`, `xgs-feeder`, `xgs-console`, `xgs-watchdog`, `xgs-poe`, `xgs-cp`, `xgs-reset-reason`, `xgs-bundle` and `xgs-count`, which the filter had left in the general log; `xgs-npu-log` since the same day |
+| Log File | `/ui/diagnostics/log/core/xgs` | every tag the plugin logs under: `octep` (and `octep-follow`, `octep-stop`, `octep-boot`), `npuep`, `npuctl`, `xgs-assign`, `xgs-switch`, `xgs-lists`, `xgs-ja4`, `xgs-anomaly`, and since 2026-10-28 `xgs-sensors`, `xgs-npu-clock`, `xgs-feeder`, `xgs-console`, `xgs-watchdog`, `xgs-poe`, `xgs-cp`, `xgs-reset-reason`, `xgs-bundle` and `xgs-count`, which the filter had left in the general log; `xgs-npu-log` since the same day; `xgs-defaults` since 2026-11-06 and `xgs-coprocessor` since 2026-11-14; and since 2026-12-23 `xgs-carp`, `xgs-failclose`, `xgs-gateway`, `xgs-ftw` and `fchemmc-guard`, which the filter had left in the general log too |
 | Coprocessor Ping | `/ui/xgs/ping` | since 2026-11-14: a ping sent by the coprocessor itself over the management link (`scripts/npuctl/mgmt-link.sh ping`), what its own Linux reaches; a page of its own because the Coprocessor Console is OPNsense's log viewer, which takes no field |
 | Coprocessor Console | `/ui/diagnostics/log/xgs/npu-console` | since 2026-10-25: what the coprocessor wrote on its console, kept from every boot by `scripts/xgs/console_log.py` |
 | Coprocessor Log | `/ui/diagnostics/log/xgs/coprocessor` | since 2026-10-28: the coprocessor's own log, sent to the host over the management link as it is written and kept a file a day under `/var/log/xgs/coprocessor` ([how](../npuep/mvmgmt-in-opnsense.md#the-coprocessors-log-since-2026-10-28)) |
@@ -76,8 +77,10 @@ Seen in the browser on the XGS 3300 the same day, added to the dashboard without
 answering, offloading on, 5 of 16 ports with a link, the die at 73.1 C and the inlet at 31.1 C;
 the engine on with 4 associations held and 60 turned down.
 
-The appliance plugins - link health, fan control, the front panel - are meant to put their pages in
-the same section from their own packages; until they do, they stay where they are.
+The appliance plugins - link health, fan control, the front panel - ~~are meant to put their pages in
+the same section from their own packages; until they do, they stay where they are~~ and the others with
+a page put it in the same section from their own packages when os-xgs-npu is installed (these three
+since 2026-10-25), and in their own places without it (corrected 2026-12-23).
 
 The privileges keep their old ids, so a user or group already granted one keeps it. The read-only
 pages (Overview, Ports, IPsec) share one privilege; Settings and Updates have one each, because one

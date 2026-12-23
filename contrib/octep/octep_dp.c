@@ -5201,8 +5201,8 @@ octep_dp_flows_ipsec_audit(struct octep_softc *sc)
  * A tunnelled connection with only its encrypting direction in hardware, given back by the fast
  * path: leave it with the host for a minute.
  *
- * The fast path gives a TCP connection back when it sees ten packets in a row, in one direction,
- * with the same acknowledgement number, end and window - its rule for a retransmission storm.
+ * The fast path gives a TCP connection back at the twelfth packet in a row, in one direction, with
+ * the same acknowledgement number, end and window (ten repeats pass) - its retransmission rule.
  * With both directions in hardware the other direction's packets come between and reset the
  * count. With one, they never do: on a download the direction in hardware is the acknowledgements,
  * and ten duplicate acknowledgements are what one lost segment produces. Measured with

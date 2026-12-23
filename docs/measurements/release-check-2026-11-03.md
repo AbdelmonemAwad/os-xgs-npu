@@ -693,8 +693,10 @@ The median pass of each hour stayed between 3,211 and 3,409 Mbit/s for the loops
 - `octep`'s `npu-platform.sh`, which reads the coprocessor's platform database over the console when an
   expansion module is fitted, at every bring-up of the driver, writes to the console without its lock
   too; read in the code by a review, not seen failing.
-- fastpath.py writes its lines with the tag `octep` on every appliance, the XGS 136 too, whose driver is
-  npuep (photos 25-2 and 25-3).
+- ~~fastpath.py writes its lines with the tag `octep` on every appliance, the XGS 136 too, whose driver is
+  npuep~~ (photos 25-2 and 25-3) - since [1429](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1429),
+  merged 2026-12-22, fastpath.py logs under the driver whose heartbeat it reads, `npuep` on the XGS 136
+  (corrected 2026-12-23).
 
 ## 7. Not checked, and why
 

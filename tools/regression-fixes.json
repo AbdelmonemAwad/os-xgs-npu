@@ -26,6 +26,7 @@
     "996": "needs the kernel's route lookups with the driver loaded",
     "1007": "needs a running kernel's vnet and a detach through devctl",
     "1289": "needs pf's states being freed while the coprocessor holds the flow",
-    "1291": "needs the coprocessor's answer to a reclaim"
+    "1291": "needs the coprocessor's answer to a reclaim",
+    "1422": "needs the coprocessor's answer to a port's and a VLAN's mode, and CARP on a port behind the switch"
   }
 }

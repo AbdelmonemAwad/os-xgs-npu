@@ -4327,7 +4327,7 @@ npuflow_letgo(struct npuflow_softc *sc)
 		 * Until 2026-10-19 it was made again at once, every time, and making it again is what
 		 * gave it back: the frames still in the host's path are overtaken by the first the fast
 		 * path forwards, the receiver answers the reordering with a run of duplicate
-		 * acknowledgements, and the fast path's rule - ten packets in a row with the same
+		 * acknowledgements, and the fast path's rule - a twelfth packet in a row with the same
 		 * acknowledgement, end and window, USFP_MAX_RETRANS in the vendor's conn_table.h - gives
 		 * it back again. Measured, the XGS 3300 sending to a PC through the 136: made again 29
 		 * times in 15 seconds, 2,110 segments retransmitted with none lost, 789 Mbit/s in hardware

@@ -5,7 +5,7 @@
 > line `Regression tests for: #N` in each test; `python3 tools/regression-share.py --check` holds
 > it to the tree in CI.
 
-**59 of 82 fixes released from 2026-06-11 to 2026-12-11 carry a regression test CI runs (72.0 %); 2 more a lab script.**
+**73 of 97 fixes released from 2026-06-11 to 2026-12-11 carry a regression test CI runs (75.3 %); 2 more a lab script.**
 
 A fix is every pull request listed under a release's Fixes in CHANGELOG.md, and the few that
 tools/regression-fixes.json adds; the window is the 183 days before 2026-12-11. A test is counted when a
@@ -97,3 +97,18 @@ an appliance.
 | [#1291](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1291) | 2026-12-07 | npuep: every take-out's reclaim waited for, and the slot's totals read from its answer | none: needs the coprocessor's answer to a reclaim |  |
 | [#1292](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1292) | 2026-12-07 | npuep: a front port that hears nothing addressed to it has its address named again, and one up at... | `tools/test-mac-heal.py` | with the fix |
 | [#1294](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1294) | 2026-12-07 | Problem reporter: a duplicate IPv6 address on the owner's network is not the driver's | `tools/test-reporter.py` | with the fix |
+| [#1384](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1384) | 2026-12-11 | selfcheck kit: a skipped class skips its methods too | `tools/test-selfcheck-kit.py` | with the fix |
+| [#1388](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1388) | 2026-12-11 | reporter: keep the dump's panic over an earlier boot's trap in the message buffer | `tools/test-reporter.py` | with the fix |
+| [#1396](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1396) | 2026-12-11 | reporter: do not call a running update stopped while its apply lock is held or it runs this boot | `tools/test-reporter.py` | with the fix |
+| [#1404](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1404) | 2026-12-11 | The follower reads the module library over the network under NOFETCH=1 | `tools/test-kernel-follow.py` | with the fix |
+| [#1405](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1405) | 2026-12-11 | Reporter: a failed update's cause in its signature, a coprocessor lost after its handshake told a... | `tools/test-reporter.py` | with the fix |
+| [#1410](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1410) | 2026-12-11 | Plugins: two updates started a moment apart both run (issue 1409) | `tools/test-plugins.py` | with the fix |
+| [#1414](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1414) | 2026-12-11 | self-check kit: cron looked for by its pid file, not by its name | `tools/test-selfcheck-kit.py` | with the fix |
+| [#1416](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1416) | 2026-12-11 | plugins.py: sync() starts its runner under the start lock, as start() does | `tools/test-plugins.py` | with the fix |
+| [#1418](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1418) | 2026-12-11 | reporter.py: a failed update whose driver was not rebuilt carries the build log's end | `tools/test-reporter.py` | with the fix |
+| [#1419](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1419) | 2026-12-11 | install.sh: fetches the kernel's sources once where the library has no module and the one kept runs | `tools/test-kernel-follow.py` | with the fix |
+| [#1420](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1420) | 2026-12-11 | update.py: an update of a release published minutes ago waits for the release's signed module | `tools/test-update.py` | with the fix |
+| [#1421](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1421) | 2026-12-11 | The bring-up takes the panel's ports from the model's table, so an XGS 2100's module keeps tags 1... | `tools/test-bringup.py` | with the fix |
+| [#1422](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1422) | 2026-12-11 | A port or a VLAN that carries a CARP address takes BOTH, and a mode the coprocessor refuses is as... | none: needs the coprocessor's answer to a port's and a VLAN's mode, and CARP on a port behind the switch |  |
+| [#1423](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1423) | 2026-12-11 | Behaviour tests: a daemon gone by the end counts only if it had run a minute before the test | `tools/test-behaviour.py` | with the fix |
+| [#1425](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1425) | 2026-12-11 | reporter.py: a hand-made cron job is named however many stray files the plugin's folders hold | `tools/test-reporter.py` | with the fix |
