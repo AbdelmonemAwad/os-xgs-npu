@@ -204,14 +204,25 @@ dmesg | tail -20
 # boot does - the management link to the coprocessor among them, whose address went with its ifnet;
 # then the firewall rules, which name those interfaces, and the coprocessor's own end of that link,
 # which its reset forgot (mgmt-link.sh coprocessor, as the bootup hook does).
+#
+# kldload returned once the attach was done, and the attach makes the ports, after waiting for the
+# GIU's DEV_READY - past its thirty seconds while the coprocessor is still coming up, to the end of
+# the driver's bring-up window (dev.npuep.0.boot_wait, #1432). With no datapath from it (no
+# dev.npuep.0.giu) no port comes after, and nothing is waited for.
 echo "== putting the interfaces back =="
 i=0
 while [ "${i}" -lt 60 ] && ! ifconfig npup1 > /dev/null 2>&1; do
+    sysctl -n dev.npuep.0.giu.ready_ms > /dev/null 2>&1 || break
     i=$((i + 1))
     sleep 1
 done
 if ! ifconfig npup1 > /dev/null 2>&1; then
-    echo "   the ports did not come back in 60 s; nothing reconfigured - see dmesg above"
+    if sysctl -n dev.npuep.0.giu.ready_ms > /dev/null 2>&1; then
+        echo "   the ports did not come back in 60 s; nothing reconfigured - see dmesg above"
+    else
+        echo "   the ports did not come back: the driver's datapath did not come up in its attach;"
+        echo "   nothing reconfigured - see dmesg above"
+    fi
     exit 1
 fi
 # The settings a boot applies once the ports are there - the management link, the coprocessor's

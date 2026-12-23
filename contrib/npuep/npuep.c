@@ -137,6 +137,45 @@ static const char *npuep_facility_name[MV_FACILITY_COUNT] = {
 
 #define	NPUEP_HEARTBEAT_HZ	1	/* the target clears HOST_ALIVE each scan */
 
+/*
+ * THE BRING-UP WINDOW (#1432): how long, from the start of the attach, the driver goes on waiting
+ * for a coprocessor that is still coming up - hw.npuep.boot_wait at the loader, six minutes unless
+ * it says otherwise, held to one to ten minutes (dev.npuep.0.boot_wait is the one in use).
+ *
+ * An owner's XGS 136 on vendor version 22 brought no front port up at any boot: the facility table
+ * was complete one second after 06-npuctl's pulse, the handshake read 0x0b at once, and then the
+ * GIU waited its thirty seconds for DEV_READY, the network agent its sixty and the command channel
+ * its 120, and each gave up with nothing from the far side (#1434). The coprocessor's console said
+ * nothing more until the owner loaded the driver again by hand, minutes later - and at that load's
+ * handshake its software started at once. Their own cure was a sleep of 190 seconds before the
+ * load. So two things change, neither of which costs a boot whose coprocessor is on time anything:
+ *
+ *   - the heartbeat starts with the handshake, not at the end of the attach. Until now nothing set
+ *     HOST_ALIVE again while the facilities attached - up to thirty seconds inside the GIU's wait
+ *     alone - and the target clears that bit each scan and takes a host that stops setting it as
+ *     gone (this file's header). And while the window is open, the heartbeat gives HOST_INIT again
+ *     when it finds the coprocessor's side of the handshake set up afresh after this host's -
+ *     TRGT_INIT there and HOST_INIT not - which is what a load by hand did on that owner's
+ *     appliance. It is said once, and counted (dev.npuep.0.handshake_again). Once the GIU's
+ *     datapath is up it is not done any more (npuep_bringup_done): a coprocessor that sets its side
+ *     up again under a running datapath has restarted, and that is fastpath.py's to take up;
+ *   - the waits after the handshake - the GIU's DEV_READY (npugiu.c), the network agent's window
+ *     (npunwa.c) and the command channel's claim (npurpc.c) - go on past their own limits while the
+ *     window is open and the coprocessor shows it is still coming up (npuep_coming_up): its
+ *     endpoint answering config space, its control facility still carrying its cookie and
+ *     TRGT_INIT. A coprocessor that never comes up costs the window at most, and one that stops
+ *     showing that it is coming up ends the wait within two looks.
+ *
+ * What made the handshake of that boot go unanswered is not measured: a coprocessor whose own side
+ * of the control facility was set up after the host's handshake, or one that took the host as gone
+ * in the seconds without a beat, would both look as it did, and both are answered here.
+ */
+#define	NPUEP_BOOT_WAIT		360	/* hw.npuep.boot_wait's default, seconds */
+#define	NPUEP_BOOT_WAIT_MIN	60
+#define	NPUEP_BOOT_WAIT_MAX	600
+static int npuep_boot_wait = NPUEP_BOOT_WAIT;
+TUNABLE_INT("hw.npuep.boot_wait", &npuep_boot_wait);
+
 struct npuep_dbell {
 	struct resource	*irq;
 	void		*cookie;
@@ -186,6 +225,13 @@ struct npuep_softc {
 	int			 running;
 	uint64_t		 beats;
 	uint64_t		 last_handshake;
+
+	/* The bring-up window (#1432): NPUEP_BOOT_WAIT */
+	int			 boot_wait;	/* boot_wait: hw.npuep.boot_wait held to its bounds */
+	time_t			 boot_until;	/* time_uptime at which it closes */
+	int			 bringup_done;	/* the GIU's datapath is up: HOST_INIT not given again */
+	int			 cookie_said;	/* the control facility's cookie missing, said once */
+	uint64_t		 host_init_again; /* handshake_again: HOST_INIT given again in it */
 
 	/* The coprocessor's temperature, written from userland for OPNsense's widget */
 	int			 temp_dk;	/* deci-kelvin */
@@ -296,6 +342,70 @@ bar2_write(struct npuep_softc *sc, bus_size_t off, uint32_t val)
 }
 
 /*
+ * The bring-up window, for the facilities (#1432, NPUEP_BOOT_WAIT): how many of its seconds are
+ * left, 0 once it has closed. Each facility takes this at its attach and waits that long at most
+ * past its own limit.
+ */
+int
+npuep_boot_left(device_t dev)
+{
+	struct npuep_softc *sc = device_get_softc(dev);
+	time_t now = time_uptime;
+
+	return (sc->boot_until > now ? (int)(sc->boot_until - now) : 0);
+}
+
+/* The GIU's datapath is up: from here the heartbeat does not give HOST_INIT again (#1432). */
+void
+npuep_bringup_done(device_t dev)
+{
+	struct npuep_softc *sc = device_get_softc(dev);
+
+	NPUEP_LOCK(sc);
+	sc->bringup_done = 1;
+	NPUEP_UNLOCK(sc);
+}
+
+/*
+ * Whether the coprocessor shows that it is still coming up, for a wait that would go on past its
+ * own limit (#1432): 1 when it does - its endpoint answers config space, and its control facility
+ * still carries its cookie and TRGT_INIT; 0 when it does not, and -1 when its endpoint does not
+ * answer config space, where nothing more may be read from its memory (the comment at the start of
+ * npuep_attach). `why` says which, or the handshake word when it is coming up.
+ *
+ * Config space first and the control facility only after it: that read is the one that comes back
+ * from an endpoint whose link is down. A coprocessor taken as gone shows nothing either: every read
+ * helper answers all ones for it (npuep_gone).
+ */
+int
+npuep_coming_up(device_t dev, char *why, size_t len)
+{
+	struct npuep_softc *sc = device_get_softc(dev);
+	uint32_t cookie, hs;
+
+	if (npuep_gone) {
+		snprintf(why, len, "it has been taken as gone");
+		return (0);
+	}
+	if (pci_read_config(dev, PCIR_VENDOR, 2) == 0xFFFF) {
+		snprintf(why, len, "its endpoint does not answer config space");
+		return (-1);
+	}
+	cookie = bar2_read(sc, sc->ctrl);
+	hs = bar2_read(sc, sc->ctrl + 4);
+	if (cookie != ARMADA_FACILITY_COOKIE) {
+		snprintf(why, len, "its control facility's cookie reads 0x%08x", cookie);
+		return (0);
+	}
+	if (hs == 0xFFFFFFFFU || (hs & CTRL_FCLT_TRGT_INIT) == 0) {
+		snprintf(why, len, "its side of the handshake is not set (0x%08x)", hs);
+		return (0);
+	}
+	snprintf(why, len, "handshake 0x%08x", hs);
+	return (1);
+}
+
+/*
  * The doorbell handler. There is nothing to do with these yet - the GIU
  * datapath that would consume them does not exist on this side. Counting them
  * is not laziness: it is the only direct evidence that the NPU can reach us,
@@ -321,12 +431,18 @@ npuep_intr(void *arg)
  *
  * Calling callout_reset() from inside the body with the lock held is the documented idiom and
  * is correct.
+ *
+ * It runs from the handshake on (npuep_attach), and in the bring-up window it does two things more
+ * (#1432, NPUEP_BOOT_WAIT): it writes nothing while the control facility's cookie is not there - a
+ * coprocessor setting that facility up again - and it gives HOST_INIT again when the coprocessor's
+ * side of the handshake has been set up afresh, TRGT_INIT there and HOST_INIT not. Past the window,
+ * or once the GIU's datapath is up, it is the heartbeat it always was.
  */
 static void
 npuep_heartbeat(void *arg)
 {
 	struct npuep_softc *sc = arg;
-	uint32_t hs;
+	uint32_t hs, cookie, give;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 
@@ -349,7 +465,30 @@ npuep_heartbeat(void *arg)
 		sc->running = 0;
 		return;
 	}
-	bar2_write(sc, sc->ctrl + 4, hs | CTRL_FCLT_HOST_ALIVE);
+	give = CTRL_FCLT_HOST_ALIVE;
+	if (!sc->bringup_done && time_uptime < sc->boot_until) {
+		cookie = bar2_read(sc, sc->ctrl);
+		if (cookie != ARMADA_FACILITY_COOKIE) {
+			if (!sc->cookie_said) {
+				device_printf(sc->dev, "the control facility's cookie reads 0x%08x "
+				    "(handshake 0x%08x) - nothing is written to it until it is back\n",
+				    cookie, hs);
+				sc->cookie_said = 1;
+			}
+			sc->last_handshake = hs;
+			callout_reset(&sc->heartbeat, hz / NPUEP_HEARTBEAT_HZ, npuep_heartbeat, sc);
+			return;
+		}
+		if ((hs & (CTRL_FCLT_TRGT_INIT | CTRL_FCLT_HOST_INIT)) == CTRL_FCLT_TRGT_INIT) {
+			give |= CTRL_FCLT_HOST_INIT;
+			if (sc->host_init_again++ == 0)
+				device_printf(sc->dev, "handshake 0x%08x: the coprocessor has set its "
+				    "side up again since this host's handshake - HOST_INIT given "
+				    "again, as at attach (#1432)\n", hs);
+			atomic_thread_fence_rel();
+		}
+	}
+	bar2_write(sc, sc->ctrl + 4, hs | give);
 	sc->beats++;
 	sc->last_handshake = hs;
 	callout_reset(&sc->heartbeat, hz / NPUEP_HEARTBEAT_HZ, npuep_heartbeat, sc);
@@ -1250,6 +1389,12 @@ npuep_add_sysctls(struct npuep_softc *sc)
 	 */
 	SYSCTL_ADD_U64(ctx, child, OID_AUTO, "handshake", CTLFLAG_RD,
 	    &sc->last_handshake, 0, "handshake word as last read by the heartbeat");
+	SYSCTL_ADD_U64(ctx, child, OID_AUTO, "handshake_again", CTLFLAG_RD,
+	    &sc->host_init_again, 0, "beats that gave HOST_INIT again in the bring-up window: the "
+	    "coprocessor had set its side of the handshake up afresh since this host's (#1432)");
+	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "boot_wait", CTLFLAG_RD, &sc->boot_wait, 0,
+	    "seconds from the attach that the waits for a coprocessor still coming up go on for at "
+	    "most (hw.npuep.boot_wait at the loader, 60 to 600)");
 
 	SYSCTL_ADD_U64(ctx, child, OID_AUTO, "doorbells_rung", CTLFLAG_RD, &sc->dbells_rung, 0,
 	    "host-to-target doorbells this driver has rung");
@@ -1345,6 +1490,10 @@ npuep_attach(device_t dev)
 		mtx_destroy(&sc->mtx);
 		return (ENXIO);
 	}
+
+	/* The bring-up window opens with the attach, the facility table's wait inside it (#1432). */
+	sc->boot_wait = imax(NPUEP_BOOT_WAIT_MIN, imin(NPUEP_BOOT_WAIT_MAX, npuep_boot_wait));
+	sc->boot_until = time_uptime + sc->boot_wait;
 
 	/*
 	 * Bus mastering is needed before the NPU can deliver an MSI-X write, so it cannot be
@@ -1442,6 +1591,19 @@ npuep_attach(device_t dev)
 	npuep_add_sysctls(sc);
 
 	/*
+	 * The heartbeat from the handshake on, before any facility attaches (#1432). It used to start at
+	 * the end of this function, after the GIU's wait for DEV_READY - up to thirty seconds in which
+	 * nothing set HOST_ALIVE again, on a target that clears it each scan - and the vendor's own
+	 * sequence is HOST_INIT, then HOST_ALIVE and keep setting it (docs/npuep/facility-protocol.md).
+	 * A failure from here on is no failure of the attach, so nothing below goes to fail with it
+	 * running; npuep_detach stops it all the same.
+	 */
+	NPUEP_LOCK(sc);
+	sc->running = 1;
+	callout_reset(&sc->heartbeat, hz / NPUEP_HEARTBEAT_HZ, npuep_heartbeat, sc);
+	NPUEP_UNLOCK(sc);
+
+	/*
 	 * The management interface, once the handshake is done and not before: it publishes host
 	 * memory addresses to the coprocessor, and doing that before the control facility agrees
 	 * we exist is the ordering that caused a panic earlier in this project.
@@ -1532,12 +1694,6 @@ npuep_attach(device_t dev)
 	} else {
 		device_printf(dev, "no mvmgmt facility in the barmap\n");
 	}
-
-	NPUEP_LOCK(sc);
-	sc->running = 1;
-	callout_reset(&sc->heartbeat, hz / NPUEP_HEARTBEAT_HZ, npuep_heartbeat,
-	    sc);
-	NPUEP_UNLOCK(sc);
 
 	return (0);
 

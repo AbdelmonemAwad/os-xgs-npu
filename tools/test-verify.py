@@ -38,7 +38,7 @@ Updates named (issue 1229).
 
     python3 tools/test-verify.py
 
-Regression tests for: #959, #1328, #1329, #1330, #1331
+Regression tests for: #959, #1328, #1329, #1330, #1331, #1447
 """
 import hashlib
 import json
@@ -89,6 +89,7 @@ STUBS = {
                '[ "$1" = -n ] || exit 1; v=""; case "$2" in dev.octep.0.*|dev.npuep.0.*) case "${2#dev.*.0.}" in '
                'heartbeat.state) v="${FAKE_HB_STATE}" ;; heartbeat.deaths) v="${FAKE_HB_DEATHS}" ;; '
                'heartbeat.dead_ms) v="${FAKE_HB_DEAD_MS}" ;; heartbeat.since_answer_ms) v="${FAKE_HB_SINCE}" ;; '
+               'heartbeat.on) v="${FAKE_HB_ON}" ;; rpc.sfos) v="${FAKE_SFOS}" ;; '
                'gone) v="${FAKE_GONE}" ;; gone_at) v="${FAKE_GONE_AT}" ;; esac ;; esac; '
                '[ -n "$v" ] && { echo "$v"; exit 0; }; exit 1'),
     # OPNsense's configuration as config.inc gives it (amdtemp unless the case says otherwise), and
@@ -268,6 +269,40 @@ with tempfile.TemporaryDirectory() as tmp:
     check('the fast path late: worth a look, not a failure',
           ("note  the coprocessor's fast path is late answering its heartbeat - no answer for 17 s" in out, rc),
           (True, 0))
+
+    # The OCTEON TX family's vendor version 21: its fast path has no answer to the heartbeat, and since
+    # 0.2.0-alpha.4.1 octep does not ask it - the state off, heartbeat.on still 1 (#1364). Said for what it
+    # is and not counted; until 2026-12-23 a note called it switched off, on every run there (#819).
+    V21 = dict(HB, FAKE_HB_STATE='off', FAKE_HB_ON='1', FAKE_SFOS='21', FAKE_HB_SINCE='0')
+    NOT_ASKED = ('  info  the heartbeat is not asked: the fast path of vendor version 21 has no answer to it, so '
+                 'this cannot tell whether the fast path answers')
+    SWITCHED_OFF = ('  note  the heartbeat is switched off (dev.octep.0.heartbeat.on), so this cannot tell whether '
+                    'the fast path answers')
+    _, alive = run(tmp, **dict(V21, FAKE_HB_STATE='alive', FAKE_HB_SINCE='1200'))
+    rc, out = run(tmp, **V21)
+    check('vendor version 21, the heartbeat not asked: said so, not called switched off',
+          (NOT_ASKED in out, SWITCHED_OFF in out), (True, False))
+    check('... not counted as worth a look - as many as with the fast path answering - and the chain intact',
+          (summary(out), summary(out)[2] - summary(alive)[2], rc, out.rstrip().endswith('The chain is intact.')),
+          (counted(out), 0, 0, True))
+    rc, out = run(tmp, **dict(V21, FAKE_GONE='1', FAKE_GONE_AT='640'))
+    check('vendor version 21, the coprocessor taken as gone: still a failure of the chain',
+          ("FAIL  the driver has taken the coprocessor as gone 640 s after the host's boot (dev.octep.0.gone)" in out,
+           rc, PORTS_FAIL in out, NOT_ASKED in out), (True, 1, True, False))
+    rc, out = run(tmp, **dict(V21, FAKE_HB_ON='0'))
+    check('vendor version 21, the heartbeat switched off by hand: worth a look, as before',
+          (SWITCHED_OFF in out, NOT_ASKED in out, rc), (True, False, 0))
+    for sfos in ('22', '23'):
+        rc, out = run(tmp, **dict(V21, FAKE_SFOS=sfos))
+        check('vendor version %s, the heartbeat off: worth a look, as before' % sfos,
+              (SWITCHED_OFF in out, NOT_ASKED in out, rc), (True, False, 0))
+        rc, out = run(tmp, **dict(V21, FAKE_SFOS=sfos, FAKE_HB_STATE='alive', FAKE_HB_SINCE='1200'))
+        check('vendor version %s, the fast path answering: as before' % sfos,
+              ("ok    the coprocessor's fast path answers its heartbeat" in out, rc), (True, 0))
+    rc, out = run(tmp, FAKE_ARMADA='1', **V21)
+    check('the ARMADA family, its heartbeat off: worth a look, as before - its fast path is asked on vendor '
+          'version 21 too', ('note  the heartbeat is switched off (dev.npuep.0.heartbeat.on)' in out,
+                             'not asked' in out), (True, False))
 
     rc, out = run(tmp)
     check('no heartbeat node (an older driver): worth a look, not a failure',

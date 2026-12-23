@@ -1029,8 +1029,8 @@ if on_this_machine "the driver built against the appliance's kernel and put in /
     # 1 where a first run of the follower that cannot get the kernel's sources is followed by one that
     # fetches them - build_fetching where no module is installed, build_refetching where the one for the
     # running kernel is kept - and 0 where none follows. Given to that first run as SOURCES_FOLLOW, so
-    # that what it says of the sources is a notice in the system log and not an error the problem
-    # reporter files: the second run says why as an error if it fails too (#1417).
+    # that what it says of the sources is a notice in the system log, not an error the reporter files;
+    # a second run that fails says why as errors (#1417), as notices where it keeps the module (#628).
     sources_follow() {
         if [ "${NOFETCH:-0}" != 1 ] && { [ ! -f "/boot/modules/$1.ko" ] ||
             [ "$(cat "/boot/modules/$1.ko.kernel" 2>/dev/null)" = "$(uname -v)" ]; }; then

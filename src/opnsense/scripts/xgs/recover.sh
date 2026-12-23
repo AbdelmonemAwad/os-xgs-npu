@@ -272,13 +272,26 @@ if [ "${FAMILY}" = armada ]; then
 		kldunload "${loaded}" || { say "the driver did not unload (the kernel's log says why); not taken up in place"; exit 1; }
 	fi
 	kldload "${ko}" || { say "the driver did not load"; exit 1; }
-	# the attach itself waits up to 120 s for the coprocessor's facility table
+	# kldload returns once the attach is done, and the attach makes the ports: it waits up to 120 s for
+	# the coprocessor's facility table, and for the GIU's DEV_READY 30 s and past them, while the
+	# coprocessor is still coming up, to the end of the driver's bring-up window, six minutes from its
+	# attach (dev.npuep.0.boot_wait, #1432). With no datapath from it (no dev.npuep.0.giu) no port
+	# comes after, and nothing is waited for.
 	i=0
 	while [ "${i}" -lt 150 ] && ! ifconfig npup1 > /dev/null 2>&1; do
+		sysctl -n dev.npuep.0.giu.ready_ms > /dev/null 2>&1 || break
 		i=$((i + 1))
 		sleep 1
 	done
-	ifconfig npup1 > /dev/null 2>&1 || { say "the ports did not come back in 150 s"; exit 1; }
+	if ! ifconfig npup1 > /dev/null 2>&1; then
+		if sysctl -n dev.npuep.0.giu.ready_ms > /dev/null 2>&1; then
+			say "the ports did not come back in 150 s"
+		else
+			say "the ports did not come back: the driver's datapath did not come up in its attach (the kernel's log says why)"
+		fi
+		exit 1
+	fi
+	say "the ports are back after $(since) s"
 	[ -x "${HOOK}" ] && "${HOOK}" settings > /dev/null 2>&1
 	configctl interface bridge configure > /dev/null 2>&1 || true
 else

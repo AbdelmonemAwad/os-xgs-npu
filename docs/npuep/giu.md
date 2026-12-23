@@ -416,6 +416,27 @@ on an owner's XGS 136 it ran out with the bit already set in the status it then 
 that never answers costs the attach the limit, and npuep goes on without the GIU, as it did.
 `DEV_MGMT_READY` is waited for four seconds.
 
+Past the limit the wait goes on inside the driver's bring-up window - six minutes from its attach
+unless `hw.npuep.boot_wait` at the loader says otherwise, 60 to 600 seconds, and
+`dev.npuep.0.boot_wait` is the one in use - while the coprocessor shows that it is still coming up:
+its endpoint answering config space, its control facility carrying its cookie and `TRGT_INIT`. It is
+looked at once a second; one that does not answer config space ends the wait at once, and one that
+shows nothing at two looks in a row ends it there (#1432). The first second past the limit says
+`giu: no DEV_READY in 30 s, but the coprocessor is still coming up (handshake 0x...) - waiting up to
+N s in all`, and a bit that comes then `giu: DEV_READY came after ... s, past its own 30, while the
+coprocessor was still coming up`; neither is taken for a failure. A status of all ones - the
+window not decoding yet - is looked at again the same way, once a second, where it ended the wait
+at once before: `giu: endpoint not decoding` is now said only when the coprocessor does not show
+that it is coming up, or when the window has closed. An owner's XGS 136 on vendor version 22 ran
+out of the thirty seconds at every boot, the status `0x00000000`, its coprocessor's software not
+started yet (#1434). The wait stays in the attach, so the ports exist once `kldload` returns, and
+OPNsense configures them as at any boot. A coprocessor that is on time takes the same path, and a
+second no longer; the inspector's functions' waits have no window. `hw.npuep.giu.ready_test` at the
+loader is the instrument for this wait, as `hw.npuep.rpc_claim_test` is for the command channel's:
+`DEV_READY` taken as not there for that many seconds of the attach's wait, whatever the status says,
+and never past the window. The lab's XGS 136 says `DEV_READY` in under ten seconds, under the
+shortest `ready_wait` there is, so no `ready_wait` it can be given runs the wait past the limit there.
+
 ## Writing a port against this: what not to copy
 
 Four independent readings of `giu_nic.c`, `giu_nic_mgmt.c` and `giu_custom_mgmt.c` produced

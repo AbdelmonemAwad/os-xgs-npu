@@ -608,6 +608,34 @@ class ReporterTest(unittest.TestCase):
                                                      '30.004 s (status 0x00000000)'), 'a')
         self.assertEqual(self.collect()['found'], 1)
 
+    def test_a_late_coprocessor_waited_for_is_said_not_reported(self):
+        # #1432: within the bring-up window npuep waits past its limits while the coprocessor is still
+        # coming up, and says so; the end of the window, or a coprocessor that is not coming up, is the
+        # timeout it always was.
+        self.write(self.log, self.line(11, 'fanctl', 'restore failed before install'), 'a')
+        self.assertEqual(self.collect()['found'], 0)
+        self.write(self.log, ''.join(self.line(13, 'kernel', '[%d] npuep0: %s' % (n, said)) for n, said in (
+            (7, "handshake 0x00000001: the coprocessor has set its side up again since this host's handshake - "
+                'HOST_INIT given again, as at attach (#1432)'),
+            (7, "the control facility's cookie reads 0x00000000 (handshake 0x00000001) - nothing is written to "
+                'it until it is back'),
+            (36, 'giu: no DEV_READY in 30 s, but the coprocessor is still coming up (handshake 0x0000000b) - '
+                 'waiting up to 360 s in all (hw.npuep.boot_wait)'),
+            (36, 'giu: the window reads all ones after 30.000 s, but the coprocessor is still coming up '
+                 '(handshake 0x0000000b) - looking again, up to 360 s in all (hw.npuep.boot_wait)'),
+            (293, 'giu: DEV_READY came after 287.000 s, past its own 30, while the coprocessor was still coming '
+                  'up (#1432)'),
+            (293, 'nwa: no network agent in 60 seconds, but the coprocessor is still coming up (handshake '
+                  '0x0000000b) - looking for it up to 140 seconds in all (hw.npuep.boot_wait)'),
+            (293, "rpc: nothing has claimed this window yet (state 0x00000000) - waiting up to 120 seconds for "
+                  "the coprocessor's software"),
+            (413, 'rpc: the channel is not open after 120 seconds, but the coprocessor is still coming up '
+                  '(handshake 0x0000000b) - waiting up to 125 seconds in all (hw.npuep.boot_wait)'))), 'a')
+        self.assertEqual(self.collect()['found'], 0)
+        self.write(self.log, self.line(13, 'kernel', '[366] npuep0: giu: timed out waiting for DEV_READY after '
+                                                     '360.000 s (status 0x00000000)'), 'a')
+        self.assertEqual(self.collect()['found'], 1)
+
     def test_first_pass_reads_no_history_then_new_lines_are_found(self):
         self.write(self.log, self.line(11, 'fanctl', 'restore failed before install'), 'a')
         self.assertEqual(self.collect()['found'], 0)

@@ -149,7 +149,8 @@ log() {
 }
 # What warn() says goes to the system log as an error, which the problem reporter files as a problem of
 # the plugin; a notice where the installer runs this follower again, fetching the sources, should this
-# run not get them (SOURCES_FOLLOW=1, below).
+# run not get them (SOURCES_FOLLOW=1, below), and where the sources cannot be had for a rebuild of a
+# module already built for the kernel to follow, which is kept (kept_in_place, below).
 WARNPRI=daemon.err
 warn() {
 	echo "$*" >&2
@@ -376,6 +377,13 @@ unpin_old_kernel() {
 # could not build one - there is nothing to refuse and nothing to fall back with: until 2026-11-05 such
 # a run said "the next boot will refuse the module", and an XGS 2300's report carried that line from its
 # installer's first try, which the second - fetching the sources - followed with a module (#818).
+#
+# kept_in_place: true where a module is installed and already stamped for the kernel to follow, with no
+# kernel staged - a rebuild (FORCE=1, as an update asks) of the module the next boot loads. What such a
+# rebuild cannot make leaves that module and its stamp as they were (no_fallback, below).
+kept_in_place() {
+	[ -z "${STAGED}" ] && [ -f "${MODULE}" ] && [ -n "${STAMP}" ] && [ "${STAMP}" = "${TARGET}" ]
+}
 no_fallback() {
 	if [ ! -f "${MODULE}" ]; then
 		warn "no ${MODULE} is installed, so the next boot brings no front ports up"
@@ -389,7 +397,7 @@ no_fallback() {
 	# kernel sources and NOFETCH=1, armed the next boot for kernel.old with the .prev kept for it - one
 	# kernel and one driver behind. An orderly reboot let it go again (the stop hook's PINONLY run finds
 	# the module built for /boot/kernel); a boot without that run - a power cut, a panic - took it.
-	if [ -z "${STAGED}" ] && [ -n "${STAMP}" ] && [ "${STAMP}" = "${TARGET}" ]; then
+	if kept_in_place; then
 		warn "the module in place is built for this kernel already: it is kept, and the next boot loads it as the last one did"
 		return 0
 	fi
@@ -1234,9 +1242,18 @@ else
 		# SOURCES_FOLLOW=1 is the installer's word that it runs this follower again, fetching the
 		# sources, when this run cannot get them (install.sh, build_fetching and build_refetching): what
 		# this run says of it goes to the system log as notices, and a second run that fails says why as
-		# errors. Until 2026-12-22 this run's lines were errors there as well, and the problem reporter
-		# would have filed them as a problem after the second run had built the module (#1417).
+		# errors, but for a module kept (below). Until 2026-12-22 this run's lines were errors there too,
+		# and the problem reporter would have filed them after the second run had built the module (#1417).
 		[ "${SOURCES_FOLLOW:-0}" = 1 ] && WARNPRI=daemon.notice
+		# And notices where the module in place is built for the kernel to follow already: the module and
+		# its stamp are left as they were, and the next boot loads it as the last one did (no_fallback).
+		# The installer says in its own output that the driver was not rebuilt, and an update from XGS:
+		# Updates that ends so is reported as that update's failure, with the end of the installer's build
+		# log (reporter.py, from_update). Until 2026-12-23 this run's lines were errors, and on an XGS
+		# 107Wr1 whose module was kept they were filed as a problem of the plugin, seen seven times in a
+		# day (#628); build_refetching's second run is one such. A module built for another kernel, which
+		# the next boot refuses, is said as an error as before.
+		kept_in_place && WARNPRI=daemon.notice
 		warn "could not get kernel sources for ${TARGET}"
 		echo "${FETCHLOG}" | /usr/bin/tail -8 | while read -r l; do warn "  ${l}"; done
 		# Why, in words XGS: Updates can show beside the driver's line: issue 881's appliance said only

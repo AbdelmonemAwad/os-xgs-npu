@@ -217,7 +217,7 @@ number - set by `CONN_MODIFY_FP`, whose handler is present. It is the hook for p
 fast path takes the words and holds them, read back exactly, but two connections sharing a congested
 port kept their shares with the bit on one; what it would decide is not reachable with this firmware
 ([measured](../measurements/port-qos-2026-10-24.md)). The instrument is octep's alone, `dp.conn_qos`
-(`contrib/octep/octep_dp.c:10242`); npuep has the words' layout (`contrib/npuep/npuep.h:290-292`)
+(`contrib/octep/octep_dp.c:10242`); npuep has the words' layout (`contrib/npuep/npuep.h:299-301`)
 and nothing that writes them.
 
 ### The QoS commands
@@ -333,7 +333,7 @@ refused every association - its `SA_ADD` is 200 bytes (#759, fixed in #760) - an
 ([measured](../measurements/ipsec-step-2026-10-25.md)). They are sent by hand only, as they were for
 that measurement: octep's RPC probe builds all three as `rpc.cmd` 33 to 35, behind `rpc.allow_write`
 (`contrib/octep/octep_rpc.c:996-1019`, from `SA_REPLAY_UPDATE` on), and npuep's `rpc_channel.command`
-sends any command by its number (`contrib/npuep/npurpc.c:1777`).
+sends any command by its number (`contrib/npuep/npurpc.c:1812`).
 
 ### Ciphers nobody has tried
 

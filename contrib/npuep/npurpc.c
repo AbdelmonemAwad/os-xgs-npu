@@ -153,6 +153,13 @@ TUNABLE_INT("hw.npuep.rpc_platform_test", &npurpc_platform_test);
  * seconds after attach on these boards; the same two minutes as the facility table's wait.
  */
 #define	NPURPC_CLAIM_WAIT	120
+/*
+ * And past the two minutes, for both the claim and the open, up to what was left of the driver's
+ * bring-up window at this attach, while the coprocessor shows it is still coming up (#1432,
+ * NPUEP_BOOT_WAIT in npuep.c): on an owner's XGS 136 on vendor version 22 nothing had claimed the
+ * window at the 120 seconds of every boot, the coprocessor's software not started yet. Each second
+ * past them asks npuep_coming_up (npurpc_wait_more), and one that is not coming up ends the wait.
+ */
 
 /*
  * An instrument for that wait: the window taken as unclaimed for this many seconds after attach,
@@ -212,6 +219,8 @@ struct npurpc_softc {
 	int			 sfos;		/* 21, 22, 23: whose software the coprocessor runs; 0 unknown */
 	time_t			 attached_at;	/* time_uptime at attach: the open's deadline counts from it */
 	int			 open_tries;	/* attempts to open the channel (issue 736) */
+	int			 claim_wait;	/* NPURPC_CLAIM_WAIT, or more in the bring-up window (#1432) */
+	int			 said_more;	/* the wait past NPURPC_CLAIM_WAIT said */
 	int			 dbell_dropped;	/* configuration doorbells skipped, hw.npuep.rpc_dbell_drop */
 
 	/*
@@ -1385,6 +1394,32 @@ npurpc_platform_learn(struct npurpc_softc *sc)
 	npuflow_board(sc->plat_conn, sc->plat_nhop);
 }
 
+/*
+ * Whether the claim or the open is waited for again, `waited` seconds after attach (#1432): within
+ * NPURPC_CLAIM_WAIT always, past it up to claim_wait while the coprocessor shows it is still coming up.
+ */
+static int
+npurpc_wait_more(struct npurpc_softc *sc, int waited)
+{
+	char why[96];
+
+	if (waited < NPURPC_CLAIM_WAIT)
+		return (1);
+	if (waited >= sc->claim_wait)
+		return (0);
+	if (npuep_coming_up(sc->fac.dev, why, sizeof(why)) != 1) {
+		device_printf(sc->fac.dev, "rpc: the coprocessor is not coming up: %s\n", why);
+		return (0);
+	}
+	if (!sc->said_more) {
+		device_printf(sc->fac.dev, "rpc: the channel is not open after %d seconds, but the "
+		    "coprocessor is still coming up (%s) - waiting up to %d seconds in all "
+		    "(hw.npuep.boot_wait)\n", waited, why, sc->claim_wait);
+		sc->said_more = 1;
+	}
+	return (1);
+}
+
 static void
 npurpc_task(void *arg, int pending)
 {
@@ -1411,7 +1446,7 @@ npurpc_task(void *arg, int pending)
 		sc->claim_tries++;
 		if (!sc->claimed && ((cfg >> 24) == 0 || sc->claim_tries < npurpc_claim_test)) {
 			stop = sc->stop;
-			if (sc->claim_tries >= NPURPC_CLAIM_WAIT) {
+			if (!npurpc_wait_more(sc, sc->claim_tries)) {
 				device_printf(sc->fac.dev, "rpc: nothing claimed this window in %d "
 				    "seconds (state %#010x) - leaving it alone\n", sc->claim_tries,
 				    cfg);
@@ -1442,7 +1477,7 @@ npurpc_task(void *arg, int pending)
 		sc->open_tries++;
 		if (npurpc_open(sc, sc->open_tries == 1) != 0) {
 			stop = sc->stop;
-			if (time_uptime - sc->attached_at >= NPURPC_CLAIM_WAIT) {
+			if (!npurpc_wait_more(sc, (int)(time_uptime - sc->attached_at))) {
 				npurpc_why_get(miss, sizeof(miss));	/* the last attempt's reason */
 				snprintf(why, sizeof(why), "%s - in %d attempts over %jd s", miss,
 				    sc->open_tries, (intmax_t)(time_uptime - sc->attached_at));
@@ -1810,7 +1845,7 @@ int
 npurpc_attach(struct npuep_facility *fac)
 {
 	struct npurpc_softc *sc;
-	char why[NPURPC_WHY_LEN];
+	char why[NPURPC_WHY_LEN], more[64];
 	uint32_t cfg;
 	int err;
 
@@ -1853,12 +1888,16 @@ npurpc_attach(struct npuep_facility *fac)
 	 * front port carried a frame for the whole boot. So the programming thread waits for the
 	 * claim, a second at a time, and opens the channel when it comes.
 	 */
+	sc->claim_wait = imax(NPURPC_CLAIM_WAIT, npuep_boot_left(fac->dev));	/* #1432 */
+	more[0] = '\0';
+	if (sc->claim_wait > NPURPC_CLAIM_WAIT)
+		snprintf(more, sizeof(more), ", up to %d while it is still coming up", sc->claim_wait);
 	cfg = rpc_rd(sc, RPC_ST_CFG_REVISION);
 	if ((cfg >> 24) == 0 || npurpc_claim_test > 0) {
 		device_printf(fac->dev, "rpc: nothing has claimed this window yet (state %#010x%s) - "
-		    "waiting up to %d seconds for the coprocessor's software\n", cfg,
+		    "waiting up to %d seconds for the coprocessor's software%s\n", cfg,
 		    npurpc_claim_test > 0 ? ", taken as unclaimed: hw.npuep.rpc_claim_test" : "",
-		    NPURPC_CLAIM_WAIT);
+		    NPURPC_CLAIM_WAIT, more);
 		npurpc_why_set("not yet - nothing on the coprocessor has claimed the channel's "
 		    "window; waiting for it");
 		sc->claim_waited = 1;

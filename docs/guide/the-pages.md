@@ -289,7 +289,16 @@ every five seconds that it still answers. **When the fast path stops**, on the H
 the appliance does about it. To be told as well - by email, or however Monit is set to alert - use
 OPNsense's own Monit with the plugin's script `/usr/local/opnsense/scripts/xgs/fastpath-monit.sh`. The
 script only reads; it prints one line, such as `fast path heartbeat alive (octep), last answer 912 ms ago`,
-and exits 0 while the fast path answers, 1 when it does not. It works on both families.
+and exits 0 while the fast path answers, 1 when it does not. It works on both families, except on an
+OCTEON TX coprocessor of vendor version 21: that fast path has no answer to the heartbeat, so since
+0.2.0-alpha.4.1 the driver does not ask it, and a stop of that fast path is not seen this way
+([the heartbeat's measurement](../measurements/heartbeat-2026-10-22.md)). There, once the driver has
+read the vendor version from the coprocessor, the script says
+`fast path heartbeat not asked (octep): vendor version 21 has no answer to it; a stop of this fast path is not seen this way`
+and exits 0, so Monit sends no alert for it; it still exits 1 once the driver has taken the coprocessor
+as gone. XGS: Overview shows that heartbeat as not asked, and its Coprocessor tab the vendor version
+the driver found, as **Detected generation**. The ARMADA family is asked on vendor version 21 too, the
+XGS 136 among it: there the answer is the beat taken off the host's queue.
 
 1. **Services: Monit: Settings**, **General Settings**: tick **Enable Monit**, and on **Alert Settings**
    add where alerts go (your mail address), if that is not done yet. Apply.

@@ -27,6 +27,17 @@
 # its network agent a further ten seconds after that. So this waits, and reports how long it took -
 # a number worth watching, because it is the one that decides whether this hook is worth its delay.
 #
+# THE WAIT IS THE DRIVER'S OWN (#1432). kldload returns only once the attach is done, and the
+# attach makes the ports in it: it waits for the coprocessor's facility table, and then for the
+# GIU's DEV_READY - thirty seconds, and past them while the coprocessor shows it is still coming up,
+# up to the driver's bring-up window, six minutes from its attach unless hw.npuep.boot_wait says
+# otherwise (contrib/npuep/npuep.c, NPUEP_BOOT_WAIT). So a coprocessor that comes up late holds the
+# boot here until its ports exist, and OPNsense configures them as at any boot; one that is on time
+# is not held a second longer. An owner's XGS 136 on vendor version 22 had none of its ports at any
+# boot with the thirty seconds alone, and the 45 seconds this hook then waited for npup1 could
+# not help: nothing makes the ports after the attach. Once kldload has returned without the driver's
+# datapath (no dev.npuep.0.giu), this says so and goes on at once.
+#
 # It gives up rather than hanging. A firewall that boots late is better than one that boots without
 # its ports, and a firewall that does not boot at all is worse than both. Every failure here logs
 # and exits 0: no module, unfamiliar hardware, a coprocessor that never answers.
@@ -60,10 +71,12 @@ log() { /usr/bin/logger -t npuep -p daemon.notice "$1"; echo "npuep: $1"; }
 # starts with no exclusion and the flow maker off, and it runs "07-npuep settings" once the ports
 # are back (measured 2026-10-20: after a reload without it the flow maker stayed off, whatever the
 # settings page said, and an IPsec soak started on it would have measured another machine).
-# scripts/xgs/recover.sh runs it too, after taking the coprocessor up again in place. Its one
-# argument is how many seconds the gate waits for the rpc channel (below).
+# scripts/xgs/recover.sh runs it too, after taking the coprocessor up again in place. Its first
+# argument is how many seconds the gate waits for the rpc channel (below), and its second how many it
+# may wait in all while the driver itself still waits for the channel (#1432); none, the first.
 after_ports() {
     GATE_WAIT=${1:-20}
+    GATE_MOST=${2:-${GATE_WAIT}}
     #
     # The management link over PCIe establishes only when this end is up: the driver
     # publishes its rings on `up` and the coprocessor answers LINK_ESTABLISHED (issue
@@ -81,14 +94,22 @@ after_ports() {
     # word at every boot, and scripts/xgs/offload.sh is the one thing that writes it - on
     # this family by hand on the rpc channel, which opens some seconds after the ports, so
     # it is waited for, GATE_WAIT seconds: briefly at boot, longer after a reset under the
-    # running host (both below). Never fatal: the ports do not depend on it, and the
-    # script's own report says what happened.
+    # running host (both below). Past GATE_WAIT, up to GATE_MOST, only while the driver says it
+    # still waits for the channel itself - its interface table's word "not yet"
+    # (dev.npuep.0.iftable), which it gives up within its own bring-up window (#1432). Never
+    # fatal: the ports do not depend on it, and the script's own report says what happened.
     #
     j=0
-    while [ ${j} -lt "${GATE_WAIT}" ]; do
+    while [ ${j} -lt "${GATE_MOST}" ]; do
         case "$(/sbin/sysctl -n dev.npuep.0.rpc_channel.state 2>/dev/null | head -1)" in
         open*) break ;;
         esac
+        if [ ${j} -ge "${GATE_WAIT}" ]; then
+            case "$(/sbin/sysctl -n dev.npuep.0.iftable 2>/dev/null)" in
+            "not yet"*) ;;
+            *) break ;;
+            esac
+        fi
         j=$((j + 1))
         sleep 1
     done
@@ -164,19 +185,26 @@ after_ports() {
 
 # After a reset under the running host - a reload, a recovery in place - the gate waits for the rpc
 # channel as long as the driver does: 120 seconds from its attach (NPURPC_CLAIM_WAIT in
-# contrib/npuep/npurpc.c), after which it leaves the channel closed for that load. The attach is
-# over before the ports are seen, so 120 seconds from here end after the driver's, and no start
-# hook comes after to write the gate again, as 07-npuep-gate does at boot. Until 2026-11-06 this
-# was the boot's twenty seconds, and a channel later than that left the coprocessor with offloading
-# off, the setting on, until the next boot or an Apply on the settings page. The channel has come
-# eight seconds after the ports at boot, with the inspection function brought up
+# contrib/npuep/npurpc.c), after which it leaves the channel closed for that load - and past them,
+# within its bring-up window, while the coprocessor is still coming up (#1432): so here past the
+# 120 seconds while the driver says it still waits, for at most its window (dev.npuep.0.boot_wait).
+# The attach is over before the ports are seen, so 120 seconds from here end after the driver's,
+# and no start hook comes after to write the gate again, as 07-npuep-gate does at boot. Until
+# 2026-11-06 this was the boot's twenty seconds, and a channel later than that left the coprocessor
+# with offloading off, the setting on, until the next boot or an Apply on the settings page. The
+# channel has come eight seconds after the ports at boot, with the inspection function brought up
 # (docs/measurements/channel-claim-wait-2026-10-24.md), and later than twenty once (issue 406).
 if [ "${1:-}" = settings ]; then
     if ! /sbin/ifconfig "${FIRST_IF}" >/dev/null 2>&1; then
         log "settings: ${FIRST_IF} is not there, nothing applied"
         exit 0
     fi
-    after_ports 120
+    MOST=$(/sbin/sysctl -n dev.npuep.0.boot_wait 2>/dev/null)
+    case "${MOST}" in
+    ''|*[!0-9]*) MOST=120 ;;
+    esac
+    [ "${MOST}" -ge 120 ] || MOST=120
+    after_ports 120 "${MOST}"
     exit 0
 fi
 
@@ -303,6 +331,11 @@ while [ ${i} -lt "${WAIT}" ]; do
         # Twenty seconds for the gate's channel: this hook holds up the interfaces' configuration,
         # and the start hook 07-npuep-gate writes the gate again once syslogd runs, waiting longer.
         after_ports 20
+        exit 0
+    fi
+    # No datapath in the attach, which is over: no port comes after it (#1432, above).
+    if ! /sbin/sysctl -n dev.npuep.0.giu.ready_ms >/dev/null 2>&1; then
+        log "the driver's datapath did not come up in its attach - the front ports will not be available this boot; carrying on so the firewall still boots - see the npuep messages in dmesg for why"
         exit 0
     fi
     i=$((i + 1))

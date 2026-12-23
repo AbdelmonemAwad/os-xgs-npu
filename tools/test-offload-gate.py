@@ -21,6 +21,13 @@ coprocessor forgets the gate at each of its boots, and until then:
   - the word offload.sh kept from before the reset still read as this boot's to status.py: the page
     said the gate was on while the coprocessor had it off.
 
+And with a coprocessor that comes up late (#1432, #1434): the driver goes on waiting for its channel past
+its 120 seconds, within its bring-up window, while the coprocessor shows it is still coming up, so the
+gate's waits - the boot hook's after a reset and the start hook's, start/07-npuep-gate - go on past
+theirs while its interface table says "not yet", for its window at most, and end at their own once it
+has given up. And once kldload has returned with no datapath, the boot hook does not wait for ports no
+one will make.
+
 Each script runs as a copy whose paths point at stand-ins - the driver's sysctls, ifconfig, pciconf,
 the loader, the reset bridge - under /bin/sh, so on Linux. sleep is a stand-in that does not sleep,
 so a second of the scripts' is one read of the channel here. What the page would show is status.py's
@@ -28,7 +35,7 @@ own reader's answer. Nothing here comes from an appliance.
 
     python3 tools/test-offload-gate.py
 
-Regression tests for: #1231
+Regression tests for: #1231, #1450
 """
 import importlib.util
 import os
@@ -44,6 +51,7 @@ EARLY = os.path.join(ROOT, 'src', 'etc', 'rc.syshook.d', 'early', '07-npuep')
 OFFLOAD = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'xgs', 'offload.sh')
 RECOVER = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'xgs', 'recover.sh')
 RELOAD = os.path.join(ROOT, 'contrib', 'npuep', 'reload.sh')
+START_GATE = os.path.join(ROOT, 'src', 'etc', 'rc.syshook.d', 'start', '07-npuep-gate')
 STATUS = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'xgs', 'status.py')
 POSIX = os.path.exists('/bin/sh') and sys.platform != 'win32'
 BEFORE = '0123456789abcdef'	# the token of the coprocessor's boot before the reset
@@ -89,7 +97,8 @@ if [ "$1" = -n ]; then
 	dev.npuep.0.nwa.macs_from_agent) echo 14 ;;
 	dev.npuep.0.gone) echo 1 ;;
 	dev.npuep.0.heartbeat.state) echo alive ;;
-	dev.npuep.0.ipsec.interposed|dev.npuep.0.ipsec.accepted_encrypt)
+	dev.npuep.0.ipsec.interposed|dev.npuep.0.ipsec.accepted_encrypt|dev.npuep.0.iftable|\
+	dev.npuep.0.boot_wait|dev.npuep.0.giu.ready_ms)
 		f="$D/${2##*.}"; [ -f "$f" ] || exit 1; cat "$f" ;;
 	*) exit 1 ;;
 	esac
@@ -104,8 +113,8 @@ for a; do
 done
 exit 0''' % d)
         self.script(os.path.join(self.bin, 'ifconfig'),
-                    "case $1 in\nnpup1|mvmgmt0) exit 0 ;;\n-l) echo 'npup1 npup2 mvmgmt0' ;;\n-g) ;;\n"
-                    "*) exit 1 ;;\nesac")
+                    "case $1 in\nnpup1) [ ! -f \"%s\" ] ;;\nmvmgmt0) exit 0 ;;\n-l) echo 'npup1 npup2 mvmgmt0' ;;\n"
+                    "-g) ;;\n*) exit 1 ;;\nesac" % os.path.join(d, 'no-ports'))
         self.script(os.path.join(self.bin, 'pciconf'),
                     "case $1 in\n-l) printf 'npuep0@pci0:1:0:0:\\tclass=0x020000 card=0x00000000 "
                     "chip=0x708011ab rev=0x00 hdr=0x00\\n' ;;\n-r) cat \"%s\" ;;\nesac"
@@ -240,16 +249,125 @@ class GateWait(Appliance):
         self.assertEqual(self.gate('settings'), ['offload gate after 120s: {"applied":false}'])
         self.assertEqual(self.read('polls'), '120')
 
-    def test_at_boot_the_wait_stays_twenty_seconds(self):
-        """The boot hook holds up the interfaces' configuration, and the start hook writes the gate again."""
+    def boot(self):
+        """The boot hook at boot, the module loaded by it; the gate's lines it logged."""
         module = os.path.join(self.dir, 'npuep.ko')
         self.write('npuep.ko', '')
         self.write('npuep.ko.kernel', 'FreeBSD 15.0 a made-up kernel')
+        return self.gate(MODULE=module, KLDSTAT=os.path.join(self.bin, 'kldstat-none'),
+                         KLDLOAD=os.path.join(self.bin, 'kldload'))
+
+    def test_at_boot_the_wait_stays_twenty_seconds(self):
+        """The boot hook holds up the interfaces' configuration, and the start hook writes the gate again."""
         self.channel_opens_after(NEVER)
-        self.assertEqual(self.gate(MODULE=module, KLDSTAT=os.path.join(self.bin, 'kldstat-none'),
-                                   KLDLOAD=os.path.join(self.bin, 'kldload')),
-                         ['offload gate after 20s: {"applied":false}'])
+        self.assertEqual(self.boot(), ['offload gate after 20s: {"applied":false}'])
         self.assertEqual(self.read('polls'), '20')
+
+    # #1432: a coprocessor that comes up late.
+    STILL = 'not yet - nothing on the coprocessor has claimed the channel\'s window yet'
+    GAVE_UP = 'the channel was not opened: nothing on the coprocessor claimed its window in 120 s (state 0x00000000)'
+
+    def test_after_a_reset_a_channel_the_driver_still_waits_for_is_waited_for(self):
+        """Until #1432 the gate was written after 120 seconds, while the driver still waited for its channel."""
+        self.write('boot_wait', '360')
+        self.write('iftable', self.STILL)
+        self.channel_opens_after(200)
+        self.assertEqual(self.gate('settings'), ['offload gate after 200s: {"applied":true}'])
+
+    def test_after_a_reset_no_longer_than_the_drivers_window(self):
+        self.write('boot_wait', '360')
+        self.write('iftable', self.STILL)
+        self.channel_opens_after(NEVER)
+        self.assertEqual(self.gate('settings'), ['offload gate after 360s: {"applied":false}'])
+        self.assertEqual(self.read('polls'), '360')
+
+    def test_after_a_reset_a_driver_that_gave_up_ends_it_at_120_seconds(self):
+        self.write('boot_wait', '360')
+        self.write('iftable', self.GAVE_UP)
+        self.channel_opens_after(NEVER)
+        self.assertEqual(self.gate('settings'), ['offload gate after 120s: {"applied":false}'])
+
+    def test_after_a_reset_a_window_below_120_seconds_is_120(self):
+        self.write('boot_wait', '60')
+        self.write('iftable', self.STILL)
+        self.channel_opens_after(NEVER)
+        self.assertEqual(self.gate('settings'), ['offload gate after 120s: {"applied":false}'])
+
+    def test_at_boot_a_driver_without_its_datapath_is_not_waited_for(self):
+        """kldload returns once the attach is done: no datapath then, no port later. Until #1432 the hook
+        waited 45 seconds for npup1 all the same."""
+        self.write('no-ports', '')
+        self.script(os.path.join(self.bin, 'sleep'), 'echo 1 >> "%s"' % os.path.join(self.dir, 'slept'))
+        self.assertEqual(self.boot(), [])
+        logged = self.lines('logged')
+        self.assertIn("the driver's datapath did not come up in its attach - the front ports will not be "
+                      "available this boot; carrying on so the firewall still boots - see the npuep messages "
+                      "in dmesg for why", logged)
+        self.assertFalse([line for line in logged if 'never appeared' in line], logged)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, 'slept')))
+
+    def test_at_boot_ports_still_to_come_from_a_datapath_are_waited_for(self):
+        self.write('no-ports', '')
+        self.write('ready_ms', '287000')
+        self.assertEqual(self.boot(), [])
+        self.assertIn('waited 45s and npup1 never appeared; carrying on so the firewall still boots - see the '
+                      'npuep messages in dmesg for why', self.lines('logged'))
+
+
+class StartGate(Appliance):
+    """start/07-npuep-gate: the gate written again once syslogd runs, waiting longer for the channel. The
+    hook's first read of the channel's state - whether there is an ARMADA driver at all - is one of the
+    polls, so a channel that opens on poll n + 1 is the loop's n - 1."""
+
+    def setUp(self):
+        super().setUp()
+        self.answer = self.stub('offload', 'if [ "$(cat "%s")" -gt "$(cat "%s")" ]; then echo \'{"applied":true}\'; '
+                                'else echo \'{"applied":false}\'; fi'
+                                % (os.path.join(self.dir, 'polls'), os.path.join(self.dir, 'open-after')))
+
+    def gate(self):
+        hook = self.copy(START_GATE, '07-npuep-gate', [('/sbin/sysctl', os.path.join(self.bin, 'sysctl')),
+                                                      ('/usr/bin/logger', os.path.join(self.bin, 'logger'))])
+        done = self.run_sh(hook, OFFLOAD=self.answer)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return [line for line in self.lines('logged') if line.startswith('offload gate at start')]
+
+    def test_a_late_channel_is_waited_for(self):
+        self.channel_opens_after(31)
+        self.assertEqual(self.gate(), ['offload gate at start, channel waited 30s: {"applied":true}'])
+
+    def test_ninety_seconds_from_a_driver_without_a_window(self):
+        self.channel_opens_after(NEVER)
+        self.assertEqual(self.gate(), ['offload gate at start, channel waited 90s: {"applied":false}'])
+
+    def late(self):
+        """A coprocessor that came up late: the datapath up after 287 s, the driver still waiting."""
+        self.write('boot_wait', '360')
+        self.write('ready_ms', '287000')
+        self.write('iftable', GateWait.STILL)
+
+    def test_a_channel_the_driver_still_waits_for_is_waited_for(self):
+        """Until #1432 the gate was written after 90 seconds, while the driver still waited for its channel."""
+        self.late()
+        self.channel_opens_after(201)
+        self.assertEqual(self.gate(), ['offload gate at start, channel waited 200s: {"applied":true}'])
+
+    def test_no_longer_than_the_drivers_window(self):
+        self.late()
+        self.channel_opens_after(NEVER)
+        self.assertEqual(self.gate(), ['offload gate at start, channel waited 360s: {"applied":false}'])
+
+    def test_with_no_datapath_the_boot_is_not_held_past_ninety_seconds(self):
+        self.late()
+        os.remove(os.path.join(self.dir, 'ready_ms'))
+        self.channel_opens_after(NEVER)
+        self.assertEqual(self.gate(), ['offload gate at start, channel waited 90s: {"applied":false}'])
+
+    def test_a_driver_that_gave_up_ends_it_at_ninety_seconds(self):
+        self.late()
+        self.write('iftable', GateWait.GAVE_UP)
+        self.channel_opens_after(NEVER)
+        self.assertEqual(self.gate(), ['offload gate at start, channel waited 90s: {"applied":false}'])
 
 
 class Recovery(Appliance):
@@ -319,6 +437,15 @@ esac''')
         self.assertIn('never answered its config space', done.stdout)
         self.assertIsNone(self.shown())
 
+    def test_a_driver_without_its_datapath_is_not_waited_for(self):
+        """#1432: the load is over when kldload returns; with no datapath in it no port comes later."""
+        self.write('no-ports', '')
+        done = self.recover(self.early(self.offload()))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("the ports did not come back: the driver's datapath did not come up in its attach",
+                      done.stdout)
+        self.assertNotIn('in 150 s', done.stdout)
+
     def test_a_reset_refused_keeps_the_word(self):
         """Nothing was reset (#1050): the coprocessor still holds what it accepted."""
         self.write('pulse', '2')
@@ -360,6 +487,17 @@ class Reload(Appliance):
         self.assertEqual(self.lines('commands'), ['02 07 00 00 00'])
         self.assertEqual(self.shown(), 7)
         self.assertEqual(self.loaded(), [os.path.join(self.dir, 'npuep.ko')])
+
+    def test_a_driver_without_its_datapath_is_not_waited_for(self):
+        """#1432, as for recover.sh."""
+        self.write('no-ports', '')
+        script = self.reload()
+        self.write('npuep.ko', '')
+        done = self.run_sh(script)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("the ports did not come back: the driver's datapath did not come up in its attach;",
+                      done.stdout)
+        self.assertNotIn('in 60 s', done.stdout)
 
     def test_with_no_module_to_load_again_nothing_is_unloaded_or_reset(self):
         """#1072, A15 (2026-11-06): run from the plugin's source tree, as verify.sh told an owner to, it

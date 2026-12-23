@@ -52,7 +52,8 @@ note() { warn=$((warn + 1)); printf '  note  %s\n' "$1"; }
 # Said for what it tells, and not counted: the coprocessor family this machine does not have, where it
 # has the other (absent(), below). A machine has one family or the other, so one of the two sections
 # finds nothing on every appliance. Until 2026-12-07 that line went through note() and was one of the
-# summary's "worth a look" on every appliance, with nothing there to look at.
+# summary's "worth a look" on every appliance, with nothing there to look at. And the heartbeat an
+# OCTEON TX coprocessor of vendor version 21 is not asked (heartbeat(), below).
 info() { printf '  info  %s\n' "$1"; }
 
 echo "== the appliance =="
@@ -325,6 +326,14 @@ heartbeat() {
         note "the coprocessor's fast path is late answering its heartbeat${quiet_ms:+ - no answer for $((quiet_ms / 1000)) s} - run this again in a minute"
     elif [ "${hb}" = waiting ]; then
         note "the coprocessor's fast path has not answered its heartbeat yet - run this again in a minute"
+    elif [ "${hb}" = off ] && [ "$d" = octep ] &&
+        [ "$(sysctl -n dev.octep.0.heartbeat.on 2>/dev/null)" != 0 ] &&
+        [ "$(sysctl -n dev.octep.0.rpc.sfos 2>/dev/null)" = 21 ]; then
+        # The OCTEON TX family's vendor version 21: its fast path has no answer to the heartbeat, and
+        # since 0.2.0-alpha.4.1 octep does not ask it, heartbeat.on still 1 (#1364). The normal case
+        # there, with nothing to look at, so said and not counted; until 2026-12-23 it was a note that
+        # called the heartbeat switched off (#819).
+        info "the heartbeat is not asked: the fast path of vendor version 21 has no answer to it, so this cannot tell whether the fast path answers"
     elif [ "${hb}" = off ]; then
         note "the heartbeat is switched off (dev.$d.0.heartbeat.on), so this cannot tell whether the fast path answers"
     else
