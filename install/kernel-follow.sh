@@ -1363,12 +1363,37 @@ if [ -n "${STAMP}" ] && [ "${STAMP}" != "${TARGET}" ] && [ "${STAMP}" != "${VOID
 	    log "kept the previous module as ${MODULE}.prev, stamped ${STAMP}"
 fi
 
+# EACH WRITE BELOW SAYS WHICH FILE AND WHY, where it fails. put_line <file> <line> writes the line and
+# reads it back; put_move <from> <to> renames. Where either fails, PUT_WHY holds the system's own words
+# for it - tee's, cat's or mv's, and cp's for the module's copy below, each naming the file - or what
+# the file read back as. Until 2026-12-22 the stamp's writes sent their errors to /dev/null, and the
+# warning said only that the stamp could not be written: an owner's XGS 136r2 logged that once, on
+# 2026-12-09, and nothing in the log or in the report it sent said which of the three files of the
+# stamp's step had failed, or why (#1308). On one line, as the record keeps one KEY=value a line.
+PUT_WHY=
+put_why() { PUT_WHY=$(printf '%s' "$1" | /usr/bin/tr '\n' ' '); }
+put_line() {
+	pl_err=$( { printf '%s\n' "$2" | /usr/bin/tee "$1" > /dev/null; } 2>&1 )
+	if pl_got=$(/bin/cat "$1" 2>&1); then
+		[ "${pl_got}" = "$2" ] && return 0
+		pl_got="$1 reads back as '${pl_got}'"
+	fi
+	put_why "${pl_err:-${pl_got:-$1 could not be read back}}"
+	return 1
+}
+put_move() {
+	pm_err=$(/bin/mv "$1" "$2" 2>&1) && return 0
+	put_why "${pm_err:-mv $1 $2 failed and said nothing}"
+	return 1
+}
+
 # Write to a temporary name and move it into place, so a full disk or an interrupted copy cannot
 # leave a truncated module where a working one was.
 /bin/mkdir -p "${MODDIR}"
-if ! /bin/cp "${BUILDROOT}/${DRIVER}.ko" "${MODULE}.new"; then
-	warn "could not write ${MODULE}.new; ${MODULE} is untouched"
-	record failed "could not write ${MODULE}.new"
+if ! PUT_WHY=$(/bin/cp "${BUILDROOT}/${DRIVER}.ko" "${MODULE}.new" 2>&1); then
+	put_why "${PUT_WHY:-cp ${BUILDROOT}/${DRIVER}.ko ${MODULE}.new failed and said nothing}"
+	warn "could not write ${MODULE}.new (${PUT_WHY}); ${MODULE} is untouched"
+	record failed "could not write ${MODULE}.new (${PUT_WHY})"
 	exit 1
 fi
 # AND NO MODULE IN PLACE UNDER ANOTHER KERNEL'S STAMP. The module and its stamp are two files, and no
@@ -1386,33 +1411,34 @@ HOLD=${TARGET}
 if [ -f "${MODULE}" ] && [ "${STAMP}" != "${TARGET}" ]; then
 	HOLD=${VOID}
 fi
-printf '%s\n' "${TARGET}" > "${MODULE}.kernel.new" 2>/dev/null
-if [ "$(/bin/cat "${MODULE}.kernel.new" 2>/dev/null)" != "${TARGET}" ] ||
-    ! { printf '%s\n' "${HOLD}" > "${MODULE}.kernel.hold" && /bin/mv "${MODULE}.kernel.hold" "${MODULE}.kernel"; } 2>/dev/null; then
+if ! put_line "${MODULE}.kernel.new" "${TARGET}" || ! put_line "${MODULE}.kernel.hold" "${HOLD}" ||
+    ! put_move "${MODULE}.kernel.hold" "${MODULE}.kernel"; then
 	/bin/rm -f "${MODULE}.new" "${MODULE}.kernel.new" "${MODULE}.kernel.hold"
-	warn "could not write the stamp of the new module; ${MODULE} is untouched"
-	record failed "could not write the stamp of the new module"
+	warn "could not write the stamp of the new module (${PUT_WHY}); ${MODULE} is untouched"
+	record failed "could not write the stamp of the new module (${PUT_WHY})"
 	exit 1
 fi
-if ! /bin/mv "${MODULE}.new" "${MODULE}"; then
+if ! put_move "${MODULE}.new" "${MODULE}"; then
+	moved=${PUT_WHY}
 	/bin/rm -f "${MODULE}.new" "${MODULE}.kernel.new"
 	if [ -z "${STAMP}" ]; then
 		/bin/rm -f "${MODULE}.kernel"
-	elif ! { printf '%s\n' "${STAMP}" > "${MODULE}.kernel.hold" && /bin/mv "${MODULE}.kernel.hold" "${MODULE}.kernel"; } 2>/dev/null; then
-		warn "could not move ${MODULE}.new into place, nor put back the stamp of the module that is there: it is stamped for no kernel now, so the bring-up refuses it and loads ${MODULE}.prev where that is built for the kernel booted"
-		record failed "could not move ${MODULE}.new into place, nor put back the stamp of the module there"
+	elif ! { put_line "${MODULE}.kernel.hold" "${STAMP}" && put_move "${MODULE}.kernel.hold" "${MODULE}.kernel"; }; then
+		/bin/rm -f "${MODULE}.kernel.hold"
+		warn "could not move ${MODULE}.new into place (${moved}), nor put back the stamp of the module that is there (${PUT_WHY}): it is stamped for no kernel now, so the bring-up refuses it and loads ${MODULE}.prev where that is built for the kernel booted"
+		record failed "could not move ${MODULE}.new into place (${moved}), nor put back the stamp of the module there (${PUT_WHY})"
 		exit 1
 	fi
-	warn "could not move ${MODULE}.new into place; ${MODULE} is untouched and still matches ${STAMP:-<nothing>}"
-	record failed "could not move ${MODULE}.new into place"
+	warn "could not move ${MODULE}.new into place (${moved}); ${MODULE} is untouched and still matches ${STAMP:-<nothing>}"
+	record failed "could not move ${MODULE}.new into place (${moved})"
 	exit 1
 fi
-if ! /bin/mv "${MODULE}.kernel.new" "${MODULE}.kernel"; then
+if ! put_move "${MODULE}.kernel.new" "${MODULE}.kernel"; then
 	if [ "${HOLD}" = "${TARGET}" ]; then
 		/bin/rm -f "${MODULE}.kernel.new"
 	else
-		warn "${MODULE} is the module built for ${TARGET}, and its stamp could not be put beside it: it is stamped for no kernel, so the bring-up refuses it and loads ${MODULE}.prev where that is built for the kernel booted"
-		record failed "the new module's stamp could not be put beside it"
+		warn "${MODULE} is the module built for ${TARGET}, and its stamp could not be put beside it (${PUT_WHY}): it is stamped for no kernel, so the bring-up refuses it and loads ${MODULE}.prev where that is built for the kernel booted"
+		record failed "the new module's stamp could not be put beside it (${PUT_WHY})"
 		exit 1
 	fi
 fi

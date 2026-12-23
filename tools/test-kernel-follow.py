@@ -23,7 +23,9 @@ built the module, kept through the runs after it - and since 2026-12-22 where th
 module library or a build here, kept with it. And since 2026-11-17 as well a fall-back the follower armed,
 let go by every run that leaves the module built for the kernel the next boot takes - a rebuild for a
 kernel still staged, a run that finds it already built, the fall-back alone at a reboot - and one
-somebody else armed left as it is. logger, sysctl, lockf, tar, pciconf, make and date are
+somebody else armed left as it is. And since 2026-12-22 a write of the module's install that fails,
+named with the system's own words for it, on npuep.ko as on octep.ko (#1308), npuep.ko's stamp being
+the one 07-npuep reads at boot. logger, sysctl, lockf, tar, pciconf, make and date are
 stand-ins in copies of the scripts, uname answers the kernel that is running, and every other path is a
 variable they have.
 
@@ -32,6 +34,7 @@ variable they have.
 Regression tests for: #1039, #1402, #1417
 """
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -716,13 +719,14 @@ class Install(StandIns):
         with open(self.path(name), 'w') as f:
             f.write('ELF built for %s\n' % version)
 
-    def follow(self, fails=None, force=False):
+    def follow(self, fails=None, force=False, driver='octep', mv=None):
         """kernel-follow.sh built and installed for the kernel in /boot; with fails, the one move whose
-        source ends so fails, as a rename does on a failing disk."""
-        mv = self.stub('mv', 'case "$1" in *%s) echo "mv: rename $1 to $2: Input/output error" >&2; exit 1 ;; '
-                             'esac\nexec /bin/mv "$@"' % (fails or '/nothing'))
-        make = self.stub('make', 'ln -s "${1#SYSDIR=}/sys/amd64/include" machine\n: > octep.o\n'
-                                 "echo 'ELF built for %s' > octep.ko" % KERNEL)
+        source ends so fails, as a rename does on a failing disk, and with mv, the lines a stand-in for mv
+        runs before the real one. driver is the module followed."""
+        mv = self.stub('mv', (mv or 'case "$1" in *%s) echo "mv: rename $1 to $2: Input/output error" >&2; '
+                                    'exit 1 ;; esac' % (fails or '/nothing')) + '\nexec /bin/mv "$@"')
+        make = self.stub('make', 'ln -s "${1#SYSDIR=}/sys/amd64/include" machine\n: > %s.o\n'
+                                 "echo 'ELF built for %s' > %s.ko" % (driver, KERNEL, driver))
         script = self.copy(SCRIPT, 'kernel-follow.sh', (
             ('/usr/bin/logger', self.recorder('logger', 'log')),
             ('/sbin/sysctl', self.stub('sysctl', 'exit 1')),
@@ -768,7 +772,9 @@ class Install(StandIns):
         self.assert_no_boot_loads_another_kernels()
         # the kernel running keeps its ports, from the module kept for it
         self.assertEqual(self.loads(OLD), OLD)
-        self.assertIn('its stamp could not be put beside it: it is stamped for no kernel', done.stderr)
+        stamp = self.path('modules/octep.ko.kernel')
+        self.assertIn('its stamp could not be put beside it (mv: rename %s.new to %s: Input/output error): it is '
+                      'stamped for no kernel' % (stamp, stamp), done.stderr)
         # and the next run, its moves working again, keeps that one: the module stamped for no kernel is
         # not made the module kept for the old one
         done = self.follow()
@@ -780,7 +786,33 @@ class Install(StandIns):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assert_no_boot_loads_another_kernels()
         self.assertEqual(self.read('modules/octep.ko.kernel').strip(), OLD)
-        self.assertIn('untouched and still matches ' + OLD, done.stderr)
+        module = self.path('modules/octep.ko')
+        self.assertIn('could not move %s.new into place (mv: rename %s.new to %s: Input/output error); %s is '
+                      'untouched and still matches %s' % (module, module, module, module, OLD), done.stderr)
+
+    def test_a_module_that_cannot_move_nor_have_its_stamp_put_back_says_both_and_leaves_nothing_behind(self):
+        """The module's move failing, and then the stamp of the module in place, made one for no kernel
+        through the move, failing to go back: both reasons said, the module in place refused on either
+        kernel, the one kept for the old kernel loaded there, and no file of the step left beside them."""
+        once = self.path('held-once')
+        done = self.follow(mv='fail() { echo "mv: rename $1 to $2: Input/output error" >&2; exit 1; }\n'
+                              'case "$1" in\n*octep.ko.new) fail "$@" ;;\n'
+                              '*.kernel.hold) [ -f %s ] && fail "$@"; : > %s ;;\nesac' % (once, once))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        module, stamp = self.path('modules/octep.ko'), self.path('modules/octep.ko.kernel')
+        self.assertIn('could not move %s.new into place (mv: rename %s.new to %s: Input/output error), nor put back '
+                      'the stamp of the module that is there (mv: rename %s.hold to %s: Input/output error): it is '
+                      'stamped for no kernel now' % (module, module, module, stamp, stamp), done.stderr)
+        self.assertEqual(self.message(), 'could not move %s.new into place (mv: rename %s.new to %s: Input/output '
+                         'error), nor put back the stamp of the module there (mv: rename %s.hold to %s: '
+                         'Input/output error)' % (module, module, module, stamp, stamp))
+        self.assertEqual((self.loads(KERNEL), self.loads(OLD)), (None, OLD))
+        self.assertEqual(sorted(os.listdir(self.path('modules'))),
+                         ['octep.ko', 'octep.ko.kernel', 'octep.ko.prev', 'octep.ko.prev.kernel'])
+        # and the next run, its moves working again, puts the module in place
+        done = self.follow()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual((self.loads(KERNEL), self.loads(OLD)), (KERNEL, OLD))
 
     def test_a_stamp_that_cannot_be_written_touches_nothing(self):
         os.makedirs(self.path('modules/octep.ko.kernel.new'))	# a write to it fails
@@ -789,6 +821,84 @@ class Install(StandIns):
         self.assert_no_boot_loads_another_kernels()
         self.assertEqual(self.read('modules/octep.ko').strip(), 'ELF built for ' + OLD)
         self.assertEqual(self.read('modules/octep.ko.kernel').strip(), OLD)
+
+    def message(self):
+        """the message of the record the run left for XGS: Updates"""
+        return dict(line.split('=', 1) for line in self.read('result').splitlines()).get('message')
+
+    def unwritable(self, path):
+        """The reason given in parentheses for a write to path, a directory, in tee's words: FreeBSD's and
+        GNU's "tee: <path>: Is a directory", the Rust coreutils' of Ubuntu 26.04, where checks.yml runs,
+        "<path>: Is a directory (os error 21)". On FreeBSD, FreeBSD's own."""
+        if os.uname().sysname == 'FreeBSD':
+            return re.escape('(tee: %s: Is a directory)' % path)
+        return r'\((?:tee: )?%s: Is a directory(?: \(os error \d+\))?\)' % re.escape(path)
+
+    def test_a_stamp_that_cannot_be_written_says_which_file_and_why(self):
+        """#1308: the warning said only "could not write the stamp of the new module". It names the file
+        now, with the system's words for what failed, in the log and in the record, and the module in
+        place is still the one it was."""
+        new = self.path('modules/octep.ko.kernel.new')
+        os.makedirs(new)  # a write to it fails
+        done = self.follow()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        why = re.escape('could not write the stamp of the new module ') + self.unwritable(new)
+        self.assertRegex(self.read('log'), re.escape('-t octep-follow -p daemon.err ') + why +
+                         re.escape('; %s is untouched\n' % self.path('modules/octep.ko')))
+        self.assertRegex(self.message(), '^%s$' % why)
+        self.assertEqual(self.read('modules/octep.ko').strip(), 'ELF built for ' + OLD)
+        self.assertEqual(self.read('modules/octep.ko.kernel').strip(), OLD)
+
+    def test_a_stamp_that_cannot_replace_the_one_in_place_says_why_and_touches_nothing(self):
+        """The stamp's last step before the module moves, the stamp held through the move renamed over the
+        one in place, failing as on a failing disk."""
+        done = self.follow(fails='.kernel.hold')
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        stamp = self.path('modules/octep.ko.kernel')
+        self.assertIn('could not write the stamp of the new module (mv: rename %s.hold to %s: Input/output error); '
+                      '%s is untouched' % (stamp, stamp, self.path('modules/octep.ko')), self.read('log'))
+        self.assert_no_boot_loads_another_kernels()
+        self.assertEqual(self.read('modules/octep.ko').strip(), 'ELF built for ' + OLD)
+        self.assertEqual(self.read('modules/octep.ko.kernel').strip(), OLD)
+        # nothing of the step is left behind: the module kept for the old kernel and the pair in place only
+        self.assertEqual(sorted(os.listdir(self.path('modules'))),
+                         ['octep.ko', 'octep.ko.kernel', 'octep.ko.prev', 'octep.ko.prev.kernel'])
+
+    def loads_npuep(self, running):
+        """What 07-npuep would load on a boot of `running`, as loads() for bringup.sh: the kernel its module
+        is built for, or None for a refusal."""
+        hook = self.copy(os.path.join(HERE, '..', 'src', 'etc', 'rc.syshook.d', 'early', '07-npuep'),
+                         '07-npuep', (('/usr/bin/uname', self.stub('uname-boot', 'echo "%s"' % running)),
+                                      ('/usr/bin/logger', self.stub('logger-boot', 'exit 0'))))
+        env = dict(os.environ, MODULE=self.path('modules/npuep.ko'), KLDSTAT=self.stub('kldstat', 'exit 1'),
+                   CHECK='1')
+        done = subprocess.run(['/bin/sh', hook], env=env, capture_output=True, text=True, timeout=60)
+        if 'CHECK=1: would load ' not in done.stdout:
+            return None
+        loaded = done.stdout.strip().rsplit('CHECK=1: would load ', 1)[1]
+        return self.read(os.path.relpath(loaded, self.dir)).strip()[len('ELF built for '):]
+
+    def test_npuep_ko_s_stamp_is_the_one_its_boot_hook_reads_and_a_write_of_it_that_fails_names_it(self):
+        """#1308 was reported by an ARMADA appliance, for npuep.ko: its follower writes npuep.ko.kernel, the
+        stamp 07-npuep reads at boot, and a write of it that fails names npuep.ko's own file."""
+        for name in ('octep.ko', 'octep.ko.kernel'):
+            os.unlink(self.path('modules/' + name))
+        self.built('modules/npuep.ko', OLD)
+        with open(self.path('modules/npuep.ko.kernel'), 'w') as f:
+            f.write(OLD + '\n')
+        new = self.path('modules/npuep.ko.kernel.new')
+        os.makedirs(new)  # a write to it fails
+        done = self.follow(driver='npuep')
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertRegex(self.read('log'), re.escape('could not write the stamp of the new module ') +
+                         self.unwritable(new) + re.escape('; %s is untouched' % self.path('modules/npuep.ko')))
+        self.assertEqual((self.loads_npuep(OLD), self.loads_npuep(KERNEL)), (OLD, None))
+        # and once it can be written, the next run puts the module in place, the one before kept beside it
+        os.rmdir(new)
+        done = self.follow(driver='npuep')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.read('modules/npuep.ko.kernel').strip(), KERNEL)
+        self.assertEqual((self.loads_npuep(KERNEL), self.loads_npuep(OLD)), (KERNEL, OLD))
 
     def test_a_rebuild_for_the_same_kernel_is_never_refused_between_its_steps(self):
         """install.sh's FORCE=1, the module already built for the kernel in /boot: whatever step fails,
