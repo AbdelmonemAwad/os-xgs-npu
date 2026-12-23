@@ -38,7 +38,7 @@ Updates named (issue 1229).
 
     python3 tools/test-verify.py
 
-Regression tests for: #959, #1328, #1329, #1330, #1331
+Regression tests for: #959, #1328, #1329, #1330, #1331, #1447
 """
 import hashlib
 import json

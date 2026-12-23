@@ -5,7 +5,7 @@
 > line `Regression tests for: #N` in each test; `python3 tools/regression-share.py --check` holds
 > it to the tree in CI.
 
-**73 of 97 fixes released from 2026-06-11 to 2026-12-11 carry a regression test CI runs (75.3 %); 2 more a lab script.**
+**76 of 100 fixes released from 2026-06-11 to 2026-12-11 carry a regression test CI runs (76.0 %); 2 more a lab script.**
 
 A fix is every pull request listed under a release's Fixes in CHANGELOG.md, and the few that
 tools/regression-fixes.json adds; the window is the 183 days before 2026-12-11. A test is counted when a
@@ -112,3 +112,6 @@ an appliance.
 | [#1422](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1422) | 2026-12-11 | A port or a VLAN that carries a CARP address takes BOTH, and a mode the coprocessor refuses is as... | none: needs the coprocessor's answer to a port's and a VLAN's mode, and CARP on a port behind the switch |  |
 | [#1423](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1423) | 2026-12-11 | Behaviour tests: a daemon gone by the end counts only if it had run a minute before the test | `tools/test-behaviour.py` | with the fix |
 | [#1425](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1425) | 2026-12-11 | reporter.py: a hand-made cron job is named however many stray files the plugin's folders hold | `tools/test-reporter.py` | with the fix |
+| [#1447](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1447) | 2026-12-11 | fastpath-monit.sh, verify.sh: the heartbeat octep does not ask on vendor version 21 is said, not... | `tools/test-fastpath.py`, `tools/test-verify.py` | with the fix |
+| [#1448](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1448) | 2026-12-11 | kernel-follow.sh: sources that cannot be had for a module kept for its kernel are notices | `tools/test-kernel-follow.py` | with the fix |
+| [#1450](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1450) | 2026-12-11 | npuep: a coprocessor that comes up late is waited for, within a bring-up window | `tools/test-coprocessor-late.py`, `tools/test-giu-ready.py`, `tools/test-offload-gate.py` | with the fix |

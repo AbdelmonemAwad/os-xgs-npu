@@ -28,6 +28,9 @@ release on an appliance you can reach before you trust it with a network you dep
 - Behaviour tests: a daemon gone by the end counts only if it had run a minute before the test ([#1423](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1423))
 - A port or a VLAN that carries a CARP address takes BOTH, and a mode the coprocessor refuses is asked again ([#1422](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1422))
 - reporter.py: a hand-made cron job is named however many stray files the plugin's folders hold ([#1425](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1425))
+- npuep: a coprocessor that comes up late is waited for, within a bring-up window ([#1450](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1450))
+- fastpath-monit.sh, verify.sh: the heartbeat octep does not ask on vendor version 21 is said, not alerted for ([#1447](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1447))
+- kernel-follow.sh: sources that cannot be had for a module kept for its kernel are notices ([#1448](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1448))
 
 ### Improvements and additions
 
@@ -55,11 +58,14 @@ release on an appliance you can reach before you trust it with a network you dep
 - README: the contributors as drawn cards, sovking among them, and every change in AUTHORS ([#1439](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1439))
 - Docs: the defaults since 2026-11-14 and 2026-10-26, vendor version 19.0, the boards the installer serves, the plugins with the self-check ([#1444](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1444))
 - Soak record: an OCTEON TX soak's line can give its frames received and receive-ring stalls, per million frames and frames per stall ([#1446](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1446))
+- test-npuep-attach.py: LateFree's harness includes sys/types.h, so it compiles on FreeBSD ([#1449](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1449))
+- README: the contributors' cards in short lines ([#1451](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1451))
 
 ### Documentation
 
 - README: what the project is first, installing before the measurements ([#1387](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1387))
 - docs/measurements: fibre modules in the XGS 136's cages, a loop at 1G and a BiDi module ([#1335](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1335))
+- Docs and texts level with main: table sizes, the XGS log's tags, the give-back count ([#1445](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1445))
 
 ## 0.2.0-alpha.4.3 - 2026-12-20
 
