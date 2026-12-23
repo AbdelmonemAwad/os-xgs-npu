@@ -564,22 +564,22 @@ def notice(theme):
 # A '{changes}' in a line is the number of its changes, in words.
 PEOPLE = [
     dict(login='AbdelmonemAwad', uid=25832699, name='Abdelmonem Awad', role='Developer', since=None,
-         line='The drivers, the plugin and its plugins, the tools and the pages',
+         line='Drivers, plugins, tools and docs',
          tags=('Code', 'Tests', 'Docs', 'Tools'), changes=()),
     dict(login='Joka07', uid=108748104, name='Joka07', role='Contributor', since='Nov 2026',
-         line='The XGS\u00a0116 r1 reset guard and its test: the first outside contribution',
+         line='XGS\u00a0116 r1 reset guard and its test: first outside contribution',
          tags=('Code', 'Tests', 'Reports'), changes=(1040,)),
     dict(login='killahop', uid=25725842, name='killahop', role='Contributor', since='Nov 2026',
-         line='Readings, updates and tests on their own XGS\u00a087, kept here under CC BY 4.0',
+         line='Readings, updates and tests on an XGS\u00a087, under CC BY 4.0',
          tags=('Readings', 'Tests', 'Docs', 'Reports'), changes=(1374,)),
     dict(login='rmamao', uid=342066566, name='rmamao', role='Contributor', since='Nov 2026',
-         line='Readings and tests on hardware the drivers do not support yet',
+         line='Readings and tests on hardware not yet supported',
          tags=('Readings', 'Tests'), changes=()),
     dict(login='sovking', uid=15155775, name='sovking', role='Contributor', since='Dec 2026',
-         line='Their XGS\u00a0136, and the first fibre modules in its cages, measured',
+         line='XGS\u00a0136 and first fibre modules in its cages, measured',
          tags=('Reports', 'Readings', 'Docs'), changes=(1335,)),
     dict(login='jay23606', uid=4602056, name='jay23606', role='Contributor', since='Dec 2026',
-         line='{changes} changes with their tests: the problem reporter, updates and checks',
+         line='{changes} changes with tests: problem reporter, updates, checks',
          tags=('Code', 'Tests'), changes=(1322, 1355, 1384, 1388, 1396, 1410)),
 ]
 WORDS = ('No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten')
@@ -612,7 +612,7 @@ def wrap(s, limit):
 
 
 def people_alt():
-    parts = ['os-xgs-npu contributors, in the order of their first contribution: %d people, %d outside '
+    parts = ['os-xgs-npu contributors, by first contribution: %d people, %d outside '
              'changes in main.' % (len(PEOPLE), sum(len(p['changes']) for p in PEOPLE))]
     for p in PEOPLE:
         who = p['role'].lower() + (' since ' + p['since'] if p['since'] else '')
@@ -683,7 +683,7 @@ def people(theme, pictures):
            f'stdDeviation="10" flood-color="#000000" flood-opacity="{pc["shade"]}"/></filter></defs>',
            f'<rect x="1" y="1" width="{PW - 2}" height="{h - 2}" rx="20" fill="{pc["panel"]}" stroke="{t["line"]}"/>',
            text(PAD, 84, 'Contributors', 34, t['fg'], 700, extra=' letter-spacing="-0.5"'),
-           text(PAD, 114, 'The people whose work is in os-xgs-npu, in the order of their first contribution',
+           text(PAD, 114, 'People whose work is in os-xgs-npu, by first contribution',
                 16, t['sub'])]
     sx = PW - PAD
     for big, small in reversed(stats):
