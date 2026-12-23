@@ -15,9 +15,16 @@ It catches what can be read on the firewall. What only traffic shows - which end
 counts first, what a pf table holds after a reload - is for the [behaviour tests](behaviour-tests.md), run
 on a lab appliance.
 
-os-blocklists had it first (2026-12-01). Every plugin carries its own: pkg lets no two packages own one
-file, and a plugin runs without os-xgs-npu. What all of them share is written into each from
-[tools/selfcheck](../tools/selfcheck), and a plugin's checks.yml holds it there.
+Eight plugins have it. os-blocklists had it first (2026-12-01), its checks written for it alone; seven carry
+it since 2026-12-02, written from the kit below: os-clientless, os-configaudit, os-filetypes,
+os-hotspotpolicy, os-pimd, os-sflow and os-whoisonline. The other plugins do not have it yet - os-appcontrol,
+os-fallbackcrypto, os-fanctl, os-frontpanel, os-kernelfollow, os-linkhealth, os-modsecurity, os-netreport,
+os-openwisp, os-portguard, os-quota, os-trafficpriority, os-useridentity and os-watchdog among them - and
+until a plugin has it, nothing switches a part of it off after an update of OPNsense. Adding it to each is
+stage 5 of plan 26 ([#1166](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1166)). A plugin that has
+it carries its own copy: pkg lets no two packages own one file, and a plugin runs without os-xgs-npu.
+What the seven share is written into each from [tools/selfcheck](../tools/selfcheck), and a plugin's
+checks.yml holds it there.
 
 ## What a plugin has
 

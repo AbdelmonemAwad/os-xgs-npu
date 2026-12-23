@@ -913,7 +913,7 @@
     "alert_text": "Every image carries a PHP older than PHP2Shell fix (CVE-2026-109618, CVE-2026-109619).",
     "alert_link": "What to do, step by step",
     "vendor_title": "Vendor version 21 or 22 first.",
-    "vendor_text": "The coprocessor keeps the software of the appliance's last vendor install. Vendor versions 21 and 22 are the most stable with this project; 19 and 20 are not supported yet.",
+    "vendor_text": "The coprocessor keeps the software of the appliance's last vendor install. Vendor versions 21 and 22 are the most stable with this project; what a 19.5 install leaves is read and handled as 21, and 19.0 and 20 are not supported yet.",
     "vendor_link": "Which vendor version it ran last",
     "vendor_href": "docs/guide/step-by-step/#which-vendor-version-it-ran-last",
     "s38400": "vendor firmware speed",

@@ -161,8 +161,10 @@ a ready image, the newest of the day it was published; XGS: Updates brings what 
 > [!IMPORTANT]
 > **Vendor version 21 or 22 as the appliance's last vendor install is best**: the most stable with this
 > project. The coprocessor keeps the software its last vendor install put there, and the drivers know
-> what vendor versions 21, 22 and 23 leave. **Vendor versions 19 and 20's are not supported yet** -
-> support for both is coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)) - so an
+> what vendor versions 21, 22 and 23 leave; what a vendor 19.5 install leaves is read by the drivers as
+> vendor version 21 and handled as 21 ([#1397](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1397),
+> [#1237](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1237)). **Vendor versions 19.0 and 20's are
+> not supported yet** - support for both is coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)) - so an
 > appliance whose last vendor install was one of them takes vendor version 21 or 22 once before the image
 > ([which vendor version it ran last](docs/guide/step-by-step.md#which-vendor-version-it-ran-last)).
 
@@ -211,9 +213,10 @@ has happened here, more than once, during development. So it asks a little more 
 **a serial console, an appliance you can reach, the source read before it is loaded, and a way to
 reinstall.**
 
-One installer reads the board's assembly number and installs only that board's pieces; any other
-board gets nothing. The kernel module is built on the appliance against the running kernel's own
-sources and stamped with it.
+One installer reads the board's assembly number and installs only that board's pieces, on every board
+of the ARMADA and OCTEON TX families - one this project has not been run on as research and development,
+untested, which it says first; any other board gets nothing. The kernel module is built on the
+appliance against the running kernel's own sources and stamped with it.
 
 ```sh
 git clone https://github.com/AbdelmonemAwad/os-xgs-npu

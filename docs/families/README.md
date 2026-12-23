@@ -102,8 +102,11 @@ and 3 of the coprocessor's eMMC (`xgs-npu-rootfs-update.sh`) - and points the co
 at it (`xgs-npu-rootfs-set-boot.sh`), so the version before it stays on the other partition.
 Nothing on OPNsense changes either. Since vendor version 23 numbers the control channel's commands
 differently, which software a board runs is something both drivers find out for themselves at its
-first command - [rpc-numbering.md](rpc-numbering.md). They know vendor versions 21, 22 and 23's; vendor
-version 19's, left on an XGS 136, never brought the datapath up, and support for 19 and 20 is coming
+first command - [rpc-numbering.md](rpc-numbering.md). They know vendor versions 21, 22 and 23's, and
+read what a vendor 19.5 install leaves as vendor version 21 and handle it as 21
+([#1397](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1397),
+[#1237](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1237)); vendor version 19.0's, left on an
+XGS 136, never brought the datapath up, and support for 19.0 and 20 is coming
 ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)). **No source for Maint.060 exists here**,
 which is why a reading taken from the drop describes Maint.040 and has to say so.
 

@@ -74,8 +74,8 @@ second XGS 3300 and on the XGS 136, read only.
 | 1 | [The TCP window, in hardware](#the-tcp-window-in-hardware) | fast path | ~~source~~ **measured** | ~~source~~ **measured** | ~~**a gap**: checked nowhere~~ **checked in hardware since 2026-10-22** |
 | 2 | [The window handed back](#the-window-handed-back) | fast path | ~~source~~ **measured** | ~~source~~ **measured** | ~~the take-back's TCP state not used~~ **given to pf at a take-back since 2026-10-22** |
 | 3 | [A connection dropped by its verdict](#a-connection-dropped-by-its-verdict) | fast path | ~~source~~ **measured** | ~~source~~ **measured** | ~~verdict always "forward"~~ **a cut drops the connection on the coprocessor since 2026-10-23** ("Cut in hardware") |
-| 4 | [Inspection, then hardware](#inspection-then-hardware) | fast path | ~~source~~ **measured** | ~~source~~ **measured** | ~~none - the frames go to a virtual function OPNsense does not make~~ **XGS 3300: made 2026-10-23, Suricata inspects a connection in hardware and the hardware carries the rest - off by default**; ~~the XGS 136 next~~ **XGS 136: made the same evening, the same way, the link full**; **a setting, "Inspect, then hardware", with OPNsense's own Intrusion Detection, the same evening** |
-| 5 | [Live users](#live-users) | fast path | ~~source~~ **measured** | ~~source~~ **measured** | ~~none~~ **an opt-in** - **a logout takes the user's connections out of hardware on both, measured 2026-10-23; ~~not used yet~~ the Captive Portal's clients in hardware since 2026-10-24** (XGS: Settings "Captive Portal clients in hardware", off by default) |
+| 4 | [Inspection, then hardware](#inspection-then-hardware) | fast path | ~~source~~ **measured** | ~~source~~ **measured** | ~~none - the frames go to a virtual function OPNsense does not make~~ **XGS 3300: made 2026-10-23, Suricata inspects a connection in hardware and the hardware carries the rest - ~~off by default~~** on in a new install since 2026-11-14 ([#1158](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1158); corrected 2026-12-23); ~~the XGS 136 next~~ **XGS 136: made the same evening, the same way, the link full**; **a setting, "Inspect, then hardware", with OPNsense's own Intrusion Detection, the same evening** |
+| 5 | [Live users](#live-users) | fast path | ~~source~~ **measured** | ~~source~~ **measured** | ~~none~~ ~~**an opt-in**~~ - **a logout takes the user's connections out of hardware on both, measured 2026-10-23; ~~not used yet~~ the Captive Portal's clients in hardware since 2026-10-24** (XGS: Settings "Captive Portal clients in hardware", ~~off by default~~ on in a new install since 2026-11-14 ([#1158](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1158); corrected 2026-12-23)) |
 | 6 | [A priority bit and a meter for each connection](#a-priority-bit-and-a-meter-for-each-connection) | fast path | ~~source~~ **measured**: held, no effect seen | source | zero; an instrument since 2026-10-24, **octep's alone (`dp.conn_qos`): npuep has the words' layout and no writer** |
 | 7 | [The QoS commands](#the-qos-commands) | fast path | ~~source~~ **measured**: not dispatched | source | none; ~~expected refused~~ refused, all seven |
 | 8 | [DSCP rewritten for each flow](#dscp-rewritten-for-each-flow) | fast path | ~~source~~ **measured** | ~~source~~ **measured** | ~~zero~~ **pf's DSCP mark kept on a connection in hardware since 2026-10-24**; before, it was lost |
@@ -103,7 +103,9 @@ second XGS 3300 and on the XGS 136, read only.
 
 Rows 1 to 3 and 8 to 10 act only on a connection in hardware, and a connection is put there only
 when XGS: Settings **Hardware offloading** and **Accelerate connections automatically** are both on -
-both off by default (`offload` and `flow_auto`, `src/opnsense/mvc/app/models/OPNsense/XGS/XGS.xml:53-59`).
+both ~~off by default~~ on in a new install since 2026-11-14 (`offload` and `flow_auto`,
+`src/opnsense/mvc/app/models/OPNsense/XGS/XGS.xml:31-63`;
+[#1158](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1158); corrected 2026-12-23).
 
 ## The fast path
 

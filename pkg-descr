@@ -15,10 +15,12 @@ work is the protocol: an endpoint handshake, a facility mailbox, and the control
 raises a front port and reads its link back.
 
 The release pin values are per board model, and they come from the vendor tool's own table
-rather than from the bridge. Only AMDA0201 - the XGS 126 and 136 - has been tested on hardware,
-and the plugin assumes that board rather than reading the assembly number back out of the
-bridge's EEPROM. It does nothing at all on a machine that has no such bridge, but it should not
-be installed on another XGS model until that lookup exists.
+rather than from the bridge. The board is read from its own assembly number, in the SMBIOS
+type 2 serial (board.sh), before anything is installed or driven. The pins are driven at boot
+on the two ARMADA boards whose values have been run, AMDA0201 - the XGS 126 and 136 - and
+AMDA0208, the XGS 116; AMDA0200 (XGS 87, 107) and AMDA0224 (XGS 138) are left as power-on
+leaves them. Nothing is driven on a machine that has no such bridge, nor on a board of the
+OCTEON TX family: the XGS 3300's bridge is wired to its coprocessor's reset and boot flash.
 
 It also ships two endpoint drivers as source. npuep brings up the XGS 136's fourteen front
 ports, and is installed and loaded by a boot hook. octep completes the OCTEON TX handshake and

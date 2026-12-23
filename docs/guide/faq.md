@@ -13,8 +13,11 @@ and no such appliance has been here to test on. The larger families have no driv
 
 Whatever the model, the coprocessor runs the software of the appliance's last vendor install, and
 installing OPNsense leaves it as it is. Vendor versions 21 and 22 are best - the most stable with this
-project - and 23 works too. **Vendor versions 19 and 20 are not supported yet**; support for both is
-coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)). An appliance whose last
+project - and 23 works too. What a vendor 19.5 install leaves is read by the drivers as vendor version 21
+and handled as 21 ([#1397](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1397),
+[#1237](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1237)). **Vendor versions 19.0 and 20 are not
+supported yet**; support for both is coming
+([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)). An appliance whose last
 vendor install was one of them takes vendor version 21 or 22 once first:
 [which vendor version it ran last](step-by-step.md#which-vendor-version-it-ran-last).
 

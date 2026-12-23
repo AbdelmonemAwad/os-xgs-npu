@@ -7,13 +7,16 @@ re-pointed to work from this folder.*
 
 ## ⚠️ What it cannot do
 
-**On every model, not yet the coprocessor software of vendor versions 19 and 20.** The coprocessor
+**On every model, not yet the coprocessor software of vendor versions 19.0 and 20.** The coprocessor
 runs the software of the appliance's last vendor install, and the drivers know what vendor versions 21,
-22 and 23 leave there; 21 and 22 are best, the most stable with this project. On an XGS 136 whose last
-vendor install was version 19 the driver attached and the datapath never came up (`INIT_DONE failed (60)`,
-the network agent never appeared), so no front port came up. Vendor version 20's has run on owners'
-XGS 126 appliances with their ports up, but its numbering has not been read here. Support for both
-versions is coming
+22 and 23 leave there; 21 and 22 are best, the most stable with this project. What a vendor 19.5 install
+leaves is read by the drivers as vendor version 21 and handled as 21: build 19.5.3 on an owner's XGS 3300
+([#1397](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1397)) and 19.5.4 on an owner's XGS 116
+([#1237](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1237)). On an XGS 136, of the ARMADA family,
+whose last vendor install was version 19.0 the driver attached and the datapath never came up
+(`INIT_DONE failed (60)`, the network agent never appeared), so no front port came up; 19.0 has not been
+tried on the OCTEON TX family. Vendor version 20's has run on owners' XGS 126 appliances with their ports
+up, but its numbering has not been read here. Support for both versions is coming
 ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)); until then such an appliance takes
 vendor version 21 or 22 once before OPNsense
 ([which vendor version it ran last](step-by-step.md#which-vendor-version-it-ran-last)).

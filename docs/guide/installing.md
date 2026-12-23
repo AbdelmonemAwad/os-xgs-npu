@@ -9,8 +9,11 @@
 > [!IMPORTANT]
 > **The coprocessor runs the software of the appliance's last vendor install**, and installing
 > OPNsense leaves it as it is. The drivers know what vendor versions 21, 22 and 23 leave there, and
-> 21 and 22 are best: the most stable with this project. **Vendor versions 19 and 20's are not
-> supported yet** - support for both is coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)):
+> 21 and 22 are best: the most stable with this project. What a vendor 19.5 install leaves is read by
+> the drivers as vendor version 21 and handled as 21 - build 19.5.3 on an owner's XGS 3300
+> ([#1397](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1397)) and 19.5.4 on an owner's XGS 116
+> ([#1237](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1237)). **Vendor versions 19.0 and 20's
+> are not supported yet** - support for both is coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)):
 > on an appliance whose last vendor install was one of them, install vendor version 21 or 22 once
 > first ([which vendor version it ran last](step-by-step.md#which-vendor-version-it-ran-last)).
 
@@ -23,10 +26,16 @@ re-pointed to work from this folder.*
 > [!IMPORTANT]
 > **One installer, and it decides the appliance before it installs anything.** It reads the
 > board's assembly number (`src/opnsense/scripts/xgs/board.sh`) and installs only that board's
-> pieces: **AMDA0201** (XGS 126/136) gets the ARMADA set below, **AMDA0202** (run on the XGS 3300)
-> gets the OCTEON TX set - `08-octep`, the driver's sources, and the module built through the kernel
-> follower. **Any other board gets nothing**, and so does an ARMADA board with an OCTEON TX
-> endpoint on its bus. Each set removes the other's pieces if an older version put them there.
+> pieces: **AMDA0200** (XGS 87 and 107), **AMDA0201** (XGS 126 and 136), **AMDA0208** (XGS 116), each
+> with its w models, and **AMDA0224** (XGS 138) get the ARMADA set below; **AMDA0202** (XGS 2100, 2300,
+> 3100 and 3300) gets the OCTEON TX set - `08-octep`, the driver's sources, and the module built
+> through the kernel follower. A board this project has not been run on - any but the XGS 136's
+> AMDA0201-0003 and the XGS 3300's AMDA0202-0004 - installs the same way, and the installer says first
+> that it is research and development, untested. **Any other board gets nothing**: a model of the
+> range whose coprocessor has no driver here, or that has no coprocessor, is named with the reason; a
+> board the installer does not know is named by its number; and an ARMADA board with an OCTEON TX
+> endpoint on its bus gets nothing either. Each set removes the other's pieces if an older version put
+> them there.
 > The module is built against the running kernel's sources in
 > `/usr/src-<series>-<sha>`; when no module is installed yet - a first install, on either family -
 > the installer fetches them once, about 350 MB from GitHub (`contrib/npuep/fetch-sources.sh`). It
@@ -230,16 +239,19 @@ XGS 3300: a fingerprint is logged before its connection goes into hardware, and 
 the same program, only the one with the listed fingerprint stopped
 ([ja4-cut-2026-10-19.md](../measurements/ja4-cut-2026-10-19.md)). Not measured on the XGS 136.
 
-**Unusual traffic, reported**, since 2026-10-19. **Settings** has **Watch for unusual traffic**, off
-until it is turned on. Every minute it reads the firewall's connections every ten seconds and reports
-in the XGS log - never blocks - a port scan (one host trying 100 ports or more on one address within a
-minute), a sweep (one host reaching 256 new addresses or more), and a host that sends, receives or
-opens far more than it usually does, once it has an hour of history. Measured on the XGS 3300
+**Unusual traffic, reported**, since 2026-10-19. **Settings** has **Watch for unusual traffic**, on
+in a new install since 2026-11-14; an appliance installed before keeps what it saved. Every minute
+it reads the firewall's connections every ten seconds and reports in the XGS log - never blocks - a
+port scan (one host trying 100 ports or more on one address within a minute), a sweep (one host
+reaching 256 new addresses or more), and a host that sends, receives or opens far more than it
+usually does, once it has an hour of history. Measured on the XGS 3300
 ([anomaly-2026-10-19.md](../measurements/anomaly-2026-10-19.md)).
 
 **Inspection, then hardware**, since 2026-10-23, an experiment. **Settings** has **Inspect, then
-hardware**, off until it is turned on, with a reboot the first time. Each new connection the
-coprocessor carries then goes to OPNsense's own Intrusion Detection through `oxips0`, the
+hardware**, on in a new install since 2026-11-14 and doing nothing while the Intrusion Detection is
+off or in IDS mode; an appliance installed before keeps what it saved, and where it was off, turning
+it on takes a reboot the first time. Each new connection the coprocessor carries then goes to
+OPNsense's own Intrusion Detection through `oxips0`, the
 coprocessor's inspector interface, until Suricata has let its first megabyte through, and the rest
 runs in hardware; what Suricata drops never arrives. The Intrusion Detection must be on in IPS mode,
 on any interface - **Services: Intrusion Detection: Administration** - and **Cut in hardware** on, as

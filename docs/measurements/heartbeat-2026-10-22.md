@@ -40,7 +40,10 @@ reload anything - that is the next step, and the question of
 same evening** ([below](#what-is-done-when-it-stops)): it is said - the driver's lines in the system
 log, a problem report of its own, and the Overview's Fast path line - and, when the owner chooses so
 in XGS: Settings, the appliance is restarted after 2, 5 or 10 minutes without an answer, at most
-three times a day; off by default. Taking connections back is not what helps: every frame through
+three times a day; ~~off by default~~ by default since 2026-10-26 the coprocessor taken up again in
+place, and the appliance restarted if that fails
+([#821](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/821), [measured](coprocessor-recovery-2026-10-26.md);
+corrected 2026-12-23). Taking connections back is not what helps: every frame through
 the front ports goes through the fast path, so there is nothing the host could carry on its own. The
 vendor's host panics the box when its fast path is dead for 120 seconds (with that switched off by
 default) and waits five minutes after loading before its first beat.
@@ -162,7 +165,9 @@ manual for the tests, the report dismissed).
 
 ## What is done when it stops
 
-XGS: Settings, "When the fast path stops": "Say so, and nothing more" (the default), or "Restart the
+XGS: Settings, "When the fast path stops": "Say so, and nothing more" (~~the default~~ the default
+until 2026-10-26, when "Take it up again, or restart" took its place:
+[#821](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/821); corrected 2026-12-23), or "Restart the
 appliance after 2 / 5 / 10 minutes". `scripts/xgs/fastpath.py` reads the heartbeat every minute and,
 with a restart chosen, restarts the appliance cleanly once the fast path has been taken as stopped and
 gone that long without an answer - the problem report collected first, so it is not lost with the
