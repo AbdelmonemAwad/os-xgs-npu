@@ -171,7 +171,7 @@ jumbo_reset() {
 # once the ports are back is stamped with the new one.
 GATE_TOKEN=/var/run/xgs-npuep-boot
 gate_forgotten() {
-	{ od -An -N8 -tx8 /dev/urandom | tr -d ' \n'; echo; } 2>/dev/null > "${GATE_TOKEN}"
+	{ od -An -N8 -tx1 /dev/urandom | tr -d ' \n'; echo; } 2>/dev/null > "${GATE_TOKEN}"
 }
 
 # Whether an IPsec association's transform points into npuep (#1230): its ipsec.interposed, or, from a

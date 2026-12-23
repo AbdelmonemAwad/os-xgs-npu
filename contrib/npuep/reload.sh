@@ -158,7 +158,7 @@ python3 "${CTL}/mcp2210.py" pulse || true
 # late (the review's A6). So it is made again here, whatever the pulse answered, since one that did
 # not settle may still have reset it: the word kept from before is nothing to the page, and the gate
 # the settings write below is stamped with the new token.
-{ od -An -N8 -tx8 /dev/urandom | tr -d ' \n'; echo; } 2>/dev/null > "${BOOT_TOKEN}" || true
+{ od -An -N8 -tx1 /dev/urandom | tr -d ' \n'; echo; } 2>/dev/null > "${BOOT_TOKEN}" || true
 
 echo "== waiting for ${SEL} to answer config space (up to ${WAIT}s) =="
 i=0
