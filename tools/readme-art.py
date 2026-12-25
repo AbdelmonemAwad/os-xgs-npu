@@ -557,6 +557,9 @@ def notice(theme):
 
 
 # -------------------------------------------------------- contributors ----
+# Work on hardware not yet supported: one line and the same tags for each person who does it.
+NOT_YET = dict(line='Readings, tests, photos and help completing a driver for hardware not yet supported',
+               tags=('Readings', 'Tests', 'Photos', 'Driver'))
 # One card per person whose work is in the repository, in the order of their first contribution.
 # 'changes' are their pull requests in main, each one named in their entry in AUTHORS; the checks
 # fail when AUTHORS names a contributor who has no card here, when a card names a change their
@@ -573,8 +576,7 @@ PEOPLE = [
          line='Readings, updates and tests on an XGS\u00a087, under CC BY 4.0',
          tags=('Readings', 'Tests', 'Docs', 'Reports'), changes=(1374,)),
     dict(login='rmamao', uid=342066566, name='rmamao', role='Contributor', since='Nov 2026',
-         line='Readings and tests on hardware not yet supported',
-         tags=('Readings', 'Tests'), changes=()),
+         changes=(), **NOT_YET),
     dict(login='sovking', uid=15155775, name='sovking', role='Contributor', since='Dec 2026',
          line='XGS\u00a0136 and first fibre modules in its cages, measured',
          tags=('Reports', 'Readings', 'Docs'), changes=(1335,)),
@@ -582,8 +584,7 @@ PEOPLE = [
          line='{changes} changes with tests: problem reporter, updates, checks',
          tags=('Code', 'Tests'), changes=(1322, 1355, 1384, 1388, 1396, 1410)),
     dict(login='Redders03', uid=17726896, name='Redders03', role='Contributor', since='Dec 2026',
-         line='Readings and photos of their own XGS\u00a04300 for the OCTEON\u00a0TX2 family',
-         tags=('Readings', 'Photos'), changes=()),
+         changes=(), **NOT_YET),
 ]
 WORDS = ('No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten')
 # The card's own colours: the page behind the cards and the cards themselves; the rest is THEMES'.
