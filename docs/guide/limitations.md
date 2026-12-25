@@ -143,3 +143,22 @@ frames whole. Its four rings carry what the emulated adapter carries with the fl
 ([the measurement](../measurements/native-netmap-136-2026-11-11.md)). After the driver is loaded again -
 the coprocessor taken up again in place - restart Intrusion Detection: Suricata stays on the rings that
 were, and reads none of the new ones.
+
+## Suricata in IPS mode on a bridge can stop OPNsense 26.7's kernel
+
+*Any appliance: the panic is in OPNsense's own code, and its backtrace names none of this project's drivers.
+Added 2026-12-23.*
+
+**With Suricata - OPNsense's Intrusion Detection - in IPS mode on a bridge interface, OPNsense 26.7's
+kernel can panic.** The panic is a page fault in `bridge_input`, reached from netmap's send-up to the
+host stack (`netmap_txsync_to_host`, `netmap_send_up`, `ether_input`) in a Suricata worker thread. It is
+reported upstream as [opnsense/src#305](https://github.com/opnsense/src/issues/305). An owner's XGS 126
+sent it by itself on 2026-10-27 ([#861](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/861)), and
+an XGS 126's owner made it happen again with Suricata bound to a bridge
+([#736](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/736#issuecomment-6455370948)). On the
+lab's XGS 136 the same day, Suricata in IPS mode with netmap on a front port and on the WAN, neither of
+them a bridge, was restarted three times without a panic
+([the run](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/736#issuecomment-6443386827)).
+
+Until OPNsense fixes it, run Suricata on the bridge in IDS mode (PCAP), or run IPS on an interface that
+is not a bridge.
