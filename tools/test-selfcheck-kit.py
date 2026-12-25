@@ -25,7 +25,8 @@ hook, the installers, a README and a checks.yml, as every plugin of the family h
   - a plugin whose part only warns has no reader of the safe mode, not in its files nor in its hook, and its texts
     say that nothing is switched off; one that had them loses them at the next run; one with both kinds has both;
   - the record's reader (safemode.py): off() for what switch() runs, held() for a page, which also says so while
-    the switch back on is due; a record missing, damaged or of another shape switches nothing off.
+    the switch back on is due, late() while either switch is; a record missing, damaged or of another shape switches
+    nothing off.
 
     python3 tools/test-selfcheck-kit.py
 
@@ -268,17 +269,19 @@ try:
 
     reader = load('safemode', os.path.join(tree, p['safemode']))
     where = os.path.join(WORK, 'record.json')
-    for text, off, held in (('{"off": {"rules": {"since": 1}}, "due": {}}', True, True),
-                            ('{"off": {}, "due": {"rules": 1}}', False, True),
-                            ('{"off": {"other": {"since": 1}}, "due": {"other": 1}}', False, False),
-                            ('{"off": [], "due": []}', False, False), ('{"off": {"rules": 1}}', False, False),
-                            ('[]', False, False), ('{', False, False), (None, False, False)):
+    for text, off, held, late in (('{"off": {"rules": {"since": 1}}, "due": {}}', True, True, False),
+                                  ('{"off": {"rules": {"since": 1}}, "due": {"rules": 1}}', True, True, True),
+                                  ('{"off": {}, "due": {"rules": 1}}', False, True, True),
+                                  ('{"off": {"other": {"since": 1}}, "due": {"other": 1}}', False, False, False),
+                                  ('{"off": [], "due": []}', False, False, False),
+                                  ('{"off": {"rules": 1}}', False, False, False),
+                                  ('[]', False, False, False), ('{', False, False, False), (None, False, False, False)):
         if text is None:
             os.remove(where)
         else:
             write(WORK, 'record.json', text)
-        ok((reader.off('rules', where) is not None, reader.held('rules', where)) == (off, held),
-           'safemode.py with the record %s: off %s, a page says off %s' % (text, off, held))
+        ok((reader.off('rules', where) is not None, reader.held('rules', where), reader.late('rules', where)) == (off, held, late),
+           'safemode.py with the record %s: off %s, held %s, its switch still to be done %s' % (text, off, held, late))
 
     # a part that only warns: the same plugin, its part marked so
     def part(**more):

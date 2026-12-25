@@ -104,6 +104,8 @@ services check fail with nothing wrong.
 
     import selfcheck_core as core
 
+    states = core.own('states')     a module of the plugin's own, beside selfcheck.py
+
     @core.check('enforce-states', 'block')
     def enforce_states():
         """'' where all is well, else the reason"""
@@ -115,6 +117,10 @@ services check fail with nothing wrong.
 
     if __name__ == '__main__':
         sys.exit(core.main(sys.argv[1:], sys.modules[__name__]))
+
+`core.own()` is how it imports them. An update of OPNsense can bring a Python without a module one of them needs.
+Imported at the top of `selfcheck.py`, that would end the look before its first line in the log; this way the checks
+that use it fail, and say which module is missing.
 
 `switch()` says by an error that its work was not done. `run()` does not: configctl exits with 0 whatever became
 of the action it asked for, and with 255 while configd restarts. So `switch()` uses
@@ -132,7 +138,7 @@ A step that was not done is run again, three times in all, 20 seconds apart. Two
 once: a program that passes its time limit, and a filter reload whose rules pf refused - configd answers OK there
 too, and OPNsense goes on with the rules before them. A switch that was still not done, off or on again, is an
 error line and stays in the record under `due`. The hourly look then does it, also where nothing is switched off,
-and until then OPNsense's status names the part.
+and until then OPNsense's status names the part in words of their own: what it does may go on, or not.
 
 A check of no part (`None`) is a warning; `error=True` makes it an error line that switches nothing off,
 for a plugin whose part would do more harm off than on. A check reads, never changes. What it looks at is
@@ -158,9 +164,10 @@ A part's code reads the record and leaves the part out while it is off: in Pytho
 `safemode.off('<part>')`, in the firewall hook `<prefix>_selfcheck_off('<part>')`, which reads
 nothing where the dry run defines `<PREFIX>_SELFCHECK_RECORD` as `''`. A page asks `safemode.held('<part>')`,
 which is also true while a part that is on again still has a step of its switch due: what the page would show as
-in force is not there yet. So does code that goes by what is in force, such as one that cuts the connections the
-part's rules block, or answers that a device is blocked. What `switch()` runs asks `off()`, as the switch is due
-until it has ended. The hook keeps what it catches in
+in force is not there yet. It asks `safemode.late('<part>')` beside it, true while a switch is due, off or on
+again, and then does not say that the part is off. Code that goes by what is in force asks `held()` too, such as
+one that cuts the connections the part's rules block, or answers that a device is blocked. What `switch()` runs asks
+`off()`, as the switch is due until it has ended. The hook keeps what it catches in
 `$GLOBALS['<prefix>_selfcheck_error']`, for the dry run to fail on. The record is
 `/var/db/<plugin>/selfcheck.json`: the last run, and under `off` each part with since when, by which checks,
 on which OPNsense, and whether it was in use, under `failing` the same of each part that only warns, under `due`

@@ -50,7 +50,7 @@ plugin's residue() finds something of it left. A switch that was not done, off o
 for the filter's reload, or pf refusing the rules - is an error line and stays in the record under "due" until a
 later look has done it. The record keeps the last run and, under "off", each part switched off: since when, by
 which checks, on which OPNsense; under "in_use", whether each part's feature is turned on. OPNsense's status (the
-bell) names the parts off, and those whose switching on again is still due (the generated System/Status class).
+bell) names the parts off, and in other words those whose switch is still due (the generated System/Status class).
 Each failed check of a part in use is an error line in the system log under the plugin's program, which os-xgs-npu's
 problem reporter takes for a report of the plugin where it is installed and the owner chose it; a check of no
 part is a warning, a check marked error=True an error that switches nothing off.
@@ -64,9 +64,11 @@ was switched off, and the record keeps it under "failing": since when, by which 
 hourly look goes on until its checks pass again; switch() is then called for it as for a part back on, for a
 plugin that has something to start once they do.
 
-FOR THE PLUGIN'S OWN CHECKS. check(id, part, error=False) registers one; pf_states_text() and state_blocks() give a
-sample of pf's states, whole; rules_debug_has(marker) and table_has(name) say what of a part is left in pf
-(residue()); actions() and action() read configd's actions as configd does; run() runs a program with a timeout.
+FOR THE PLUGIN'S OWN CHECKS. check(id, part, error=False) registers one; own(name) imports a module of the plugin's
+own, so that one that does not load fails the checks that use it and not the look; pf_states_text() and
+state_blocks() give a sample of pf's states, whole; rules_debug_has(marker) and table_has(name) say what of a part is
+left in pf (residue()); actions() and action() read configd's actions as configd does; run() runs a program with a
+timeout.
 
 FOR ITS switch(). configctl('filter', 'reload', 'skip_alias') asks configd and step(argv) runs a program, each
 again where it was not done and an error where it still was not - for a program that exits with 0 whatever became
@@ -76,6 +78,7 @@ the one before. run() says nothing of a program that failed. A filter reload who
 Never fails its caller: main() prints one JSON object and returns 0.
 """
 import contextlib
+import importlib
 import json
 import os
 import re
@@ -314,6 +317,26 @@ def named(items):
 
 # ------------------------------------------------------------------------------------------- the checks
 
+class NotLoaded:
+    """In place of a module of the plugin's own that did not load: whatever is asked of it is an error that says why."""
+
+    def __init__(self, name, error):
+        self._why = '%s.py not loaded: %s: %s' % (name, type(error).__name__, error)
+
+    def __getattr__(self, _asked):
+        raise ImportError(self._why)
+
+
+def own(name):
+    """A module of the plugin's own, beside this file, for its selfcheck.py. An update of OPNsense may leave out a
+    module of Python's that it imports: at the top of selfcheck.py that would end the look before its first line in
+    the log. One that does not load fails each check that uses it instead, and the others go on."""
+    try:
+        return importlib.import_module(name)
+    except Exception as e:
+        return NotLoaded(name, e)
+
+
 def check(cid, part, error=False):
     """A check of the plugin's: a function that returns '' where all is well, else the reason. part None is a
     warning, unless error is set: then an error line that switches nothing off."""
@@ -409,13 +432,16 @@ def php_functions(roots=None):
 
 def captive_columns(table, path=None):
     """The columns of a table of the captive portal's database; None where there is no database (no zone
-    was ever used), set() where the table is not there."""
+    was ever used), or one without a table - OPNsense's Sessions page, opened where no zone was ever used, makes it
+    empty; set() where the table is not there."""
     path = CAPTIVE_DB if path is None else path
     if not os.path.exists(path):
         return None
     import sqlite3
     connection = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=10)
     try:
+        if connection.execute('SELECT 1 FROM sqlite_master LIMIT 1').fetchone() is None:
+            return None
         return {row[1].lower() for row in connection.execute('PRAGMA table_info(%s)' % re.sub(r'\W', '', table))}
     finally:
         connection.close()
@@ -513,6 +539,12 @@ def ports(line, word):
     return found.group(1).strip('{}') if found else ''
 
 
+def protocols(line):
+    """What a rule line names after "proto": one protocol, or a list in braces."""
+    found = re.search(r'\sproto\s+(\{[^}]*\}|\S+)', line.split(' # ', 1)[0])
+    return {name.strip('"').lower() for name in found.group(1).strip('{}').split()} if found else set()
+
+
 def literal(value):
     """The parts of a rule's address OPNsense writes as they are given: a table, (self), an address, a net."""
     out = []
@@ -549,7 +581,9 @@ def judge(rule):
         if conf.get('interface') and 'on' not in words:
             problems.append('%s: written on no interface, a rule of every interface' % descr)
         protocol = str(conf.get('protocol') or '').lower()
-        if protocol not in ('', 'any') and not re.search(r'\sproto\s+\{?[^}]*\b%s\b' % re.escape(protocol), head):
+        # OPNsense's one choice "tcp/udp" is written as the list of both (Rule.php's PARSE_PROTO)
+        named_so = set(protocol.split('/')) if protocol == 'tcp/udp' else {protocol}
+        if protocol not in ('', 'any') and not named_so <= protocols(head):
             problems.append('%s: written without its protocol %s' % (descr, protocol))
         for field in ('from', 'to'):
             given = literal(conf.get(field) or '')
@@ -912,6 +946,7 @@ def said(was):
 
 # what the log calls a part with a failed check: still so at the hourly look, in use, not in use
 OFF = ('%s still off', '%s switched off', '%s switched off, not in use')
+LATE = '%s to be switched off, not done yet'
 WARNED = ('%s, a check still failing', '%s, nothing switched off', '%s, not in use, nothing switched off')
 
 
@@ -920,10 +955,11 @@ def selfcheck(after, now=None):
     previous = record()
     was_off, was_failing, was_due = (previous.get(key) if isinstance(previous.get(key), dict) else {}
                                      for key in ('off', 'failing', 'due'))
-    results = confirmed(checks(), dict(was_off, **was_failing))
+    only = warned()
+    # one that failed while it only warned is still on: it is looked at twice before it goes off
+    results = confirmed(checks(), set(was_off) | {part for part in was_failing if part in only})
     now = int(time.time() if now is None else now)
     opnsense = version(CORE_VERSION)
-    only = warned()
     now_off, entered, left = decide(was_off, [r for r in results if r['part'] not in only], now, opnsense)
     failing, began, passed = decide(was_failing, [r for r in results if r['part'] in only], now, opnsense)
     uses = in_use()
@@ -932,9 +968,10 @@ def selfcheck(after, now=None):
             found[part]['in_use'] = uses.get(part, True)
     names = parts()
     # a part whose switch is to be done now is due until it was: a run cut short before that leaves it due. One that
-    # only warns has nothing due while a check of it fails, unless an earlier kit had switched it off
-    due = {part: was_due.get(part) or now for part in names
-           if part in entered or part in left or (part not in failing and (part in passed or part in was_due))}
+    # only warns has nothing due while a check of it fails, unless an earlier kit had switched it off: failing and due
+    # at once, it is that, and stays due until it is on again
+    due = {part: was_due.get(part) or now for part in names if part in entered or part in left or part in passed or
+           (part in was_due and (part not in failing or part in was_failing))}
     written = {'run': now, 'after': after, 'opnsense': opnsense, 'plugin': plugin_version(), 'kit': KIT,
                'checks': results, 'off': now_off, 'failing': failing, 'due': due, 'in_use': uses}
     # first the record, which the plugin's code reads; what failed, before the switches, which may take minutes; then
@@ -950,7 +987,7 @@ def selfcheck(after, now=None):
         (still, used, unused), was, new = (WARNED, was_failing, began) if part in failing else (OFF, was_off, entered)
         if after == 'recheck' and part not in new and (said(was.get(part)) or not uses.get(part, True)):
             # the hourly look at a part still off, or still failing: said already, when it began
-            level, words = syslog.LOG_NOTICE, still
+            level, words = syslog.LOG_NOTICE, LATE if part in now_off and part in was_due else still
         elif uses.get(part, True):
             level, words = syslog.LOG_ERR, used
         else:
@@ -972,8 +1009,8 @@ def selfcheck(after, now=None):
             words = '%s: its checks pass again'
         elif part in left:
             words = '%s switched on again: ' + ('a failed check of it only warns' if part in failing else 'its checks pass')
-        elif part in was_due and part not in failing:
-            done = 'done' if part in only else 'switched off' if part in now_off else 'switched on again'
+        elif part in was_due and part in first:
+            done = 'switched off' if part in now_off else 'done' if part in only and part not in failing else 'switched on again'
             words = '%s: ' + done + ' now, which an earlier look could not do'
         else:
             continue

@@ -337,6 +337,7 @@ tools/selfcheck/generate.py from selfcheck.json.
     off('<part>')   the record of that part switched off - {'since', 'checks', 'opnsense'} - or None
     held('<part>')  whether what the part puts in place is not there: it is off, or it is on again and the
                     switch is still due
+    late('<part>')  whether switching it off, or on again, is not done yet: what it puts in place may be there or not
     since()         when RECORD last changed (its mtime), or None: a watcher that runs for a while reads it
                     again when it changes
 
@@ -377,10 +378,16 @@ def off(part, where=None):
 
 def held(part, where=None):
     """Whether what a part puts in place is not there: the self-check switched it off, or on again with a step of
-    that still to be done. For a page, and for code that goes by what is in place, as one that cuts what the part's
-    rules block. What switch() runs goes by off(): the switch is due until it has ended."""
+    that still to be done. For code that goes by what is in place, as one that cuts what the part's rules block, and
+    for a page, with late() beside it. What switch() runs goes by off(): the switch is due until it has ended."""
+    return off(part, where) is not None or late(part, where)
+
+
+def late(part, where=None):
+    """Whether switching a part off, or on again, is still to be done: under way now, or failed and tried every hour.
+    For a page, which then does not say that the part is off."""
     due = record(where).get('due')
-    return off(part, where) is not None or (isinstance(due, dict) and part in due)
+    return isinstance(due, dict) and part in due
 
 
 def since(where=None):
@@ -396,124 +403,48 @@ def php_string(text):
     return "'" + text.replace('\\', '\\\\').replace("'", "\\'") + "'"
 
 
-def status_class(conf):
-    """The class of OPNsense's status that names what the self-check found: status_warning()'s where a part only
-    warns."""
-    if warning(conf):
-        return status_warning(conf)
-    record = conf.get('record') or '%s/selfcheck.json' % (conf.get('state_dir') or '/var/db/%s' % conf['plugin'])
-    names = ''.join("            %s => gettext(%s),\n" % (php_string(part), php_string(about['label']))
-                    for part, about in sorted(conf['parts'].items()))
-    constant = '%s_SELFCHECK_STATUS' % prefix(conf).upper()
-    return '''<?php
-
-/*
- * SPDX-License-Identifier: BSD-2-Clause
- * %(copyright)s
- *
- * %(title)s's safe mode in OPNsense's own status, the bell in its header, where OPNsense says what needs the
- * owner's eye. OPNsense 26.7's SystemStatus takes every class of this folder that extends AbstractStatus, by
- * its file name. Written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json.
- *
- * It reads the self-check's record (scripts/%(scripts)s/selfcheck.py, %(record)s) and runs nothing. Where
- * a part is switched off, a warning names it and links to the plugin's page - and so it does where the part's
- * checks pass again but switching it on was not done yet (the record's "due"). It has no X (persistent): the
- * part comes back on by itself when a later check passes, and closing the warning would not bring it back. A
- * part whose feature is not turned on - the record's "in_use" false - is left out: nothing of the owner's
- * stops for it.
- */
-
-namespace OPNsense\\System\\Status;
-
-use OPNsense\\System\\AbstractStatus;
-use OPNsense\\System\\SystemStatusCode;
-
-class %(status)sStatus extends AbstractStatus
-{
-    public function __construct()
-    {
-        $this->internalPriority = 50;
-        $this->internalPersistent = true;
-        $this->internalTitle = gettext(%(title_php)s);
-        $this->internalLocation = %(location)s;
-    }
-
-    public function collectStatus()
-    {
-        $path = defined('%(constant)s') ? %(constant)s : %(record_php)s;
-        if (!is_readable($path)) {
-            return;
-        }
-        $record = json_decode((string)@file_get_contents($path), true);
-        $off = is_array($record) && is_array($record['off'] ?? null) ? $record['off'] : [];
-        $due = is_array($record) && is_array($record['due'] ?? null) ? $record['due'] : [];
-        foreach ($due as $part => $since) {
-            $off[$part] = $off[$part] ?? ['since' => $since, 'in_use' => $record['in_use'][$part] ?? true];
-        }
-        $names = [
-%(names)s        ];
-        $parts = [];
-        $since = null;
-        foreach ($names as $part => $name) {
-            if (!is_array($off[$part] ?? null) || ($off[$part]['in_use'] ?? true) === false) {
-                continue;
-            }
-            $parts[] = $name;
-            $at = (int)($off[$part]['since'] ?? 0);
-            if ($at > 0 && ($since === null || $at < $since)) {
-                $since = $at;
-            }
-        }
-        if (empty($parts)) {
-            return;
-        }
-        $title = gettext(%(title_php)s);
-        $this->internalStatus = SystemStatusCode::WARNING;
-        $this->internalTimestamp = $since;
-        $this->internalMessage = sprintf(
-            gettext('Something %%1$s relies on in OPNsense changed, found by its check at boot or after an update. Switched off until a later check passes: %%2$s. The rest of %%1$s works.'),
-            $title,
-            implode(', ', $parts)
-        );
-    }
-}
-''' % {'copyright': COPYRIGHT, 'title': conf['title'], 'scripts': conf['scripts'], 'record': record,
-       'status': conf['status'], 'title_php': php_string(conf['title']), 'location': php_string(conf['location']),
-       'constant': constant, 'record_php': php_string(record), 'names': names}
-
-
 STATUS_MESSAGE = ('Something %1$s relies on in OPNsense changed, found by its check at boot or after an update. '
                   'Switched off until a later check passes: %2$s. The rest of %1$s works.')
+LATE_MESSAGE = ('Something %1$s relies on in OPNsense changed, found by its check at boot or after an update. '
+                'Switching this off, or on again, is not done yet and is tried every hour: %2$s. '
+                'The system log says why.')
 WARNING_MESSAGE = ('Something %1$s relies on in OPNsense changed, found by its check at boot or after an update. '
                    'Nothing was switched off, but this needs attention: %2$s. The system log says why.')
 
 
-def status_warning(conf):
-    """status_class() for a plugin with a part that only warns. What the record has under "off" and "failing" is
-    each said with a message of its own; a plugin whose every part only warns has the second alone."""
+def messages(conf):
+    """What the status says of the parts that go off, of one of them whose switch is not done yet, and of those that
+    only warn: the list each is said of, its words and its parts. Each only where the plugin has such a part."""
+    off, warn = switched(conf), warning(conf)
+    return ([('off', STATUS_MESSAGE, off), ('late', LATE_MESSAGE, off)] if off else []) + \
+        ([('failing', WARNING_MESSAGE, warn)] if warn else [])
+
+
+def status_class(conf):
+    """The class of OPNsense's status that names what the self-check found, each kind with a message of its own."""
     record = conf.get('record') or '%s/selfcheck.json' % (conf.get('state_dir') or '/var/db/%s' % conf['plugin'])
-    kinds = ''
-    for key, some, text in (('off', switched(conf), STATUS_MESSAGE), ('failing', warning(conf), WARNING_MESSAGE)):
-        if some:
-            kinds += "            %s => [gettext(%s), [\n%s            ]],\n" % (
-                php_string(key), php_string(text), ''.join(
-                    "                %s => gettext(%s),\n" % (php_string(part), php_string(conf['parts'][part]['label']))
-                    for part in some))
+    kinds = ''.join("            %s => [gettext(%s), [\n%s            ]],\n" % (
+        php_string(key), php_string(text), ''.join(
+            "                %s => gettext(%s),\n" % (php_string(part), php_string(conf['parts'][part]['label']))
+            for part in some)) for key, text, some in messages(conf))
+    about = {'off': 'is named while it is switched off, and in words of their own where\n * switching it off, or on '
+                    'again, was not done yet (the record\'s "due"): what it does may go on, or not',
+             'failing': 'that only warns is named while a check of it fails, under\n * "failing": nothing of it '
+                        'was switched off'}
     return '''<?php
 
 /*
  * SPDX-License-Identifier: BSD-2-Clause
  * %(copyright)s
  *
- * What %(title)s's self-check found, in OPNsense's own status, the bell in its header, where OPNsense says what
- * needs the owner's eye. OPNsense 26.7's SystemStatus takes every class of this folder that extends
- * AbstractStatus, by its file name. Written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json.
+ * What %(title)s's self-check found, in OPNsense's own status, the bell in its header, where
+ * OPNsense says what needs the owner's eye. OPNsense 26.7's SystemStatus takes every class of this folder that
+ * extends AbstractStatus, by its file name. Written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json.
  *
  * It reads the self-check's record (scripts/%(scripts)s/selfcheck.py, %(record)s)
- * and runs nothing. A part that only warns is named while a check of it fails - the record's "failing" - and
- * nothing of it was switched off%(off)s. Each is named too where its checks pass again but
- * what follows was not done yet (the record's "due"). It has no X (persistent): it goes by itself when a later
- * check passes. A part whose feature is not turned on - the record's "in_use" false - is left out.
+ * and runs nothing. %(about)s.
+ * It has no X (persistent): it goes by itself when a later check passes, and closing it would switch nothing on. A
+ * part whose feature is not turned on - the record's "in_use" false - is left out: nothing of the owner's stops for it.
  */
 
 namespace OPNsense\\System\\Status;
@@ -538,21 +469,27 @@ class %(status)sStatus extends AbstractStatus
             return;
         }
         $record = json_decode((string)@file_get_contents($path), true);
-        $record = is_array($record) ? $record : [];
-        $due = is_array($record['due'] ?? null) ? $record['due'] : [];
-        /* what the record has under each name: how it is said, and the parts it is said of */
+        $of = function ($key) use ($record) {
+            return is_array($record) && is_array($record[$key] ?? null) ? $record[$key] : [];
+        };
+        $late = [];
+        foreach ($of('due') as $part => $since) {
+            $late[$part] = $of('off')[$part] ?? ['since' => $since, 'in_use' => $record['in_use'][$part] ?? true];
+        }
+        $found = [
+            'off' => array_diff_key($of('off'), $late),
+            'late' => $late,
+            'failing' => $of('failing') + $late,
+        ];
+        /* what is said of each, and the parts it is said of */
         $kinds = [
 %(kinds)s        ];
         $said = [];
         $since = null;
         foreach ($kinds as $key => [$message, $names]) {
-            $found = is_array($record[$key] ?? null) ? $record[$key] : [];
             $parts = [];
             foreach ($names as $part => $name) {
-                $about = $found[$part] ?? null;
-                if ($about === null && isset($due[$part])) {
-                    $about = ['since' => $due[$part], 'in_use' => $record['in_use'][$part] ?? true];
-                }
+                $about = $found[$key][$part] ?? null;
                 if (!is_array($about) || ($about['in_use'] ?? true) === false) {
                     continue;
                 }
@@ -575,14 +512,15 @@ class %(status)sStatus extends AbstractStatus
     }
 }
 ''' % {'copyright': COPYRIGHT, 'title': conf['title'], 'scripts': conf['scripts'], 'record': record,
-       'off': '; any other part\n * is named while it is switched off' if switched(conf) else '',
+       'about': '; one '.join('%s%s' % ('' if i else 'A part ', about[key]) for i, key in enumerate(
+           [k for k, _t, _p in messages(conf) if k in about])),
        'status': conf['status'], 'title_php': php_string(conf['title']), 'location': php_string(conf['location']),
        'constant': '%s_SELFCHECK_STATUS' % prefix(conf).upper(), 'record_php': php_string(record), 'kinds': kinds}
 
 
 def strings(conf):
     """The msgids the generated status class gives gettext."""
-    said = {STATUS_MESSAGE for _part in switched(conf)} | {WARNING_MESSAGE for _part in warning(conf)}
+    said = {text for _key, text, _parts in messages(conf)}
     return sorted({conf['title']} | said | {about['label'] for about in conf['parts'].values()})
 
 

@@ -33,6 +33,7 @@ What is checked, with stand-ins and no OPNsense:
 
     python3 tools/test-selfcheck-core.py
 """
+import ast
 import importlib
 import io
 import json
@@ -90,6 +91,12 @@ for name in ('switch', 'residue', 'in_use', 'judge_rules'):
     ok(getattr(plugin, name, None) is None or callable(getattr(plugin, name)), 'selfcheck.py\'s %s, where it has one, is a function' % name)
 for path in DATA['own']:
     ok(os.path.exists(src(path)), 'the data\'s own file %s is in src/' % path)
+beside = {name[:-3] for name in os.listdir(SCRIPTS) if name.endswith('.py')} - {'selfcheck_core'}
+at_top = {name for node in ast.parse(read('src', 'opnsense', 'scripts', CONF['scripts'], 'selfcheck.py')).body
+          for name in ([a.name for a in node.names] if isinstance(node, ast.Import) else
+                       [node.module] if isinstance(node, ast.ImportFrom) else [])}
+ok(not beside & at_top, 'no module of the plugin\'s own is imported at selfcheck.py\'s top, where one that does not load '
+   'would end the look unsaid - core.own() gives it: %s' % (', '.join(sorted(beside & at_top)) or 'none'))
 
 # ------------------------------------------------------------------------ where it is started from
 starts = sorted(f for f in os.listdir(os.path.join(ROOT, 'src', 'etc', 'rc.syshook.d', 'start')) if f.endswith('-selfcheck'))
@@ -115,6 +122,16 @@ for path in ('/usr/local/etc/rc.syshook.d/start/' + starts[0], '/usr/local/etc/r
 
 # ------------------------------------------------------------------------------- the safe mode
 WORK = tempfile.mkdtemp(prefix='selfcheck-core-')
+sys.path.append(WORK)
+with open(os.path.join(WORK, 'sc_whole.py'), 'w') as h:
+    h.write('ANSWER = 42\n')
+with open(os.path.join(WORK, 'sc_needs.py'), 'w') as h:
+    h.write('import sc_left_out_of_python\n')
+ok(core.own('sc_whole').ANSWER == 42, 'own(): a module of the plugin\'s own that loads is that module')
+r = core.results_of('x', 'a', lambda: core.own('sc_needs').anything())
+ok(not r['ok'] and 'sc_needs.py not loaded' in r['reason'] and 'sc_left_out_of_python' in r['reason'],
+   'own(): one that does not load fails the check that uses it, and says why: %s' % r['reason'])
+sys.path.remove(WORK)
 LOGGED = []
 SWITCHED = []
 
@@ -295,6 +312,10 @@ ok(r['off'] == {} and r['due'] == {}, 'a plugin with no switch(): nothing to do,
 Fake.answers = {'b1': 'broken'}
 Fake.switch = staticmethod(refuses)
 core.selfcheck('boot', now=6295)
+LOGGED.clear()
+core.selfcheck('recheck', now=6297)
+ok((NOTE, 'part b to be switched off, not done yet: b1 failed: broken') in LOGGED,
+   'the hourly look does not call a part off whose switch is not done')
 Fake.switch = switches
 SWITCHED.clear()
 r = core.selfcheck('recheck', now=6300)
@@ -398,8 +419,26 @@ r = core.selfcheck('install', now=6700)
 ok(r['off'] == {} and list(r['failing']) == ['c'] and SWITCHED == [('c', False)] and
    (NOTE, 'part c switched on again: a failed check of it only warns') in LOGGED,
    'one that was switched off before it only warned is switched on again, its check failing or not')
+core.save(core.record_path(), {'off': {'c': {'since': 6000, 'checks': ['c1'], 'in_use': True}}, 'due': {}})
+Fake.switch = staticmethod(refuses)
+r = core.selfcheck('install', now=6701)
+r = [r['due'], core.selfcheck('recheck', now=6702)['due']]
+Fake.switch = switches
+SWITCHED.clear()
+LOGGED.clear()
+ok(r == [{'c': 6701}, {'c': 6701}] and core.selfcheck('recheck', now=6703)['due'] == {} and SWITCHED == [('c', False)] and
+   (NOTE, 'part c: switched on again now, which an earlier look could not do') in LOGGED,
+   'where that was not done it stays due while the check goes on failing, until a look does it')
 Fake.answers = {}
 core.selfcheck('recheck', now=6710)
+core.save(core.record_path(), {'off': {}, 'failing': {'a': {'since': 6000, 'checks': ['a1'], 'in_use': True}}, 'due': {}})
+Fake.answers = {'a1': 'once'}
+calls.clear()
+core.checks = flaky
+r = core.selfcheck('install', now=6720)
+core.checks = original
+ok(calls == [None, {'a1'}] and r['off'] == {}, 'one that only warned before is looked at twice, as any part that is on, before it goes off')
+Fake.answers = {}
 del core.print
 importlib.reload(core)
 fake_core()
@@ -723,6 +762,11 @@ try:
                               {'section': 'captiveportal', 'entry': 'cp_clients.gone', 'part': 'b'}]
     got = {x['id']: x for x in core.opnsense_checks()}
     ok(got['opnsense-a']['ok'] and not got['opnsense-b']['ok'], 'the captive portal\'s columns, read from its database')
+    core.CAPTIVE_DB = os.path.join(FW, 'opened.sqlite')
+    with open(core.CAPTIVE_DB, 'w'):
+        pass
+    ok(all(x['ok'] for x in core.opnsense_checks()),
+       'a database without a table, as OPNsense\'s Sessions page makes it where no zone was ever used, is no database')
 except ImportError:
     ok(True, 'no sqlite3 here: the captive portal\'s columns not looked at')
 
@@ -746,6 +790,9 @@ ok(any('not block' in p for p in core.judge(dict(GOOD, text=GOOD['text'].replace
 ok(any('direction' in p for p in core.judge(dict(GOOD, text=GOOD['text'].replace('block in', 'block out')))), 'a direction turned fails')
 ok(any('quick' in p for p in core.judge(dict(GOOD, text=GOOD['text'].replace(' quick', '')))), 'quick dropped fails')
 ok(any('protocol' in p for p in core.judge(dict(PORTS, text=PORTS['text'].replace('proto tcp ', '')))), 'a protocol dropped fails')
+BOTH = dict(PORTS, conf=dict(PORTS['conf'], protocol='TCP/UDP'), text=PORTS['text'].replace('proto tcp ', 'proto {tcp udp} '))
+ok(core.judge(BOTH) == [], 'TCP/UDP, one choice of OPNsense\'s, is written as the list of both, and passes')
+ok(any('protocol' in p for p in core.judge(dict(BOTH, text=PORTS['text']))), 'one of the two dropped fails')
 ok(any('every port' in p for p in core.judge(dict(PORTS, text=PORTS['text'].replace(' port {1:52}', '')))),
    'a port dropped - a block of every port - fails')
 ok(any('port to 1:5, not 1:52' in p for p in core.judge(dict(PORTS, text=PORTS['text'].replace('1:52', '1:5')))),
@@ -838,7 +885,8 @@ namespace { if (!function_exists('gettext')) { function gettext($s) { return $s;
         out = subprocess.run([PHP, hfile, status, rec], capture_output=True, text=True)
         return json.loads(out.stdout) if out.returncode == 0 else ['error', out.stderr]
 
-    says = {'off': 'Switched off until a later check passes', 'failing': 'Nothing was switched off'}
+    says = {'off': 'Switched off until a later check passes', 'late': 'is not done yet and is tried every hour',
+            'failing': 'Nothing was switched off'}
     for key, some in (('off', GOES_OFF), ('failing', WARNS)):
         if not some:
             continue
@@ -849,11 +897,18 @@ namespace { if (!function_exists('gettext')) { function gettext($s) { return $s;
         ok(status_of({key: {part: {'since': 1, 'in_use': False}}})[0] == 'OK', 'a part not in use is left out of the status')
         ok(status_of({key: {}})[0] == 'OK', 'nothing %s, nothing said' % key)
         s = status_of({key: {}, 'due': {part: 1}, 'in_use': {part: True}})
-        ok(s[0] == 'WARNING' and label in s[1], 'a part whose switching on is still due is named too')
+        ok(s[0] == 'WARNING' and label in s[1] and [k for k in says if says[k] in s[1]] == ['late' if key == 'off' else key],
+           'a part whose switching on is still due is named too, and not said to be off: %s' % s[1])
         ok(status_of({key: {}, 'due': {part: 1}, 'in_use': {part: False}})[0] == 'OK', 'and left out where it is not in use')
+        if key == 'off':
+            s = status_of({'off': {part: {'since': 1, 'in_use': True}}, 'due': {part: 1}})
+            ok(label in s[1] and [k for k in says if says[k] in s[1]] == ['late'],
+               'one whose switching off was not done is not said to be off: %s' % s[1])
+            ok(status_of({'off': {part: {'since': 1, 'in_use': False}}, 'due': {part: 1}})[0] == 'OK', 'nor one not in use')
     if GOES_OFF and WARNS:
         s = status_of({'off': {GOES_OFF[0]: {'since': 2}}, 'failing': {WARNS[0]: {'since': 1}}})
-        ok(all(CONF['parts'][p]['label'] in s[1] for p in (GOES_OFF[0], WARNS[0])) and all(w in s[1] for w in says.values()),
+        ok(all(CONF['parts'][p]['label'] in s[1] for p in (GOES_OFF[0], WARNS[0])) and
+           [k for k in says if says[k] in s[1]] == ['off', 'failing'],
            'one off and one failing: each said in its own way')
 
     if GOES_OFF and (CONF.get('firewall') or CONF.get('hook')):
