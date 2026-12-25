@@ -19,6 +19,10 @@ What is checked, with stand-ins and no OPNsense:
   - the safe mode: a part goes off on a failed check of its own - after a second look - and only that part,
     comes back on when its checks pass, is switched again where something of it is left, says an error
     while in use and a warning where it is not, a notice at the hourly look, and never fails its caller;
+  - a switch that was not done, off or on again, stays due in the record, and the hourly look does it; what a
+    switch() asks configd or runs is run again where it was not done, as configctl and a program say it;
+  - a part that only warns is never switched off: a failed check of it is in the record and the log, the hourly
+    look goes on until it passes, and switch() is called for it then alone;
   - the contract read on a made-up firewall: each section, an entry missing failing its own part;
   - the firewall dry run's judgement on lines as OPNsense 26.7's Rule::ruleToText() writes them (rendered by
     opnsense/core 26.7's own classes): a table, an address, an interface, the action, the direction or
@@ -70,6 +74,9 @@ S = '/usr/local/opnsense/scripts/%s/selfcheck.py' % CONF['scripts']
 # ---------------------------------------------------------------------------- the plugin's settings
 ok(DATA['plugin'] == CONF['plugin'] and DATA['tag'] == CONF['tag'], 'the data names this plugin and its program')
 ok(sorted(DATA['parts']) == sorted(CONF['parts']), 'the data has selfcheck.json\'s parts')
+WARNS = sorted(p for p, about in CONF['parts'].items() if about.get('warn'))
+GOES_OFF = sorted(p for p in CONF['parts'] if p not in WARNS)
+ok((DATA.get('warn') or []) == WARNS, 'and which of them only warn: %s' % (', '.join(WARNS) or 'none'))
 ok(all(e['part'] is None or e['part'] in CONF['parts'] for e in DATA['opnsense']),
    'every contract entry is of a part, or of none')
 plugin = importlib.import_module('selfcheck')
@@ -113,7 +120,7 @@ SWITCHED = []
 
 
 class Fake:
-    """A plugin of two parts, its checks answering as told."""
+    """A plugin of two parts that are switched off and one, c, that only warns, its checks answering as told."""
     answers = {}
     left = set()
     uses = {}
@@ -133,10 +140,11 @@ class Fake:
 
 def fake_core():
     core._data = {'plugin': 'os-fake', 'tag': 'fake', 'state_dir': WORK, 'record': os.path.join(WORK, 'selfcheck.json'),
-                  'parts': {'a': 'part a', 'b': 'part b'}, 'opnsense': [], 'own': [], 'services': False}
+                  'parts': {'a': 'part a', 'b': 'part b', 'c': 'part c'}, 'warn': ['c'], 'opnsense': [], 'own': [],
+                  'services': False}
     core.PLUGIN = Fake
     core.CHECKS[:] = []
-    for cid, part in (('a1', 'a'), ('a2', 'a'), ('b1', 'b'), ('w1', None)):
+    for cid, part in (('a1', 'a'), ('a2', 'a'), ('b1', 'b'), ('c1', 'c'), ('w1', None)):
         core.check(cid, part)(lambda cid=cid: Fake.answers.get(cid, ''))
     core.check('e1', None, error=True)(lambda: Fake.answers.get('e1', ''))
     core.log = lambda priority, message: LOGGED.append((priority, message))
@@ -194,6 +202,10 @@ r = core.selfcheck('boot', now=4000)
 ok('b' in r['off'] and r['off']['b']['in_use'] is False, 'a part not in use goes off all the same, marked so')
 ok(any(p == WARN and 'not in use' in m for p, m in LOGGED) and not any(p == ERR for p, m in LOGGED),
    'a part not in use is a warning, not an error')
+LOGGED.clear()
+r = core.selfcheck('recheck', now=4500)
+ok([p for p, m in LOGGED if m.startswith('part b')] == [NOTE] and r['in_use']['b'] is False,
+   'the hourly look at a part still off and not in use is a notice, the warning not said again')
 Fake.uses = {}
 LOGGED.clear()
 r = core.selfcheck('recheck', now=5000)
@@ -208,6 +220,189 @@ SWITCHED.clear()
 core.selfcheck('boot', now=6000)
 ok(SWITCHED == [('b', True)], 'a part still off with something of it left is switched off again')
 Fake.left = set()
+
+# a switch that was not done: due in the record, and done by a later look
+DUE = []
+
+
+def refuses(part, now_off):
+    """A switch() whose step was not done, and what the record names as due while it runs."""
+    DUE.append((part, now_off, core.record().get('due')))
+    raise RuntimeError('configd socket missing')
+
+
+switches = Fake.switch
+Fake.switch = staticmethod(refuses)
+Fake.answers = {}
+LOGGED.clear()
+r = core.selfcheck('recheck', now=6100)
+ok(r['off'] == {} and r['due'] == {'b': 6100} and core.record()['due'] == {'b': 6100},
+   'a part back on whose switch was not done is due in the record')
+ok(DUE == [('b', False, {'b': 6100})], 'and was due there before its switch ran, for a run cut short')
+ok([m for p, m in LOGGED if p == ERR] == ['part b not switched on now, the next hour tries again: configd socket missing']
+   and not any('switched on again' in m for p, m in LOGGED), 'an error line says so, and nothing says that it is on again')
+ok(any(m.endswith('; its switch not done yet: part b') for p, m in LOGGED), 'the last line of the look names it')
+printed = []
+core.print = lambda *a, **k: printed.append(json.loads(a[0]))
+core.quiet = lambda after=None: True
+core.main(['--after', 'recheck'], Fake)
+ok(DUE[1:] == [('b', False, {'b': 6100})] and printed[-1].get('due') == {'b': 6100},
+   'the hourly look goes on with nothing off, tries it again and keeps when it was first due')
+Fake.switch = switches
+SWITCHED.clear()
+LOGGED.clear()
+core.main(['--after', 'recheck'], Fake)
+ok(SWITCHED == [('b', False)] and core.record()['due'] == {}, 'once it can be done the hourly look does it, and nothing is due')
+ok(any(p == NOTE and m == 'part b: switched on again now, which an earlier look could not do' for p, m in LOGGED), 'and says so')
+core.main(['--after', 'recheck'], Fake)
+ok(printed[-1] == {'message': 'nothing switched off'}, 'after which the hourly look reads its record and ends')
+Fake.answers = {'b1': 'broken'}
+Fake.switch = staticmethod(refuses)
+core.selfcheck('boot', now=6200)
+Fake.answers = {}
+core.selfcheck('recheck', now=6220)
+Fake.answers = {'b1': 'broken'}
+Fake.switch = switches
+LOGGED.clear()
+r = core.selfcheck('recheck', now=6240)
+ok('b' in r['off'] and r['due'] == {} and not any('earlier look' in m for p, m in LOGGED),
+   'one that goes off again while switching it on was due: said as switched off, not as what an earlier look could not do')
+Fake.answers = {}
+core.selfcheck('recheck', now=6260)
+
+
+class Cut(BaseException):
+    pass
+
+
+def cut_short(part, now_off):
+    raise Cut
+
+
+Fake.answers = {'b1': 'broken'}
+Fake.switch = staticmethod(cut_short)
+LOGGED.clear()
+try:
+    core.selfcheck('boot', now=6280)
+except Cut:
+    pass
+ok([m for p, m in LOGGED if p == ERR] == ['part b switched off: b1 failed: broken'] and core.record()['due'] == {'b': 6280},
+   'what failed is said before the switches: a look that ends in one has said it, and left it due')
+del Fake.switch
+Fake.answers = {}
+r = core.selfcheck('recheck', now=6290)
+ok(r['off'] == {} and r['due'] == {}, 'a plugin with no switch(): nothing to do, and nothing due')
+Fake.answers = {'b1': 'broken'}
+Fake.switch = staticmethod(refuses)
+core.selfcheck('boot', now=6295)
+Fake.switch = switches
+SWITCHED.clear()
+r = core.selfcheck('recheck', now=6300)
+ok(SWITCHED == [('b', True)] and r['due'] == {} and 'b' in r['off'],
+   'a part gone off whose switch was not done is switched off by the next look, with nothing of it seen left')
+Fake.left = {'b'}
+Fake.switch = staticmethod(refuses)
+r = core.selfcheck('recheck', now=6400)
+ok(r['due'] == {'b': 6400} and core.record()['due'] == {'b': 6400}, 'and so is one that something is left of')
+Fake.left = set()
+Fake.switch = switches
+Fake.answers = {}
+SWITCHED.clear()
+r = core.selfcheck('boot', now=6500)
+ok(SWITCHED == [('b', False)] and r['off'] == {} and r['due'] == {}, 'one still due that comes back on is switched on, once')
+del core.print
+importlib.reload(core)
+fake_core()
+
+
+# a part that only warns
+def said_of_c():
+    return [(p, m) for p, m in LOGGED if m.startswith('part c')]
+
+
+Fake.answers = {'c1': 'gone', 'a1': 'gone too'}
+Fake.uses = {}
+SWITCHED.clear()
+LOGGED.clear()
+r = core.selfcheck('update', now=6600)
+ok(list(r['off']) == ['a'] and SWITCHED == [('a', True)] and list(r['due']) == [] and r['failing'] == {
+    'c': {'since': 6600, 'checks': ['c1'], 'opnsense': r['opnsense'], 'in_use': True}},
+   'a failed check of a part that only warns switches nothing off; the record has it under "failing"')
+ok(said_of_c() == [(ERR, 'part c, nothing switched off: c1 failed: gone')] and
+   LOGGED[-1][1].endswith('switched off: part a; only warned of: part c'), 'an error line says it, and the last line of the look')
+ok(core.off('c') is None and 'c' not in (core.record().get('off') or {}), 'its code finds it on')
+Fake.answers = {'c1': 'gone'}
+core.selfcheck('boot', now=6610)
+calls.clear()
+core.checks = flaky
+SWITCHED.clear()
+LOGGED.clear()
+r = core.selfcheck('recheck', now=6620)
+ok(calls == [None] and r['failing']['c']['since'] == 6600 and SWITCHED == [] and
+   said_of_c() == [(NOTE, 'part c, a check still failing: c1 failed: gone')],
+   'the hourly look at it: not looked at twice, since when kept, a notice alone')
+Fake.answers = {}
+SWITCHED.clear()
+LOGGED.clear()
+r = core.selfcheck('boot', now=6630)
+ok(r['failing'] == {} and r['due'] == {} and SWITCHED == [('c', False)] and said_of_c() == [(NOTE, 'part c: its checks pass again')],
+   'its checks passing again: said, and switch() called once, as for a part back on')
+Fake.answers = {'c1': 'once'}
+calls.clear()
+LOGGED.clear()
+r = core.selfcheck('boot', now=6640)
+core.checks = original
+ok(calls == [None, {'c1'}] and r['failing'] == {} and said_of_c() == [], 'a failure that a second look does not see warns of nothing')
+Fake.answers = {'c1': 'gone'}
+Fake.uses = {'c': False}
+LOGGED.clear()
+r = core.selfcheck('boot', now=6650)
+ok(r['failing']['c']['in_use'] is False and said_of_c() == [(WARN, 'part c, not in use, nothing switched off: c1 failed: gone')],
+   'one not in use: a warning, marked so in the record')
+Fake.uses = {}
+printed = []
+core.print = lambda *a, **k: printed.append(json.loads(a[0]))
+core.quiet = lambda after=None: True
+LOGGED.clear()
+core.main(['--after', 'recheck'], Fake)
+ok('c' in printed[-1].get('failing', {}) and [p for p, m in said_of_c()] == [ERR],
+   'the hourly look goes on while it fails, and says the error of a part now in use')
+Fake.answers = {}
+Fake.switch = staticmethod(refuses)
+LOGGED.clear()
+core.main(['--after', 'recheck'], Fake)
+ok(printed[-1]['failing'] == {} and list(printed[-1]['due']) == ['c'] and said_of_c() == [
+    (ERR, 'part c: not done now, the next hour tries again: configd socket missing'), (NOTE, 'part c: its checks pass again')],
+   'what its passing starts not done: an error line, and due')
+Fake.answers = {'c1': 'gone'}
+DUE.clear()
+LOGGED.clear()
+core.main(['--after', 'recheck'], Fake)
+ok(DUE == [] and printed[-1]['due'] == {} and 'c' in printed[-1]['failing'] and [p for p, m in said_of_c()] == [ERR],
+   'failing again meanwhile: nothing is due, and nothing is run')
+Fake.answers = {}
+core.main(['--after', 'recheck'], Fake)
+Fake.switch = switches
+SWITCHED.clear()
+LOGGED.clear()
+core.main(['--after', 'recheck'], Fake)
+ok(SWITCHED == [('c', False)] and printed[-1]['due'] == {} and
+   said_of_c() == [(NOTE, 'part c: done now, which an earlier look could not do')], 'done by a later look, which says so')
+core.main(['--after', 'recheck'], Fake)
+ok(printed[-1] == {'message': 'nothing switched off'}, 'after which the hourly look reads its record and ends')
+core.save(core.record_path(), {'off': {'c': {'since': 6000, 'checks': ['c1'], 'in_use': True}}, 'due': {}})
+Fake.answers = {'c1': 'gone'}
+SWITCHED.clear()
+LOGGED.clear()
+r = core.selfcheck('install', now=6700)
+ok(r['off'] == {} and list(r['failing']) == ['c'] and SWITCHED == [('c', False)] and
+   (NOTE, 'part c switched on again: a failed check of it only warns') in LOGGED,
+   'one that was switched off before it only warned is switched on again, its check failing or not')
+Fake.answers = {}
+core.selfcheck('recheck', now=6710)
+del core.print
+importlib.reload(core)
+fake_core()
 
 Fake.answers = {'w1': 'warned', 'e1': 'erred'}
 LOGGED.clear()
@@ -348,6 +543,134 @@ finally:
     core.run, core.time = real_run, real_time
     importlib.reload(core)
 
+
+# --------------------------------------------------------------------------- what a switch() asks for
+class Ends:
+    """A program whose runs end as told, the last way for every run after: (status, stdout, stderr, seconds), or an
+    exception and the seconds before it."""
+
+    def __init__(self, *ways):
+        self.ways = list(ways)
+        self.asked = []
+        self.clock = Clock()
+
+    def run(self, argv, timeout=60, **kwargs):
+        way = self.ways.pop(0) if len(self.ways) > 1 else self.ways[0]
+        self.asked.append(list(argv))
+        self.clock.now += way[-1]
+        if isinstance(way[0], Exception):
+            raise way[0]
+        return subprocess.CompletedProcess(argv, *way[:3])
+
+
+def asks(function, *ways):
+    """What a function of the core's says where its programs end so: '' done, else its error; and the program."""
+    ends = Ends(*ways)
+    core.run, core.time = ends.run, ends.clock
+    try:
+        function()
+        return '', ends
+    except RuntimeError as e:
+        return str(e), ends
+
+
+wrote = []
+
+
+def reload_filter(*words):
+    """A filter reload, or the action given, while OPNsense writes the rules, and pf's refusal, at the times in wrote."""
+    asked = core.run
+
+    def run(argv, *more, **kw):
+        for name, at in zip((core.RULES, core.RULES_ERROR), wrote):
+            if at:
+                with open(name, 'w') as h:
+                    h.write('There were error(s) loading the rules: 192.0.2.1\n')
+                os.utime(name, (at, at))
+        return asked(argv, *more, **kw)
+    core.run = run
+    try:
+        core.configctl(*(words or ('filter', 'reload', 'skip_alias')))
+    finally:
+        core.run = asked
+
+
+RELOAD = [core.CONFIGCTL, '-w', str(core.CONFIGD_WAIT), 'filter', 'reload', 'skip_alias']
+GONE = (255, '', 'configd socket missing (@/var/run/configd.socket)\n', core.CONFIGD_WAIT)
+try:
+    said, ends = asks(reload_filter, (0, 'OK\n', '', 2))
+    ok(said == '' and ends.asked == [RELOAD] and ends.clock.slept == [], 'configd says OK: done, asked once')
+    said, ends = asks(reload_filter, GONE, (0, 'OK\n', '', 2))
+    ok(said == '' and len(ends.asked) == 2 and ends.clock.slept == [core.TRY_AGAIN],
+       'no socket of configd\'s, as in a restart: asked again, and done')
+    said, ends = asks(reload_filter, GONE)
+    ok('configd socket missing' in said and len(ends.asked) == core.TRIES, 'configd gone for good: an error after %d' % core.TRIES)
+    said, ends = asks(reload_filter, (0, 'Error (1)\n', '', 2))
+    ok(said.endswith('filter reload skip_alias: Error (1)') and len(ends.asked) == core.TRIES,
+       'configctl exits with 0 and says Error (1): not done')
+    said, ends = asks(reload_filter, (0, 'Action not allowed or missing\n', '', 0))
+    ok(said.endswith(': Action not allowed or missing'), 'an action configd has not: not done')
+    said, ends = asks(reload_filter, (0, '', '', 3))
+    ok(said.endswith(': no answer') and len(ends.asked) == core.TRIES, 'configd ended before it answered: not done')
+    said, ends = asks(reload_filter, (0, '', 'error in configd communication, see syslog for details\n', 120))
+    ok(said == '' and len(ends.asked) == 1, 'no answer within configctl\'s own 120 seconds: configd goes on with it, asked once')
+    said, ends = asks(reload_filter, (0, '', '', core.CONFIGD_LIMIT + 2), (0, 'OK\n', '', 2))
+    ok(said == '' and len(ends.asked) == 2, 'configd ended before it answered, long after its socket was waited for: not taken for its limit')
+    core.RULES, core.RULES_ERROR = os.path.join(WORK, 'rules.debug'), os.path.join(WORK, 'rules.error')
+    wrote[:] = (1000, 1001)
+    said, ends = asks(reload_filter, (0, 'OK\n', '', 2))
+    ok('pf refused the rules' in said and '192.0.2.1' not in said and len(ends.asked) == 1,
+       'configd says OK and pf refused the rules: not done, not asked again at once, the owner\'s rule not said')
+    wrote[:] = (1002, 1003)
+    said, ends = asks(lambda: reload_filter('syslog', 'restart'), (0, 'OK\n', '', 2))
+    ok(said == '' and core.rules_refused(), 'another action says nothing of the rules, refused while it ran')
+    wrote[:] = ()
+    said, ends = asks(reload_filter, (0, 'OK\n', '', 2))
+    ok(said == '' and core.rules_refused(), 'a reload that wrote no rules, the filter disabled, and an older refusal: done')
+    wrote[:] = (1004, None)
+    said, ends = asks(reload_filter, (0, 'OK\n', '', 2))
+    ok(said == '', 'an older refusal, the rules written again since: done')
+    os.remove(core.RULES_ERROR)
+    wrote[:] = (1005, None)
+    said, ends = asks(reload_filter, (0, 'OK\n', '', 2))
+    ok(said == '', 'no refusal: done')
+    wrote[:] = ()
+    said, ends = asks(lambda: core.step(['/x', 'run']), (1, '', '', 1), (0, '', '', 1))
+    ok(said == '' and ends.asked == [['/x', 'run']] * 2 and ends.clock.slept == [core.TRY_AGAIN], 'a program that failed is run again')
+    said, ends = asks(lambda: core.step(['/x', 'run']), (3, '', 'no\n httpd\n', 1))
+    ok(said == '/x run: ended with status 3: no httpd', 'one that goes on failing: an error with its status and its words')
+    said, ends = asks(lambda: core.step(['/x', 'run'], timeout=9), (subprocess.TimeoutExpired('/x', 9), 9))
+    ok(said == '/x run: not ended within 9 seconds' and len(ends.asked) == 1, 'one that takes too long is not run again here')
+    said, ends = asks(lambda: core.step(['/x', 'run']), (OSError('not there'), 0))
+    ok(said == '/x run: not there' and len(ends.asked) == core.TRIES, 'one that cannot be started: an error')
+    said, ends = asks(lambda: core.step(['/x', 'run'], undone=lambda ran: ran.stdout), (0, 'one failed', '', 1), (0, '', '', 1))
+    ok(said == '' and len(ends.asked) == 2, 'one that says in its answer what failed is judged by it')
+    says = {}
+    for name, answer in (('done', '{"status": "ok", "errors": []}'), ('off', '{"status": "off"}'), ('plain', '{"changed": true}'),
+                         ('failed', '{"status": "failed", "message": "no table"}'), ('steps', '{"status": "failed", "steps": ["a"]}'),
+                         ('errors', '{"status": "ok", "errors": ["one", "two"]}'), ('nothing', ''), ('a list', '[]'),
+                         ('busy', '{"status": "busy"}'), ('busy too', '{"message": "the last run\'s", "busy": true}'),
+                         ('not busy', '{"status": "ok", "busy": false}'),
+                         ('warned', '\nWarning: Undefined variable in /x on line 3\n{"status": "failed", "message": "no"}\n')):
+        says[name] = asks(lambda: core.step(['/x'], undone=core.answered), (0, answer, '', 1))[0]
+    ok(not (says['done'] or says['off'] or says['plain']), 'answered(): an answer that names no failure is done')
+    ok(says['failed'] == '/x: no table' and says['errors'] == '/x: one; two' and '"steps": ["a"]' in says['steps'],
+       'answered(): its message, its errors or the answer itself where it failed')
+    ok(says['nothing'] == says['a list'] == '/x: no answer that can be read', 'answered(): no JSON object, not done')
+    ok(says['busy'] == says['busy too'] == '/x: another run of it was under way' and not says['not busy'],
+       'answered(): another run under way, which may have read the record before it changed: not done')
+    ok(says['warned'] == '/x: no', 'answered(): read from the last line, a warning of PHP\'s before it')
+    said, ends = asks(lambda: core.step(['/x'], undone=core.answered), (1, '{"status": "ok"}', 'stopped', 1))
+    ok(said == '/x: ended with status 1: stopped {"status": "ok"}', 'answered(): an answer that names no failure and a status that does: not done')
+    ran = []
+    said, ends = asks(lambda: core.steps(reload_filter, lambda: ran.append('second'), lambda: 1 / 0), (0, 'Error (1)', '', 1))
+    ok(ran == ['second'] and 'Error (1); ' in said and 'zero' in said, 'steps(): each run whatever became of the one before, every error said')
+finally:
+    core.run, core.time = real_run, real_time
+    importlib.reload(core)
+ok(core.run([sys.executable, '-c', r'import os; os.write(1, b"caf\xe9")']).stdout == 'caf\ufffd',
+   'a program that prints a byte that is no UTF-8 is read all the same')
+
 # ------------------------------------------------------------------- the contract on a made-up firewall
 importlib.reload(core)
 FW = os.path.join(WORK, 'fw')
@@ -423,6 +746,18 @@ ok(any('not block' in p for p in core.judge(dict(GOOD, text=GOOD['text'].replace
 ok(any('direction' in p for p in core.judge(dict(GOOD, text=GOOD['text'].replace('block in', 'block out')))), 'a direction turned fails')
 ok(any('quick' in p for p in core.judge(dict(GOOD, text=GOOD['text'].replace(' quick', '')))), 'quick dropped fails')
 ok(any('protocol' in p for p in core.judge(dict(PORTS, text=PORTS['text'].replace('proto tcp ', '')))), 'a protocol dropped fails')
+ok(any('every port' in p for p in core.judge(dict(PORTS, text=PORTS['text'].replace(' port {1:52}', '')))),
+   'a port dropped - a block of every port - fails')
+ok(any('port to 1:5, not 1:52' in p for p in core.judge(dict(PORTS, text=PORTS['text'].replace('1:52', '1:5')))),
+   'another port written fails')
+ok(any('every port' in p for p in core.judge(dict(PORTS, text=PORTS['text'].replace(' port {1:52}', '').replace(
+    'from {<t_over>}', 'from {<t_over>} port {1:52}')))), 'a port written on the other side fails')
+for given, written in ((22, '{22}'), ('5060-5070', '{5060:5070}'), ('sip_ports', '$sip_ports'), ('https', '{https}'), ('any', '')):
+    ok(core.judge(dict(PORTS, conf=dict(PORTS['conf'], to_port=given),
+                       text=PORTS['text'].replace(' port {1:52}', written and ' port ' + written))) == [],
+       'a port given as %s and written %s passes' % (given, written or 'as none'))
+ok(core.judge(dict(PORTS, conf=dict(PORTS['conf'], from_port='1024:65535'), text=PORTS['text'].replace(
+    'from {<t_over>}', 'from {<t_over>} port {1024:65535}'))) == [], 'ports on both sides pass')
 ok(core.judge(dict(GOOD, text='# ' + GOOD['text'].splitlines()[1])) == [], 'a rule OPNsense commented out is not looked at')
 # Block rules OPNsense could not place, as opnsense/core 26.7.10 writes them where Rule.php no longer takes a
 # table as it is given (the lab's break of its literal table, 2026-12-02): commented out, after the reason.
@@ -496,7 +831,6 @@ namespace { if (!function_exists('gettext')) { function gettext($s) { return $s;
     hfile = os.path.join(WORK, 'status-harness.php')
     with open(hfile, 'w') as h:
         h.write(harness)
-    part = sorted(CONF['parts'])[0]
 
     def status_of(record):
         with open(rec, 'w') as h:
@@ -504,13 +838,26 @@ namespace { if (!function_exists('gettext')) { function gettext($s) { return $s;
         out = subprocess.run([PHP, hfile, status, rec], capture_output=True, text=True)
         return json.loads(out.stdout) if out.returncode == 0 else ['error', out.stderr]
 
-    s = status_of({'off': {part: {'since': 1, 'checks': ['x'], 'in_use': True}}})
-    ok(s[0] == 'WARNING' and CONF['parts'][part]['label'] in s[1] and s[2] == CONF['location'] and s[3] is True,
-       'OPNsense\'s status warns, names the part, links to the page and stays: %s' % s[:2])
-    ok(status_of({'off': {part: {'since': 1, 'in_use': False}}})[0] == 'OK', 'a part not in use is left out of the status')
-    ok(status_of({'off': {}})[0] == 'OK', 'nothing off, nothing said')
+    says = {'off': 'Switched off until a later check passes', 'failing': 'Nothing was switched off'}
+    for key, some in (('off', GOES_OFF), ('failing', WARNS)):
+        if not some:
+            continue
+        part, label = some[0], CONF['parts'][some[0]]['label']
+        s = status_of({key: {part: {'since': 1, 'checks': ['x'], 'in_use': True}}})
+        ok(s[0] == 'WARNING' and label in s[1] and [k for k in says if says[k] in s[1]] == [key] and s[2] == CONF['location'] and
+           s[3] is True, 'OPNsense\'s status warns, names the part, links to the page and stays: %s' % s[:2])
+        ok(status_of({key: {part: {'since': 1, 'in_use': False}}})[0] == 'OK', 'a part not in use is left out of the status')
+        ok(status_of({key: {}})[0] == 'OK', 'nothing %s, nothing said' % key)
+        s = status_of({key: {}, 'due': {part: 1}, 'in_use': {part: True}})
+        ok(s[0] == 'WARNING' and label in s[1], 'a part whose switching on is still due is named too')
+        ok(status_of({key: {}, 'due': {part: 1}, 'in_use': {part: False}})[0] == 'OK', 'and left out where it is not in use')
+    if GOES_OFF and WARNS:
+        s = status_of({'off': {GOES_OFF[0]: {'since': 2}}, 'failing': {WARNS[0]: {'since': 1}}})
+        ok(all(CONF['parts'][p]['label'] in s[1] for p in (GOES_OFF[0], WARNS[0])) and all(w in s[1] for w in says.values()),
+           'one off and one failing: each said in its own way')
 
-    if CONF.get('firewall') or CONF.get('hook'):
+    if GOES_OFF and (CONF.get('firewall') or CONF.get('hook')):
+        part = GOES_OFF[0]
         hook = os.path.join(ROOT, 'src', 'etc', 'inc', 'plugins.inc.d', '%s.inc' % (CONF.get('hook') or CONF['scripts']))
         p = CONF.get('prefix') or CONF['scripts']
         hh = os.path.join(WORK, 'hook-harness.php')

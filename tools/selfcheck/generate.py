@@ -25,17 +25,21 @@ WRITTEN WHOLE (a file of the plugin's that this owns):
   src/opnsense/scripts/<scripts>/selfcheck_core.py     tools/selfcheck/selfcheck_core.py
   src/opnsense/scripts/<scripts>/selfcheck_probe.php   tools/selfcheck/selfcheck_probe.php
   src/opnsense/scripts/<scripts>/selfcheck_data.json   selfcheck.json and contract.json, for the firewall
-  src/opnsense/scripts/<scripts>/safemode.py           the record's reader for the plugin's Python
+  src/opnsense/scripts/<scripts>/safemode.py           the record's reader for the plugin's Python, where a part of
+                                                      it is switched off
   src/etc/rc.syshook.d/start/<NN>-<scripts>-selfcheck  at boot
   src/etc/rc.syshook.d/update/<NN>-<scripts>-selfcheck after every update of OPNsense
-  src/etc/cron.d/<scripts>-selfcheck                   the hourly look while a part is off
+  src/etc/cron.d/<scripts>-selfcheck                   the hourly look while a part is off, its switch due or a
+                                                      check of one that only warns failing
   src/opnsense/mvc/app/library/OPNsense/System/Status/<Status>Status.php    the bell's warning
   tools/test-selfcheck-core.py                         tools/selfcheck/test_selfcheck_core.py
 WRITTEN BETWEEN MARKERS (a block in a file that is the plugin's own; added where it is not there yet):
   src/opnsense/service/conf/actions.d/actions_<scripts>.conf    [selfcheck]
-  src/etc/inc/plugins.inc.d/<hook>.inc                <prefix>_selfcheck_off(), where it has a hook
+  src/etc/inc/plugins.inc.d/<hook>.inc                <prefix>_selfcheck_off(), where it has a hook and a part
+                                                      that is switched off
   install/install.sh, install/uninstall.sh, pkg/post-install.sh
-  README.md                                           ## Self-check, before the licence
+  README.md                                           ## Self-check, before the licence; the behaviour tests
+                                                      are named where the plugin has them (tests/behaviour)
   .github/workflows/checks.yml                        the self-check's jobs, at its end
   .gitattributes                                      its settings and tests left out of the archive
 """
@@ -97,6 +101,8 @@ def settings(tree):
         for key in ('name', 'label', 'off', 'looks'):
             if not about.get(key):
                 raise Bad('%s: part %s has no %s' % (path, part, key))
+        if not isinstance(about.get('warn', False), bool):
+            raise Bad('%s: part %s: warn is true or false' % (path, part))
     hook = conf.get('firewall')
     if hook is not None:
         for key in ('part', 'marker', 'function'):
@@ -112,6 +118,17 @@ def settings(tree):
 
 def prefix(conf):
     return conf.get('prefix') or conf['scripts']
+
+
+def warning(conf):
+    """The parts a failed check only warns of ("warn": true): never switched off."""
+    return [part for part, about in sorted(conf['parts'].items()) if about.get('warn')]
+
+
+def switched(conf):
+    """The parts a failed check switches off: every other. A plugin with none of them needs no reader of the
+    safe mode, and its texts say that nothing is switched off."""
+    return [part for part in sorted(conf['parts']) if part not in warning(conf)]
 
 
 def hook_file(conf):
@@ -208,10 +225,13 @@ def data_json(conf, contract, files):
         'parts': {part: about['name'] for part, about in sorted(conf['parts'].items())},
         'opnsense': opnsense_entries(conf, contract),
         'own': sorted({installed(conf, p[k]) for k in ('core', 'probe', 'data', 'safemode', 'script', 'start',
-                                                       'update', 'cron', 'status', 'actions')} |
+                                                       'update', 'cron', 'status', 'actions')
+                       if k != 'safemode' or switched(conf)} |
                       {installed(conf, path) for path in conf.get('own') or []}),
         'services': conf.get('services', True),
     }
+    if warning(conf):
+        out['warn'] = warning(conf)
     if conf.get('includes'):
         out['includes'] = conf['includes']
     if conf.get('models'):
@@ -260,7 +280,9 @@ def start_hook(conf):
     s = conf['scripts']
     return shell_header([
         "%s's self-check at boot (scripts/%s/selfcheck.py): what the plugin relies on in OPNsense looked at, and" % (conf['title'], s),
-        "the part whose assumption broke switched off - or back on where it holds again. Written by os-xgs-npu's",
+        "the part whose assumption broke switched off - or back on where it holds again. Written by os-xgs-npu's"
+        if switched(conf) else
+        "a part whose assumption broke named in OPNsense's status, nothing switched off. Written by os-xgs-npu's",
         'tools/selfcheck/generate.py from selfcheck.json.',
         '',
         'The level is "start": OPNsense\'s rc runs it after rc.bootup, which has loaded the filter and started the',
@@ -289,13 +311,19 @@ def update_hook(conf):
 def cron(conf):
     s = conf['scripts']
     minute = int(conf.get('minute', 41))
-    return ('#-\n# SPDX-License-Identifier: BSD-2-Clause\n# %s\n#\n'
-            "# Every hour, while %s's self-check has a part switched off (selfcheck.py --after recheck): its checks\n"
-            '# again, so a part whose checks pass again comes back on within the hour, not at the next boot or\n'
-            '# update. With nothing off it reads its record and exits; while an update, an install or the boot is\n'
-            "# going on, the next hour looks. Written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json.\n"
+    why = ("# Every hour, while %s's self-check has a part switched off, or a switch that was not done\n"
+           '# (selfcheck.py --after recheck): its checks again, so a part whose checks pass again comes back on within\n'
+           '# the hour, not at the next boot or update. With neither it reads its record and exits; while an update,\n'
+           "# an install or the boot is going on, the next hour looks. Written by os-xgs-npu's\n"
+           if switched(conf) else
+           "# Every hour, while a check of %s's self-check fails (selfcheck.py --after recheck): its checks\n"
+           "# again, so the warning in OPNsense's status goes within the hour they pass again, not at the next boot or\n"
+           '# update. With none failing it reads its record and exits; while an update, an install or the boot is going\n'
+           "# on, the next hour looks. Written by os-xgs-npu's\n") % conf['title']
+    return ('#-\n# SPDX-License-Identifier: BSD-2-Clause\n# %s\n#\n%s'
+            '# tools/selfcheck/generate.py from selfcheck.json.\n'
             '\n%d * * * * root /usr/local/opnsense/scripts/%s/selfcheck.py --after recheck > /dev/null 2>&1\n'
-            % (COPYRIGHT, conf['title'], minute, s))
+            % (COPYRIGHT, why, minute, s))
 
 
 def safemode(conf):
@@ -307,6 +335,8 @@ nothing else - no import of the plugin's own, so every script can import it. Wri
 tools/selfcheck/generate.py from selfcheck.json.
 
     off('<part>')   the record of that part switched off - {'since', 'checks', 'opnsense'} - or None
+    held('<part>')  whether what the part puts in place is not there: it is off, or it is on again and the
+                    switch is still due
     since()         when RECORD last changed (its mtime), or None: a watcher that runs for a while reads it
                     again when it changes
 
@@ -345,6 +375,14 @@ def off(part, where=None):
     return None
 
 
+def held(part, where=None):
+    """Whether what a part puts in place is not there: the self-check switched it off, or on again with a step of
+    that still to be done. For a page, and for code that goes by what is in place, as one that cuts what the part's
+    rules block. What switch() runs goes by off(): the switch is due until it has ended."""
+    due = record(where).get('due')
+    return off(part, where) is not None or (isinstance(due, dict) and part in due)
+
+
 def since(where=None):
     where = path() if where is None else where
     try:
@@ -359,6 +397,10 @@ def php_string(text):
 
 
 def status_class(conf):
+    """The class of OPNsense's status that names what the self-check found: status_warning()'s where a part only
+    warns."""
+    if warning(conf):
+        return status_warning(conf)
     record = conf.get('record') or '%s/selfcheck.json' % (conf.get('state_dir') or '/var/db/%s' % conf['plugin'])
     names = ''.join("            %s => gettext(%s),\n" % (php_string(part), php_string(about['label']))
                     for part, about in sorted(conf['parts'].items()))
@@ -374,7 +416,8 @@ def status_class(conf):
  * its file name. Written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json.
  *
  * It reads the self-check's record (scripts/%(scripts)s/selfcheck.py, %(record)s) and runs nothing. Where
- * a part is switched off, a warning names it and links to the plugin's page. It has no X (persistent): the
+ * a part is switched off, a warning names it and links to the plugin's page - and so it does where the part's
+ * checks pass again but switching it on was not done yet (the record's "due"). It has no X (persistent): the
  * part comes back on by itself when a later check passes, and closing the warning would not bring it back. A
  * part whose feature is not turned on - the record's "in_use" false - is left out: nothing of the owner's
  * stops for it.
@@ -403,6 +446,10 @@ class %(status)sStatus extends AbstractStatus
         }
         $record = json_decode((string)@file_get_contents($path), true);
         $off = is_array($record) && is_array($record['off'] ?? null) ? $record['off'] : [];
+        $due = is_array($record) && is_array($record['due'] ?? null) ? $record['due'] : [];
+        foreach ($due as $part => $since) {
+            $off[$part] = $off[$part] ?? ['since' => $since, 'in_use' => $record['in_use'][$part] ?? true];
+        }
         $names = [
 %(names)s        ];
         $parts = [];
@@ -437,11 +484,106 @@ class %(status)sStatus extends AbstractStatus
 
 STATUS_MESSAGE = ('Something %1$s relies on in OPNsense changed, found by its check at boot or after an update. '
                   'Switched off until a later check passes: %2$s. The rest of %1$s works.')
+WARNING_MESSAGE = ('Something %1$s relies on in OPNsense changed, found by its check at boot or after an update. '
+                   'Nothing was switched off, but this needs attention: %2$s. The system log says why.')
+
+
+def status_warning(conf):
+    """status_class() for a plugin with a part that only warns. What the record has under "off" and "failing" is
+    each said with a message of its own; a plugin whose every part only warns has the second alone."""
+    record = conf.get('record') or '%s/selfcheck.json' % (conf.get('state_dir') or '/var/db/%s' % conf['plugin'])
+    kinds = ''
+    for key, some, text in (('off', switched(conf), STATUS_MESSAGE), ('failing', warning(conf), WARNING_MESSAGE)):
+        if some:
+            kinds += "            %s => [gettext(%s), [\n%s            ]],\n" % (
+                php_string(key), php_string(text), ''.join(
+                    "                %s => gettext(%s),\n" % (php_string(part), php_string(conf['parts'][part]['label']))
+                    for part in some))
+    return '''<?php
+
+/*
+ * SPDX-License-Identifier: BSD-2-Clause
+ * %(copyright)s
+ *
+ * What %(title)s's self-check found, in OPNsense's own status, the bell in its header, where OPNsense says what
+ * needs the owner's eye. OPNsense 26.7's SystemStatus takes every class of this folder that extends
+ * AbstractStatus, by its file name. Written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json.
+ *
+ * It reads the self-check's record (scripts/%(scripts)s/selfcheck.py, %(record)s)
+ * and runs nothing. A part that only warns is named while a check of it fails - the record's "failing" - and
+ * nothing of it was switched off%(off)s. Each is named too where its checks pass again but
+ * what follows was not done yet (the record's "due"). It has no X (persistent): it goes by itself when a later
+ * check passes. A part whose feature is not turned on - the record's "in_use" false - is left out.
+ */
+
+namespace OPNsense\\System\\Status;
+
+use OPNsense\\System\\AbstractStatus;
+use OPNsense\\System\\SystemStatusCode;
+
+class %(status)sStatus extends AbstractStatus
+{
+    public function __construct()
+    {
+        $this->internalPriority = 50;
+        $this->internalPersistent = true;
+        $this->internalTitle = gettext(%(title_php)s);
+        $this->internalLocation = %(location)s;
+    }
+
+    public function collectStatus()
+    {
+        $path = defined('%(constant)s') ? %(constant)s : %(record_php)s;
+        if (!is_readable($path)) {
+            return;
+        }
+        $record = json_decode((string)@file_get_contents($path), true);
+        $record = is_array($record) ? $record : [];
+        $due = is_array($record['due'] ?? null) ? $record['due'] : [];
+        /* what the record has under each name: how it is said, and the parts it is said of */
+        $kinds = [
+%(kinds)s        ];
+        $said = [];
+        $since = null;
+        foreach ($kinds as $key => [$message, $names]) {
+            $found = is_array($record[$key] ?? null) ? $record[$key] : [];
+            $parts = [];
+            foreach ($names as $part => $name) {
+                $about = $found[$part] ?? null;
+                if ($about === null && isset($due[$part])) {
+                    $about = ['since' => $due[$part], 'in_use' => $record['in_use'][$part] ?? true];
+                }
+                if (!is_array($about) || ($about['in_use'] ?? true) === false) {
+                    continue;
+                }
+                $parts[] = $name;
+                $at = (int)($about['since'] ?? 0);
+                if ($at > 0 && ($since === null || $at < $since)) {
+                    $since = $at;
+                }
+            }
+            if (!empty($parts)) {
+                $said[] = sprintf($message, gettext(%(title_php)s), implode(', ', $parts));
+            }
+        }
+        if (empty($said)) {
+            return;
+        }
+        $this->internalStatus = SystemStatusCode::WARNING;
+        $this->internalTimestamp = $since;
+        $this->internalMessage = implode(' ', $said);
+    }
+}
+''' % {'copyright': COPYRIGHT, 'title': conf['title'], 'scripts': conf['scripts'], 'record': record,
+       'off': '; any other part\n * is named while it is switched off' if switched(conf) else '',
+       'status': conf['status'], 'title_php': php_string(conf['title']), 'location': php_string(conf['location']),
+       'constant': '%s_SELFCHECK_STATUS' % prefix(conf).upper(), 'record_php': php_string(record), 'kinds': kinds}
 
 
 def strings(conf):
     """The msgids the generated status class gives gettext."""
-    return sorted({conf['title'], STATUS_MESSAGE} | {about['label'] for about in conf['parts'].values()})
+    said = {STATUS_MESSAGE for _part in switched(conf)} | {WARNING_MESSAGE for _part in warning(conf)}
+    return sorted({conf['title']} | said | {about['label'] for about in conf['parts'].values()})
 
 
 def block(comment, body, end_comment=None):
@@ -452,7 +594,7 @@ def block(comment, body, end_comment=None):
 def actions_block(conf):
     s = conf['scripts']
     return block('#', '''# The self-check (selfcheck.py): what the plugin relies on in OPNsense looked at now, and a part whose
-# assumption broke switched off - or back on where its checks pass again. Its hooks at boot and after an
+# assumption broke %s. Its hooks at boot and after an
 # update of OPNsense or of the plugin run it themselves; this runs it now, and prints its record.
 [selfcheck]
 command:/usr/local/opnsense/scripts/%s/selfcheck.py
@@ -460,7 +602,8 @@ parameters:
 errors:no
 type:script_output
 message:running the self-check of %s
-''' % (s, conf['title']))
+''' % ('switched off - or back on where its checks pass again' if switched(conf) else
+       "named in OPNsense's status; nothing is switched off", s, conf['title']))
 
 
 def hook_block(conf):
@@ -493,13 +636,14 @@ def install_block(conf):
     p = paths(conf)
     return block('#', '''# The self-check (selfcheck.py), as after every install or update of the plugin: its hooks made runnable, and
 # the check started detached, waiting for an install or update still going on to end - nothing it says, and
-# nothing it does, can stop the install. A part whose assumption broke is switched off, one that was off and
-# holds again switched back on.
+# nothing it does, can stop the install. %(what)s
 chmod 755 /usr/local/opnsense/scripts/%(s)s/selfcheck.py /usr/local/opnsense/scripts/%(s)s/selfcheck_probe.php \\
     %(start)s \\
     %(update)s
 /usr/sbin/daemon -f /usr/local/opnsense/scripts/%(s)s/selfcheck.py --after install --wait > /dev/null 2>&1 || true
-''' % {'s': s, 'start': installed(conf, p['start']), 'update': installed(conf, p['update'])})
+''' % {'s': s, 'start': installed(conf, p['start']), 'update': installed(conf, p['update']),
+       'what': 'A part whose assumption broke is switched off, one that was off and\n# holds again switched back on.'
+               if switched(conf) else "A part whose assumption broke is named in OPNsense's status; nothing\n# is switched off."})
 
 
 def uninstall_block(conf):
@@ -529,41 +673,56 @@ fi
 ''' % {'s': s})
 
 
-def readme_block(conf):
+def readme_block(conf, behaviour=False):
+    """behaviour: whether the plugin has behaviour tests (tests/behaviour), which its README then names."""
     rows = ''.join('| %s | %s | %s |\n' % (about['label'], about['off'], about['looks'])
                    for _part, about in sorted(conf['parts'].items()))
     warnings = conf.get('warnings') or ''
+    # what becomes of a part, and of a line: switched off, or only warned of; where a plugin has both kinds, the
+    # rows of those that only warn say so
+    if switched(conf):
+        what = """Where something of a part no longer holds, that part alone is switched off - the rest of the plugin
+and the traffic go on - and OPNsense's status, the bell in its header, names it, where it is in use, until a
+later check passes again: within the hour, at the next boot or after the next update. Each part in use that is
+switched off is an error line in the system log under `%(tag)s`, which os-xgs-npu's problem reporter sends,
+keeps or leaves as its owner chose."""
+        if warning(conf):
+            what += """ A part whose row says that nothing is switched off only warns: it goes on, and the
+bell and the log name it all the same."""
+    else:
+        what = """Where something no longer holds, nothing is switched off: the plugin goes on, and OPNsense's
+status, the bell in its header, names the part that needs attention, where it is in use, until a later check
+passes again: within the hour, at the next boot or after the next update. Each failed check of a part in use is
+an error line in the system log under `%(tag)s`, which os-xgs-npu's problem reporter sends, keeps or leaves as
+its owner chose."""
     body = '''
 ## Self-check
 
 At boot, after every update of OPNsense and after every install or update of the plugin, %(title)s looks at
 what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
 templates its `contract.json` names, and what its own checks read (`configctl %(s)s selfcheck` runs it by
-hand). Where something of a part no longer holds, that part alone is switched off - the rest of the plugin
-and the traffic go on - and OPNsense's status, the bell in its header, names it until a later check passes
-again: within the hour, at the next boot or after the next update. Each part switched off is an error line in
-the system log under `%(tag)s`, which os-xgs-npu's problem reporter sends, keeps or leaves as its owner chose.
+hand). %(what)s
 
-| Part | Switched off | What it looks at |
+| Part | %(column)s | What it looks at |
 |---|---|---|
 %(rows)s
 %(warnings)sThe self-checks of all the plugins installed look one after another, never all at once. The record of the
-last one is `%(record)s`. It cannot see what no file and no command shows - how OPNsense
-behaves with real traffic - which os-xgs-npu's behaviour tests look at on a lab appliance before a release
-reaches anyone.
+last one is `%(record)s`. %(unseen)s
 
-''' % {'title': conf['title'], 's': conf['scripts'], 'tag': conf['tag'], 'rows': rows,
+''' % {'title': conf['title'], 's': conf['scripts'], 'what': what % {'tag': conf['tag']}, 'rows': rows,
+       'column': 'Switched off' if switched(conf) else 'Where a check of it fails',
        'warnings': (warnings + '\n\n') if warnings else '',
+       'unseen': 'It cannot see what no file and no command shows - how OPNsense\nbehaves with real traffic - which '
+                 "os-xgs-npu's behaviour tests look at on a lab appliance before a release\nreaches anyone."
+                 if behaviour else
+                 'It cannot see what no file and no command shows: how OPNsense\nbehaves with real traffic.',
        'record': conf.get('record') or '%s/selfcheck.json' % (conf.get('state_dir') or '/var/db/%s' % conf['plugin'])}
     return '<!-- %s - %s -->\n%s<!-- %s -->\n' % (BEGIN, BY, body, END)
 
 
 def checks_block(conf):
     return '''  # %(begin)s - %(by)s
-  # The self-check at boot and after updates, and its safe mode (os-xgs-npu's docs/selfcheck.md): the kit's
-  # common part held to this plugin's settings - its hooks, its hourly look, its configd action, its line in
-  # OPNsense's status, the installers - with stand-ins; this plugin's own checks and what reads its safe mode.
-  selfcheck:
+%(what)s  selfcheck:
     name: self-check
     runs-on: ubuntu-latest
     steps:
@@ -572,14 +731,23 @@ def checks_block(conf):
       - name: The self-check's common part, held to this plugin
         run: python3 tools/test-selfcheck-core.py
 
-      - name: This plugin's own checks, and what its safe mode switches off
+      - name: %(own)s
         run: python3 tools/test-selfcheck.py
 
   # The kit's files here are the kit's: what os-xgs-npu's tools/selfcheck/generate.py writes from selfcheck.json.
   selfcheck-kit:
     uses: AbdelmonemAwad/os-xgs-npu/.github/workflows/plugin-selfcheck.yml@main
   # %(end)s
-''' % {'begin': BEGIN, 'by': BY, 'end': END}
+''' % {'begin': BEGIN, 'by': BY, 'end': END,
+       'what': """  # The self-check at boot and after updates, and its safe mode (os-xgs-npu's docs/selfcheck.md): the kit's
+  # common part held to this plugin's settings - its hooks, its hourly look, its configd action, its line in
+  # OPNsense's status, the installers - with stand-ins; this plugin's own checks and what reads its safe mode.
+""" if switched(conf) else """  # The self-check at boot and after updates, which only warns (os-xgs-npu's docs/selfcheck.md): the kit's common
+  # part held to this plugin's settings - its hooks, its hourly look, its configd action, its line in OPNsense's
+  # status, the installers - with stand-ins; this plugin's own checks.
+""",
+       'own': "This plugin's own checks, and what its safe mode switches off" if switched(conf) else
+              "This plugin's own checks"}
 
 
 def gitattributes_block(conf):
@@ -624,8 +792,24 @@ def replace_block(text, new, before=None, where='', after=None):
     return text + '\n' + new
 
 
+def without_block(text, where=''):
+    """text with the marked block taken out, and the empty line after it where one is before it too."""
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, line in enumerate(lines) if BEGIN in line), None)
+    if start is None:
+        return text
+    stop = next((i for i in range(start, len(lines)) if END in lines[i]), None)
+    if stop is None:
+        raise Bad('%s: a "%s" with no "%s"' % (where, BEGIN, END))
+    rest = lines[stop + 1:]
+    if rest and not rest[0].strip() and (start == 0 or not lines[start - 1].strip()):
+        rest = rest[1:]
+    return ''.join(lines[:start] + rest)
+
+
 def outputs(tree):
-    """{path in the tree: text} of everything generated, from the tree as it is."""
+    """{path in the tree: text} of everything generated, from the tree as it is; None for a file it has no use
+    for: the reader of the safe mode where no part is switched off."""
     conf = settings(tree)
     try:
         contract = json.loads(read(os.path.join(tree, 'contract.json')))
@@ -642,7 +826,7 @@ def outputs(tree):
         p['core']: read(os.path.join(KIT, 'selfcheck_core.py')),
         p['probe']: read(os.path.join(KIT, 'selfcheck_probe.php')),
         p['data']: data_json(conf, contract, files),
-        p['safemode']: with_origin(safemode(conf), conf['plugin']),
+        p['safemode']: with_origin(safemode(conf), conf['plugin']) if switched(conf) else None,
         p['start']: with_origin(start_hook(conf), conf['plugin']),
         p['update']: with_origin(update_hook(conf), conf['plugin']),
         p['cron']: with_origin(cron(conf), conf['plugin']),
@@ -657,12 +841,15 @@ def outputs(tree):
         out[path] = replace_block(text, new, where=path, **where)
 
     edit(p['actions'], actions_block(conf))
-    if conf.get('firewall') or conf.get('hook'):
+    if switched(conf) and (conf.get('firewall') or conf.get('hook')):
         edit(hook_file(conf), hook_block(conf), after=anchors.get('hook', r'^ \*/\s*$'))
+    elif hook_file(conf) in files and BEGIN in read(os.path.join(tree, hook_file(conf))):
+        out[hook_file(conf)] = without_block(read(os.path.join(tree, hook_file(conf))), hook_file(conf))
     edit('install/install.sh', install_block(conf), before=anchors.get('install', r'^# What this install is, for the self-update'))
     edit('install/uninstall.sh', uninstall_block(conf), before=anchors.get('uninstall', r'^rm '))
     edit('pkg/post-install.sh', post_install_block(conf))
-    edit('README.md', readme_block(conf), before=anchors.get('readme', r'^## Licen[cs]e'))
+    behaviour = os.path.isdir(os.path.join(tree, 'tests', 'behaviour'))
+    edit('README.md', readme_block(conf, behaviour), before=anchors.get('readme', r'^## Licen[cs]e'))
     edit('.github/workflows/checks.yml', checks_block(conf))
     edit('.gitattributes', gitattributes_block(conf))
     return out
@@ -690,6 +877,9 @@ def main(argv):
             if check:
                 print('%s: %s is not what tools/selfcheck/generate.py writes: run it' % (tree, path))
                 bad = 1
+            elif text is None:
+                os.remove(full)
+                print('%s: removed %s' % (tree, path))
             else:
                 os.makedirs(os.path.dirname(full) or '.', exist_ok=True)
                 with open(full, 'w', encoding='utf-8', newline='\n') as handle:

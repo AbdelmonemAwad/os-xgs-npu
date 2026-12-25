@@ -17,8 +17,9 @@ self-check of 2026-12-01 with what is that plugin's own taken out (docs/selfchec
     selfcheck.py --after boot|update|install --wait
                                      the same, run by the hooks: first wait until no update, install or boot
                                      is going on (WAIT_LIMIT at the most)
-    selfcheck.py --after recheck     the same, run by cron every hour: only where a part is off, and only
-                                     where nothing is going on - else the next hour looks
+    selfcheck.py --after recheck     the same, run by cron every hour: only where a part is off, its switch was not
+                                     done, or a check of a part that only warns fails, and only where nothing is
+                                     going on - else the next hour looks
     selfcheck.py --status            the last run's record, read only
 
 WHAT. selfcheck_data.json beside this file - generated from the plugin's selfcheck.json and contract.json -
@@ -45,19 +46,32 @@ SAFE MODE. A part with a failed check is switched off, and only that part: the p
 take effect now, and its code reads the record (safemode.py, or its hook's <prefix>_selfcheck_off()) and
 leaves the part out while it is off. A failed check of a part that is on is run once more RECHECK_DELAY
 seconds later before the part goes off. A part found off by a later run is switched off again where the
-plugin's residue() finds something of it left. The record keeps the last run and, under "off", each part
-switched off: since when, by which checks, on which OPNsense. OPNsense's status (the bell) names the parts
-off (the generated System/Status class). Each failed check of a part in use is an error line in the system
-log under the plugin's program, which os-xgs-npu's problem reporter takes for a report of the plugin where
-it is installed and the owner chose it; a check of no part is a warning, a check marked error=True an error
-that switches nothing off.
+plugin's residue() finds something of it left. A switch that was not done, off or on again - configd not there
+for the filter's reload, or pf refusing the rules - is an error line and stays in the record under "due" until a
+later look has done it. The record keeps the last run and, under "off", each part switched off: since when, by
+which checks, on which OPNsense; under "in_use", whether each part's feature is turned on. OPNsense's status (the
+bell) names the parts off, and those whose switching on again is still due (the generated System/Status class).
+Each failed check of a part in use is an error line in the system log under the plugin's program, which os-xgs-npu's
+problem reporter takes for a report of the plugin where it is installed and the owner chose it; a check of no
+part is a warning, a check marked error=True an error that switches nothing off.
 
 LEAVING IT. A part comes back on at the first run in which every check of its own passes: within the hour
 (cron), at the next boot, after the next update of OPNsense or of the plugin, or a run by hand.
 
+WARNING ONLY. A part selfcheck.json marks "warn" is never switched off: what it does goes on. A failed check of
+it, run twice as above, is an error line where the part is in use, OPNsense's status says it and that nothing
+was switched off, and the record keeps it under "failing": since when, by which checks, on which OPNsense. The
+hourly look goes on until its checks pass again; switch() is then called for it as for a part back on, for a
+plugin that has something to start once they do.
+
 FOR THE PLUGIN'S OWN CHECKS. check(id, part, error=False) registers one; pf_states_text() and state_blocks() give a
 sample of pf's states, whole; rules_debug_has(marker) and table_has(name) say what of a part is left in pf
 (residue()); actions() and action() read configd's actions as configd does; run() runs a program with a timeout.
+
+FOR ITS switch(). configctl('filter', 'reload', 'skip_alias') asks configd and step(argv) runs a program, each
+again where it was not done and an error where it still was not - for a program that exits with 0 whatever became
+of its work, step(argv, undone=answered) reads the JSON it prints; steps() runs several, each whatever became of
+the one before. run() says nothing of a program that failed. A filter reload whose rules pf refused is an error too.
 
 Never fails its caller: main() prints one JSON object and returns 0.
 """
@@ -70,7 +84,7 @@ import sys
 import syslog
 import time
 
-KIT = 1
+KIT = 2
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'selfcheck_data.json')
 PROBE = os.path.join(HERE, 'selfcheck_probe.php')
@@ -85,6 +99,8 @@ CONFIGCTL = '/usr/local/sbin/configctl'
 PFCTL = '/sbin/pfctl'
 PGREP = '/bin/pgrep'
 CRON_PID = '/var/run/cron.pid'           # cron's pid file, locked while the daemon runs (pidfile(3))
+RULES = '/tmp/rules.debug'               # what the last filter reload gave pf (filter.inc)
+RULES_ERROR = '/tmp/rules.error'         # written after RULES where pf refused them; it stays until dismissed
 LOGGER = '/usr/bin/logger'
 PHP = '/usr/local/bin/php'
 PYTHON = '/usr/local/bin/python3'
@@ -97,6 +113,10 @@ WAIT_LIMIT = 7200               # seconds --wait waits for an update, an install
 POLL = 5
 SETTLE = 10                     # seconds after it ended, for the services it restarted
 SERVICE_WAIT = 60               # seconds configd or cron not running is looked for again: a restart's gap
+TRIES = 3                       # how often a step of switch() that was not done is run
+TRY_AGAIN = 20                  # seconds between two of them
+CONFIGD_WAIT = 60               # seconds configctl waits for configd's socket: a restart's gap
+CONFIGD_LIMIT = 110             # an answer missing after this long is configctl's own limit (120 s), not configd gone
 SHOWN = 5                       # entries named in a reason, the rest counted
 FUNCTION = re.compile(r'^\s*(?:(?:abstract|final|public|private|protected|static)\s+)*function\s+&?\s*'
                       r'([A-Za-z_][A-Za-z0-9_]*)\s*\(', re.M)
@@ -120,6 +140,12 @@ def data():
 def parts():
     found = data().get('parts')
     return found if isinstance(found, dict) else {}
+
+
+def warned():
+    """The parts a failed check only warns of ("warn" in selfcheck.json): never switched off."""
+    found = data().get('warn')
+    return [part for part in parts() if part in found] if isinstance(found, list) else []
 
 
 def record_path():
@@ -161,7 +187,112 @@ def save(path, value):
 
 
 def run(argv, timeout=60, **kwargs):
-    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, **kwargs)
+    return subprocess.run(argv, capture_output=True, text=True, errors='replace', timeout=timeout, **kwargs)
+
+
+def step(argv, timeout=300, undone=None):
+    """One step of the plugin's switch(): the program run, and run again TRY_AGAIN seconds later where it was not
+    done, TRIES times in all; then an error that says why. Done is an exit status of 0, or where undone is given,
+    its '' for the finished run - for a program that exits with 0 and says in its answer what failed. One that
+    takes longer than timeout is not run again here: the next look does it."""
+    why = ''
+    for n in range(TRIES):
+        if n:
+            time.sleep(TRY_AGAIN)
+        began = time.monotonic()
+        try:
+            ran = run(argv, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            why = 'not ended within %d seconds' % timeout
+            break
+        except (OSError, subprocess.SubprocessError) as e:
+            why = str(e)
+            continue
+        ran.seconds = time.monotonic() - began
+        why = undone(ran) if undone is not None else ended(ran)
+        if not why:
+            return ran
+    raise RuntimeError('%s: %s' % (' '.join(argv), why))
+
+
+def ended(ran):
+    """'' where a finished run's exit status is 0, else the status and what it said."""
+    if ran.returncode == 0:
+        return ''
+    words = ' '.join(((ran.stderr or '') + ' ' + (ran.stdout or '')).split())[:200]
+    return 'ended with status %d%s' % (ran.returncode, ': ' + words if words else '')
+
+
+def answered(ran):
+    """undone= for a program that exits with 0 and says in the JSON object it prints what became of its work: ''
+    where its status is not "failed" and it names no errors, else its message, its errors or the answer itself. One
+    that found another run of its own under way ("busy", its status or its key) is not done either: that run may
+    have read the record before it changed. The object is all it prints or its last line: PHP prints a warning
+    before it (OPNsense's display_errors=on)."""
+    answer = None
+    for text in [ran.stdout or ''] + (ran.stdout or '').splitlines()[-1:]:
+        try:
+            answer = json.loads(text)
+            break
+        except ValueError:
+            continue
+    if not isinstance(answer, dict):
+        return ended(ran) or 'no answer that can be read'
+    if answer.get('status') == 'busy' or answer.get('busy') is True:
+        return 'another run of it was under way'
+    errors = [str(e) for e in answer.get('errors') or []]
+    if answer.get('status') != 'failed' and not errors:
+        return ended(ran)
+    return str(answer.get('message') or '') or '; '.join(errors) or ' '.join(ran.stdout.split())[:300]
+
+
+def configctl(*words):
+    """An action of configd's of type script, as a step of switch(). configctl exits with 0 whatever became of the
+    action and prints configd's answer: "OK", or "Error (N)" with the program's status. Where configd's socket is not
+    there after CONFIGD_WAIT seconds, or refuses, it exits with 255, and where configd ends before it answered it
+    prints nothing. It waits 120 seconds for an answer and then says so on stderr alone, while configd goes on with
+    the action: one that long under way is taken for done. A filter reload answers OK also where pf refused the
+    rules and goes on with those before (rules_refused()): an error at once, as pf would refuse them again."""
+    def undone(ran):
+        said_so, failed = (ran.stdout or '').strip(), (ran.stderr or '').strip()
+        if ran.returncode == 0 and (said_so == 'OK' or (not said_so and failed and ran.seconds >= CONFIGD_LIMIT)):
+            return ''
+        return said_so or failed or 'no answer'
+    before = written(RULES)
+    ran = step([CONFIGCTL, '-w', str(CONFIGD_WAIT)] + list(words), undone=undone)
+    # with the filter disabled OPNsense writes no rules, and an older refusal says nothing of this reload
+    if words[:2] == ('filter', 'reload') and written(RULES) != before and rules_refused():
+        raise RuntimeError('%s: pf refused the rules and goes on with those before; OPNsense\'s status says why'
+                           % ' '.join(words))
+    return ran
+
+
+def written(path):
+    """When a file was written last, None where it is not there."""
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+
+
+def rules_refused():
+    """Whether pf refused the rules the last filter reload wrote: OPNsense then loads those before them again and
+    writes RULES_ERROR, and the reload ends as one that went well (filter.inc's filter_configure_sync())."""
+    rules, refusal = written(RULES), written(RULES_ERROR)
+    return None not in (rules, refusal) and refusal >= rules
+
+
+def steps(*todo):
+    """The steps of a switch(), each a function, each run whatever became of the one before; an error that names
+    those not done."""
+    failed = []
+    for do in todo:
+        try:
+            do()
+        except Exception as e:
+            failed.append(str(e))
+    if failed:
+        raise RuntimeError('; '.join(failed))
 
 
 def record():
@@ -376,6 +507,12 @@ def segment(line, word):
     return found.group(1) if found else None
 
 
+def ports(line, word):
+    """What a rule line writes after "port" behind its "from" or "to"; '' where it writes none: every port."""
+    found = re.search(r'\s%s\s+(?:\{[^}]*\}|\S+)\s+port\s+(\{[^}]*\}|\S+)' % word, line.split(' # ', 1)[0])
+    return found.group(1).strip('{}') if found else ''
+
+
 def literal(value):
     """The parts of a rule's address OPNsense writes as they are given: a table, (self), an address, a net."""
     out = []
@@ -424,6 +561,14 @@ def judge(rule):
                 problems.append('%s: written with "%s %s", none of what it was given to match' % (descr, field, seg or 'nothing'))
             elif conf.get(field + '_not') and '!' not in seg:
                 problems.append('%s: written without the "not" of its %s' % (descr, field))
+        for field in ('from', 'to'):
+            # written as given where it is a number or a range of two; an alias or a service's name by its own form
+            port = str(conf.get(field + '_port') or '').replace('-', ':')
+            found = ports(head, field)
+            if port not in ('', 'any') and not found:
+                problems.append('%s: written without its port %s %s, a rule of every port' % (descr, field, port))
+            elif re.match(r'^\d+(:\d+)?$', port) and found != port:
+                problems.append('%s: written with port %s %s, not %s' % (descr, field, found, port))
         for field in ('tag', 'tagged'):
             if conf.get(field) and str(conf[field]) not in words:
                 problems.append('%s: written without its %s %s' % (descr, field, conf[field]))
@@ -559,7 +704,7 @@ def state_blocks(text):
     return out
 
 
-def rules_debug_has(marker, path='/tmp/rules.debug'):
+def rules_debug_has(marker, path=RULES):
     """Whether the rules the last filter reload gave pf (filter.inc's /tmp/rules.debug) hold a line of the
     plugin's - its description's marker - that is not commented out."""
     try:
@@ -706,7 +851,8 @@ def in_use():
 
 def decide(before, results, now, version):
     """(off, entered, left): each part with a failed check of its own off - since when it was first, by the
-    checks failing now - and the parts that just went off, and those just back on."""
+    checks failing now - and the parts that just went off, and those just back on. For the results of the parts
+    that only warn it is the same of what the record keeps under "failing"."""
     before = before if isinstance(before, dict) else {}
     out = {}
     for part in parts():
@@ -720,14 +866,18 @@ def decide(before, results, now, version):
 
 
 def switch(part, now_off):
-    """The plugin's switch(): what makes a part's change take effect now, rather than at its next run."""
+    """The plugin's switch(): what makes a part's change take effect now, rather than at its next run. Whether it
+    was done."""
     own = getattr(PLUGIN, 'switch', None)
     if own is None:
-        return
+        return True
     try:
         own(part, now_off)
+        return True
     except Exception as e:
-        log(syslog.LOG_ERR, '%s not switched %s now: %s' % (parts().get(part, part), 'off' if now_off else 'on', e))
+        what = ': not done' if part in warned() else ' not switched off' if now_off else ' not switched on'
+        log(syslog.LOG_ERR, '%s%s now, the next hour tries again: %s' % (parts().get(part, part), what, e))
+        return False
 
 
 def residue(part):
@@ -756,49 +906,85 @@ def plugin_version():
 
 
 def said(was):
-    """Whether a part off before had its error logged then: in use when it went off (or at the last run)."""
+    """Whether a part off or failing before had its error logged then: in use when it began (or at the last run)."""
     return isinstance(was, dict) and was.get('in_use', True) is not False
+
+
+# what the log calls a part with a failed check: still so at the hourly look, in use, not in use
+OFF = ('%s still off', '%s switched off', '%s switched off, not in use')
+WARNED = ('%s, a check still failing', '%s, nothing switched off', '%s, not in use, nothing switched off')
 
 
 def selfcheck(after, now=None):
     """Look, switch, record, log: the record as written, with "entered" and "left"."""
     previous = record()
-    was_off = previous.get('off') if isinstance(previous.get('off'), dict) else {}
-    results = confirmed(checks(), was_off)
+    was_off, was_failing, was_due = (previous.get(key) if isinstance(previous.get(key), dict) else {}
+                                     for key in ('off', 'failing', 'due'))
+    results = confirmed(checks(), dict(was_off, **was_failing))
     now = int(time.time() if now is None else now)
     opnsense = version(CORE_VERSION)
-    now_off, entered, left = decide(was_off, results, now, opnsense)
+    only = warned()
+    now_off, entered, left = decide(was_off, [r for r in results if r['part'] not in only], now, opnsense)
+    failing, began, passed = decide(was_failing, [r for r in results if r['part'] in only], now, opnsense)
     uses = in_use()
-    for part in now_off:
-        now_off[part]['in_use'] = uses.get(part, True)
-    written = {'run': now, 'after': after, 'opnsense': opnsense, 'plugin': plugin_version(), 'kit': KIT,
-               'checks': results, 'off': now_off}
-    # first the record, which the plugin's code reads; then each change
-    save(record_path(), written)
+    for found in (now_off, failing):
+        for part in found:
+            found[part]['in_use'] = uses.get(part, True)
     names = parts()
-    for part in names:
-        if part in entered or (part in now_off and residue(part)):
-            switch(part, True)
-        elif part in left:
-            switch(part, False)
+    # a part whose switch is to be done now is due until it was: a run cut short before that leaves it due. One that
+    # only warns has nothing due while a check of it fails, unless an earlier kit had switched it off
+    due = {part: was_due.get(part) or now for part in names
+           if part in entered or part in left or (part not in failing and (part in passed or part in was_due))}
+    written = {'run': now, 'after': after, 'opnsense': opnsense, 'plugin': plugin_version(), 'kit': KIT,
+               'checks': results, 'off': now_off, 'failing': failing, 'due': due, 'in_use': uses}
+    # first the record, which the plugin's code reads; what failed, before the switches, which may take minutes; then
+    # each change, and the record again without those done
+    save(record_path(), written)
     for r in results:
         if r['ok']:
             continue
         part = r['part']
         if not part:
             log(syslog.LOG_ERR if r.get('error') else syslog.LOG_WARNING, '%s failed: %s' % (r['id'], r['reason']))
-        elif after == 'recheck' and part not in entered and said(was_off.get(part)):
-            # the hourly look at a part still off: said already, as an error, when it went off
-            log(syslog.LOG_NOTICE, '%s still off: %s failed: %s' % (names.get(part, part), r['id'], r['reason']))
+            continue
+        (still, used, unused), was, new = (WARNED, was_failing, began) if part in failing else (OFF, was_off, entered)
+        if after == 'recheck' and part not in new and (said(was.get(part)) or not uses.get(part, True)):
+            # the hourly look at a part still off, or still failing: said already, when it began
+            level, words = syslog.LOG_NOTICE, still
         elif uses.get(part, True):
-            log(syslog.LOG_ERR, '%s switched off: %s failed: %s' % (names.get(part, part), r['id'], r['reason']))
+            level, words = syslog.LOG_ERR, used
         else:
-            log(syslog.LOG_WARNING, '%s switched off, not in use: %s failed: %s' % (names.get(part, part), r['id'], r['reason']))
-    for part in left:
-        log(syslog.LOG_NOTICE, '%s switched on again: its checks pass' % names.get(part, part))
-    log(syslog.LOG_NOTICE, 'after %s, OPNsense %s: %d checks, %d failed; switched off: %s' % (
-        after, opnsense or '?', len(results), len([r for r in results if not r['ok']]),
-        ', '.join(names.get(p, p) for p in now_off) or 'nothing'))
+            level, words = syslog.LOG_WARNING, unused
+        log(level, '%s: %s failed: %s' % (words % names.get(part, part), r['id'], r['reason']))
+    first = dict(due)
+    for part in names:
+        if part in due or (part in now_off and residue(part)):
+            if switch(part, part in now_off):
+                due.pop(part, None)
+            else:
+                due.setdefault(part, now)
+    if due != first:
+        save(record_path(), written)
+    for part in names:
+        if part in entered or (part in due and part not in passed):
+            continue
+        if part in passed:
+            words = '%s: its checks pass again'
+        elif part in left:
+            words = '%s switched on again: ' + ('a failed check of it only warns' if part in failing else 'its checks pass')
+        elif part in was_due and part not in failing:
+            done = 'done' if part in only else 'switched off' if part in now_off else 'switched on again'
+            words = '%s: ' + done + ' now, which an earlier look could not do'
+        else:
+            continue
+        log(syslog.LOG_NOTICE, words % names.get(part, part))
+
+    def listed(some):
+        return ', '.join(names.get(p, p) for p in some)
+    log(syslog.LOG_NOTICE, 'after %s, OPNsense %s: %d checks, %d failed; switched off: %s%s%s' % (
+        after, opnsense or '?', len(results), len([r for r in results if not r['ok']]), listed(now_off) or 'nothing',
+        '; only warned of: %s' % listed(failing) if failing else '',
+        '; its switch not done yet: %s' % listed(due) if due else ''))
     return dict(written, entered=entered, left=left)
 
 
@@ -887,8 +1073,9 @@ def main(argv, plugin=None):
         if not data().get('plugin'):
             raise ValueError('%s not read' % DATA)
         if after == 'recheck':
-            # cron's hourly look: only while a part is off, and never into an update, an install or the boot
-            if not record().get('off'):
+            # cron's hourly look: only while a part is off, its switch is due or a check of one that only warns
+            # fails, and never into an update, an install or the boot
+            if not any(record().get(key) for key in ('off', 'due', 'failing')):
                 print(json.dumps({'message': 'nothing switched off'}))
                 return 0
             if not quiet():
