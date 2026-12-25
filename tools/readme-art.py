@@ -581,6 +581,9 @@ PEOPLE = [
     dict(login='jay23606', uid=4602056, name='jay23606', role='Contributor', since='Dec 2026',
          line='{changes} changes with tests: problem reporter, updates, checks',
          tags=('Code', 'Tests'), changes=(1322, 1355, 1384, 1388, 1396, 1410)),
+    dict(login='Redders03', uid=17726896, name='Redders03', role='Contributor', since='Dec 2026',
+         line='Readings and photos of their own XGS\u00a04300 for the OCTEON\u00a0TX2 family',
+         tags=('Readings', 'Photos'), changes=()),
 ]
 WORDS = ('No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten')
 # The card's own colours: the page behind the cards and the cards themselves; the rest is THEMES'.
