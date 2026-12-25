@@ -9,7 +9,9 @@ longer place is written commented out and blocks nothing. The self-check looks a
 what the plugin relies on as it is on the firewall now - at boot, after every update of OPNsense and after
 every install or update of the plugin - and where something no longer holds, it switches off the risky
 part that relies on it, and only that part. The rest of the plugin and the traffic go on, OPNsense's status
-(the bell in its header) names the part, and a later check that passes switches it back on.
+(the bell in its header) names the part, and a later check that passes switches it back on. A plugin marks a
+part that had better go on whatever is found as one that [only warns](#a-part-that-only-warns): nothing of it is
+switched off, and the status and the log say what was found.
 
 It catches what can be read on the firewall. What only traffic shows - which end of a connection a pf state
 counts first, what a pf table holds after a reload - is for the [behaviour tests](behaviour-tests.md), run
@@ -45,16 +47,18 @@ Written by [tools/selfcheck/generate.py](../tools/selfcheck/generate.py) from `s
 | `scripts/<scripts>/selfcheck_core.py` | [the common part](../tools/selfcheck/selfcheck_core.py): the checks of the contract, the dry run's judgement, the safe mode, the waits and the locks |
 | `scripts/<scripts>/selfcheck_probe.php` | [the look at OPNsense's PHP](../tools/selfcheck/selfcheck_probe.php): the classes, the firewall hook's dry run, the models |
 | `scripts/<scripts>/selfcheck_data.json` | the plugin's settings and its contract's entries, each with its part |
-| `scripts/<scripts>/safemode.py` | the record's reader, for the plugin's Python |
+| `scripts/<scripts>/safemode.py` | the record's reader, for the plugin's Python, where a part of it is switched off |
 | `rc.syshook.d/start/<NN>-<scripts>-selfcheck`, `rc.syshook.d/update/...` | the runs at boot and after an update of OPNsense |
-| `cron.d/<scripts>-selfcheck` | the hourly look while a part is off |
+| `cron.d/<scripts>-selfcheck` | the hourly look while a part is off, its switch was not done, or a check of one that only warns fails |
 | `System/Status/<Status>Status.php` | the warning in OPNsense's status |
 | its `test-selfcheck-core.py`, in its `tools` folder | [the common part held to the plugin](../tools/selfcheck/test_selfcheck_core.py) |
 
 and a block, between `selfcheck: begin` and `selfcheck: end`, in the plugin's own `actions_<scripts>.conf`
-(`configctl <scripts> selfcheck`), its firewall hook (`<prefix>_selfcheck_off()`), `install/install.sh`,
+(`configctl <scripts> selfcheck`), its firewall hook (`<prefix>_selfcheck_off()`, where a part of the plugin is
+switched off), `install/install.sh`,
 `install/uninstall.sh`, `pkg/post-install.sh`, `README.md`, `.github/workflows/checks.yml` and
-`.gitattributes`, which leaves the settings and the tests out of the archive a release is made from.
+`.gitattributes`, which leaves the settings and the tests out of the archive a release is made from. The
+README's block names the behaviour tests where the plugin has them, a `tests/behaviour` folder, and there alone.
 
     python3 tools/selfcheck/generate.py <plugin checkout>             write them
     python3 tools/selfcheck/generate.py --check <plugin checkout>...  what the plugins' checks run
@@ -73,7 +77,7 @@ the generator run, is no kit's, and fails.
 | `selfcheck` | 1 |
 | `plugin`, `scripts`, `tag` | `os-quota`; its folder under `scripts/`; the program its lines are logged under, which os-xgs-npu's problem reporter takes for it |
 | `title`, `location`, `status` | its name in the menu, its page, the class name of its line in OPNsense's status |
-| `parts` | `{part: {name, label, off, looks}}`: what is switched off, as the log, the status and the README say it |
+| `parts` | `{part: {name, label, off, looks}}`: what is switched off, as the log, the status and the README say it; with `"warn": true` a part that [only warns](#a-part-that-only-warns), `off` then saying what becomes of it |
 | `contract` | `{"<section>:<entry>": part}`: the part an entry of `contract.json` is of; `"classes:<class>"` covers its methods, `"<section>:*"` a section; an entry not named is of no part, a warning |
 | `skip` | `["<section>:<entry>"]`: entries not read on the firewall - another plugin's file, a page's partial; a skipped `"classes:<class>"` skips its methods too |
 | `firewall` | `{part, marker, function, samples, nat}`: the firewall hook, the start of its rules' descriptions, and rules of its kinds registered beside the owner's in the dry run |
@@ -86,7 +90,7 @@ GUI's - JavaScript, the API, config.xml's paths - and the hooks and events are f
 against OPNsense's trees ([plugin-contract.yml](../.github/workflows/plugin-contract.yml)).
 
 The firewall hook's dry run (`rules-render`) fails where a rule is written without what it was given - its
-action, direction, quick, interface, protocol, tables or addresses - and where every block rule of one
+action, direction, quick, interface, protocol, tables, addresses or ports - and where every block rule of one
 direction, the samples' and the owner's together, is written commented out: OPNsense could not place them,
 and the part blocks nothing that way. One of the owner's rules commented out among others written fails
 nothing, nor does a rule on an interface that is not there (disabled or removed) or one given disabled.
@@ -100,6 +104,8 @@ services check fail with nothing wrong.
 
     import selfcheck_core as core
 
+    states = core.own('states')     a module of the plugin's own, beside selfcheck.py
+
     @core.check('enforce-states', 'block')
     def enforce_states():
         """'' where all is well, else the reason"""
@@ -112,18 +118,61 @@ services check fail with nothing wrong.
     if __name__ == '__main__':
         sys.exit(core.main(sys.argv[1:], sys.modules[__name__]))
 
+`core.own()` is how it imports them. An update of OPNsense can bring a Python without a module one of them needs.
+Imported at the top of `selfcheck.py`, that would end the look before its first line in the log; this way the checks
+that use it fail, and say which module is missing.
+
+`switch()` says by an error that its work was not done. `run()` does not: configctl exits with 0 whatever became
+of the action it asked for, and with 255 while configd restarts. So `switch()` uses
+
+    core.configctl('filter', 'reload', 'skip_alias')    done where configd answers OK and pf took the rules, or
+                                                        has not answered within configctl's 120 seconds, as it
+                                                        goes on with it
+    core.step([program, ...])                           done only where the program exits with 0
+    core.step([program, ...], undone=core.answered)     the same for one that exits with 0 whatever became of its
+                                                        work: done where the JSON it prints says so, and not where
+                                                        it says another run of it was under way ("busy")
+    core.steps(first, second)                           each run whatever became of the one before
+
+A step that was not done is run again, three times in all, 20 seconds apart. Two are left to the next look at
+once: a program that passes its time limit, and a filter reload whose rules pf refused - configd answers OK there
+too, and OPNsense goes on with the rules before them. A switch that was still not done, off or on again, is an
+error line and stays in the record under `due`. The hourly look then does it, also where nothing is switched off,
+and until then OPNsense's status names the part in words of their own: what it does may go on, or not.
+
 A check of no part (`None`) is a warning; `error=True` makes it an error line that switches nothing off,
 for a plugin whose part would do more harm off than on. A check reads, never changes. What it looks at is
 what the part's code reads - the same function where it can be called - so a pass means the code reads it.
+
+## A part that only warns
+
+`"warn": true` in a part of `selfcheck.json` keeps the part on whatever its checks find: for one whose loss would
+cost more than what the check found, and for one with nothing to switch off. A failed check of it is run twice, as
+any other, and is then an error line in the system log, a line in OPNsense's status that says that nothing was
+switched off, and an entry under `failing` in the record. One whose feature is not turned on is a warning in the
+log alone. The hourly look goes on until its checks pass again, and the line in the status goes with that.
+
+The plugin's code asks no safe mode for such a part, and `residue()` is not called for it. `switch(part, False)` is,
+once its checks pass again, for a plugin that has something to start then; what it could not do stays under `due`
+and is done by the next look, as for any part. A plugin whose every part only warns has no `safemode.py` and no
+`<prefix>_selfcheck_off()`, and its README, its comments and its status say that nothing is switched off. A part
+marked so after a release that switched it off is switched on again by the first look after the update.
 
 ## The safe mode in the code
 
 A part's code reads the record and leaves the part out while it is off: in Python
 `safemode.off('<part>')`, in the firewall hook `<prefix>_selfcheck_off('<part>')`, which reads
-nothing where the dry run defines `<PREFIX>_SELFCHECK_RECORD` as `''`. The hook keeps what it catches in
+nothing where the dry run defines `<PREFIX>_SELFCHECK_RECORD` as `''`. A page asks `safemode.held('<part>')`,
+which is also true while a part that is on again still has a step of its switch due: what the page would show as
+in force is not there yet. It asks `safemode.late('<part>')` beside it, true while a switch is due, off or on
+again, and then does not say that the part is off. Code that goes by what is in force asks `held()` too, such as
+one that cuts the connections the part's rules block, or answers that a device is blocked. What `switch()` runs asks
+`off()`, as the switch is due until it has ended. The hook keeps what it catches in
 `$GLOBALS['<prefix>_selfcheck_error']`, for the dry run to fail on. The record is
 `/var/db/<plugin>/selfcheck.json`: the last run, and under `off` each part with since when, by which checks,
-on which OPNsense, and whether it was in use.
+on which OPNsense, and whether it was in use, under `failing` the same of each part that only warns, under `due`
+each part whose switch was not done yet, with since when, and under `in_use` whether each part's feature is
+turned on.
 
 ## What it does not
 

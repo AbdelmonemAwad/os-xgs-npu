@@ -21,7 +21,12 @@ hook, the installers, a README and a checks.yml, as every plugin of the family h
     end of checks.yml;
   - the data has the contract's entries with their parts, what is skipped left out, runtime paths only
     where mapped; a selfcheck.json that names a part that is not one, or no part at all, is refused;
-  - the generated test (test_selfcheck_core.py) passes in that plugin: the common part held to it.
+  - the generated test (test_selfcheck_core.py) passes in that plugin: the common part held to it;
+  - a plugin whose part only warns has no reader of the safe mode, not in its files nor in its hook, and its texts
+    say that nothing is switched off; one that had them loses them at the next run; one with both kinds has both;
+  - the record's reader (safemode.py): off() for what switch() runs, held() for a page, which also says so while
+    the switch back on is due, late() while either switch is; a record missing, damaged or of another shape switches
+    nothing off.
 
     python3 tools/test-selfcheck-kit.py
 
@@ -30,6 +35,7 @@ Regression tests for: #1384, #1414
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -221,6 +227,13 @@ try:
        'the hook: its reader after the header, before its own functions')
     readme = read(tree, 'README.md')
     ok(readme.index('## Self-check') < readme.index('## Licence') and '| Sample rules |' in readme, 'the README: its section before the licence')
+    ok('real traffic.' in readme and 'behaviour tests' not in readme, 'the README names no behaviour tests where the plugin has none')
+    os.makedirs(os.path.join(tree, 'tests', 'behaviour'))
+    gen(tree)
+    ok('behaviour tests look at on a lab appliance before a release' in read(tree, 'README.md'), 'and names them where it has them')
+    os.rmdir(os.path.join(tree, 'tests', 'behaviour'))
+    gen(tree)
+    ok(read(tree, 'README.md') == readme, 'and no longer once they are gone')
     checks = read(tree, '.github/workflows/checks.yml')
     ok(checks.rstrip().endswith('# selfcheck: end') and 'plugin-selfcheck.yml@main' in checks, 'checks.yml: the jobs at its end')
     actions = read(tree, 'src/opnsense/service/conf/actions.d/actions_sample.conf')
@@ -254,7 +267,70 @@ try:
     r = subprocess.run([sys.executable, 'tools/test-selfcheck-core.py'], cwd=tree, capture_output=True, text=True)
     ok(r.returncode == 0, 'the generated test passes in the plugin%s' % ('' if r.returncode == 0 else ':\n' + r.stdout[-3000:] + r.stderr[-2000:]))
 
+    reader = load('safemode', os.path.join(tree, p['safemode']))
+    where = os.path.join(WORK, 'record.json')
+    for text, off, held, late in (('{"off": {"rules": {"since": 1}}, "due": {}}', True, True, False),
+                                  ('{"off": {"rules": {"since": 1}}, "due": {"rules": 1}}', True, True, True),
+                                  ('{"off": {}, "due": {"rules": 1}}', False, True, True),
+                                  ('{"off": {"other": {"since": 1}}, "due": {"other": 1}}', False, False, False),
+                                  ('{"off": [], "due": []}', False, False, False),
+                                  ('{"off": {"rules": 1}}', False, False, False),
+                                  ('[]', False, False, False), ('{', False, False, False), (None, False, False, False)):
+        if text is None:
+            os.remove(where)
+        else:
+            write(WORK, 'record.json', text)
+        ok((reader.off('rules', where) is not None, reader.held('rules', where), reader.late('rules', where)) == (off, held, late),
+           'safemode.py with the record %s: off %s, held %s, its switch still to be done %s' % (text, off, held, late))
+
+    # a part that only warns: the same plugin, its part marked so
+    def part(**more):
+        return dict(SETTINGS['parts']['rules'], **more)
+
+    warns = os.path.join(WORK, 'os-warns')
+    plugin(warns)
+    gen(warns)
+    had = read(warns, 'src/etc/inc/plugins.inc.d/sample.inc')
+    write(warns, 'selfcheck.json', json.dumps(dict(SETTINGS, parts={'rules': part(warn=True, off='Nothing.')}), indent=1))
+    write(warns, 'src/etc/inc/plugins.inc.d/sample.inc', had.replace(
+        "    if (sample_selfcheck_off('rules')) {\n        return $fw;\n    }\n", ''))
+    r = gen('--check', warns)
+    ok(r.returncode == 1 and 'safemode.py is not what' in r.stdout and 'sample.inc is not what' in r.stdout,
+       'a part marked "warn": --check finds the reader of the safe mode that is there no more')
+    r = gen(warns)
+    ok(r.returncode == 0 and 'removed src/opnsense/scripts/sample/safemode.py' in r.stdout and
+       'Nothing was switched off' in r.stdout and 'Switched off until' not in r.stdout,
+       'a run takes it out, and says the strings of a warning alone')
+    ok(read(warns, 'src/etc/inc/plugins.inc.d/sample.inc') == HOOK.replace(
+        "    if (sample_selfcheck_off('rules')) {\n        return $fw;\n    }\n", ''), 'the hook is as it was before the kit')
+    data = json.loads(read(warns, 'src/opnsense/scripts/sample/selfcheck_data.json'))
+    ok(data['warn'] == ['rules'] and not any('safemode' in path for path in data['own']) and 'firewall' in data,
+       'the data says which part only warns, and still has the dry run of its rules')
+    texts = {name: read(warns, p[name]) for name in ('start', 'cron', 'status', 'actions')}
+    texts.update({name: read(warns, name) for name in ('README.md', 'install/install.sh', '.github/workflows/checks.yml')})
+    ok(not any(re.search(r'safe mode|switched off - or back|a part (is )?switched off|holds again', text) for text in texts.values()),
+       'none of its texts speaks of a part switched off or of a safe mode: %s' % ', '.join(
+           name for name in texts if re.search(r'safe mode|switched off - or back|a part (is )?switched off|holds again', texts[name])))
+    ok('nothing is switched off' in texts['README.md'] and '| Part | Where a check of it fails |' in texts['README.md'],
+       'its README says that nothing is')
+    for name in ('start', 'cron', 'status'):
+        ok(not headers.missing(texts[name], origin=True), '%s: with its origin lines' % p[name])
+    ok(gen('--check', warns).returncode == 0, '--check passes on it')
+    both = os.path.join(WORK, 'os-both')
+    plugin(both)
+    write(both, 'selfcheck.json', json.dumps(dict(SETTINGS, parts={
+        'rules': part(), 'watch': part(warn=True, name='the watch', label='Watch', off='Nothing is switched off.')}), indent=1))
+    r = gen(both)
+    ok(r.returncode == 0 and 'Nothing was switched off' in r.stdout and 'Switched off until' in r.stdout and
+       'sample_selfcheck_off' in read(both, 'src/etc/inc/plugins.inc.d/sample.inc') and
+       'only warns' in read(both, 'README.md'), 'a plugin with both kinds has the texts and the reader of both')
+    for tree in (warns, both):
+        r = subprocess.run([sys.executable, 'tools/test-selfcheck-core.py'], cwd=tree, capture_output=True, text=True)
+        ok(r.returncode == 0, 'the generated test passes in %s%s' % (
+            os.path.basename(tree), '' if r.returncode == 0 else ':\n' + r.stdout[-3000:] + r.stderr[-2000:]))
+
     for bad, why in (({'contract': {'configd:filter reload': 'nopart'}}, 'not a part'),
+                     ({'parts': {'rules': part(warn='yes')}}, 'warn is true or false'),
                      ({'parts': {}}, 'no parts'),
                      ({'firewall': {'part': 'nopart', 'marker': 'x', 'function': 'f'}}, 'is not a part')):
         broken = os.path.join(WORK, 'broken')
