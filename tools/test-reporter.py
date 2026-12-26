@@ -904,6 +904,330 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(show, fp(self.configd_failure('2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f',
                                                        '/usr/local/opnsense/scripts/xgs/portstats.py show oxp3', 1)))
 
+    # ------------------------------------------------------------- Python replaced under the parts
+
+    EXPAT = 'ImportError: No module named expat; use SimpleXMLTreeBuilder instead'
+
+    @staticmethod
+    def utc(clock, day='2026-12-23'):
+        return int(datetime.datetime.fromisoformat('%sT%s+00:00' % (day, clock)).timestamp())
+
+    @staticmethod
+    def stamp(when):
+        return time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime(when))
+
+    @staticmethod
+    def date_text(when, zone='UTC'):
+        """when as date(1) writes it with no format, the day of the month padded with a space (%e)."""
+        tm = time.gmtime(when)
+        return '%s %2d %s %s %s' % (time.strftime('%a %b', tm), tm.tm_mday, time.strftime('%H:%M:%S', tm),
+                                    zone, time.strftime('%Y', tm))
+
+    def python3(self, missing=(), scripts=('update.py', 'plugins.py')):
+        """python3 where the appliance has it, this system's own but for the modules named missing, and the
+        scripts of XGS: Updates it runs."""
+        for name, text in [('/usr/local/bin/python3', '#!/bin/sh\nfor name in %s; do\n    [ "$5" = "$name" ] && exit 1\n'
+                            'done\nexec "%s" "$@"\n' % (' '.join(missing) or '-', sys.executable))] + \
+                [('/usr/local/opnsense/scripts/xgs/' + name, '#!/usr/local/bin/python3\n') for name in scripts]:
+            os.makedirs(os.path.dirname(os.path.join(self.root, name.lstrip('/'))), exist_ok=True)
+            self.write(name, text)
+            os.chmod(os.path.join(self.root, name.lstrip('/')), 0o755)
+
+    def packages(self, when):
+        """When pkg last changed a package: the time of its database."""
+        os.makedirs(os.path.join(self.root, 'var/db/pkg'), exist_ok=True)
+        self.write('/var/db/pkg/local.sqlite', '')
+        os.utime(os.path.join(self.root, 'var/db/pkg/local.sqlite'), (when, when))
+
+    def failed(self, command, status, when):
+        """configd's line of an action that failed, its traceback cut as syslog cuts it."""
+        return self.line(11, 'configd.py', "[8c15ec03-7c26-47b6-a86d-934db1431d3f] Script action failed with Command "
+                         "'/usr/local/opnsense/scripts/xgs/%s ' returned non-zero exit status %d. at Traceback (most "
+                         'recent call last):   File "/usr/local/opnsense/service/modules/actions/script_output.py", '
+                         'line 93, in execute     subprocess.run(script_command, shell=True' % (command, status),
+                         self.stamp(when))
+
+    def firmware_output(self, name, started, written, request='UPDATE', last='***REBOOT***'):
+        """A firmware run's output as OPNsense's scripts/firmware/config.sh writes it: output_request()'s
+        two lines, pkg's, and the line the run ends on; invented, as every line here."""
+        target = os.path.join(self.root, name.lstrip('/'))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        self.write(name, '***GOT REQUEST TO %s***\nCurrently running OPNsense 26.7 (amd64) at %s\n'
+                         'Updating OPNsense repository catalogue...\n'
+                         '[12/240] Upgrading python311 from 3.11.13 to 3.11.14...\n%s\n'
+                   % (request, started if isinstance(started, str) else self.date_text(started), last))
+        os.utime(target, (written, written))
+        return target
+
+    def hour(self):
+        """An hour of #1457 and the reports sent with it: XGS: Updates' actions with no python3, then Python
+        without its XML parser under os-useridentity's minute, two self-checks and the pages' actions."""
+        lines = [self.failed('update.py log', 1, self.utc('18:27:10')),
+                 self.failed('plugins.py list', 127, self.utc('18:27:12')),
+                 self.failed('portmap.py', 1, self.utc('18:30:40')),
+                 self.failed('reporter.py list', 1, self.utc('19:25:12'))]
+        for program, message, clock in (
+                ('cfgcheck', 'self-check: the audit switched off: model-paths failed: the check stopped: ', '18:28:15'),
+                ('whoisonline', 'self-check: the disconnect button switched off: portal-read failed: the check '
+                                'stopped: ', '18:28:46')):
+            lines.append(self.line(11, program, message + self.EXPAT, self.stamp(self.utc(clock))))
+        return lines + [self.line(11, 'useridentity', "the minute's run stopped: " + self.EXPAT,
+                                  self.stamp(self.utc('18:28:02') + 60 * minute)) for minute in range(59)]
+
+    def test_what_was_missing_while_python_was_replaced_is_not_filed(self):
+        # #1457 and the reports sent with it: the reporter's first look was after the restart, everything was
+        # there again, and one hour without Python's XML parser had become six issues. No firmware run need
+        # be known: pkg ends more than once inside an update, and a second run's output replaces the first's.
+        for name in ('useridentity', 'configaudit', 'whoisonline'):
+            os.makedirs(os.path.join(self.root, 'usr/local/opnsense/scripts', name), exist_ok=True)
+        self.collect()		# the first look reads no history
+        self.machine.boot = self.utc('19:28:50')
+        self.python3()
+        self.write(self.log, ''.join(self.hour()), 'a')
+        self.assertEqual((self.collect()['found'], self.reporter.listing()['rows']), (0, []))
+        # beside it, what has a cause of its own is filed: an action long after, a script that is not there,
+        # and a line that says another reason
+        self.write(self.log, ''.join(self.hour() + [
+            self.failed('portstats.py show', 1, self.utc('20:05:00')),
+            self.failed('nowhere.py', 127, self.utc('18:27:12')),
+            self.line(11, 'useridentity', "the minute's run stopped: OSError: [Errno 28] No space left on device",
+                      self.stamp(self.utc('19:10:01')))]), 'a')
+        self.assertEqual(self.collect()['found'], 3)
+        titles = sorted(r['title'] for r in self.reporter.listing()['rows'])
+        self.assertIn('nowhere.py', titles[0])
+        self.assertIn('portstats.py show', titles[1])
+        self.assertTrue(titles[2].startswith("useridentity: the minute's run stopped: OSError"), titles)
+        # and where the parser is still missing, nothing of the hour is set aside but python3's own absence
+        self.python3(missing=['pyexpat'])
+        self.write(self.log, ''.join(self.hour()), 'a')
+        self.assertGreater(self.collect()['found'], 60)
+
+    def test_what_is_still_missing_is_filed_from_inside_a_run_too(self):
+        # a self-check says once, about forty seconds after the run, that it switched a part off, and then
+        # only notices: set aside with the run's own, a part off for good would not have been reported
+        os.makedirs(os.path.join(self.root, 'usr/local/opnsense/scripts/whoisonline'), exist_ok=True)
+        self.collect()
+        now = int(time.time())
+        self.python3()
+        self.packages(now - 950)
+        self.firmware_output('/tmp/pkg_upgrade.progress', now - 1000, now - 940, last='***DONE***')
+        gone = "names-read failed: the check stopped: ModuleNotFoundError: No module named 'gone_with_the_update'"
+        self.write(self.log, self.line(11, 'whoisonline', 'self-check: the list switched off: ' + gone,
+                                       self.stamp(now - 900)) +
+                   self.line(13, 'whoisonline', 'self-check: the list still off: ' + gone, self.stamp(now - 5)), 'a')
+        self.assertEqual(self.collect()['found'], 1)
+        self.assertIn('the list switched off', self.reporter.listing()['rows'][0]['title'])
+
+    def self_check_record(self, name, run, off=(), failing=(), **reasons):
+        """A plugin's self-check's record as tools/selfcheck/selfcheck_core.py writes it: the parts off, those it
+        only warns of, and each check - portal_read="..." - of the part "list" with its reason, '' passed, None
+        without an answer."""
+        os.makedirs(os.path.join(self.root, 'var/db', name), exist_ok=True)
+        self.write('/var/db/%s/selfcheck.json' % name, json.dumps({
+            'run': run, 'after': 'recheck', 'off': {part: {'since': run} for part in off},
+            'failing': {part: {'since': run} for part in failing},
+            'checks': [{'id': check.replace('_', '-'), 'part': 'list', 'ok': None if why is None else not why, 'reason': why or ''}
+                       for check, why in reasons.items()]}))
+
+    def test_a_part_a_self_check_switched_off_is_filed_where_a_later_look_finds_a_fault_of_its_own(self):
+        # the module is there again, and the part is off for what the update changed: the self-check logs that
+        # as a notice, so that the line set aside was all the report there would have been
+        os.makedirs(os.path.join(self.root, 'usr/local/opnsense/scripts/whoisonline'), exist_ok=True)
+        self.collect()
+        now = int(time.time())
+        self.python3()
+        self.packages(now - 1200)
+        gone = 'the check stopped: ' + self.EXPAT
+        column = "OPNsense's captive portal table cp_clients has no column acc_session_id"
+
+        def logged(when=now - 1500):
+            self.write(self.log, self.line(11, 'whoisonline', 'self-check: the list switched off: portal-read failed: ' + gone,
+                                           self.stamp(when)), 'a')
+
+        def look():
+            return self.collect()['found'], len(self.reporter.load('cursor.json', {}).get('waiting', []))
+        # no look of the self-check since the line, or since the packages were changed last: kept, nothing filed
+        for run in (now - 1500, now - 1300):
+            self.self_check_record('os-whoisonline', run, ['list'], portal_read=gone)
+            if run == now - 1500:
+                logged()
+            self.assertEqual([look(), look()], [(0, 1), (0, 1)])
+        # its next look finds the part in order: set aside for good
+        self.self_check_record('os-whoisonline', now - 600, portal_read='')
+        self.assertEqual([look(), look()], [(0, 0), (0, 0)])
+        # a look that got no answer decides nothing
+        self.self_check_record('os-whoisonline', now - 600, ['list'], portal_read=None)
+        logged()
+        self.assertEqual(look(), (0, 1))
+        # it finds another fault: one report, by the reason of now, with the line and the record as its evidence
+        self.self_check_record('os-whoisonline', now - 500, ['list'], portal_read=column, names_read='')
+        self.assertEqual([look(), look()], [(1, 0), (0, 0)])
+        report = self.reporter.entries()[self.reporter.listing()['rows'][0]['id']]
+        self.assertEqual(report['title'], 'whoisonline: self-check: the list switched off: portal-read failed: ' + column)
+        self.assertEqual(len(report['evidence']), 2, report['evidence'])
+        self.assertIn('No module named expat', report['evidence'][0])
+        self.assertTrue(report['evidence'][1].startswith("the self-check's record, ") and column in report['evidence'][1])
+        self.assertEqual(report['last_seen'], now - 500)
+        # the check the line names is no more, and the part is off by another; or it is there, of a part that is on
+        self.self_check_record('os-whoisonline', now - 400, ['list'], names_read='the names are not read')
+        logged()
+        self.assertEqual(look(), (1, 0))
+        self.self_check_record('os-whoisonline', now - 300, ['other'], portal_read='')
+        logged()
+        self.assertEqual(look(), (0, 0))
+        # nothing to read, or nothing that is a record: as a line of any other program
+        for text in ('', '[]', '{"run": 5, "off": [], "checks": {}}', '{"off": {"list": {}}, "checks": 5}'):
+            self.write('/var/db/os-whoisonline/selfcheck.json', text)
+            logged()
+            self.assertEqual(look(), (0, 0), text)
+        # a day without a look of the self-check: filed as it is
+        self.packages(now - 80000)
+        self.self_check_record('os-whoisonline', now - 90000, ['list'], portal_read=gone)
+        logged(now - 90000)
+        self.assertEqual(look(), (1, 0))
+        self.assertIn('No module named expat', str([row['title'] for row in self.reporter.listing()['rows']]))
+
+    def test_a_part_a_self_check_only_warns_of_is_filed_while_a_check_of_it_fails(self):
+        # it is never off: the record has it under "failing"
+        os.makedirs(os.path.join(self.root, 'usr/local/opnsense/scripts/quota'), exist_ok=True)
+        self.collect()
+        now = int(time.time())
+        self.python3()
+        self.packages(now - 1200)
+        gone = 'the check stopped: ' + self.EXPAT
+        fault = "OPNsense's table is not what the plugin reads"
+        words = 'self-check: the quota blocks, nothing switched off: list-read failed: '
+        # the self-check has not looked since; it passes; it fails for a fault of its own
+        for run, reason, found, kept in ((now - 1500, gone, 0, 1), (now - 600, '', 0, 0), (now - 500, fault, 1, 0)):
+            self.self_check_record('os-quota', run, failing=['list'] if reason else (), list_read=reason)
+            self.write(self.log, self.line(11, 'quota', words + gone, self.stamp(now - 1500)), 'a')
+            self.assertEqual((self.collect()['found'], len(self.reporter.load('cursor.json', {}).get('waiting', []))),
+                             (found, kept), reason)
+        self.assertEqual(self.reporter.listing()['rows'][0]['title'], 'quota: ' + words + fault)
+
+    def test_a_line_is_set_aside_only_when_packages_or_the_boot_came_after_it(self):
+        # a program that has run since before the change can fail on where a new one would not
+        os.makedirs(os.path.join(self.root, 'usr/local/opnsense/scripts/useridentity'), exist_ok=True)
+        now = int(time.time())
+        self.python3()
+        self.packages(now - 300)
+        tags = {'useridentity': None}
+
+        def over(message, when, program='useridentity', runs=()):
+            text = self.line(11, program, message, self.stamp(when))
+            return len(self.reporter.causes_over([text], tags, runs))
+        stopped = "the minute's run stopped: " + self.EXPAT
+        self.assertEqual([over(stopped, now - 400), over(stopped, now - 200)], [1, 0])
+        self.assertEqual(over(stopped, now - 200, runs=[(now - 250, now - 100)]), 1)		# pkg goes on
+        self.machine.boot = now - 100
+        self.assertEqual([over(stopped, now - 200), over(stopped, now - 50)], [1, 0])
+        self.assertEqual(over(stopped, now - 200, program='myscript'), 0)		# a program of the owner's
+        # a compiled module is loaded, not only found: a library it needs may be what is missing
+        library = 'ImportError: Shared object "libfoo.so.3" not found, required by "%s.cpython-313.so"'
+        self.assertEqual([over(library % name, now - 200) for name in ('_struct', '_gone')], [1, 0])
+        self.assertEqual([over("ModuleNotFoundError: No module named '%s'" % name, now - 200)
+                          for name in ('json.decoder', 'json.gone', 'gone')], [1, 0, 0])
+        # a script of another interpreter, one that may not be run, and python3 itself gone
+        action = "Script action failed with Command '/usr/local/opnsense/scripts/xgs/%s ' returned non-zero exit status 127."
+        self.write('/usr/local/opnsense/scripts/xgs/board.sh', '#!/bin/sh\n')
+        os.chmod(os.path.join(self.root, 'usr/local/opnsense/scripts/xgs/board.sh'), 0o755)
+        self.write('/usr/local/opnsense/scripts/xgs/plain.py', '#!/usr/local/bin/python3\n')
+        self.assertEqual([over(action % name, now - 200, 'configd.py')
+                          for name in ('update.py', 'board.sh', 'plain.py', 'nowhere.py')], [1, 0, 0, 0])
+        os.remove(os.path.join(self.root, 'usr/local/bin/python3'))
+        self.assertEqual([over(action % 'update.py', now - 200, 'configd.py'), over(stopped, now - 200)], [0, 0])
+
+    @unittest.skipUnless(importlib.util.find_spec('fcntl'), 'the lock is taken with flock(2), which this system has not')
+    def test_a_firmware_run_under_way_is_told_by_its_lock(self):
+        import fcntl
+        self.collect()
+        now = int(time.time())
+        lock = self.firmware_output('/tmp/pkg_upgrade.progress', now - 600, now - 300,
+                                    last='[40/240] Upgrading expat from 2.7.1 to 2.7.3...')
+        handle = open(lock, 'a')
+        fcntl.flock(handle, fcntl.LOCK_EX)		# the run holds its lock: it goes on, whenever its output was written
+        try:
+            self.write(self.log, self.failed('portmap.py', 1, now - 5), 'a')
+            self.assertEqual(self.collect()['found'], 0)
+        finally:
+            handle.close()
+        # the lock let go: the run ended at its output's last write, and a line well after it is filed
+        self.write(self.log, self.failed('portmap.py', 1, now), 'a')
+        self.assertEqual(self.collect()['found'], 1)
+        # a run whose output has its last line is over, though the lock is held: OPNsense's running.sh
+        # takes it for an instant each time System: Firmware is opened
+        lock = self.firmware_output('/tmp/pkg_upgrade.progress', now - 500, now - 400, last='***DONE***')
+        handle = open(lock, 'r')
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            self.assertEqual(self.reporter.firmware_runs(), [(now - 500, now - 400 + self.reporter.FIRMWARE_AFTER)])
+        finally:
+            handle.close()
+
+    def test_a_firmware_run_does_not_last_until_its_page_is_next_opened(self):
+        # OPNsense's running.sh touches the lock file each time System: Firmware is opened: read by the
+        # file's time at every look, an install of four days ago lasted until then, and a fault of a part's
+        # own from that minute was taken for the install's. When it ended is kept from the first look after it.
+        now = int(time.time())
+        start = now - 4 * 86400
+        after = start + 40 + self.reporter.FIRMWARE_AFTER
+        kept = os.path.join(self.state, 'firmware.json')
+        for mode in ('automatic', 'off'):		# the look after it with reporting on, and off
+            self.write('/conf/config.xml', CONFIG % mode)
+            if os.path.exists(kept):
+                os.remove(kept)
+            lock = self.firmware_output('/tmp/pkg_upgrade.progress', start, start + 40, request='INSTALL',
+                                        last='***DONE***')
+            self.collect()
+            self.assertEqual(self.reporter.load('firmware.json', None), {str(start): start + 40})
+            os.utime(lock, (now - 10, now - 10))		# the page opened
+            self.assertEqual(self.reporter.firmware_runs(), [(start, after)])
+        self.write('/conf/config.xml', CONFIG % 'automatic')
+        self.write(self.log, self.failed('portmap.py', 1, now - 30), 'a')
+        self.assertEqual(self.collect()['found'], 1)
+        # one run told by both files, the lock file touched since: it ended when it wrote the log
+        self.firmware_output('/var/cache/opnsense-update/.update.log', start, start + 30, last='***DONE***')
+        self.assertEqual(self.reporter.firmware_runs(), [(start, after - 10)] * 2)
+        # a file saved as something else is not read, and a later request takes the place of the one before
+        self.reporter.save('firmware.json', [start])
+        os.remove(os.path.join(self.root, 'var/cache/opnsense-update/.update.log'))
+        self.firmware_output('/tmp/pkg_upgrade.progress', now - 300, now - 200, request='REMOVE', last='***DONE***')
+        self.assertEqual(self.reporter.firmware_runs(), [(now - 300, now - 200 + self.reporter.FIRMWARE_AFTER)])
+        self.assertEqual(self.reporter.load('firmware.json', None), {str(now - 300): now - 200})
+
+    def test_a_firmware_run_is_one_that_changes_packages_and_says_when_it_began(self):
+        log = '/var/cache/opnsense-update/.update.log'
+        self.assertEqual((self.reporter.FIRMWARE_LOG, self.reporter.FIRMWARE_LOCK),
+                         (log, '/tmp/pkg_upgrade.progress'))		# OPNsense's scripts/firmware/config.sh
+        start, written = self.utc('18:26:58'), self.utc('19:27:30')
+        after = written + self.reporter.FIRMWARE_AFTER
+        self.firmware_output(log, start, written)
+        self.machine.boot = written + 4000		# a boot long after: not the run's reboot
+        self.assertEqual(self.reporter.firmware_runs(), [(start, after)])
+        # a run that ended in its reboot is the run's until that boot
+        self.machine.boot = written + 600
+        self.assertEqual(self.reporter.firmware_runs(), [(start, written + 600)])
+        # one that ended without a reboot is not
+        self.firmware_output(log, start, written, last='***DONE***')
+        self.assertEqual(self.reporter.firmware_runs(), [(start, after)])
+        # a check for updates or an audit changes no package; a start that cannot be read sets nothing aside
+        for request in ('CHECK FOR UPDATES', 'AUDIT HEALTH'):
+            self.firmware_output(log, start, written, request=request)
+            self.assertEqual(self.reporter.firmware_runs(), [])
+        for started in ('', 'yesterday', 'Wed Dec 32 18:26:58 UTC 2026'):
+            self.firmware_output(log, started, written)
+            self.assertEqual(self.reporter.firmware_runs(), [])
+        # a day of the month that date(1) pads with a space, and a zone other than UTC, read as local time
+        self.assertEqual(self.reporter.firmware_started(
+            '***GOT REQUEST TO INSTALL***\nCurrently running OPNsense 26.7 (amd64) at Thu Dec  3 06:05:04 UTC 2026\n'),
+            self.utc('06:05:04', day='2026-12-03'))
+        self.assertEqual(self.reporter.firmware_started(
+            '***GOT REQUEST TO UPGRADE***\nCurrently running OPNsense 26.7 (amd64) at Wed Dec 23 22:26:58 +04 2026\n'),
+            int(time.mktime(time.strptime('Dec 23 2026 22:26:58', '%b %d %Y %H:%M:%S'))))
+        # nothing there, nothing set aside
+        os.remove(os.path.join(self.root, log.lstrip('/')))
+        self.assertEqual(self.reporter.firmware_runs(), [])
+
     def test_fingerprints_without_a_quoted_command_are_as_they_were(self):
         # The relay files a report on the issue its fingerprint opened: a fingerprint that moves is a
         # second issue for the same problem. These are the values the code before 2026-11-06 gave.

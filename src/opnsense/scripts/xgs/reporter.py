@@ -30,6 +30,11 @@ WHAT IS LOOKED AT, and nothing else (docs/problem-reports.md lists it for the ow
   - the system log, this plugin's log and configd's: a line of severity error or worse from one of
     the parts' own programs, a kernel line from the coprocessor's drivers that says something failed,
     and a configd action of one of the parts that failed;
+  - what such a line says was missing, a Python module or an action's python3, looked for again: what was
+    away only while pkg replaced Python is not filed (#1457). For that, when pkg last changed a package;
+    the record of a plugin's self-check, for a part it switched off meanwhile; and OPNsense's own firmware
+    run, by its lock and the first and last lines of its output, for an action that failed inside it and
+    does not say why;
   - PHP's error log, for a line in one of the parts' pages;
   - a kernel crash dump in /var/crash (read, never removed: OPNsense's own crash reporter owns it);
   - at boot, whether the boot before ended in a shutdown at all, and what the host's chipset
@@ -1213,7 +1218,234 @@ def taken_up_again_at_boot(buffer_at):
     return any(at >= start and BRINGUP_RETAKE in line for at, line in lines)
 
 
-def from_logs(parts, cursor, first_run):
+# OPNsense's own firmware runs - System: Firmware's or the console's - hold FIRMWARE_LOCK while they run
+# and write their output into it, from two first lines: "***GOT REQUEST TO <what>***" and "Currently
+# running <version> at <date(1)>" (OPNsense's scripts/firmware/config.sh, output_request()), to a last one,
+# output_done()'s or output_reboot()'s. An upgrade, and an update that ends in a reboot or fails part-way,
+# copy it to FIRMWARE_LOG; any other run is told by the lock file alone, until the next request writes that
+# anew. A run that changes packages has pkg replace Python and the libraries it loads under
+# every program that runs on them, and a configd action that stops inside one with exit status 1 says no
+# more than that: it is the run's and is not filed. What says its cause is asked about it instead (below).
+FIRMWARE_LOCK = '/tmp/pkg_upgrade.progress'
+FIRMWARE_LOG = '/var/cache/opnsense-update/.update.log'
+FIRMWARE_HEAD = 4096        # bytes read from the start of a run's output, for its first lines
+FIRMWARE_TAIL = 256         # and from its end, for its last
+FIRMWARE_REQUEST = re.compile(r'^\*\*\*GOT REQUEST TO ([A-Z ]+)\*\*\*\s*$', re.MULTILINE)
+FIRMWARE_STARTED = re.compile(r'^Currently running .* at [A-Z][a-z]{2} ([A-Z][a-z]{2}) +(\d{1,2}) '
+                              r'(\d\d:\d\d:\d\d) (\S+) (\d{4})\s*$', re.MULTILINE)
+# The requests that install, replace or remove packages; a check for updates or an audit changes none.
+FIRMWARE_CHANGES = ('UPDATE', 'UPGRADE', 'INSTALL', 'REINSTALL', 'REMOVE', 'SYNC', 'RESYNC')
+FIRMWARE_REBOOT = '***REBOOT***'    # output_reboot()'s last line, written before rc.reboot
+FIRMWARE_DONE = '***DONE***'        # and output_done()'s
+FIRMWARE_AFTER = 120        # seconds after a run's output was last written in which a line is still its own
+FIRMWARE_TO_BOOT = 1800     # a boot this soon after a run that ended in its reboot is that reboot
+
+# A LINE WHOSE CAUSE IS OVER IS NOT FILED. Four reports of an XGS 107r1 on 2026-12-23 (#1457,
+# AbdelmonemAwad/os-useridentity#16, AbdelmonemAwad/os-configaudit#19, AbdelmonemAwad/os-whoisonline#19)
+# are lines of one hour, 18:27 to 19:26 UTC, in which the parts' programs could not run: configd's actions
+# of XGS: Updates failed for a few seconds, with exit status 1 once and then 127, the shell finding no
+# python3, and then Python could not load its XML parser ("No module named expat"), which stopped
+# os-useridentity's job every minute and two plugins' self-checks. The reporter reads config.xml with that
+# parser, so its first look was after the restart at 19:28, when all of it was there again, and it filed four
+# issues. What such a line says was missing is therefore looked for again as the line is read, and the line is
+# set aside where it is there now and packages were changed, or the appliance started, after the line: a
+# program that has run since before that fails on, and its lines are filed. What is still missing is filed,
+# from inside a firmware run too: a self-check says once that it switched a part off, and a part whose module
+# went for good stays off. So may one whose module is there again, for a fault the self-check's next look finds
+# and logs as a notice: that line is kept until the self-check has looked again, and its record tells which
+# (still_off()). It is the same for a part a self-check only warns of. An exit status 1 says no cause: beside a line set aside, by two minutes at most, it goes with
+# it.
+PYTHON3 = '/usr/local/bin/python3'
+PACKAGES = '/var/db/pkg/local.sqlite'       # what is installed: pkg writes it as it changes a package
+MODULE_GONE = re.compile(r"\bNo module named '?([A-Za-z_]\w*(?:\.\w+)*)")
+LIBRARY_GONE = re.compile(r'\bnot found, required by "([A-Za-z_]\w*)\.cpython-')
+ACTION_FAILED = re.compile(r"\bScript action failed with Command '(\S+)[^']*' returned non-zero exit status (1|127)\b")
+OVER_NEAR = 120             # seconds between a line set aside and an exit status 1 that goes with it
+# What a plugin's self-check (docs/selfcheck.md) logs of a part it switches off, or only warns of ("nothing
+# switched off"), by the check that failed.
+SWITCHED_OFF = re.compile(r'(self-check: .+? switched off: )(\S+) failed: ')
+SELFCHECK_RECORD = '/var/db/%s/selfcheck.json'
+SELFCHECK_WAIT = 86400      # seconds such a line is kept at most: a self-check looks every hour while a part is off
+# A compiled module is loaded, since its file stays while a library it needs is away; any other is only looked
+# for. -I: a module of the reporter's own folder is not taken for one of Python's.
+MODULE_TEST = ('import importlib.util, sys\n'
+               'how, name = sys.argv[1:]\n'
+               'sys.exit(0 if (__import__(name) if how == "load" else importlib.util.find_spec(name)) else 1)')
+
+
+def cause(message):
+    """What a line says was missing, as (how to look for it, its name): 'find' a module Python did not find,
+    'load' a compiled one whose library was not there, 'run' the script of an action the shell had nothing to
+    run with (exit status 127); None of any other line."""
+    match = MODULE_GONE.search(message)
+    if match:
+        # xml.etree's words for a pyexpat that does not load
+        return ('load', 'pyexpat') if match.group(1) == 'expat' else ('find', match.group(1))
+    match = LIBRARY_GONE.search(message)
+    if match:
+        return 'load', match.group(1)
+    match = ACTION_FAILED.search(message)
+    return ('run', match.group(1)) if match and match.group(2) == '127' else None
+
+
+def is_there(how, name):
+    """Whether what a line's cause() names is there now: a module this appliance's Python finds or loads, or a
+    script of Python's that can be run, with the interpreter its first line names."""
+    if how != 'run':
+        return succeeds([path(PYTHON3), '-I', '-c', MODULE_TEST, how, name], timeout=10)
+    try:
+        with open(path(name), 'rb') as handle:
+            first = handle.readline(200).decode('utf-8', 'replace')
+    except OSError:
+        return False
+    words = first[2:].split() if first.startswith('#!') else []
+    return bool(words) and 'python3' in words[0] and os.access(path(name), os.X_OK) and os.path.exists(path(words[0]))
+
+
+def causes_over(texts, tags, runs):
+    """Of the log's new text: the (cause, time) of each line whose cause is over. Asked of the parts' own lines
+    and configd's alone, or a program of the owner's that fails every minute would hide an action's failure."""
+    logged = set()
+    for text in texts:
+        for match in filter(None, map(SYSLOG.match, text.splitlines())):
+            if match.group(3) in tags or match.group(3).startswith('configd'):
+                logged.add((cause(match.group(4)), parse_stamp(match.group(2))))
+    logged = {(missing, at) for missing, at in logged if missing}
+    if not logged:
+        return logged
+    changed = last_change()
+    logged = {(missing, at) for missing, at in logged if at <= changed or during(runs, at)}
+    there = {missing for missing in {missing for missing, _ in logged} if is_there(*missing)}
+    return {(missing, at) for missing, at in logged if missing in there}
+
+
+def last_change():
+    """When a package was last changed, or this boot began where that is later."""
+    try:
+        changed = int(os.path.getmtime(path(PACKAGES)))
+    except OSError:
+        changed = 0
+    return max(changed, boot_time())
+
+
+def still_off(part, message, at):
+    """Of a line whose cause is over: what a self-check that says in it that it switched a part off, or that a
+    part it only warns of fails, has found since, by its record. '' where the part is in order again, and for a
+    line that says no such thing. None where it has not looked since the line and the last change, or could not.
+    Else when it looked, and what fails of the part now."""
+    match = SWITCHED_OFF.match(message)
+    kept = load_json(SELFCHECK_RECORD % part['name']) if match else {}
+    off, checks = (kept.get('off'), kept.get('checks')) if isinstance(kept, dict) else (None, None)
+    if not isinstance(off, dict) or not isinstance(checks, list):
+        return ''
+    failing = kept.get('failing')       # the parts it only warns of, which are never off
+    held = set(off) | set(failing if isinstance(failing, dict) else ())
+    checks = [check for check in checks if isinstance(check, dict)]
+    # the parts of the check the line names; of all, where an update took that check away
+    named = {check.get('part') for check in checks if check.get('id') == match.group(2)} or held
+    looked = kept.get('run')
+    if not named & held:
+        return ''
+    if not isinstance(looked, int) or looked <= max(at, last_change()):
+        return None
+    failed = ['%s failed: %s' % (check.get('id'), check.get('reason')) for check in checks
+              if check.get('part') in named & held and check.get('ok') is False]
+    return (looked, failed) if failed else None
+
+
+def during(runs, at):
+    """Whether a time falls in one of OPNsense's firmware runs."""
+    return any(start <= at <= end for start, end in runs)
+
+
+def lock_held(p):
+    """Whether a run holds the lock file p now. The lock is taken and let go here at once; a machine
+    without fcntl, or no such file, holds none. The file is only read here, never created."""
+    if fcntl is None:
+        return False
+    try:
+        fd = os.open(path(p), os.O_RDONLY)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
+def firmware_started(head):
+    """When a firmware run that changes packages began, read from its first lines; None where they do
+    not say, or say another request."""
+    request = FIRMWARE_REQUEST.search(head)
+    match = FIRMWARE_STARTED.search(head)
+    if not request or request.group(1).strip() not in FIRMWARE_CHANGES or not match:
+        return None
+    month, day, clock, zone, year = match.groups()
+    try:
+        when = time.strptime('%s %s %s %s' % (month, day, year, clock), '%b %d %Y %H:%M:%S')
+    except ValueError:
+        return None
+    if zone in ('UTC', 'GMT'):
+        return int(datetime.datetime(*when[:6], tzinfo=datetime.timezone.utc).timestamp())
+    # date(1) writes the time of the appliance's zone, which the reporter runs in too
+    return int(time.mktime(when))
+
+
+def firmware_runs():
+    """OPNsense's firmware runs that change packages and that this appliance's files still tell of, as
+    (start, end) in seconds: the one that holds FIRMWARE_LOCK now, until now; the last one to end, until
+    FIRMWARE_AFTER past the last write of its output, or until this boot where the run ended in the
+    reboot this boot is.
+
+    That last write is the file's time as the first look to find the run ended reads it, which
+    firmware.json keeps by the run's start. The file's time does not go on saying it: OPNsense's running.sh
+    touches FIRMWARE_LOCK each time System: Firmware is opened, and read at every look an install of days
+    ago lasted until the page was last opened, so that a fault of a part's own from that minute was taken
+    for the install's and not filed. An output that has its last line is of a run that ended, whoever holds
+    the lock: running.sh does for an instant."""
+    runs = []
+    now = int(time.time())
+    boot = None
+    kept = load('firmware.json', {})
+    kept = {k: v for k, v in kept.items() if isinstance(v, int)} if isinstance(kept, dict) else {}
+    ended = {}
+    for name in (FIRMWARE_LOG, FIRMWARE_LOCK):
+        try:
+            with open(path(name), 'rb') as handle:
+                head = handle.read(FIRMWARE_HEAD).decode('utf-8', 'replace')
+                status = os.fstat(handle.fileno())
+                handle.seek(max(0, status.st_size - FIRMWARE_TAIL))
+                tail = handle.read().decode('utf-8', 'replace')
+        except OSError:
+            continue
+        start = firmware_started(head)
+        if start is None:
+            continue
+        over = FIRMWARE_DONE in tail or FIRMWARE_REBOOT in tail
+        if name == FIRMWARE_LOCK and not over and lock_held(FIRMWARE_LOCK):
+            end = now
+        else:
+            key, written = str(start), int(status.st_mtime)
+            written = ended[key] = min(written, kept.get(key, written), ended.get(key, written))
+            end = written + FIRMWARE_AFTER
+            if FIRMWARE_REBOOT in tail:
+                boot = boot_time() if boot is None else boot
+                if written <= boot <= written + FIRMWARE_TO_BOOT:
+                    end = max(end, boot)
+        if start <= end:
+            runs.append((start, end))
+    if ended != kept:
+        save('firmware.json', ended)
+    return runs
+
+
+def from_logs(parts, cursor, first_run, runs=()):
+    """What the parts' programs logged since the last look and is a problem, and the lines the last look kept
+    for now (still_off()). runs: OPNsense's firmware runs (firmware_runs()), inside which an action's exit
+    status 1 is the run's."""
     problems = []
     tags = {}
     events = {}         # (part, program) -> the problem its last line went into
@@ -1221,10 +1453,10 @@ def from_logs(parts, cursor, first_run):
     buffer_at = None    # when syslog-ng wrote the last boot's message buffer seen in this pass
     retaken = {}        # buffer_at -> taken_up_again_at_boot(buffer_at)
 
-    def add(key, at, line, problem):
+    def add(key, at, problem):
         last = events.get(key)
         if last is not None and 0 <= at - last['_last'] <= EVENT_SECONDS:
-            last['evidence'].append(line)
+            last['evidence'].extend(problem['evidence'])
             last['_last'] = at
             return
         problem['_last'] = at
@@ -1234,8 +1466,11 @@ def from_logs(parts, cursor, first_run):
     for part in parts:
         for tag in part['tags']:
             tags[tag] = part
-    for name in log_files():
-        for line in new_text(cursor, name, first_run).splitlines():
+    texts = ['\n'.join(cursor.pop('waiting', []))] + [new_text(cursor, name, first_run) for name in log_files()]
+    waiting = []        # what this look keeps for the next, in the cursor: saved with it, or the last look's stay
+    over = causes_over(texts, tags, runs)
+    for text in texts:
+        for line in text.splitlines():
             match = SYSLOG.match(line)
             if not match:
                 continue
@@ -1262,7 +1497,7 @@ def from_logs(parts, cursor, first_run):
                     if (level is not None and int(level) & 7 <= 3) or \
                             DRIVER_TROUBLE.search(LINK_LOST.sub('', NONE_COUNTED.sub('', text))):
                         line_text = '%s kernel: %s' % (stamp, text)
-                        add((part['name'], 'kernel'), at, line_text, {
+                        add((part['name'], 'kernel'), at, {
                             'part': part['name'], 'kind': 'driver', 'at': at,
                             'title': 'driver: ' + text,
                             'summary': 'The coprocessor driver logged a failure.',
@@ -1280,14 +1515,31 @@ def from_logs(parts, cursor, first_run):
                 part = next((p for p in parts if any(m in message for m in p['paths'])), None)
             if part is None:
                 continue
-            line_text = '%s %s: %s' % (stamp, program, message)
-            add((part['name'], program), at, line_text, {
+            evidence = ['%s %s: %s' % (stamp, program, message)]
+            if (cause(message), at) in over:
+                since = still_off(part, message, at)
+                if since is None and int(time.time()) - at < SELFCHECK_WAIT:
+                    waiting.append(line)
+                    continue
+                if since == '':
+                    continue
+                if since:
+                    at, failures = since
+                    message = SWITCHED_OFF.match(message).group(1) + failures[0]
+                    evidence += ["the self-check's record, %s: %s" % (iso(at), failure) for failure in failures]
+            failed = ACTION_FAILED.search(message)
+            if failed and failed.group(2) == '1' and \
+                    (during(runs, at) or any(abs(at - when) <= OVER_NEAR for _, when in over)):
+                continue
+            add((part['name'], program), at, {
                 'part': part['name'], 'kind': 'log-error', 'at': at,
                 'title': '%s: %s' % (program, message),
                 'summary': 'A program of this part logged an error.',
-                'evidence': [line_text],
+                'evidence': evidence,
                 'signature': program + ' ' + message,
             })
+    if waiting:
+        cursor['waiting'] = waiting
     for problem in problems:
         problem.pop('_last', None)
     return problems
@@ -1337,19 +1589,7 @@ def update_lock_held():
     """Whether an update holds its apply lock (update.py's take_apply_lock), so that it runs. The lock
     is taken and let go here at once; a machine without fcntl, or no lock file, holds none. The file
     is only read here, never created."""
-    if fcntl is None:
-        return False
-    try:
-        fd = os.open(path('/var/db/os-xgs-npu/update/apply.lock'), os.O_RDONLY)
-    except OSError:
-        return False
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return True
-    finally:
-        os.close(fd)
-    return False
+    return lock_held('/var/db/os-xgs-npu/update/apply.lock')
 
 
 def runs_this_boot(record):
@@ -2696,6 +2936,7 @@ def collect(at_boot=False):
             resets = from_reset()		# kept up to date even with reporting off
         else:
             resets = []
+        runs = firmware_runs()		# and with reporting off too: when a run ended is read at the first look after it
         if config['mode'] == 'off':
             summary(found, config['mode'])
             return {'status': 'ok', 'mode': 'off', 'found': 0, 'sent': 0}
@@ -2705,7 +2946,7 @@ def collect(at_boot=False):
         first_run = cursor is None
         cursor = cursor or {}
         crashes = load('crashes.json', [])
-        problems = resets + from_logs(parts, cursor, first_run) + from_php(parts, cursor, first_run)
+        problems = resets + from_logs(parts, cursor, first_run, runs) + from_php(parts, cursor, first_run)
         problems += from_update(cursor) + from_fanctl(parts) + from_driver() + from_untested_model() + from_module() + from_crash(crashes)
         problems += from_ports()
         save('cursor.json', cursor)
