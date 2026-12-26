@@ -527,7 +527,11 @@ def previous_profile(current):
 class Screen:
     """The console, written down the page: a stage's row is written once it is done, and stays; only
     the last rows, the running stage and its current step, are written again in place. The cursor is
-    never taken more than those few rows up, so a console of any height shows the screen whole."""
+    never taken more than those few rows up, so a console of any height shows the screen whole.
+
+    In a console narrower than such a row (the step's takes 76 columns) the terminal cuts the rows that
+    are written again at its edge (show()), and wraps a row written for good: that one is seen whole, on
+    two rows where it needs them (fix())."""
 
     def __init__(self, colour, others=()):
         self.colour = colour
@@ -566,10 +570,11 @@ class Screen:
         self.live = list(rows)
 
     def fix(self, rows):
-        """Rows written for good where the live rows were; the live rows begin again under them."""
+        """Rows written for good where the live rows were; the live rows begin again under them. What was
+        there is erased before them: after a row as wide as the terminal it would take the row's last letter."""
         if not rows and self.live is None:
             return
-        self.put(self.back() + '\r\n'.join(r + '\033[K' for r in rows) + '\033[J\r\n')
+        self.put(self.back() + '\033[J' + '\r\n'.join(rows) + '\r\n')
         self.live = None
 
 
