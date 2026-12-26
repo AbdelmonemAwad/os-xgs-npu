@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-18 -->
+<!-- reviewed: 2026-12-26 -->
 # The boot screen and its records
 
 Since 0.2.0-alpha.4 (2026-12-18), the console shows a boot as eight stages instead of its scrolling
@@ -32,7 +32,11 @@ image, and `OPNsense 26.7 - os-xgs-npu` where the plugin was installed on OPNsen
 The running stage's bar is measured on the last boot that finished (its steps and its time); with no
 such boot a block moves and the steps are counted. Under it, the step being taken and `N of M`. A
 stage done is written once and stays; only the last two rows are written again, so a console of any
-height shows it whole. A step that fails (`>>> Error in`, a PHP fatal error, a service that says
+height shows it whole. In a console narrower than they are (76 columns) those two are cut at its edge,
+so a stage stays one row there too, and a row written for good goes on on a second one; up to
+0.2.0-alpha.5 such a console kept a row for each step
+([#1466](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1466)): there, make the terminal's window at
+least 76 columns wide before the boot. A step that fails (`>>> Error in`, a PHP fatal error, a service that says
 `failed`, or the coprocessor hook's own words for a bring-up that did not finish: 07-npuep on the
 XGS 136, 08-octep on the XGS 3300) turns its stage to FAIL, with up to two of its lines under it; the
 boot goes on.

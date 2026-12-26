@@ -28,6 +28,7 @@ import inspect
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -143,6 +144,98 @@ class Families(unittest.TestCase):
         self.assertEqual(bs.family_label({'family': 'armada'}), 'ARMADA')
         self.assertEqual(bs.family_label({'family': 'octeontx', 'family_name': 'OCTEON TX'}), 'OCTEON TX')
         self.assertEqual(bs.family_label({'family': ''}), '')
+
+
+class Terminal:
+    """A terminal of so many columns, as far as the boot screen uses one: the text, the cursor taken back
+    and up, the end of a row or of the screen erased, a long row wrapped or cut."""
+
+    def __init__(self, columns):
+        self.columns, self.rows, self.row, self.col, self.full, self.wraps = columns, [''], 0, 0, False, True
+
+    def text(self, ch):
+        if self.full and self.wraps:
+            self.down()
+            self.col = 0
+        self.full = False
+        line = self.rows[self.row].ljust(self.col)
+        self.rows[self.row] = line[:self.col] + ch + line[self.col + 1:]
+        if self.col + 1 < self.columns:
+            self.col += 1
+        else:
+            self.full = True
+
+    def down(self):
+        self.row += 1
+        if self.row == len(self.rows):
+            self.rows.append('')
+
+    def write(self, data):
+        for code, n, end, ch in re.findall(r'(\033\[(\??[0-9;]*)([A-Za-z]))|([^\033])', data):
+            if code:
+                if end == 'A':
+                    self.row, self.full = max(0, self.row - int(n or 1)), False
+                elif end in 'KJ':
+                    self.rows[self.row] = self.rows[self.row][:self.col]
+                    if end == 'J':
+                        del self.rows[self.row + 1:]
+                elif n == '?7':
+                    self.wraps = end == 'h'
+            elif ch == '\r':
+                self.col, self.full = 0, False
+            elif ch == '\n':
+                self.down()
+            else:
+                self.text(ch)
+
+
+class Drawn(unittest.TestCase):
+    def boot(self, columns, lines, coprocessor, family):
+        """A boot drawn as the script draws one, in a terminal of so many columns."""
+        terminal = Terminal(columns)
+        screen = bs.Screen(True)
+        screen.put = terminal.write
+        boot = bs.Boot(coprocessor, family=family)
+        done = [0]
+
+        def settle(now, upto):
+            rows = []
+            for i in range(done[0], upto):
+                rows += bs.stage_rows(screen, boot, i, now, 0) if i in boot.drawn() else []
+            done[0] = max(done[0], upto)
+            if rows:
+                screen.fix(rows)
+
+        screen.fix(bs.header_rows({'version': '26.7.11', 'boottime': 1, 'model': 'XGS 3300'}))
+        now = 1.0
+        for where, text in lines:
+            if where == 'console':
+                boot.line(text, now)
+            else:
+                boot.own_line(where, text, now)
+            for tick in range(3):
+                now += 0.5
+                settle(now, boot.cur)
+                screen.show(bs.stage_rows(screen, boot, boot.cur, now, tick, reasons=False) +
+                            [bs.step_row(boot, 'x' * 90 if tick == 1 else '', now)])
+        boot.finish(now, True)
+        settle(now, len(bs.STAGES))
+        screen.fix([bs.RULE])
+        return terminal
+
+    def test_each_stage_once_in_a_console_of_any_width(self):
+        for what in ((OCTEONTX, True, 'octeontx'), (ARMADA, True, 'armada'), (ARMADA, False, '')):
+            whole = [r.rstrip() for r in self.boot(80, *what).rows]
+            count = 8 if what[1] else 7
+            for columns in (36, 59, 75, 76, 80, 132):
+                terminal = self.boot(columns, *what)
+                rows = [r.rstrip() for r in terminal.rows]
+                stages = [r.split()[0] for r in rows if re.match(r' +[1-8]/[78] ', r)]
+                self.assertEqual(stages, ['%d/%d' % (i + 1, count) for i in range(count)], columns)
+                self.assertFalse([r for r in rows if ' > ' in r or 'xxx' in r], 'a row of a stage that ran stays')
+                # wrapped, not cut: every row written for good is there to its end
+                self.assertEqual(''.join(rows).replace(' ', ''), ''.join(whole).replace(' ', ''), columns)
+                self.assertTrue(terminal.wraps, 'the terminal wraps again')
 
 
 class Appliance(unittest.TestCase):
