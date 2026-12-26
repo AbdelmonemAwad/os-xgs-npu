@@ -556,11 +556,13 @@ class Screen:
         return '\r' + ('\033[%dA' % (len(self.live) - 1) if len(self.live) > 1 else '')
 
     def show(self, rows):
-        """The live rows written again where they are."""
+        """The live rows written again where they are, cut at the terminal's edge rather than wrapped."""
         if rows == self.live:
             return
         tail = '\033[J' if self.live is not None and len(rows) < len(self.live) else ''
-        self.put(self.back() + '\r\n'.join(r + '\033[K' for r in rows) + tail)
+        # autowrap (DECAWM) is off while the live rows are written: a row wider than the terminal is cut
+        # at its edge, not wrapped, so the cursor goes up exactly one row per live row whatever the width
+        self.put('\033[?7l' + self.back() + '\r\n'.join(r + '\033[K' for r in rows) + tail + '\033[?7h')
         self.live = list(rows)
 
     def fix(self, rows):
