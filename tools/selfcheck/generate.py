@@ -42,6 +42,8 @@ WRITTEN BETWEEN MARKERS (a block in a file that is the plugin's own; added where
                                                       are named where the plugin has them (tests/behaviour)
   .github/workflows/checks.yml                        the self-check's jobs, at its end
   .gitattributes                                      its settings and tests left out of the archive
+LOOKED AT, AND SAID WHERE IT IS NOT SO: install/uninstall.sh and pkg/post-deinstall.sh take the self-check's
+record with them (left_behind()).
 """
 import json
 import os
@@ -301,9 +303,10 @@ def update_hook(conf):
         '',
         'The level is "update": OPNsense\'s core package runs `rc.syshook update` at the end of its +POST_INSTALL,',
         'at every install or update of it - every OPNsense update, minor ones too, whatever started it. It runs',
-        "inside pkg's transaction, and the firmware run goes on after it, so the check is started detached and",
-        'waits (--wait) until pkg has ended. A reboot before it ends the wait, and the boot\'s check looks instead.',
-        'Nothing here can fail or hold up the update.',
+        "inside pkg's transaction, and the firmware run goes on after it, to base and kernel where they have an",
+        'update, so the check is started detached and waits (--wait) for pkg to end. Then it looks at what the packages',
+        'alone decide: what they broke is off before a reboot, whose first filter load would run it. The whole look',
+        "follows once the rest of that run has ended, or is the boot's. Nothing here can fail or hold up the update.",
     ]) + '\nS=/usr/local/opnsense/scripts/%s/selfcheck.py\n[ -x "${S}" ] || exit 0\n' \
         '/usr/sbin/daemon -f "${S}" --after update --wait\nexit 0\n' % s
 
@@ -311,15 +314,16 @@ def update_hook(conf):
 def cron(conf):
     s = conf['scripts']
     minute = int(conf.get('minute', 41))
-    why = ("# Every hour, while %s's self-check has a part switched off, or a switch that was not done\n"
-           '# (selfcheck.py --after recheck): its checks again, so a part whose checks pass again comes back on within\n'
-           '# the hour, not at the next boot or update. With neither it reads its record and exits; while an update,\n'
-           "# an install or the boot is going on, the next hour looks. Written by os-xgs-npu's\n"
+    why = ("# Every hour, while %s's self-check has a part switched off, a switch that was not done, or\n"
+           '# something it could not look at (selfcheck.py --after recheck): its checks again, so a part whose checks\n'
+           '# pass again comes back on within the hour, not at the next boot or update. With none of them it reads its\n'
+           '# record and exits; while an update, an install or the boot is going on, the next hour looks. Written by\n'
+           "# os-xgs-npu's\n"
            if switched(conf) else
-           "# Every hour, while a check of %s's self-check fails (selfcheck.py --after recheck): its checks\n"
-           "# again, so the warning in OPNsense's status goes within the hour they pass again, not at the next boot or\n"
-           '# update. With none failing it reads its record and exits; while an update, an install or the boot is going\n'
-           "# on, the next hour looks. Written by os-xgs-npu's\n") % conf['title']
+           "# Every hour, while a check of %s's self-check fails or could not look (selfcheck.py --after\n"
+           "# recheck): its checks again, so the warning in OPNsense's status goes within the hour they pass again, not\n"
+           '# at the next boot or update. With none of them it reads its record and exits; while an update, an install\n'
+           "# or the boot is going on, the next hour looks. Written by os-xgs-npu's\n") % conf['title']
     return ('#-\n# SPDX-License-Identifier: BSD-2-Clause\n# %s\n#\n%s'
             '# tools/selfcheck/generate.py from selfcheck.json.\n'
             '\n%d * * * * root /usr/local/opnsense/scripts/%s/selfcheck.py --after recheck > /dev/null 2>&1\n'
@@ -644,12 +648,18 @@ hand). %(what)s
 | Part | %(column)s | What it looks at |
 |---|---|---|
 %(rows)s
-%(warnings)sThe self-checks of all the plugins installed look one after another, never all at once. The record of the
+%(warnings)sWhat cannot be looked at for a while - a library of PHP's or Python's left out in the middle of an
+update, the firewall short of memory or room - is no failure: %(stays)s,
+a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
+with the library still left out, has failed.
+
+The self-checks of all the plugins installed look one after another, never all at once. The record of the
 last one is `%(record)s`. %(unseen)s
 
 ''' % {'title': conf['title'], 's': conf['scripts'], 'what': what % {'tag': conf['tag']}, 'rows': rows,
        'column': 'Switched off' if switched(conf) else 'Where a check of it fails',
        'warnings': (warnings + '\n\n') if warnings else '',
+       'stays': 'every part stays as it is, on or off' if switched(conf) else 'every part stays as it is',
        'unseen': 'It cannot see what no file and no command shows - how OPNsense\nbehaves with real traffic - which '
                  "os-xgs-npu's behaviour tests look at on a lab appliance before a release\nreaches anyone."
                  if behaviour else
@@ -793,6 +803,29 @@ def outputs(tree):
     return out
 
 
+REMOVALS = ('install/uninstall.sh', 'pkg/post-deinstall.sh')
+
+
+def left_behind(tree):
+    """What the plugin's own removals leave of the self-check: a sentence for each of the two that takes neither
+    the record nor its folder. The record outlives the plugin else, and a plugin installed again months later
+    begins with what it said then. Both are the plugin's to write: some keep more in that folder."""
+    conf = settings(tree)
+    folder = conf.get('state_dir') or '/var/db/%s' % conf['plugin']
+    record = conf.get('record') or folder + '/selfcheck.json'
+    out = []
+    for path in REMOVALS:
+        full = os.path.join(tree, path)
+        if not os.path.exists(full):
+            continue
+        # its commands, a line continued by \\ joined, comments left out
+        lines = [line for line in read(full).replace('\\\n', ' ').split('\n') if not line.lstrip().startswith('#')]
+        if not any(re.search(r'\brm\s+-\w+\s(.*\s)?(%s/?|%s)(\s|;|$)' % (re.escape(folder), re.escape(record)), line)
+                   for line in lines):
+            out.append('%s: leaves the self-check\'s record behind: remove %s there' % (path, record))
+    return out
+
+
 def main(argv):
     check = '--check' in argv
     trees = [a for a in argv if a != '--check']
@@ -802,7 +835,7 @@ def main(argv):
     bad = 0
     for tree in trees:
         try:
-            wanted = outputs(tree)
+            wanted, left = outputs(tree), left_behind(tree)
         except Bad as e:
             print('%s: %s' % (tree, e))
             bad = 1
@@ -823,6 +856,9 @@ def main(argv):
                 with open(full, 'w', encoding='utf-8', newline='\n') as handle:
                     handle.write(text)
                 print('%s: %s %s' % (tree, 'wrote' if have is None else 'changed', path))
+        for what in left:
+            print('%s: %s' % (tree, what))
+            bad = 1
         if not bad:
             print('%s: the self-check kit\'s files are what generate.py writes' % tree if check else
                   '%s: done; strings for the catalogue: %s' % (tree, json.dumps(strings(settings(tree)))))

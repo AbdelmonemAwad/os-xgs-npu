@@ -18,13 +18,15 @@ self-check of 2026-12-01 with what is that plugin's own taken out (docs/selfchec
                                      the same, run by the hooks: first wait until no update, install or boot
                                      is going on (WAIT_LIMIT at the most)
     selfcheck.py --after recheck     the same, run by cron every hour: only where a part is off, its switch was not
-                                     done, or a check of a part that only warns fails, and only where nothing is
-                                     going on - else the next hour looks
+                                     done, a check of a part that only warns fails, or something could not be
+                                     looked at or is in doubt, and only where nothing is going on - else the next
+                                     hour looks
     selfcheck.py --status            the last run's record, read only
 
 WHAT. selfcheck_data.json beside this file - generated from the plugin's selfcheck.json and contract.json -
 names the plugin, its parts and what of OPNsense each part relies on. Every check gives back '' where all is
-well, else the reason; a check that stops is failed, the error its reason. The checks are:
+well, else the reason; a check that stops is failed, the error its reason - unless it stopped for want of
+something of the firewall's own (NO ANSWER below). The checks are:
   opnsense[-<part>]   the plugin's contract.json read against this firewall as it is now: the files, the
                       classes and their methods (selfcheck_probe.php), the global PHP functions, the configd
                       actions, the templates, the texts and the captive portal's columns it relies on; an
@@ -39,6 +41,35 @@ well, else the reason; a check that stops is failed, the error its reason. The c
                       SERVICE_WAIT seconds, since an install restarts both
 and the plugin's own (@check in its selfcheck.py).
 
+NO ANSWER. A look can fail for a reason that says nothing of what a part relies on: PHP or a module of Python's
+whose library an update left out for a while, a program ended by the kernel for want of memory or not ended in
+time, a full disk, OPNsense's own files not to be loaded. Nothing is judged by that. A check that raises Unlooked,
+or stops for want of time, memory, room or a library (shortage()), has no answer: "ok" is None in its result. A part
+none of whose checks failed and one of which has no answer stays as it is, on or off. Where Python cannot read
+OPNsense's configuration at all (away()), or an update, an install or a boot began in the middle of the look, no
+check of it counts: every part stays as it was, nothing is switched. What was not looked at is a warning in the
+system log, once, and an error once it has lasted LONG; it is in the record under "unlooked", and the hourly look
+goes on until it can be looked at.
+
+IN DOUBT. What fails while something is away may fail for that alone: a library of PHP's or of a program's, OPNsense's
+own files, a program or PHP ended in the middle of it. It has no answer for PATIENCE seconds. In doubt at every look for
+that long it has failed, and what fails while OPNsense's configuration cannot be read counts from then on. Since when is
+in the record under "doubts". Time, memory or room running short alone never ends so: nothing was seen to fail. Two
+things count at once, whatever is away: a rule OPNsense writes wrong, which the next filter load would give pf as it
+is, and a hook or a class at which PHP ends by its own memory limit, by a crash or by not ending.
+
+BEFORE THE REBOOT. After an update's packages the firmware run goes on to base and kernel, mostly to a reboot. As soon
+as pkg has ended there is an early look (--packages) at what the packages alone decide: OPNsense's classes, functions,
+actions and templates, and the hook's dry run. A part that fails goes off by it, so that the first filter load after
+the reboot leaves its rules out. No part comes back on by it. The whole look is made once all of the run has ended, or
+at the boot. A major upgrade puts its packages in at the start of a boot, before OPNsense is up, and restarts at once:
+no early look there.
+
+ANEW. The run that waits only waits: once nothing is going on and its turn has come, it starts this script again
+(--look) for the look itself, so that the look is made by the Python, the plugin's modules and the settings in
+place then, not by those a hook loaded in the middle of an update. What began while it queued for its turn is
+waited for too, its locks let go meanwhile.
+
 ONE AT A TIME. The runs of the hooks and of cron take SHARED_LOCK - every plugin's self-check takes it by
 the same name, os-blocklists' too - so at a boot or an update they look one after another.
 
@@ -49,7 +80,9 @@ seconds later before the part goes off. A part found off by a later run is switc
 plugin's residue() finds something of it left. A switch that was not done, off or on again - configd not there
 for the filter's reload, or pf refusing the rules - is an error line and stays in the record under "due" until a
 later look has done it. The record keeps the last run and, under "off", each part switched off: since when, by
-which checks, on which OPNsense; under "in_use", whether each part's feature is turned on. OPNsense's status (the
+which checks, on which OPNsense; under "in_use", whether each part's feature is turned on. Where the record cannot
+be written - no room, a disk that only reads - and nothing is off any more, the old one is taken away, so that no
+part stays off by it. OPNsense's status (the
 bell) names the parts off, and in other words those whose switch is still due (the generated System/Status class).
 Each failed check of a part in use is an error line in the system log under the plugin's program, which os-xgs-npu's
 problem reporter takes for a report of the plugin where it is installed and the owner chose it; a check of no
@@ -65,10 +98,12 @@ hourly look goes on until its checks pass again; switch() is then called for it 
 plugin that has something to start once they do.
 
 FOR THE PLUGIN'S OWN CHECKS. check(id, part, error=False) registers one; own(name) imports a module of the plugin's
-own, so that one that does not load fails the checks that use it and not the look; pf_states_text() and
-state_blocks() give a sample of pf's states, whole; rules_debug_has(marker) and table_has(name) say what of a part is
-left in pf (residue()); actions() and action() read configd's actions as configd does; run() runs a program with a
-timeout.
+own, so that one that does not load fails the checks that use it and not the look; look(argv) runs a program and
+raises Unlooked where it did not end in time, was ended by a signal or could not be started for want of something (a
+Doubt where that is a library, or a fault of its own); answer(e) raises it for an exception the check caught itself;
+config() is OPNsense's configuration read whole, never in the middle of a save; pf_states_text() and state_blocks()
+give a sample of pf's states, whole; rules_debug_has(marker) and table_has(name) say what of a part is left in pf
+(residue()); actions() and action() read configd's actions as configd does; run() runs a program with a timeout.
 
 FOR ITS switch(). configctl('filter', 'reload', 'skip_alias') asks configd and step(argv) runs a program, each
 again where it was not done and an error where it still was not - for a program that exits with 0 whatever became
@@ -78,22 +113,28 @@ the one before. run() says nothing of a program that failed. A filter reload who
 Never fails its caller: main() prints one JSON object and returns 0.
 """
 import contextlib
+import errno
 import importlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import syslog
 import time
 
-KIT = 2
+KIT = 3
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'selfcheck_data.json')
 PROBE = os.path.join(HERE, 'selfcheck_probe.php')
+SCRIPT = os.path.join(HERE, 'selfcheck.py')     # the plugin's own, which imports this file
+CONFIG = '/conf/config.xml'
 CORE_VERSION = '/usr/local/opnsense/version/core'
 FIRMWARE_LOCK = '/tmp/pkg_upgrade.progress'     # held by OPNsense's firmware runs (scripts/firmware/launcher.sh)
 BOOT_LOCK = '/var/run/booting'                  # held while rc.bootup runs (OPNsense's rc)
+# packages, then base and kernel, also where started by hand; a pattern that does not match the pgrep that looks for it
+OPNSENSE_UPDATE = '/usr/local/sbin/[o]pnsense-update'
 ACTIONS = '/usr/local/opnsense/service/conf/actions.d'
 TEMPLATES = '/usr/local/opnsense/service/templates'
 CAPTIVE_DB = '/var/captiveportal/captiveportal.sqlite'
@@ -108,11 +149,18 @@ LOGGER = '/usr/bin/logger'
 PHP = '/usr/local/bin/php'
 PYTHON = '/usr/local/bin/python3'
 PROBE_TIMEOUT = 180             # seconds selfcheck_probe.php may take
+PROBE_RUNS = 8                  # how often it is run where PHP ends at one of what it looks at, for the rest
+READ_TIMEOUT = 60               # seconds a Python started for it may take to read OPNsense's configuration
+CONFIG_WAIT = 10                # seconds a reading of config.xml waits for a save of it under way
+LONG = 86400                    # seconds after which what could not be looked at is an error, once
+PATIENCE = 10800                # seconds a failure is in doubt while something is away; at every look so, it counts
+AGAIN = 75                      # what --look ends with where an update came in the middle (sysexits' EX_TEMPFAIL)
 RECHECK_DELAY = 30              # seconds before a failed check of a part that is on is run once more
 LOCK_WAIT = 300                 # seconds a run waits for another of the same plugin's to end
 SHARED_LOCK = '/var/run/plugins-selfcheck.lock'
 SHARED_WAIT = 1800              # a run that waited this long for SHARED_LOCK looks all the same
 WAIT_LIMIT = 7200               # seconds --wait waits for an update, an install or the boot to end
+LULL = 60                       # seconds the hourly look gives a pkg or a firmware run to end
 POLL = 5
 SETTLE = 10                     # seconds after it ended, for the services it restarted
 SERVICE_WAIT = 60               # seconds configd or cron not running is looked for again: a restart's gap
@@ -124,6 +172,25 @@ SHOWN = 5                       # entries named in a reason, the rest counted
 FUNCTION = re.compile(r'^\s*(?:(?:abstract|final|public|private|protected|static)\s+)*function\s+&?\s*'
                       r'([A-Za-z_][A-Za-z0-9_]*)\s*\(', re.M)
 SECTION = re.compile(r'^\s*\[([^\]\n]+)\]', re.M)
+PROBED = 'selfcheck: '          # before each line of selfcheck_probe.php's answer
+NOT_LOADED = re.compile(r"Unable to load dynamic library '([^']+)'")    # PHP, of an extension it is told to load
+STARVED = re.compile(r'^Out of memory$', re.M)      # PHP, ending where the system gives it none: nothing else is run then
+NOT_STARTED = re.compile(r'^ld-elf\w*\.so\.\d+: .*', re.M)   # the run-time linker, of a program it does not start
+# what the firewall is short of when a system call ends so: memory, processes, open files, room, a disk that writes
+SHORT = (errno.ENOMEM, errno.EAGAIN, errno.EMFILE, errno.ENFILE, errno.ENOBUFS, errno.ENOSPC, errno.EDQUOT,
+         errno.EROFS, errno.EIO, errno.EINTR, errno.ETXTBSY)
+# a program is ended by these from outside, the kernel's for want of memory among them; by any other for a fault of its
+# own
+OUTSIDE = (signal.SIGHUP, signal.SIGINT, signal.SIGKILL, signal.SIGTERM)
+# run by a Python of its own (away()): the parser OPNsense's configuration is read with, then the configuration,
+# under the lock OPNsense writes it under
+READS = """import fcntl, sys, xml.etree.ElementTree as E
+E.fromstring('<a/>')
+if len(sys.argv) > 1:
+    with open(sys.argv[1], 'rb') as h:
+        fcntl.flock(h, fcntl.LOCK_SH)
+        E.parse(h)
+"""
 
 PLUGIN = None                   # the plugin's selfcheck module, set by main()
 CHECKS = []                     # (id, part, function, error): the plugin's own, by @check
@@ -183,14 +250,120 @@ def save(path, value):
     """Written whole or not at all: to a file beside it, then renamed over it."""
     os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
     temp = path + '.new'
-    with open(temp, 'w', encoding='utf-8') as handle:
-        json.dump(value, handle, sort_keys=True)
-        handle.write('\n')
-    os.replace(temp, path)
+    try:
+        with open(temp, 'w', encoding='utf-8') as handle:
+            json.dump(value, handle, sort_keys=True)
+            handle.write('\n')
+        os.replace(temp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(temp)
+        raise
+
+
+class Unlooked(Exception):
+    """Raised by a check that could not look: it says nothing, and nothing is judged by it."""
+
+
+class Doubt(Unlooked):
+    """One that saw a failure which something that is away may be the reason of: it says nothing until every look for
+    PATIENCE seconds has seen it."""
+
+
+def shortage(e):
+    """Whether an exception says only that something could not be looked at now, and nothing of what was to be
+    looked at: a program that did not end in time, the firewall short of something (SHORT), a compiled module of
+    Python's that is there and whose library is not. A module that is not there at all is another matter: Python
+    or the plugin has left it out."""
+    if isinstance(e, (Unlooked, MemoryError, subprocess.TimeoutExpired)):
+        return True
+    if isinstance(e, ImportError):
+        return str(getattr(e, 'path', None) or '').endswith('.so')
+    return isinstance(e, OSError) and e.errno in SHORT
+
+
+def doubt(e):
+    """Whether a shortage is a doubt: a library that is away, not time, memory or room."""
+    return isinstance(e, (Doubt, ImportError))
+
+
+def answer(e):
+    """For a check that catches an exception itself: Unlooked raised where it is a shortage, a Doubt where it is one,
+    else nothing."""
+    if shortage(e):
+        raise (Doubt if doubt(e) else Unlooked)(str(e)) from e
+
+
+def signalled(program, number):
+    """The exception for a program a signal ended: a Doubt where that was for a fault of its own."""
+    return (Unlooked if number in OUTSIDE else Doubt)('%s was ended by signal %d' % (os.path.basename(program), number))
 
 
 def run(argv, timeout=60, **kwargs):
     return subprocess.run(argv, capture_output=True, text=True, errors='replace', timeout=timeout, **kwargs)
+
+
+def look(argv, timeout=60, **kwargs):
+    """run() for a check: Unlooked where the program did not end in time, was ended by a signal - the kernel's, for
+    want of memory - or could not be started for want of something; a Doubt where that is a library of its own, or the
+    signal came of a fault of its own. One that is not there is an OSError still."""
+    try:
+        ran = run(argv, timeout=timeout, **kwargs)
+    except subprocess.TimeoutExpired:
+        raise Unlooked('%s did not end within %s seconds' % (os.path.basename(argv[0]), timeout)) from None
+    except OSError as e:
+        answer(e)
+        raise
+    if ran.returncode < 0:
+        raise signalled(argv[0], -ran.returncode)
+    refused = NOT_STARTED.search(ran.stderr or '') if ran.returncode else None
+    if refused:
+        raise Doubt('%s was not started: %s' % (os.path.basename(argv[0]), refused.group(0)))
+    return ran
+
+
+def config(path=None):
+    """The root of OPNsense's configuration, for a plugin's own check or switch(): read whole, under the shared lock
+    OPNsense's own readers take, for a save empties the file and writes it again under an exclusive one. A lock not had
+    within CONFIG_WAIT seconds is held for something else, and the file read all the same. Unlooked where it cannot be
+    read, or does not parse: what the owner chose is not known then, and is not to be taken for the default."""
+    import fcntl
+    import xml.etree.ElementTree as ElementTree
+    try:
+        with open(path or CONFIG, 'rb') as handle:
+            until = time.monotonic() + CONFIG_WAIT
+            while True:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    if time.monotonic() >= until:
+                        break
+                    time.sleep(0.1)
+            return ElementTree.fromstring(handle.read())
+    except (OSError, ImportError, ElementTree.ParseError) as e:
+        raise Unlooked('OPNsense\'s configuration cannot be read: %s' % e) from e
+
+
+def python():
+    """The Python to start a script with: the one OPNsense's packages keep, which an update may have changed since
+    this one was started."""
+    return PYTHON if os.path.exists(PYTHON) else sys.executable
+
+
+def away():
+    """What every look needs of the firewall and does not get now, '' where it gets it: a Python that reads OPNsense's
+    configuration. Asked of one started for it: this one may hold a parser an update has since taken the library of,
+    or none though the library is back. Seen on 2026-12-23: a package's install left Python without its XML parser
+    for an hour, and self-checks switched off parts nothing was wrong with (os-filetypes#22)."""
+    try:
+        ran = run([python(), '-c', READS] + ([CONFIG] if os.path.exists(CONFIG) else []), timeout=READ_TIMEOUT)
+    except (OSError, subprocess.SubprocessError) as e:
+        return 'OPNsense\'s configuration cannot be read: %s' % e
+    if ran.returncode == 0:
+        return ''
+    said_so = (ran.stderr or '').strip().splitlines()
+    return 'OPNsense\'s configuration cannot be read: %s' % (said_so[-1] if said_so else ended(ran))
 
 
 def step(argv, timeout=300, undone=None):
@@ -322,15 +495,17 @@ class NotLoaded:
 
     def __init__(self, name, error):
         self._why = '%s.py not loaded: %s: %s' % (name, type(error).__name__, error)
+        self._as = ImportError if not shortage(error) else Doubt if doubt(error) else Unlooked
 
     def __getattr__(self, _asked):
-        raise ImportError(self._why)
+        raise self._as(self._why)
 
 
 def own(name):
     """A module of the plugin's own, beside this file, for its selfcheck.py. An update of OPNsense may leave out a
     module of Python's that it imports: at the top of selfcheck.py that would end the look before its first line in
-    the log. One that does not load fails each check that uses it instead, and the others go on."""
+    the log. One that does not load fails each check that uses it instead, and the others go on; one that needs a
+    library that is away gives them no answer."""
     try:
         return importlib.import_module(name)
     except Exception as e:
@@ -338,8 +513,9 @@ def own(name):
 
 
 def check(cid, part, error=False):
-    """A check of the plugin's: a function that returns '' where all is well, else the reason. part None is a
-    warning, unless error is set: then an error line that switches nothing off."""
+    """A check of the plugin's: a function that returns '' where all is well, else the reason, and raises Unlooked
+    where it could not look. part None is a warning, unless error is set: then an error line that switches nothing
+    off."""
     def add(function):
         CHECKS.append((cid, part, function, error))
         return function
@@ -373,7 +549,8 @@ def actions(root=None):
     tree = {}
     try:
         names = sorted(os.listdir(root))
-    except OSError:
+    except OSError as e:
+        answer(e)
         return tree
     for base in names:
         if not (base.startswith('actions_') and base.endswith('.conf')):
@@ -382,7 +559,8 @@ def actions(root=None):
         try:
             with open(os.path.join(root, base), encoding='utf-8', errors='replace') as handle:
                 text = handle.read()
-        except OSError:
+        except OSError as e:
+            answer(e)
             continue
         for section in SECTION.findall(text):
             node = node_type
@@ -425,7 +603,8 @@ def php_functions(roots=None):
                 try:
                     with open(os.path.join(folder, name), encoding='utf-8', errors='replace') as handle:
                         found.update(f.lower() for f in FUNCTION.findall(handle.read()))
-                except OSError:
+                except OSError as e:
+                    answer(e)
                     continue
     return found
 
@@ -438,88 +617,221 @@ def captive_columns(table, path=None):
     if not os.path.exists(path):
         return None
     import sqlite3
-    connection = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=10)
     try:
-        if connection.execute('SELECT 1 FROM sqlite_master LIMIT 1').fetchone() is None:
-            return None
-        return {row[1].lower() for row in connection.execute('PRAGMA table_info(%s)' % re.sub(r'\W', '', table))}
-    finally:
-        connection.close()
+        with contextlib.closing(sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=10)) as connection:
+            if connection.execute('SELECT 1 FROM sqlite_master LIMIT 1').fetchone() is None:
+                return None
+            return {row[1].lower() for row in connection.execute('PRAGMA table_info(%s)' % re.sub(r'\W', '', table))}
+    except sqlite3.Error as e:      # locked by a writer, or not to be read: not what its tables look like
+        raise Unlooked('the captive portal\'s database: %s' % e) from e
 
 
 _probe = None
 
 
 def probe():
-    """selfcheck_probe.php's answer (classes, the firewall hook's dry run, the models), once a run."""
+    """selfcheck_probe.php's answers, once a look: {"classes": [...], "firewall": {...} or None, "models": [...]},
+    "unlooked" why what is not in them has no answer, "doubt" whether that is a doubt, "at" the one of them that alone
+    is in doubt, "short" why one that failed is in doubt."""
     global _probe
     if _probe is None:
-        try:
-            r = run([PHP, PROBE, DATA], timeout=PROBE_TIMEOUT)
-            answer = json.loads(r.stdout)
-            if not isinstance(answer, dict):
-                raise ValueError('not an object')
-            _probe = answer
-        except (OSError, subprocess.SubprocessError, ValueError) as e:
-            _probe = {'stopped': 'selfcheck_probe.php gave no answer: %s' % e}
+        _probe = probed()
     return _probe
 
 
-def contract_failures():
-    """{part or None: [entry that fails]} of selfcheck_data.json's "opnsense" entries, as this firewall is now."""
-    failures = {}
-    entries = data().get('opnsense') or []
-    tree = functions = None
-    classes = [e for e in entries if e.get('section') == 'classes']
-    answer = probe() if classes else {}
-    given = {c.get('entry'): c for c in answer.get('classes') or [] if isinstance(c, dict)}
-    for entry in entries:
-        section, name, part = entry.get('section'), entry.get('entry'), entry.get('part')
-        why = ''
+def probed():
+    """The probe says each answer as it has it, and before it what it looks at next. PHP cannot go on after a class
+    that does not compile, or after a hook that ends it - by an error, by using up PHP's own memory limit, by a crash,
+    or by not ending in half of PROBE_TIMEOUT that it had for itself. Where it ended so, that one failed, as every
+    filter load would end there, and the probe is run again for the rest. Where it was ended from outside - by the
+    kernel for want of memory, or not in time with little of it spent on that one - the one is in doubt and the rest has
+    no answer. Where PHP was not started, or OPNsense's own files could not be loaded, all of it is in doubt."""
+    found = {'classes': [], 'firewall': None, 'models': [], 'unlooked': '', 'short': '', 'doubt': False, 'at': ''}
+    until, done = time.monotonic() + PROBE_TIMEOUT, []
+    for _n in range(PROBE_RUNS):
+        said_so, ran = probe_run(done, until - time.monotonic())
+        at, spent, whole = '', 0, False
+        for line in said_so:
+            at, spent = line.get('at', at), line.get('after', spent)
+            for kind in ('classes', 'models'):
+                if isinstance(line.get(kind), dict):
+                    found[kind].append(line[kind])
+                    done.append(at)
+            if isinstance(line.get('firewall'), dict):
+                found['firewall'] = line['firewall']
+                done.append(at)
+            whole = whole or bool(line.get('whole'))
+        away_now = NOT_LOADED.findall(ran['stderr'])
+        if away_now:
+            found['short'] = 'PHP runs without %s, which it could not load' % named(dict.fromkeys(away_now))
+        if whole:
+            return found
+        # memory the system did not give PHP: from outside, as a signal of the kernel's
+        starved = next((line['cut'] for line in said_so if 'cut' in line), '')
+        if ran['status'] and STARVED.search(ran['stderr']):
+            starved = starved or 'Out of memory'
+        fatal = next((line['fatal'] for line in said_so if 'fatal' in line), None)
+        stopped = next((line['stopped'] for line in said_so if 'stopped' in line), None)
+        outside = ran['outside'] or bool(starved and not ran['cut'])
+        if ran['late'] and at and ran['limit'] - spent >= PROBE_TIMEOUT / 2:
+            outside = False
+            until = time.monotonic() + PROBE_TIMEOUT / 2        # for the rest
+        why = stopped or ran['cut'] or starved or fatal or last_line(ran['stderr']) or ended_so(ran['status'])
+        if stopped is not None or not said_so or outside or not at:
+            found['unlooked'] = ('OPNsense\'s files could not be loaded: %s' if stopped or (said_so and not at) else
+                                 'selfcheck_probe.php: %s') % why + (', at %s' % at if at else '')
+            found['doubt'] = not outside
+            found['at'] = at if outside and at not in done else ''
+            return found
+        if at in done:      # between two of them: the next run goes on after the last
+            continue
+        # PHP ended at one of them: an answer about that one
+        why = 'PHP ended there: %s' % why
+        kind, _space, name = at.partition(' ')
+        if kind == 'class':
+            found['classes'].append({'entry': name, 'ok': False, 'reason': why})
+        elif kind == 'model':
+            found['models'].append({'class': name, 'ok': False, 'reason': why})
+        else:
+            found['firewall'] = {'rules': [], 'nat': [], 'error': None, 'stopped': why}
+        done.append(at)
+    found.update(unlooked='PHP ended %d times over' % PROBE_RUNS, doubt=True)
+    return found
+
+
+def last_line(text):
+    lines = [line for line in (text or '').splitlines() if line.strip()]
+    return lines[-1].strip()[:300] if lines else ''
+
+
+def ended_so(status):
+    return 'ended with status %s' % status
+
+
+def probe_run(done, seconds):
+    """One run of the probe for what is not in done: the lines of its answer, and how it ended - "cut" what ended it,
+    "outside" whether that says nothing of what it was at, "late" whether it was the time it had, "limit"."""
+    how = {'status': None, 'cut': '', 'outside': False, 'late': False, 'limit': max(1, seconds), 'stderr': ''}
+    argv = [PHP, '-d', 'log_errors=0', '-d', 'display_errors=stderr', '-d', 'display_startup_errors=1', PROBE, DATA,
+            json.dumps(done)]
+    try:
+        ran = run(argv, timeout=how['limit'])
+        out, how['stderr'], how['status'] = ran.stdout or '', ran.stderr or '', ran.returncode
+        if ran.returncode < 0:
+            how.update(cut='ended by signal %d' % -ran.returncode, outside=-ran.returncode in OUTSIDE)
+    except subprocess.TimeoutExpired as e:
+        out, how['stderr'] = (text.decode('utf-8', 'replace') if isinstance(text, bytes) else text or ''
+                              for text in (e.stdout, e.stderr))
+        how.update(cut='not ended within %.0f seconds' % how['limit'], outside=True, late=True)
+    except OSError as e:
+        out = ''
+        how.update(cut=str(e), outside=shortage(e))
+    lines = []
+    for text in out.splitlines():
+        # what OPNsense's files print themselves has no such mark; a line cut short is no answer
+        if text.startswith(PROBED):
+            with contextlib.suppress(ValueError):
+                lines.append(json.loads(text[len(PROBED):]))
+    return [line for line in lines if isinstance(line, dict)], how
+
+
+def contract_failures(of=None):
+    """({part or None: [entry that fails]}, {part or None: {why one has no answer: whether that is a doubt}}) of
+    selfcheck_data.json's "opnsense" entries, as this firewall is now; of: those alone it answers for."""
+    failures, unseen = {}, {}
+    entries = [e for e in data().get('opnsense') or [] if of is None or of(e)]
+    known = {}
+
+    def once(name, make):
+        if name not in known:
+            known[name] = make()
+        return known[name]
+
+    def why_not(entry):
+        """'' where the entry is as relied on, else what is not."""
+        section, name = entry.get('section'), entry.get('entry')
         if section in ('files', 'runtime'):
-            why = '' if os.path.exists(name) else 'not there'
-        elif section == 'configd':
-            tree = actions() if tree is None else tree
-            why = '' if action(tree, name) else 'no such configd action'
-        elif section == 'templates':
-            why = '' if os.path.isfile(os.path.join(TEMPLATES, name, '+TARGETS')) else 'no such template'
-        elif section == 'functions':
-            functions = php_functions() if functions is None else functions
-            why = '' if name.lower() in functions else 'no such PHP function'
-        elif section == 'texts':
-            path, text = entry.get('path'), entry.get('text')
+            return '' if os.path.exists(name) else 'not there'
+        if section == 'configd':
+            return '' if action(once('configd', actions), name) else 'no such configd action'
+        if section == 'templates':
+            return '' if os.path.isfile(os.path.join(TEMPLATES, name, '+TARGETS')) else 'no such template'
+        if section == 'functions':
+            return '' if name.lower() in once('functions', php_functions) else 'no such PHP function'
+        if section == 'texts':
             try:
-                with open(path, encoding='utf-8', errors='replace') as handle:
-                    why = '' if text in handle.read() else 'no longer said there'
-            except OSError:
-                why = 'not there'
-        elif section == 'captiveportal':
+                with open(entry.get('path'), encoding='utf-8', errors='replace') as handle:
+                    return '' if entry.get('text') in handle.read() else 'no longer said there'
+            except OSError as e:
+                answer(e)
+                return 'not there'
+        if section == 'captiveportal':
             table, _dot, column = name.partition('.')
             have = captive_columns(table)
-            if have is not None:
-                why = ('' if column.lower() in have else 'no such column') if column else (
-                    '' if have else 'no such table')
-        elif section == 'classes':
-            found = given.get(name)
+            if have is None:
+                return ''
+            return ('' if column.lower() in have else 'no such column') if column else ('' if have else 'no such table')
+        if section == 'classes':
+            told = probe()
+            found = next((c for c in told.get('classes') or [] if isinstance(c, dict) and c.get('entry') == name), None)
             if found is None:
-                why = answer.get('stopped') or 'not in the probe\'s answer'
-            elif found.get('ok') is not True:
-                why = str(found.get('reason') or 'not there')
+                raise (Doubt if in_doubt(told, 'class ' + name) else Unlooked)(
+                    told.get('unlooked') or 'not in the probe\'s answer')
+            if found.get('ok') is not True:
+                reason = str(found.get('reason') or 'not there')
+                if told.get('short'):
+                    raise Doubt('%s: %s' % (told['short'], reason))
+                return reason
+        return ''
+    for entry in entries:
+        name, part = entry.get('entry'), entry.get('part')
+        try:
+            why = why_not(entry)
+        except Exception as e:
+            if shortage(e):
+                reasons = unseen.setdefault(part, {})
+                why = str(e) or type(e).__name__
+                reasons[why] = reasons.get(why) or doubt(e)
+                continue
+            why = 'the check stopped: %s: %s' % (type(e).__name__, e)
         if why:
             failures.setdefault(part, []).append('%s (%s)' % (name, why))
-    return failures
+    return failures, unseen
 
 
-def opnsense_checks():
-    """One result a part of the contract's entries, opnsense-<part>, and opnsense for those of no part."""
-    failures = contract_failures()
+def in_doubt(told, at):
+    """Whether what the probe gave no answer about is in doubt: all of it, or the one it was ended at."""
+    return bool(told.get('doubt')) or told.get('at') == at
+
+
+def opnsense_checks(of=None):
+    """One result a part of the contract's entries, opnsense-<part>, and opnsense for those of no part; of: as
+    contract_failures()'s."""
+    failures, unseen = contract_failures(of)
     out = []
     wanted = sorted({e.get('part') for e in data().get('opnsense') or []}, key=lambda p: (p is not None, p or ''))
     for part in wanted:
-        failed = failures.get(part, [])
-        out.append({'id': 'opnsense-%s' % part if part else 'opnsense', 'part': part, 'ok': not failed,
+        failed, unlooked = failures.get(part, []), unseen.get(part, {})
+        cid = 'opnsense-%s' % part if part else 'opnsense'
+        if unlooked and not failed:
+            out.append(unseen_by(cid, part, named(unlooked), any(unlooked.values())))
+            continue
+        out.append({'id': cid, 'part': part, 'ok': not failed,
                     'reason': 'not as relied on: %s' % named(failed) if failed else ''})
     return out
+
+
+def of_packages(entry):
+    """Whether the packages alone decide a contract entry: not a path of base's, nor one made while OPNsense runs."""
+    section = entry.get('section')
+    if section in ('files', 'texts'):
+        return str(entry.get('entry' if section == 'files' else 'path')).startswith('/usr/local/')
+    return section in ('classes', 'functions', 'configd', 'templates')
+
+
+def unseen_by(cid, part, why, doubted=False):
+    """The result of a check that has no answer; doubted: that saw a failure something away may be the reason of."""
+    return dict({'id': cid, 'part': part, 'ok': None, 'reason': str(why)}, **({'doubt': True} if doubted else {}))
 
 
 # The words of OPNsense's rule text (Rule::ruleToText()): the action first, then in or out, the interface
@@ -664,29 +976,32 @@ def unplaced(rules):
 
 
 def rules_check():
-    """The firewall hook's dry run (selfcheck_probe.php): None where the plugin has no hook, else a result."""
+    """The firewall hook's dry run (selfcheck_probe.php): None where the plugin has no hook, else a result, "wrong"
+    where OPNsense wrote a rule of it otherwise than it was given: pf would get it so, whatever is away."""
     hook = data().get('firewall')
     if not isinstance(hook, dict):
         return None
     part = hook.get('part')
-    answer = probe()
-    dry = answer.get('firewall') if isinstance(answer.get('firewall'), dict) else None
-    if dry is None:
-        reasons = [answer.get('stopped') or 'the dry run gave no answer']
-    else:
-        reasons = []
-        if dry.get('stopped'):
-            reasons.append('the dry run stopped: %s' % dry['stopped'])
-        if dry.get('error'):
-            reasons.append('the hook stopped: %s' % dry['error'])
-        rules = [r for r in dry.get('rules') or [] if isinstance(r, dict)]
-        for rule in rules:
-            reasons.extend(judge(rule))
-        reasons.extend(unplaced(rules))
-        own = getattr(PLUGIN, 'judge_rules', None)
-        if own is not None and not dry.get('stopped'):
-            reasons.extend(own(rules, dry))
-    return {'id': 'rules-render', 'part': part, 'ok': not reasons, 'reason': '; '.join(reasons)}
+    told = probe()
+    dry = told.get('firewall') if isinstance(told.get('firewall'), dict) else None
+    if dry is None or dry.get('unlooked'):
+        return unseen_by('rules-render', part, (dry or told).get('unlooked') or 'the dry run gave no answer',
+                         dry is not None or in_doubt(told, 'firewall'))
+    reasons = []
+    if dry.get('stopped'):
+        reasons.append('the dry run stopped: %s' % dry['stopped'])
+    if dry.get('error'):
+        reasons.append('the hook stopped: %s' % dry['error'])
+    rules = [r for r in dry.get('rules') or [] if isinstance(r, dict)]
+    wrong = [reason for rule in rules for reason in judge(rule)]
+    reasons.extend(wrong + unplaced(rules))
+    own = getattr(PLUGIN, 'judge_rules', None)
+    if own is not None and not dry.get('stopped'):
+        reasons.extend(own(rules, dry))
+    if reasons and not wrong and told.get('short'):
+        return unseen_by('rules-render', part, '%s: %s' % (told['short'], '; '.join(reasons)), True)
+    return dict({'id': 'rules-render', 'part': part, 'ok': not reasons, 'reason': '; '.join(reasons)},
+                **({'wrong': True} if wrong else {}))
 
 
 STATE_LINES = 20000             # lines of pfctl -vvs state read, then up to the next state's first line
@@ -718,10 +1033,19 @@ def pf_states_text(limit=STATE_LINES):
     Never the whole table on a busy firewall: what is read is a sample, which is what a format change shows in."""
     try:
         process = subprocess.Popen([PFCTL, '-vvs', 'state'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    except OSError:
+    except OSError as e:
+        answer(e)
         return None
     try:
-        return whole_states(process.stdout, limit)
+        text = whole_states(process.stdout, limit)
+        if not process.stdout.readline():       # read to its end: cut short where a signal ended pfctl
+            try:
+                ended_by = -process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                ended_by = 0
+            if ended_by > 0:
+                raise signalled(PFCTL, ended_by)
+        return text
     finally:
         process.kill()
         process.wait()
@@ -762,11 +1086,16 @@ def own_files():
     return 'not there: %s' % named(missing) if missing else ''
 
 
+def configd_running():
+    """Whether configd runs: an error where pgrep cannot be run. -a as in running()."""
+    return run([PGREP, '-a', '-f', 'configd.py'], timeout=10).returncode == 0
+
+
 def daemons():
     """The reasons configd or cron is not running: [] where both are. pgrep that cannot be run is a reason."""
     reasons = []
     try:
-        if run([PGREP, '-a', '-f', 'configd.py'], timeout=10).returncode != 0:
+        if not configd_running():
             reasons.append('configd is not running')
     except (OSError, subprocess.SubprocessError):
         reasons.append('pgrep could not be run')
@@ -782,9 +1111,9 @@ def services():
     every POLL seconds, SERVICE_WAIT at the most, before it is said."""
     reasons = []
     try:
-        if not re.search(r'^Status: Enabled', run([PFCTL, '-s', 'info'], timeout=30).stdout, re.M):
+        if not re.search(r'^Status: Enabled', look([PFCTL, '-s', 'info'], timeout=30).stdout, re.M):
             reasons.append('pf is not enabled')
-    except (OSError, subprocess.SubprocessError) as e:
+    except OSError as e:
         reasons.append('pfctl could not be run: %s' % e)
     until = time.monotonic() + SERVICE_WAIT
     missing = daemons()
@@ -799,25 +1128,35 @@ def models():
     wanted = data().get('models') or []
     if not wanted:
         return None
-    answer = probe()
-    given = {m.get('class'): m for m in answer.get('models') or [] if isinstance(m, dict)}
+    told = probe()
+    given = {m.get('class'): m for m in told.get('models') or [] if isinstance(m, dict)}
     failed = []
     for name in wanted:
         found = given.get(name)
-        if found is None or found.get('ok') is not True:
-            failed.append('%s (%s)' % (name, (found or {}).get('reason') or answer.get('stopped') or 'not loaded'))
+        if found is None or (found.get('ok') is not True and told.get('short')):
+            return unseen_by('model', None, told.get('unlooked') or told.get('short') or 'the probe gave no answer')
+        if found.get('ok') is not True:
+            failed.append('%s (%s)' % (name, found.get('reason') or 'not loaded'))
     return {'id': 'model', 'part': None, 'ok': not failed, 'reason': 'not loaded: %s' % named(failed) if failed else ''}
 
 
 def results_of(cid, part, function, error=False):
+    out = {'id': cid, 'part': part}
     try:
         reason = function()
-    except Exception as e:      # a check that stops is failed
-        reason = 'the check stopped: %s: %s' % (type(e).__name__, e)
-    out = {'id': cid, 'part': part, 'ok': not reason, 'reason': reason or ''}
+        out.update(ok=not reason, reason=reason or '')
+    except Exception as e:
+        out = stopped_at(cid, part, e)
     if error:
         out['error'] = True
     return out
+
+
+def stopped_at(cid, part, e):
+    """The result of a check an exception ended: no answer where it is a shortage, else failed."""
+    if shortage(e):
+        return unseen_by(cid, part, e, doubt(e))
+    return {'id': cid, 'part': part, 'ok': False, 'reason': 'the check stopped: %s: %s' % (type(e).__name__, e)}
 
 
 def checks(only=None):
@@ -832,7 +1171,7 @@ def checks(only=None):
     try:
         generic = opnsense_checks()
     except Exception as e:
-        generic = [{'id': 'opnsense', 'part': None, 'ok': False, 'reason': 'the check stopped: %s' % e}]
+        generic = [stopped_at('opnsense', None, e)]
     results.extend(r for r in generic if wanted(r['id']))
     for cid, extra in (('rules-render', rules_check), ('model', models)):
         if not wanted(cid):
@@ -840,8 +1179,7 @@ def checks(only=None):
         try:
             found = extra()
         except Exception as e:
-            part = (data().get('firewall') or {}).get('part') if cid == 'rules-render' else None
-            found = {'id': cid, 'part': part, 'ok': False, 'reason': 'the check stopped: %s: %s' % (type(e).__name__, e)}
+            found = stopped_at(cid, (data().get('firewall') or {}).get('part') if cid == 'rules-render' else None, e)
         if found is not None:
             results.append(found)
     if wanted('own-files'):
@@ -854,16 +1192,54 @@ def checks(only=None):
     return results
 
 
-def confirmed(results, was_off):
+def few(packages, why):
+    """checks() for a look by which little counts, a function as it is: after an update's packages (packages) what they
+    alone decide, and where OPNsense's configuration cannot be read (why) the rules OPNsense writes wrong alone. What
+    else it finds has no answer."""
+    def look(only=None):
+        global _probe
+        _probe = None
+        found = []
+        for make in ([] if why else [lambda: opnsense_checks(of_packages)]) + [lambda: [rules_check()]]:
+            with contextlib.suppress(Exception):        # the whole look says it
+                found.extend(r for r in make() if r is not None)
+        found = [r for r in found if only is None or r['id'] in only]
+        return [r if r['ok'] is False and (r.get('wrong') or not why) else
+                unseen_by(r['id'], r['part'], r['reason'] or why) for r in found]
+    return look
+
+
+def confirmed(results, was_off, look=None):
     """The results, a failed check of a part that is on (not in was_off) run once more RECHECK_DELAY seconds
-    later, its second result standing: one probe cut short on a loaded box switches nothing off. A part
-    already off is not waited for: it stays off on one failure, as it went off on two."""
-    again = {r['id'] for r in results if r['part'] and not r['ok'] and r['part'] not in was_off}
+    later (look: checks(), or few()'s), its second result standing: what failed once on a loaded box switches nothing
+    off. One with no answer the second time is in doubt. A part already off is not waited for: it stays off on one
+    failure, as it went off on two."""
+    again = {r['id'] for r in results if r['part'] and r['ok'] is False and r['part'] not in was_off}
     if not again:
         return results
     time.sleep(RECHECK_DELAY)
-    second = {r['id']: r for r in checks(again)}
-    return [second.get(r['id'], r) for r in results]
+    second = {r['id']: r if r['ok'] is not None else dict(r, doubt=True) for r in (look or checks)(again)}
+    return [second.get(r['id'], unseen_by(r['id'], r['part'], r['reason'], True)) if r['id'] in again else r
+            for r in results]
+
+
+def lasts(began, now):
+    """When a doubt began that the record says began then; now where it says nothing."""
+    return min(began, now) if isinstance(began, int) else now
+
+
+def lasting(results, before, now):
+    """(The results, {check: since when it is in doubt}), before: the record's. One in doubt at every look for PATIENCE
+    seconds has failed. A look with no answer of another kind in between ends no doubt; one it passed or failed does."""
+    out, doubts = [], {}
+    for r in results:
+        if r['part'] and r['ok'] is None and (r.get('doubt') or r['id'] in before):
+            began = doubts[r['id']] = lasts(before.get(r['id']), now)
+            if r.get('doubt') and now - began >= PATIENCE:
+                r = dict(r, ok=False, reason='%s (so at every look for %d hours)' % (
+                    r['reason'], (now - began) // 3600))
+        out.append(r)
+    return out, doubts
 
 
 def in_use():
@@ -885,15 +1261,18 @@ def in_use():
 
 def decide(before, results, now, version):
     """(off, entered, left): each part with a failed check of its own off - since when it was first, by the
-    checks failing now - and the parts that just went off, and those just back on. For the results of the parts
-    that only warn it is the same of what the record keeps under "failing"."""
+    checks failing now - and the parts that just went off, and those just back on. One with no failed check and one
+    with no answer stays as it was. For the results of the parts that only warn it is the same of what the record
+    keeps under "failing"."""
     before = before if isinstance(before, dict) else {}
     out = {}
     for part in parts():
-        failed = [r['id'] for r in results if r['part'] == part and not r['ok']]
+        failed = [r['id'] for r in results if r['part'] == part and r['ok'] is False]
+        was = before.get(part) if isinstance(before.get(part), dict) else {}
         if failed:
-            was = before.get(part) if isinstance(before.get(part), dict) else {}
             out[part] = {'since': was.get('since') or now, 'checks': failed, 'opnsense': was.get('opnsense') or version}
+        elif part in before and any(r['part'] == part and r['ok'] is None for r in results):
+            out[part] = dict(was) or {'since': now, 'checks': [], 'opnsense': version}
     entered = [part for part in out if part not in before]
     left = [part for part in parts() if part in before and part not in out]
     return out, entered, left
@@ -944,21 +1323,106 @@ def said(was):
     return isinstance(was, dict) and was.get('in_use', True) is not False
 
 
+def keep(written):
+    """The record written, True. Where it cannot be and nothing is off any more, the one before is taken away, so that
+    no part stays off, or is waited for, by a record of before: False. Else the error."""
+    try:
+        save(record_path(), written)
+        return True
+    except OSError as e:
+        if written['off'] or not any(record().get(key) for key in ('off', 'due')):
+            raise
+        os.unlink(record_path())
+        log(syslog.LOG_WARNING, 'the record could not be written (%s): the one before taken away, nothing is off' % e)
+        return False
+
+
+def unlooked_since(before, found, now):
+    """What the record keeps under "unlooked": {part, or '' for the whole look: since when, why}. Said here too: a
+    warning when it begins, an error once it has lasted LONG, a notice at each other look."""
+    before, out, names = before if isinstance(before, dict) else {}, {}, parts()
+    for key, reason in found.items():
+        was = before.get(key) if isinstance(before.get(key), dict) else {}
+        since, told = was.get('since') or now, bool(was.get('told'))
+        what = '%s could not be looked at, nothing is changed' % names.get(key, key) if key else \
+            'nothing could be looked at, everything stays as it is'
+        if not was:
+            log(syslog.LOG_WARNING, '%s: %s; the next hour looks again' % (what, reason))
+        elif now - since >= LONG and not told:
+            told = True
+            log(syslog.LOG_ERR, '%s, for %d hours now: %s' % (what, (now - since) // 3600, reason))
+        else:
+            log(syslog.LOG_NOTICE, '%s, still: %s' % (what, reason))
+        out[key] = {'since': since, 'reason': reason, 'told': told}
+    return out
+
+
+def put_off(after, why, now=None, again=False, unread=None):
+    """A look by which nothing is judged: the record as it was, with why under "unlooked", for the hourly look to go
+    on. Every part stays as it is, no switch is run. again: an update came in the middle of it, and one that waits
+    looks again after it. unread: since when OPNsense's configuration could not be read at any look."""
+    now = int(time.time() if now is None else now)
+    written = record() or {'checks': [], 'off': {}, 'failing': {}, 'due': {}, 'in_use': {}, 'kit': KIT}
+    if unread is not None:
+        doubts = written['doubts'] if isinstance(written.get('doubts'), dict) else {}
+        written['doubts'] = dict(doubts, **{'': unread})
+    unlooked = dict(written['unlooked']) if isinstance(written.get('unlooked'), dict) else {}
+    if again:
+        log(syslog.LOG_NOTICE, 'nothing is judged by the look after %s: %s' % (after, why))
+        unlooked.setdefault('', {'since': now, 'reason': why, 'told': False})
+    else:
+        unlooked.update(unlooked_since(unlooked, {'': why}, now))
+    written['unlooked'] = unlooked
+    with contextlib.suppress(OSError):      # said in the log all the same
+        save(record_path(), written)
+    return dict(written, message='nothing looked at after %s: %s' % (after, why), again=again)
+
+
 # what the log calls a part with a failed check: still so at the hourly look, in use, not in use
 OFF = ('%s still off', '%s switched off', '%s switched off, not in use')
 LATE = '%s to be switched off, not done yet'
 WARNED = ('%s, a check still failing', '%s, nothing switched off', '%s, not in use, nothing switched off')
 
 
-def selfcheck(after, now=None):
-    """Look, switch, record, log: the record as written, with "entered" and "left"."""
+def selfcheck(after, now=None, packages=False):
+    """Look, switch, record, log: the record as written, with "entered" and "left". packages: the early look after an
+    update's packages (packages_in()), by which a part may go off and none comes back on."""
     previous = record()
-    was_off, was_failing, was_due = (previous.get(key) if isinstance(previous.get(key), dict) else {}
-                                     for key in ('off', 'failing', 'due'))
+    was_off, was_failing, was_due, doubts = (previous.get(key) if isinstance(previous.get(key), dict) else {}
+                                             for key in ('off', 'failing', 'due', 'doubts'))
     only = warned()
+    start = int(time.time() if now is None else now)
+    why = away()
+    # for PATIENCE seconds a configuration that cannot be read lets nothing count but a rule written wrong; then what
+    # fails counts all the same
+    unread = lasts(doubts.get(''), start) if why else None
+    little = packages or (bool(why) and start - unread < PATIENCE)
+    look = few(packages, why) if little else checks
     # one that failed while it only warned is still on: it is looked at twice before it goes off
-    results = confirmed(checks(), set(was_off) | {part for part in was_failing if part in only})
+    results = confirmed(look(), set(was_off) | {part for part in was_failing if part in only}, look)
+    failed = [r for r in results if r['ok'] is False]
+    if packages and (not failed or pkg_running() or held(BOOT_LOCK)):
+        return dict(previous, message='%d checks after the packages of an update, %d failed; the whole look comes '
+                                      'after the rest of it' % (len(results), len(failed)))
+    if little and not failed:
+        return put_off(after, why, now, unread=unread)
+    if was_off or was_failing or was_due or any(r['part'] and not r['ok'] for r in results):
+        # what counts now, a failure or a pass, was seen while nothing was being replaced, or it does not count
+        if not packages and not quiet(after):
+            return put_off(after, 'an update, an install or the boot began in the middle of the look', now, again=True)
+        later = '' if why or packages else away()
+        if later:
+            return put_off(after, later, now, unread=start)
     now = int(time.time() if now is None else now)
+    count = len(results)
+    if little:
+        # what counts is what failed: a part without that is as one that has no answer, and stays as it is
+        results = failed + [unseen_by('', part, why) for part in parts()]
+    else:
+        results, doubts = lasting(results, doubts, now)
+        if why:
+            log(syslog.LOG_NOTICE, '%s, for %d hours now: what fails counts all the same' % (
+                why, (now - unread) // 3600))
     opnsense = version(CORE_VERSION)
     now_off, entered, left = decide(was_off, [r for r in results if r['part'] not in only], now, opnsense)
     failing, began, passed = decide(was_failing, [r for r in results if r['part'] in only], now, opnsense)
@@ -972,15 +1436,28 @@ def selfcheck(after, now=None):
     # at once, it is that, and stays due until it is on again
     due = {part: was_due.get(part) or now for part in names if part in entered or part in left or part in passed or
            (part in was_due and (part not in failing or part in was_failing))}
+    unseen = {part: '; '.join('%s: %s' % (r['id'], r['reason']) for r in results if r['part'] == part and r['ok'] is None)
+              for part in names if uses.get(part, True)}
+    if little:
+        results = failed
+        unseen = {'': why}
+    unlooked = previous.get('unlooked') if packages else \
+        unlooked_since(previous.get('unlooked'), {p: w for p, w in unseen.items() if w}, now)
     written = {'run': now, 'after': after, 'opnsense': opnsense, 'plugin': plugin_version(), 'kit': KIT,
-               'checks': results, 'off': now_off, 'failing': failing, 'due': due, 'in_use': uses}
+               'checks': results, 'off': now_off, 'failing': failing, 'due': due, 'in_use': uses,
+               'unlooked': unlooked if isinstance(unlooked, dict) else {},
+               'doubts': dict(doubts, **{'': unread}) if why else doubts}
     # first the record, which the plugin's code reads; what failed, before the switches, which may take minutes; then
     # each change, and the record again without those done
-    save(record_path(), written)
+    kept = keep(written)
     for r in results:
         if r['ok']:
             continue
         part = r['part']
+        if r['ok'] is None:
+            if not part:
+                log(syslog.LOG_WARNING, '%s could not be looked at: %s' % (r['id'], r['reason']))
+            continue
         if not part:
             log(syslog.LOG_ERR if r.get('error') else syslog.LOG_WARNING, '%s failed: %s' % (r['id'], r['reason']))
             continue
@@ -995,13 +1472,24 @@ def selfcheck(after, now=None):
         log(level, '%s: %s failed: %s' % (words % names.get(part, part), r['id'], r['reason']))
     first = dict(due)
     for part in names:
-        if part in due or (part in now_off and residue(part)):
+        # by a look by which little counts only what it switches off is done: the rest is the whole look's
+        if part in entered if little else part in due or (part in now_off and residue(part)):
             if switch(part, part in now_off):
                 due.pop(part, None)
             else:
                 due.setdefault(part, now)
-    if due != first:
-        save(record_path(), written)
+    if now_off or due:
+        if due != first or not kept:
+            try:
+                save(record_path(), written)
+            except OSError as e:
+                # the record of before the switches stays, and the next hour does again what was done - or there is
+                # none, and no hourly look
+                if not kept:
+                    log(syslog.LOG_ERR, 'the record could not be written (%s): what is not done yet waits for the next '
+                                        'boot or update' % e)
+    elif kept and due != first:
+        keep(written)
     for part in names:
         if part in entered or (part in due and part not in passed):
             continue
@@ -1018,8 +1506,11 @@ def selfcheck(after, now=None):
 
     def listed(some):
         return ', '.join(names.get(p, p) for p in some)
-    log(syslog.LOG_NOTICE, 'after %s, OPNsense %s: %d checks, %d failed; switched off: %s%s%s' % (
-        after, opnsense or '?', len(results), len([r for r in results if not r['ok']]), listed(now_off) or 'nothing',
+    unanswered = len([r for r in results if r['ok'] is None])
+    log(syslog.LOG_NOTICE, 'after %s, OPNsense %s: %d checks, %d failed%s; switched off: %s%s%s' % (
+        'the packages of an update' if packages else after, opnsense or '?', count,
+        len([r for r in results if r['ok'] is False]),
+        ', %d without an answer' % unanswered if unanswered else '', listed(now_off) or 'nothing',
         '; only warned of: %s' % listed(failing) if failing else '',
         '; its switch not done yet: %s' % listed(due) if due else ''))
     return dict(written, entered=entered, left=left)
@@ -1028,15 +1519,16 @@ def selfcheck(after, now=None):
 # ---------------------------------------------------------------------------------------------- waiting
 
 def held(path):
-    """Whether a lock file is held by a run now. Probed and let go at once; the file is opened for reading
-    only - never made, emptied or removed here."""
+    """Whether a lock file is held by a run now. Probed with a shared lock, let go at once: two looks at the same
+    minute do not take each other for a run. The file is opened for reading only - never made, emptied or
+    removed here."""
     import fcntl
     try:
         fd = os.open(path, os.O_RDONLY)
     except OSError:
         return False
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
     except OSError:
         return True
     else:
@@ -1050,12 +1542,48 @@ def pkg_running():
     return running('pkg', 'pkg-static')
 
 
-def quiet(after=None):
-    """Whether no firmware run, pkg or boot is going on. After an update of OPNsense the firmware run is not
-    waited for, only its pkg: it holds FIRMWARE_LOCK through a base and kernel update to its reboot, and the
-    new OPNsense is in place once pkg has ended."""
-    firmware = after != 'update' and held(FIRMWARE_LOCK)
-    return not (firmware or held(BOOT_LOCK) or pkg_running())
+def updating():
+    """Whether opnsense-update runs, one started by hand too: a firmware run holds FIRMWARE_LOCK beside it."""
+    try:
+        return run([PGREP, '-a', '-f', OPNSENSE_UPDATE], timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def quiet(_after=None):
+    """Whether no firmware run, pkg or boot is going on. After an update of OPNsense the whole firmware run is waited
+    for, not its pkg alone: it goes on to replace base and kernel, whose files a look would find missing, and then
+    ends or reboots - after a reboot the boot's look is the one that counts."""
+    return not (held(FIRMWARE_LOCK) or held(BOOT_LOCK) or pkg_running() or updating())
+
+
+def packages_in(limit=WAIT_LIMIT):
+    """Waits for the packages of an update: True where the firmware run goes on after them - to fetch and put in base
+    and kernel, and mostly to a reboot, whose first filter load is to find off what the packages broke. False where all
+    of it has ended, the boot goes on, or that took longer than limit. configd is waited for too: the packages restart
+    it, and at the start of a boot, where a major upgrade puts them in, it does not run yet and OPNsense is not up."""
+    until = time.monotonic() + limit
+    while time.monotonic() < until:
+        if pkg_running():
+            time.sleep(POLL)
+            continue
+        time.sleep(SETTLE)
+        if quiet() or held(BOOT_LOCK):
+            return False
+        if configd_running() and not pkg_running():
+            return True
+    return False
+
+
+def lull(limit):
+    """quiet(), asked again for limit seconds: a pkg that only asks something is over in a moment, and a look that is
+    given up is an hour lost."""
+    until = time.monotonic() + limit
+    while not quiet():
+        if time.monotonic() >= until:
+            return False
+        time.sleep(POLL)
+    return True
 
 
 def wait_quiet(limit=WAIT_LIMIT, after=None):
@@ -1092,6 +1620,59 @@ def origin():
     return 'selfcheck.py, from %s (https://github.com/AbdelmonemAwad/%s)' % (name, name)
 
 
+def anew(after, packages=False):
+    """The look, made by this script started anew: what it ended with. None where the script is not there any more:
+    the plugin was removed while its look waited - or where it is the early one after an update's packages, which the
+    whole look follows."""
+    if not os.path.exists(SCRIPT):
+        return None
+    sys.stdout.flush()
+    argv = [python(), SCRIPT, '--after', after, '--look']
+    if packages:
+        with contextlib.suppress(OSError):
+            subprocess.run(argv + ['--packages'])
+        return None
+    try:
+        ended_with = subprocess.run(argv).returncode
+    except OSError as e:
+        put_off(after, 'the look could not be started: %s' % e)
+        return 0
+    if ended_with not in (0, AGAIN):
+        put_off(after, 'the look ' + ('was ended by signal %d' % -ended_with if ended_with < 0 else ended_so(ended_with)))
+    return ended_with
+
+
+def looked(after, packages=False):
+    """The look itself, what it found printed: AGAIN where an update came in the middle of it, else 0."""
+    found = selfcheck(after, packages=True) if packages else selfcheck(after)
+    print(json.dumps(found, sort_keys=True))
+    return AGAIN if found.get('again') else 0
+
+
+def turn(after, waits, packages=False):
+    """A look in its turn: anew()'s answer, AGAIN where something began while it queued, None where there is no more
+    to do. packages: the early one after an update's packages, left out where the rest of the update ended meanwhile."""
+    with contextlib.ExitStack() as stack:
+        if after != 'manual':
+            # taken or not within SHARED_WAIT, it looks: the lock spares the box, no more. A run by hand
+            # does not queue behind the other plugins'.
+            take(stack.enter_context(open(SHARED_LOCK, 'a')), SHARED_WAIT)
+        lock = stack.enter_context(open(os.path.join(state_dir(), 'selfcheck.lock'), 'a'))
+        if not take(lock, LOCK_WAIT):
+            print(json.dumps({'message': 'another self-check is running', 'busy': True}))
+            return None
+        if packages:
+            return None if quiet() or held(BOOT_LOCK) or pkg_running() else anew(after, packages=True)
+        if after != 'manual' and not (quiet(after) if waits else lull(SETTLE)):
+            if not waits:
+                print(json.dumps({'message': GOING_ON}))
+            return AGAIN
+        return anew(after)
+
+
+GOING_ON = 'not run: an update, an install or the boot going on; the next hour looks'
+
+
 def main(argv, plugin=None):
     global PLUGIN
     PLUGIN = plugin
@@ -1106,33 +1687,35 @@ def main(argv, plugin=None):
         i = argv.index('--after')
         given = argv[i + 1] if i + 1 < len(argv) else ''
         after = given if given in ('boot', 'update', 'install', 'recheck') else 'manual'
+    waits = '--wait' in argv
     try:
         if not data().get('plugin'):
             raise ValueError('%s not read' % DATA)
+        if '--look' in argv:
+            return looked(after, packages=True) if '--packages' in argv else looked(after)
         if after == 'recheck':
-            # cron's hourly look: only while a part is off, its switch is due or a check of one that only warns
-            # fails, and never into an update, an install or the boot
-            if not any(record().get(key) for key in ('off', 'due', 'failing')):
+            # cron's hourly look: only while a part is off, its switch is due, a check of one that only warns fails or
+            # something could not be looked at or is in doubt, and never into an update, an install or the boot
+            if not any(record().get(key) for key in ('off', 'due', 'failing', 'unlooked', 'doubts')):
                 print(json.dumps({'message': 'nothing switched off'}))
                 return 0
-            if not quiet():
-                print(json.dumps({'message': 'not run: an update, an install or the boot going on; the next hour looks'}))
+            if not lull(LULL):
+                print(json.dumps({'message': GOING_ON}))
                 return 0
-        if '--wait' in argv and not wait_quiet(after=after):
-            log(syslog.LOG_NOTICE, 'not run after %s: still going on after %d s; the next boot runs it' % (after, WAIT_LIMIT))
-            print(json.dumps({'message': 'not run: an update, an install or the boot still going on'}))
-            return 0
         os.makedirs(state_dir(), mode=0o750, exist_ok=True)
-        with contextlib.ExitStack() as stack:
-            if after != 'manual':
-                # taken or not within SHARED_WAIT, it looks: the lock spares the box, no more. A run by hand
-                # does not queue behind the other plugins'.
-                take(stack.enter_context(open(SHARED_LOCK, 'a')), SHARED_WAIT)
-            lock = stack.enter_context(open(os.path.join(state_dir(), 'selfcheck.lock'), 'a'))
-            if not take(lock, LOCK_WAIT):
-                print(json.dumps({'message': 'another self-check is running', 'busy': True}))
+        until = time.monotonic() + WAIT_LIMIT
+        if waits and after == 'update' and packages_in(WAIT_LIMIT):
+            turn(after, waits, packages=True)
+        while True:
+            if waits and not wait_quiet(until - time.monotonic(), after):
+                # the hourly look, or the next boot's, makes it
+                why = 'an update, an install or the boot still going on after %d s' % WAIT_LIMIT
+                if os.path.exists(SCRIPT):
+                    put_off(after, why)
+                print(json.dumps({'message': 'not run: ' + why}))
                 return 0
-            print(json.dumps(selfcheck(after), sort_keys=True))
+            if turn(after, waits) != AGAIN or not waits:
+                return 0
     except Exception as e:      # never fail the caller: a hook, an installer, cron or configd
         log(syslog.LOG_ERR, 'stopped: %s' % e)
         print(json.dumps({'message': 'stopped: %s' % e}))

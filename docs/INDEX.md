@@ -29,7 +29,7 @@
 | 11 | [Regression tests for the fixes of the last six months](regression-tests.md) | | | 2026-12-11 | 2027-02-09 |
 | 12 | [Making a published build again](reproducible-build.md) | | | 2026-12-11 | 2027-02-09 |
 | 13 | [Secrets and credentials](secrets.md) | | | 2026-12-11 | 2027-02-09 |
-| 14 | [The plugins' self-check](selfcheck.md) | | | 2026-12-02 | 2027-01-31 |
+| 14 | [The plugins' self-check](selfcheck.md) | | | 2026-12-26 | 2027-02-24 |
 | 15 | [How the code is written, and what holds it there](style.md) | | | 2026-12-11 | 2027-02-09 |
 | 16 | [Running the tests](testing.md) | | | 2026-12-11 | 2027-02-09 |
 | 17 | [How it was found](the-road.md) | | | 2026-12-18 | 2027-02-16 |

@@ -23,17 +23,27 @@ What is checked, with stand-ins and no OPNsense:
     switch() asks configd or runs is run again where it was not done, as configctl and a program say it;
   - a part that only warns is never switched off: a failed check of it is in the record and the log, the hourly
     look goes on until it passes, and switch() is called for it then alone;
+  - what could not be looked at judges nothing: a check short of time, memory or a library, OPNsense's
+    configuration not to be read, an update that began in the middle of the look - every part stays as it is, on or
+    off, a warning says so and the hourly look goes on; and the look is made by a process started anew;
+  - what fails while something is away is in doubt, and has failed once every look for PATIENCE seconds saw it; a
+    rule written wrong, and a hook that ends PHP, have failed at once;
+  - after the packages of an update, base and kernel still to come, an early look at what they alone decide
+    switches off what they broke, and nothing on;
   - the contract read on a made-up firewall: each section, an entry missing failing its own part;
   - the firewall dry run's judgement on lines as OPNsense 26.7's Rule::ruleToText() writes them (rendered by
     opnsense/core 26.7's own classes): a table, an address, an interface, the action, the direction or
     quick lost is a failure, a rule commented out is not - but every block rule of a direction commented
     out is, unless only because its interface is not there;
   - with PHP, where there is one: the warning in OPNsense's status, the hook's reading of the record, and
-    the probe's dry run through a stand-in of the firewall's plugin system.
+    the probe through a stand-in of the firewall's plugin system: its dry run, and what stands of its answer where
+    PHP ends in the middle of it.
 
     python3 tools/test-selfcheck-core.py
 """
 import ast
+import errno
+import fcntl
 import importlib
 import io
 import json
@@ -43,6 +53,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONF = json.load(open(os.path.join(ROOT, 'selfcheck.json'), encoding='utf-8'))
@@ -129,9 +140,56 @@ with open(os.path.join(WORK, 'sc_needs.py'), 'w') as h:
     h.write('import sc_left_out_of_python\n')
 ok(core.own('sc_whole').ANSWER == 42, 'own(): a module of the plugin\'s own that loads is that module')
 r = core.results_of('x', 'a', lambda: core.own('sc_needs').anything())
-ok(not r['ok'] and 'sc_needs.py not loaded' in r['reason'] and 'sc_left_out_of_python' in r['reason'],
+ok(r['ok'] is False and 'sc_needs.py not loaded' in r['reason'] and 'sc_left_out_of_python' in r['reason'],
    'own(): one that does not load fails the check that uses it, and says why: %s' % r['reason'])
+with open(os.path.join(WORK, 'sc_library.py'), 'w') as h:
+    h.write('raise ImportError(\'Shared object "libssl.so.17" not found, required by "_ssl.cpython-313.so"\', name="_ssl",\n'
+            '                  path="/usr/local/lib/python3.13/lib-dynload/_ssl.cpython-313.so")\n')
+r = core.results_of('x', 'a', lambda: core.own('sc_library').anything())
+ok(r['ok'] is None and r['doubt'] is True and 'libssl.so.17' in r['reason'], 'own(): one that needs a library that is away is in doubt: %s' % r['reason'])
 sys.path.remove(WORK)
+
+
+# ----------------------------------------------------------------------------- a check that has no answer
+def raising(e):
+    def stops():
+        raise e
+    return core.results_of('x', 'a', stops)['ok']
+
+
+ok([raising(e) for e in (core.Unlooked('no'), subprocess.TimeoutExpired('x', 9), MemoryError(), OSError(errno.ENOSPC, 'full'),
+                         BlockingIOError(errno.EAGAIN, 'no process'), OSError(errno.EROFS, 'reads only'))] == [None] * 6,
+   'a check that stops for want of time, memory, room or a disk that writes has no answer')
+ok([raising(e) for e in (ValueError('x'), FileNotFoundError(errno.ENOENT, 'gone'), PermissionError(errno.EACCES, 'no'),
+                         ModuleNotFoundError('left out', name='x'), ImportError('cannot import name', path='/x/y.py'))] == [False] * 5,
+   'one that stops for another reason is failed: what it looks at is not there, or not as it was')
+
+
+def looks(code, timeout=20):
+    """What look() says of a program of these few lines of Python's."""
+    try:
+        return core.look([sys.executable, '-c', code], timeout=timeout).stdout
+    except core.Unlooked as e:
+        return str(e)
+
+
+ok(looks('print(7)') == '7\n', 'look(): a program that ends, its run given back')
+ok('did not end within 1 seconds' in looks('import time; time.sleep(60)', timeout=1), 'look(): one that does not end in time has no answer')
+ok('ended by signal 9' in looks('import os; os.kill(os.getpid(), 9)'), 'look(): nor has one the kernel ended')
+LINKER = 'ld-elf.so.1: Shared object "libndpi.so.4" not found, required by "ndpiReader"'
+ok('was not started: ' + LINKER in looks('import sys; sys.exit(%r)' % LINKER), 'look(): nor one the run-time linker did not start')
+ok(looks('import sys; print(8); sys.stderr.write(%r)' % LINKER) == '8\n' and looks('import sys; print(9); sys.exit("no such rule")') == '9\n',
+   'look(): a program that says the same and goes on, and one that ends with a status of its own, have answered')
+try:
+    core.look([os.path.join(WORK, 'no-such-program')])
+    ok(False, 'look(): one that is not there is an error')
+except FileNotFoundError:
+    ok(True, 'look(): one that is not there is an error')
+ok([type(core.results_of('x', 'a', f).get('doubt')) for f in (
+    lambda: core.look([sys.executable, '-c', 'import sys; sys.exit(%r)' % LINKER]), lambda: core.look([sys.executable, '-c', 'import os; os.kill(os.getpid(), 11)']),
+    lambda: core.look([sys.executable, '-c', 'import os; os.kill(os.getpid(), 9)']), lambda: core.look([sys.executable, '-c', 'import time; time.sleep(60)'], timeout=1),
+    lambda: core.answer(ImportError('x', path='/x/_y.so')), lambda: core.answer(MemoryError()))] == [bool, bool, type(None), type(None), bool, type(None)],
+   'a library that is away and a program that crashed are in doubt; one the kernel or the time ended, and want of memory, are not')
 LOGGED = []
 SWITCHED = []
 
@@ -168,6 +226,9 @@ def fake_core():
     core.RECHECK_DELAY = 0
     core.SHARED_LOCK = os.path.join(WORK, 'shared.lock')
     core.probe = lambda: {}
+    core.away = lambda: ''
+    core.quiet = lambda after=None: True
+    core.anew = core.looked             # the look in this process, not in one started for it
 
 
 fake_core()
@@ -443,6 +504,626 @@ del core.print
 importlib.reload(core)
 fake_core()
 
+# --------------------------------------------------------------------------- nothing judged without an answer
+UNSEEN = set()
+DOUBTED = set()
+
+
+def unseeing():
+    """The checks, those named in UNSEEN raising that they could not look, those in DOUBTED that what they need is away."""
+    def look_or_not(cid):
+        if cid in UNSEEN:
+            raise core.Unlooked('no memory')
+        if cid in DOUBTED:
+            raise core.Doubt('its library is away')
+        return Fake.answers.get(cid, '')
+    core.CHECKS[:] = [(cid, part, lambda cid=cid: look_or_not(cid), error) for cid, part, _f, error in core.CHECKS]
+
+
+def levels(start):
+    return [p for p, m in LOGGED if m.startswith(start)]
+
+
+def afresh():
+    """No record, nothing logged, nothing switched."""
+    if os.path.exists(core.record_path()):
+        os.remove(core.record_path())
+    LOGGED.clear()
+    SWITCHED.clear()
+
+
+unseeing()
+afresh()
+Fake.answers, Fake.uses, UNSEEN = {}, {}, {'a1', 'w1'}
+r = core.selfcheck('boot', now=10000)
+ok(r['off'] == {} and SWITCHED == [] and list(r['unlooked']) == ['a'] and 'no memory' in r['unlooked']['a']['reason'],
+   'a part one of whose checks has no answer stays on, and the record says what was not looked at')
+ok(levels('part a could not be looked at') == [WARN] and levels('w1 could not be looked at') == [WARN] and not levels('part a switched'),
+   'said as a warning, that of no part too')
+ok('5 checks' not in LOGGED[-1][1] and ', 2 without an answer; switched off: nothing' in LOGGED[-1][1], 'and counted in the last line: %s' % LOGGED[-1][1])
+core.selfcheck('recheck', now=10050)
+ok(levels('part a could not be looked at') == [WARN, NOTE], 'another look says it as a notice')
+LOGGED.clear()
+r = core.selfcheck('recheck', now=10000 + core.LONG)
+core.selfcheck('recheck', now=10000 + core.LONG + 3600)
+ok(levels('part a could not be looked at') == [ERR, NOTE] and any('for 24 hours now' in m for p, m in LOGGED) and r['unlooked']['a']['since'] == 10000,
+   'lasting a day it is an error, once')
+printed = []
+core.print = lambda *a, **k: printed.append(json.loads(a[0]))
+core.main(['--after', 'recheck'], Fake)
+ok('a' in printed[-1].get('unlooked', {}), 'the hourly look goes on while there is one')
+UNSEEN.clear()
+core.main(['--after', 'recheck'], Fake)
+core.main(['--after', 'recheck'], Fake)
+ok(printed[-1] == {'message': 'nothing switched off'}, 'once it can be looked at the hourly look ends')
+Fake.uses, UNSEEN = {'a': False}, {'a1'}
+r = core.selfcheck('boot', now=10100)
+ok(r['unlooked'] == {}, 'what a part not in use could not look at is not waited for')
+Fake.uses, UNSEEN = {}, {'a1'}
+Fake.answers = {'a2': 'gone'}
+afresh()
+r = core.selfcheck('boot', now=10200)
+ok(r['off']['a']['checks'] == ['a2'] and SWITCHED == [('a', True)], 'a failed check beside one with no answer switches the part off')
+Fake.answers = {}
+SWITCHED.clear()
+r = core.selfcheck('recheck', now=10300)
+ok(r['off']['a']['since'] == 10200 and r['off']['a']['checks'] == ['a2'] and SWITCHED == [] and r['left'] == [],
+   'a part that is off does not come back on while one of its checks has no answer')
+UNSEEN.clear()
+r = core.selfcheck('recheck', now=10400)
+ok(r['off'] == {} and SWITCHED == [('a', False)], 'and does once all of them pass')
+Fake.answers = {'c1': 'gone'}
+core.selfcheck('boot', now=10500)
+Fake.answers, UNSEEN = {}, {'c1'}
+SWITCHED.clear()
+r = core.selfcheck('recheck', now=10600)
+ok(r['failing']['c']['since'] == 10500 and SWITCHED == [], 'the same for one that only warns')
+UNSEEN.clear()
+core.selfcheck('recheck', now=10700)
+original = core.checks
+
+
+def then_unseen(only=None):
+    """The checks, a second look at any of them without an answer."""
+    return [dict(x, ok=None, reason='killed') for x in original(only)] if only else original(only)
+
+
+core.checks = then_unseen
+Fake.answers = {'b1': 'broken'}
+SWITCHED.clear()
+r = core.selfcheck('boot', now=10800)
+ok(r['off'] == {} and SWITCHED == [] and list(r['unlooked']) == ['b'], 'a failure the second look has no answer to switches nothing off')
+asked = []
+core.checks = lambda only=None: asked.append(only) or original(only)
+Fake.answers, UNSEEN = {}, {'a1'}
+core.selfcheck('boot', now=10900)
+ok(asked == [None], 'one with no answer is not asked again at once: a failure then would be its first')
+UNSEEN.clear()
+core.checks = original
+
+# what fails while something is away: in doubt, and failed once every look for PATIENCE seconds has seen it
+P = core.PATIENCE
+afresh()
+Fake.answers, DOUBTED = {}, {'a1'}
+r = core.selfcheck('boot', now=20000)
+ok(r['off'] == {} and SWITCHED == [] and r['doubts'] == {'a1': 20000} and 'its library is away' in r['unlooked']['a']['reason'],
+   'a failure that something away may be the reason of is in doubt: its part stays on, the record says since when')
+r = core.selfcheck('recheck', now=20000 + P - 1)
+ok(r['off'] == {} and r['doubts'] == {'a1': 20000}, 'and still so before %d hours have gone' % (P // 3600))
+UNSEEN, DOUBTED = {'a1'}, set()
+r = core.selfcheck('recheck', now=20000 + P)
+ok(r['off'] == {} and r['doubts'] == {'a1': 20000}, 'a look short of memory in between neither ends it nor counts')
+UNSEEN, DOUBTED = set(), {'a1'}
+LOGGED.clear()
+r = core.selfcheck('recheck', now=20001 + P)
+ok(list(r['off']) == ['a'] and r['off']['a']['checks'] == ['a1'] and SWITCHED == [('a', True)] and
+   any(p == ERR and 'its library is away (so at every look for %d hours)' % (P // 3600) in m for p, m in LOGGED),
+   'in doubt at every look for that long it has failed: the part goes off, and the log says why')
+SWITCHED.clear()
+r = core.selfcheck('recheck', now=30000 + P)
+ok(list(r['off']) == ['a'] and SWITCHED == [] and r['off']['a']['since'] == 20001 + P, 'and stays off while it lasts')
+DOUBTED = set()
+r = core.selfcheck('recheck', now=30100 + P)
+ok(r['off'] == {} and r['doubts'] == {} and SWITCHED == [('a', False)], 'the first look that passes brings it back on')
+DOUBTED = {'a1'}
+core.selfcheck('recheck', now=40000)
+DOUBTED = set()
+core.selfcheck('recheck', now=41000)
+DOUBTED = {'a1'}
+r = core.selfcheck('recheck', now=40000 + P)
+ok(r['off'] == {} and r['doubts'] == {'a1': 40000 + P}, 'one that passed in between begins anew')
+r = core.selfcheck('recheck', now=30000)
+ok(r['doubts'] == {'a1': 30000}, 'a record later than the clock: since now')
+core.save(core.record_path(), {'doubts': {'a1': 'x'}, 'off': [], 'unlooked': 7})
+r = core.selfcheck('recheck', now=30001)
+ok(r['doubts'] == {'a1': 30001} and r['off'] == {}, 'a record not as written: the same')
+afresh()
+Fake.uses = {'a': False}
+core.selfcheck('boot', now=50000)
+core.main(['--after', 'recheck'], Fake)
+ok(core.record()['unlooked'] == {} and 'a1' in printed[-1].get('doubts', {}), 'the hourly look goes on for one not in use too')
+core.save(core.record_path(), dict(core.record(), doubts={'a1': 50000}))
+r = core.selfcheck('recheck', now=50000 + P)
+ok(r['off']['a']['in_use'] is False, 'which goes off as it, marked so')
+afresh()
+Fake.uses, DOUBTED, UNSEEN = {}, set(), {'a1'}
+core.selfcheck('boot', now=60000)
+r = core.selfcheck('recheck', now=60000 + 9 * core.LONG)
+ok(r['off'] == {} and r['doubts'] == {}, 'want of memory alone never switches anything off, however long')
+UNSEEN = set()
+afresh()
+Fake.answers = {'b1': 'broken'}
+core.checks = then_unseen
+r = core.selfcheck('boot', now=70000)
+ok(r['off'] == {} and r['doubts'] == {'b1': 70000}, 'a failure its second look had no answer to is in doubt')
+core.checks = lambda only=None: [] if only else original(only)
+r = core.selfcheck('recheck', now=70000 + P - 1)
+ok(r['off'] == {} and r['doubts'] == {'b1': 70000}, 'one its second look said nothing of too')
+core.checks = then_unseen
+r = core.selfcheck('recheck', now=70000 + P)
+ok(list(r['off']) == ['b'], 'and has failed once each look for that long found it so')
+afresh()
+Fake.answers = {'b1': 'broken'}
+core.checks = lambda only=None: [] if only else original(only)
+r = core.selfcheck('boot', now=80000)
+ok(r['off'] == {} and r['doubts'] == {'b1': 80000}, 'one its first second look said nothing of is in doubt from then')
+core.checks = original
+Fake.answers = {}
+
+# a look that cannot be made at all, or was made in the middle of an update
+afresh()
+AWAY = []
+core.away = lambda: AWAY.pop(0) if AWAY else ''
+Fake.answers = {'a1': 'gone', 'b1': 'gone'}
+AWAY[:] = ['no parser']
+r = core.selfcheck('update', now=11000)
+ok(r['off'] == {} and SWITCHED == [] and r['checks'] == [] and r['unlooked'] == {'': {'since': 11000, 'reason': 'no parser', 'told': False}}
+   and core.record()['unlooked'] == r['unlooked'], 'OPNsense\'s configuration not to be read: no check counts, nothing is switched off')
+ok([p for p, m in LOGGED] == [WARN] and 'everything stays as it is: no parser' in LOGGED[0][1], 'one warning says it')
+AWAY[:] = ['', 'no parser']
+r = core.selfcheck('recheck', now=11100)
+ok(r['off'] == {} and SWITCHED == [] and r['unlooked']['']['since'] == 11000 and LOGGED[-1][0] == NOTE,
+   'asked again after a failure: a parser gone in the middle of the look is no failure either')
+AWAY[:] = []
+r = core.selfcheck('recheck', now=11200)
+ok(sorted(r['off']) == ['a', 'b'] and r['unlooked'] == {}, 'the next look that can be made judges')
+Fake.answers = {}
+AWAY[:] = ['', 'no parser']
+SWITCHED.clear()
+r = core.selfcheck('recheck', now=11300)
+ok(sorted(r['off']) == ['a', 'b'] and r['off']['a']['since'] == 11200 and SWITCHED == [],
+   'nor does a pass count then: a check that reads no configuration may find nothing wrong')
+core.quiet = lambda after=None: False
+r = core.selfcheck('recheck', now=11400)
+ok(sorted(r['off']) == ['a', 'b'] and SWITCHED == [] and r['again'] is True and LOGGED[-1][0] == NOTE
+   and 'began in the middle' in LOGGED[-1][1], 'an update that began in the middle of the look: nothing of it counts')
+ok(list(core.record()['unlooked']) == [''], 'and the hourly look goes on')
+core.quiet = lambda after=None: True
+Fake.switch = staticmethod(refuses)
+core.selfcheck('recheck', now=11500)
+Fake.switch = switches
+SWITCHED.clear()
+AWAY[:] = ['no parser']
+r = core.selfcheck('recheck', now=11600)
+ok(r['due'] == {'a': 11500, 'b': 11500} and SWITCHED == [], 'a switch still due waits too: it reads the same configuration')
+core.selfcheck('recheck', now=11700)
+ok(SWITCHED == [('a', False), ('b', False)] and core.record()['due'] == {}, 'and is done by the next look')
+
+# what counts all the same while OPNsense's configuration cannot be read: a rule OPNsense writes wrong, which the next
+# filter load would give pf, and after PATIENCE seconds whatever fails
+WRONG = {'conf': {'type': 'block', 'direction': 'in', 'from': '<t_x>', 'descr': 'X: x'}, 'text': 'block in from {any} to {any} # X: x\n'}
+RIGHT = dict(WRONG, text='block in from {<t_x>} to {any} # X: x\n')
+DRY = []
+
+
+def dry_run():
+    """The dry run's answer: the rules in DRY, the last for every look after."""
+    return {'firewall': {'rules': [DRY.pop(0) if len(DRY) > 1 else DRY[0]], 'error': None, 'stopped': None}}
+
+
+core._data['firewall'] = {'part': 'a', 'marker': 'X: '}
+core.probe = dry_run
+Fake.answers = {'b1': 'gone'}
+Fake.switch = staticmethod(refuses)
+DRY[:] = [RIGHT]
+core.selfcheck('boot', now=11800)
+Fake.switch = switches
+for rules, words, now_off in (([RIGHT], 'written right', []), ([WRONG, RIGHT], 'written wrong once', []), ([WRONG], 'written wrong', ['a'])):
+    core.save(core.record_path(), dict(core.record(), off={}, unlooked={}, doubts={}, due={'b': 11800}))
+    SWITCHED.clear()
+    LOGGED.clear()
+    AWAY[:] = ['no parser'] * 9
+    DRY[:] = rules
+    r = core.selfcheck('update', now=11900)
+    ok(list(r['off']) == now_off and SWITCHED == [(p, True) for p in now_off] and r['due'] == {'b': 11800} and
+       r['unlooked']['']['reason'] == 'no parser' and r['doubts'][''] == 11900 and len(core.record()['off']) == len(now_off),
+       'OPNsense\'s configuration not to be read, a rule %s: %s, and nothing else is judged or switched' % (
+           words, 'its part goes off at once' if now_off else 'every part stays'))
+AWAY[:] = ['no parser'] * 9
+DRY[:] = [RIGHT]
+r = core.selfcheck('recheck', now=11950)
+ok(list(r['off']) == ['a'] and r['doubts'][''] == 11900, 'one off by it does not come back on while the rest cannot be looked at')
+core.probe = lambda: {'firewall': {'rules': [], 'error': 'refused', 'stopped': None}}
+core.save(core.record_path(), dict(core.record(), off={}, due={}))
+AWAY[:] = ['no parser'] * 9
+r = core.selfcheck('recheck', now=11900 + P - 1)
+ok(r['off'] == {}, 'a hook that stopped is not such a rule: it may stop for what is away')
+AWAY[:] = ['no parser'] * 9
+SWITCHED.clear()
+LOGGED.clear()
+r = core.selfcheck('recheck', now=11900 + P)
+ok(sorted(r['off']) == ['a', 'b'] and SWITCHED == [('a', True), ('b', True)] and r['doubts'] == {'': 11900} and '' not in r['unlooked'] and
+   any(p == NOTE and m == 'no parser, for %d hours now: what fails counts all the same' % (P // 3600) for p, m in LOGGED),
+   'at every look for %d hours: whatever fails counts, and the log says so' % (P // 3600))
+AWAY[:] = []
+core.probe = dry_run
+Fake.answers = {}
+r = core.selfcheck('recheck', now=11999 + P)
+ok(r['off'] == {} and r['doubts'] == {}, 'read again, and passing: all as before')
+
+# the early look, after the packages of an update and before the rest of it
+core._data['opnsense'] = [{'section': 'classes', 'entry': 'A', 'part': 'a'}, {'section': 'classes', 'entry': 'B', 'part': 'b'},
+                          {'section': 'files', 'entry': '/sbin/none', 'part': 'b'}, {'section': 'runtime', 'entry': '/usr/local/none', 'part': 'b'}]
+CLASSES = {}
+core.probe = lambda: {'classes': [{'entry': n, 'ok': CLASSES.get(n, True)} for n in 'AB'], 'firewall': {'rules': DRY[:1]}}
+core.held = lambda path: False
+core.pkg_running = lambda: False
+ok([core.of_packages(dict({'section': s}, **{k: v})) for s, k, v in (
+    ('classes', 'entry', 'A'), ('functions', 'entry', 'f'), ('configd', 'entry', 'x y'), ('templates', 'entry', 'O/F'),
+    ('files', 'entry', '/usr/local/x'), ('texts', 'path', '/usr/local/x'), ('files', 'entry', '/sbin/x'), ('texts', 'path', '/etc/x'),
+    ('runtime', 'entry', '/usr/local/x'), ('captiveportal', 'entry', 't.c'))] == [True] * 6 + [False] * 4,
+   'of the contract it looks at what the packages alone decide')
+DRY[:] = [RIGHT]
+Fake.answers = {'a1': 'gone', 'c1': 'gone'}
+afresh()
+r = core.selfcheck('update', now=80000, packages=True)
+ok(not os.path.exists(core.record_path()) and SWITCHED == [] and LOGGED == [] and '3 checks' in r['message'],
+   'nothing of it failed: no record, no line, no switch - the plugin\'s own checks, a path of base\'s and one made at run time not asked')
+core.save(core.record_path(), {'off': {'a': {'since': 1, 'checks': ['a1'], 'in_use': True}}, 'failing': {'c': {'since': 2, 'checks': ['c1']}},
+                               'due': {'c': 3}, 'unlooked': {'c': {'since': 4, 'reason': 'x', 'told': False}}, 'doubts': {'c1': 5}})
+CLASSES['B'] = False
+r = core.selfcheck('update', now=80100, packages=True)
+kept = core.record()
+ok(sorted(kept['off']) == ['a', 'b'] and kept['off']['a']['since'] == 1 and SWITCHED == [('b', True)] and kept['due'] == {'c': 3} and
+   kept['failing']['c']['since'] == 2 and kept['unlooked'] == {'c': {'since': 4, 'reason': 'x', 'told': False}} and kept['doubts'] == {'c1': 5},
+   'a class the packages took away: its part goes off, now; none comes back on, and the rest is left to the whole look')
+ok(any('after the packages of an update' in m and '3 checks, 1 failed' in m for p, m in LOGGED), 'the last line of it says which look it was: %s' % LOGGED[-1][1])
+for name, value in (('pkg_running', True), ('held', True)):
+    afresh()
+    setattr(core, name, lambda *a, value=value: value)
+    r = core.selfcheck('update', now=80200, packages=True)
+    setattr(core, name, lambda *a: False)
+    ok(not os.path.exists(core.record_path()) and SWITCHED == [], 'pkg, or the boot, begun in the middle of it (%s): it does not count' % name)
+DRY[:] = [WRONG]
+for asked, now_off in (([''] * 9, ['a', 'b']), (['no parser'] * 9, ['a'])):
+    afresh()
+    AWAY[:] = asked
+    core.selfcheck('update', now=80300, packages=True)
+    ok(sorted(core.record()['off']) == now_off, 'a rule the new classes write wrong goes off before the reboot%s' % (
+        ', and it alone where the configuration cannot be read' if asked[0] else ''))
+AWAY[:] = []
+core._data['firewall'], core._data['opnsense'] = None, []
+core.probe = lambda: {}
+Fake.answers = {}
+
+# no room for the record
+full = OSError(errno.ENOSPC, 'No space left on device')
+real_save = core.save
+
+
+def no_room(path, value):
+    raise full
+
+
+Fake.answers = {'a1': 'gone'}
+core.selfcheck('boot', now=11800)
+core.save = no_room
+Fake.answers = {}
+LOGGED.clear()
+SWITCHED.clear()
+r = core.selfcheck('recheck', now=11900)
+ok(SWITCHED == [('a', False)] and not os.path.exists(core.record_path()) and core.off('a') is None and
+   any(p == WARN and 'could not be written' in m for p, m in LOGGED),
+   'a part that passes again with no room for the record: the one before is taken away, and nothing stays off by it')
+core.save = real_save
+Fake.answers = {'a1': 'gone', 'b1': 'gone'}
+core.selfcheck('boot', now=12000)
+core.save = no_room
+Fake.answers = {'b1': 'gone'}
+SWITCHED.clear()
+try:
+    core.selfcheck('recheck', now=12100)
+    ok(False, 'with a part still off it stays')
+except OSError:
+    ok(core.off('b') is not None and SWITCHED == [], 'with a part still off it stays')
+ROOM = []
+
+
+def room(path, value):
+    """The record written as often as ROOM says, then not."""
+    if not ROOM.pop(0):
+        raise full
+    real_save(path, value)
+
+
+core.save = room
+Fake.answers = {}
+Fake.switch = staticmethod(refuses)
+ROOM[:] = [True, True]
+core.selfcheck('recheck', now=12200)
+ok(ROOM == [True] and core.record()['due'] == {'a': 12200, 'b': 12200}, 'a switch not done: the record says so already, and is not written again')
+Fake.switch = staticmethod(lambda part, now_off: SWITCHED.append((part, now_off)) if part == 'a' else refuses(part, now_off))
+ROOM[:] = [True, False]
+core.selfcheck('recheck', now=12300)
+ok(ROOM == [] and core.record()['due'] == {'a': 12200, 'b': 12200}, 'one done with no room to write it: it stays due, and the next hour does it again')
+Fake.switch = switches
+ROOM[:] = [True, False]
+core.selfcheck('recheck', now=12400)
+ok(ROOM == [] and not os.path.exists(core.record_path()), 'all done with no room to write it: no record is left that says it is due')
+core.save = real_save
+Fake.answers = {'a1': 'gone'}
+core.selfcheck('boot', now=12500)
+Fake.answers = {}
+for written_then, words in ((True, 0), (False, 1)):
+    core.save = room
+    Fake.switch = staticmethod(refuses)
+    ROOM[:] = [False, written_then]
+    LOGGED.clear()
+    core.selfcheck('recheck', now=12600)
+    ok(ROOM == [] and (core.record().get('due') == {'a': 12600}) is written_then and
+       len([m for p, m in LOGGED if p == ERR and 'waits for the next boot or update' in m]) == words,
+       'the record of before taken away and the switch not done: written once more, %s' % ('and the next hour does it' if written_then else 'or said'))
+    core.save = real_save
+    Fake.answers = {'a1': 'gone'}
+    Fake.switch = switches
+    core.selfcheck('boot', now=12700)
+    Fake.answers = {}
+Fake.answers = {}
+with open(os.path.join(WORK, 'not-a-folder'), 'w'):
+    pass
+try:
+    core.save(os.path.join(WORK, 'not-a-folder', 'x'), {})
+    ok(False, 'save(): an error where there is no folder')
+except OSError:
+    ok(True, 'save(): an error where there is no folder')
+os.makedirs(os.path.join(WORK, 'taken', 'by'))
+try:
+    core.save(os.path.join(WORK, 'taken'), {})
+    ok(False, 'save(): one that cannot take its place leaves nothing beside it')
+except OSError:
+    ok(not os.path.exists(os.path.join(WORK, 'taken.new')), 'save(): one that cannot take its place leaves nothing beside it')
+
+# the waiting run: it waits, takes its turn, and starts the look anew
+TURNS = []
+QUIET = []
+WAITED = []
+core.quiet = lambda after=None: QUIET.pop(0) if QUIET else True
+core.wait_quiet = lambda limit, after=None: WAITED.append(after) or bool(limit > 0)
+core.anew = lambda after: TURNS.append(after) or (core.AGAIN if len(TURNS) == 1 and AWAY == ['again'] else 0)
+QUIET[:] = [False]
+core.main(['--after', 'boot', '--wait'], Fake)
+ok(TURNS == ['boot'] and WAITED == ['boot', 'boot'], 'an update that began while it queued for its turn is waited for, then it looks')
+TURNS.clear()
+WAITED.clear()
+AWAY[:] = ['again']
+core.main(['--after', 'install', '--wait'], Fake)
+ok(TURNS == ['install'] * 2 and len(WAITED) == 2, 'one that came in the middle of the look too: it waits and looks again')
+AWAY[:] = []
+TURNS.clear()
+core.POLL = 0.01
+for left, what in (([False, False, True], 'before it queues'), ([True, False, False, True], 'as its turn comes')):
+    TURNS.clear()
+    QUIET[:] = left
+    core.main(['--after', 'recheck'], Fake)
+    ok(TURNS == ['recheck'] and WAITED == ['install'] * 2, 'the hourly look gives a pkg that is over in a moment that moment, %s' % what)
+for left, what in (([], 'before it queues'), ([True], 'as its turn comes')):
+    TURNS.clear()
+    QUIET[:] = left + [False] * 99999
+    core.LULL = core.SETTLE = 0.05
+    core.main(['--after', 'recheck'], Fake)
+    ok(TURNS == [] and 'the next hour looks' in printed[-1]['message'], 'one that goes on, %s: the next hour looks' % what)
+QUIET[:] = []
+TURNS.clear()
+with open(core.SHARED_LOCK, 'a') as mine:
+    fcntl.flock(mine, fcntl.LOCK_EX)
+    core.SHARED_WAIT = 0
+    core.main(['--after', 'boot', '--wait'], Fake)
+    ok(TURNS == ['boot'], 'another plugin\'s look that goes on past SHARED_WAIT is not waited for any longer')
+# after an update: an early look where the firmware run goes on after its packages, then the whole one
+core.pkg_running = lambda: False
+core.held = lambda path: False
+core.anew = lambda after, packages=False: TURNS.append((after, packages)) or 0
+for goes_on, busy, wanted in ((True, [False], [('update', True), ('update', False)]), (True, [True], [('update', False)]),
+                              (False, [], [('update', False)])):
+    core.packages_in = lambda limit, goes_on=goes_on: goes_on
+    TURNS.clear()
+    QUIET[:] = busy
+    core.main(['--after', 'update', '--wait'], Fake)
+    ok(TURNS == wanted, 'after an update%s: %s' % (
+        ', the firmware run going on after its packages' if busy == [False] else ', all of it ended while it queued' if goes_on else ' of packages alone',
+        'the early look, then the whole one' if len(wanted) == 2 else 'the whole look alone'))
+core.packages_in = lambda limit: 1 / 0
+TURNS.clear()
+QUIET[:] = []
+for after in ('boot', 'install'):
+    core.main(['--after', after, '--wait'], Fake)
+core.main(['--after', 'update'], Fake)
+ok(TURNS == [('boot', False), ('install', False), ('update', False)], 'no early look after a boot or an install, nor by a run that does not wait')
+TAKEN = []
+real_take, core.take = core.take, lambda lock, wait: TAKEN.append(lock.name) or True
+OWN = os.path.join(WORK, 'selfcheck.lock')
+for argv, wanted in ((['--after', 'boot', '--wait'], [core.SHARED_LOCK, OWN]), ([], [OWN])):
+    TAKEN.clear()
+    core.main(argv, Fake)
+    ok(TAKEN == wanted, 'the lock all plugins share is taken first, the plugin\'s own then' if argv else 'a run by hand does not queue behind the other plugins\'')
+core.take = real_take
+core.WAIT_LIMIT = -1
+core.SCRIPT = core.__file__
+TURNS.clear()
+afresh()
+core.main(['--after', 'boot', '--wait'], Fake)
+ok(TURNS == [] and 'still going on' in core.record()['unlooked']['']['reason'], 'one that waited past WAIT_LIMIT leaves it to the hourly look')
+core.SCRIPT = os.path.join(WORK, 'removed.py')
+afresh()
+core.main(['--after', 'boot', '--wait'], Fake)
+ok(not os.path.exists(core.record_path()), 'and writes nothing where the plugin was removed meanwhile')
+del core.print
+importlib.reload(core)
+fake_core()
+importlib.reload(core)
+
+# the look in a process of its own, and what it is asked: the script itself, in a folder of a plugin's
+ANEW = os.path.join(WORK, 'anew')
+os.makedirs(ANEW)
+shutil.copy(os.path.join(SCRIPTS, 'selfcheck_core.py'), ANEW)
+with open(os.path.join(ANEW, 'selfcheck_data.json'), 'w') as h:
+    json.dump({'plugin': 'os-fake', 'tag': 'fake', 'state_dir': os.path.join(ANEW, 'db'), 'parts': {'a': 'part a'}, 'services': False}, h)
+with open(os.path.join(ANEW, 'selfcheck.py'), 'w') as h:
+    h.write('import os\nimport sys\nimport selfcheck_core as core\ncore.LOGGER = "/nonexistent"\n'
+            '@core.check("whose", "a")\ndef whose():\n    with open(%r, "a") as h:\n        h.write("%%d %%s\\n" %% (os.getpid(), " ".join(sys.argv[1:])))\n'
+            '    return ""\nif __name__ == "__main__":\n    print(os.getpid())\n    sys.exit(core.main(sys.argv[1:], sys.modules[__name__]))\n'
+            % os.path.join(ANEW, 'who.txt'))
+out = subprocess.run([sys.executable, os.path.join(ANEW, 'selfcheck.py')], capture_output=True, text=True, timeout=120)
+who = read(os.path.join(ANEW, 'who.txt')).split()
+ok(out.returncode == 0 and who[1:] == ['--after', 'manual', '--look'] and out.stdout.split()[0] != who[0] == out.stdout.split()[1],
+   'the run waits and takes the locks; a process started anew looks: %s' % (' '.join(who) + ' ' + ' '.join(out.stderr.split())[-300:]))
+ok(json.loads(out.stdout.splitlines()[-1])['off'] == {} and json.loads(read(os.path.join(ANEW, 'db', 'selfcheck.json')))['kit'] == core.KIT,
+   'its answer is what the run prints, and it writes the record')
+core._data = {'plugin': 'os-fake', 'state_dir': os.path.join(WORK, 'anew-db'), 'parts': {'a': 'part a'}}
+core.log = lambda priority, message: LOGGED.append((priority, message))
+core.SCRIPT = os.path.join(WORK, 'ends.py')
+for code, words in (('import os; os.kill(os.getpid(), 9)', 'ended by signal 9'), ('import sys; sys.exit(1)', 'ended with status 1')):
+    with open(core.SCRIPT, 'w') as h:
+        h.write(code + '\n')
+    core.anew('boot')
+    ok(words in core.record()['unlooked']['']['reason'], 'a look %s: nothing is judged, the hourly look goes on' % words)
+with open(core.SCRIPT, 'w') as h:
+    h.write('import os, sys\nopen(%r, "w").write(" ".join(sys.argv[1:]))\nos.kill(os.getpid(), 9)\n' % os.path.join(WORK, 'early.txt'))
+os.remove(core.record_path())
+core.anew('update', packages=True)
+ok(read(os.path.join(WORK, 'early.txt')) == '--after update --look --packages' and not os.path.exists(core.record_path()),
+   'the early look too is made by a process of its own; one that ended in the middle leaves it to the whole look')
+core.SCRIPT = os.path.join(WORK, 'none.py')
+ok(core.anew('boot') is None, 'a script that is not there any more: nothing is started')
+core.print = lambda *a, **k: None
+real_look, core.selfcheck = core.selfcheck, lambda after, packages=False: {'again': after == 'update'} if not packages else {}
+ok((core.looked('update'), core.looked('boot')) == (core.AGAIN, 0),
+   'the process that looks ends with a status of its own where an update came in the middle, for the waiting one to look again')
+ok(core.main(['--after', 'update', '--look', '--packages'], Fake) == 0, '--packages is the early look')
+core.selfcheck = real_look
+del core.print
+
+# whether OPNsense's configuration can be read, asked of a Python of its own
+core.CONFIG = os.path.join(WORK, 'config.xml')
+ok(core.away() == '', 'no configuration here: the parser alone is asked, and there')
+for text, right in (('<opnsense><system/></opnsense>', True), ('', False), ('<opnsense><sys', False)):
+    with open(core.CONFIG, 'w') as h:
+        h.write(text)
+    said = core.away()
+    ok((said == '') is right and (right or 'cannot be read' in said), 'a configuration %s: %s' % ('whole' if right else 'emptied or cut short', said or 'read'))
+    try:
+        got = core.config().tag
+    except core.Unlooked as e:
+        got = str(e)
+    ok(got == 'opnsense' if right else 'cannot be read' in got, 'config(), for a plugin\'s own check, too: %s' % got)
+try:
+    core.config(os.path.join(WORK, 'none.xml'))
+    ok(False, 'config() of a file that is not there')
+except core.Unlooked as e:
+    ok('No such file' in str(e), 'config() of a file that is not there: no answer (%s)' % e)
+# as OPNsense's Config::save() writes it: the lock taken, the file emptied, and written a while later
+SAVE = ('import fcntl, sys, time\n'
+        'handle = open(sys.argv[1], "r+")\n'
+        'fcntl.flock(handle, fcntl.LOCK_EX)\n'
+        'handle.truncate(0) if sys.argv[2] == "save" else None\n'
+        'print("held", flush=True)\n'
+        'time.sleep(float(sys.argv[3]))\n'
+        'handle.write("<opnsense><saved/></opnsense>")\n')
+for what, seconds, wait in (('save', 0.5, 10), ('hold', 5, 0.3)):
+    with open(core.CONFIG, 'w') as h:
+        h.write('<opnsense><before/></opnsense>')
+    other = subprocess.Popen([sys.executable, '-c', SAVE, core.CONFIG, what, str(seconds)], stdout=subprocess.PIPE, text=True)
+    other.stdout.readline()
+    core.CONFIG_WAIT, began = wait, time.monotonic()
+    got = [child.tag for child in core.config()]
+    took = time.monotonic() - began
+    other.kill() if what == 'hold' else None
+    other.wait()
+    ok(got == (['saved'] if what == 'save' else ['before']) and took < 4,
+       'config() while the configuration is saved waits for it, and one only locked is read after the wait (%s, %s)' % (what, got))
+core.PYTHON = os.path.join(WORK, 'python')
+with open(core.PYTHON, 'w') as h:
+    h.write('#!/bin/sh\necho "ImportError: No module named expat; use SimpleXMLTreeBuilder instead" >&2\nexit 1\n')
+os.chmod(core.PYTHON, 0o755)
+ok('No module named expat' in core.away(), 'a Python without its parser: %s' % core.away())
+importlib.reload(core)
+
+# what is waited for
+for name in ('FIRMWARE_LOCK', 'BOOT_LOCK'):
+    setattr(core, name, os.path.join(WORK, name))
+RUNS = []
+PGREPS = []
+
+
+def pgrep(argv, timeout=60, **_kwargs):
+    """What pgrep finds among the command lines in RUNS: with -x by the program's name, with -f by the whole line."""
+    PGREPS.append(argv)
+    found = [line for line in RUNS if (os.path.basename(line.split()[0]) in argv if '-x' in argv else re.search(argv[-1], line))]
+    return subprocess.CompletedProcess(argv, 0 if found else 1, '', '')
+
+
+core.run = pgrep
+ok(core.quiet('update') and core.quiet('boot'), 'nothing going on')
+for name in ('FIRMWARE_LOCK', 'BOOT_LOCK'):
+    with open(getattr(core, name), 'w') as h:
+        fcntl.flock(h, fcntl.LOCK_EX)
+        ok(not core.quiet('update') and not core.quiet('boot'), '%s held is waited for, after an update too: base and kernel are replaced under it' % name)
+        fcntl.flock(h, fcntl.LOCK_SH)
+        ok(core.quiet('update'), 'another look that asks the same of %s at that moment is not' % name)
+for line in ('/usr/sbin/pkg upgrade -y', '/bin/sh /usr/local/sbin/opnsense-update -bk'):
+    RUNS = [line]
+    ok(not core.quiet('update'), '%s is waited for' % line)
+RUNS = [' '.join(argv) for argv in PGREPS]
+ok(core.quiet('update'), 'nor is the pgrep of another plugin\'s look, whose command line has what it looks for: %s' % RUNS[-1])
+# the end of an update's packages, the rest of it still to come
+core.SETTLE = core.POLL = 0.01
+UP = ['/usr/local/bin/python3 /usr/local/opnsense/service/configd.py console']
+RUNS = UP
+ok(not core.packages_in(5), 'packages_in(): an update of packages alone has ended: no early look')
+with open(core.FIRMWARE_LOCK, 'w') as h, open(core.BOOT_LOCK, 'w') as b:
+    fcntl.flock(h, fcntl.LOCK_EX)
+    ok(core.packages_in(5), 'packages_in(): a firmware run that goes on after them leaves time for one')
+    RUNS = UP + ['/usr/sbin/pkg upgrade -y']
+    ok(not core.packages_in(0.1), 'packages_in(): not while pkg runs')
+    RUNS = UP
+    fcntl.flock(b, fcntl.LOCK_EX)
+    ok(not core.packages_in(5), 'packages_in(): nor once the next boot goes on')
+RUNS = UP + ['/bin/sh /usr/local/sbin/opnsense-update -bk']
+ok(core.packages_in(5), 'packages_in(): one started by hand, which holds no lock, too')
+RUNS = ['/bin/sh /usr/local/sbin/opnsense-update -P']
+ok(not core.packages_in(0.1), 'packages_in(): not where configd does not run, as at the start of a boot, where a major upgrade puts them in')
+
+
+class Passing:
+    """The time module, sleep() adding to monotonic(), and a pkg that ends at `ends`."""
+    now = 0
+    ends = 17
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+core.time, core.SETTLE, core.POLL = Passing(), 10, 5
+core.pkg_running = lambda: core.time.now < Passing.ends
+core.configd_running, core.quiet, core.held = lambda: True, lambda after=None: False, lambda path: False
+ok(core.packages_in(100) and core.time.now >= Passing.ends + core.SETTLE,
+   'packages_in(): SETTLE seconds after the last pkg was seen, not after the first look (%d s)' % core.time.now)
+importlib.reload(core)
+fake_core()
+
 Fake.answers = {'w1': 'warned', 'e1': 'erred'}
 LOGGED.clear()
 r = core.selfcheck('boot', now=7000)
@@ -497,6 +1178,8 @@ class Box:
         name = 'configd' if argv[-1] == 'configd.py' else argv[-1]
         if argv[0] == core.PFCTL:
             return subprocess.CompletedProcess(argv, 0, 'Status: %s\n' % ('Enabled' if self.pf else 'Disabled'), '')
+        if '-a' not in argv:        # FreeBSD's pgrep leaves out its own ancestors: configd of a run by configctl, cron
+            return subprocess.CompletedProcess(argv, 1, '', '')
         if name == 'configd':
             self.looks += 1
         if self.gone.get(name, 0) > 0:
@@ -767,6 +1450,12 @@ try:
         pass
     ok(all(x['ok'] for x in core.opnsense_checks()),
        'a database without a table, as OPNsense\'s Sessions page makes it where no zone was ever used, is no database')
+    with open(core.CAPTIVE_DB, 'w') as h:
+        h.write('not a database\n' * 100)
+    ok(all(x['ok'] is None for x in core.opnsense_checks()), 'one that cannot be read, as while a writer holds it, has no answer')
+    os.remove(core.CAPTIVE_DB)
+    os.mkdir(core.CAPTIVE_DB)
+    ok(all(x['ok'] is None and 'doubt' not in x for x in core.opnsense_checks()), 'nor has one that cannot be opened')
 except ImportError:
     ok(True, 'no sqlite3 here: the captive portal\'s columns not looked at')
 
@@ -784,6 +1473,16 @@ ON = {'conf': {'type': 'pass', 'direction': 'in', 'quick': True, 'interface': 'l
 ok(core.judge(GOOD) == [] and core.judge(PORTS) == [] and core.judge(ON) == [], 'rules written as given pass')
 lost = dict(GOOD, text=GOOD['text'].replace('{<t_over>}', '{any}'))
 ok(any('without <t_over>' in p for p in core.judge(lost)), 'a table OPNsense dropped - a block of everything - fails')
+ok(any('without <t_over>' in p for p in core.judge(dict(GOOD, text=GOOD['text'].replace('<t_over>', '<t_other>')))), 'another table written fails')
+ok(any('without <t_over>' in p for p in core.judge(dict(PORTS, conf=dict(PORTS['conf'], to=''),
+                                                        text='block in quick inet proto tcp from {any} to {<t_over>} port {1:52} # X: ports\n'))),
+   'a table written on the other side fails')
+NAMED = dict(PORTS, conf=dict(PORTS['conf'], **{'from': '<t_over>,lan', 'to': '<t_mine>'}),
+             text='block in quick inet proto tcp from {<t_over>, (igb1:network)} to {<t_mine>} port {1:52} # X: ports\n')
+ok(core.judge(NAMED) == [], 'a table beside an interface\'s net, written as given, passes')
+ok(any('without <t_over> as what it matches from' in p for p in core.judge(dict(
+    NAMED, text='block in quick inet proto tcp from {(igb1:network)} to {<t_mine>, <t_over>} port {1:52} # X: ports\n'))),
+   'the table written on the other side than it was given for fails, a net beside it or not')
 ok(any('"not"' in p for p in core.judge(dict(GOOD, text=GOOD['text'].replace('{!(self)}', '{(self)}')))), 'a "not" dropped fails')
 ok(any('no interface' in p for p in core.judge(dict(ON, text=ON['text'].replace('on igb1 ', '')))), 'an interface dropped fails')
 ok(any('not block' in p for p in core.judge(dict(GOOD, text=GOOD['text'].replace('block in', 'pass in')))), 'a block written as a pass fails')
@@ -850,14 +1549,95 @@ core._data = {'firewall': {'part': 'a', 'marker': 'X: '}, 'parts': {'a': 'part a
 core.PLUGIN = None
 core.probe = lambda: {'firewall': {'rules': [GOOD, lost], 'error': 'refused', 'stopped': None}}
 r = core.rules_check()
-ok(r['part'] == 'a' and not r['ok'] and 'the hook stopped: refused' in r['reason'] and '<t_over>' in r['reason'],
-   'rules-render fails on what the hook caught and on a rule written wrong')
+ok(r['part'] == 'a' and not r['ok'] and 'the hook stopped: refused' in r['reason'] and '<t_over>' in r['reason'] and r['wrong'] is True,
+   'rules-render fails on what the hook caught and on a rule written wrong, and marks the second')
 core.probe = lambda: {'firewall': {'rules': [SHUT_IN, SHUT_OUT], 'error': None, 'stopped': None}}
 r = core.rules_check()
-ok(r['part'] == 'a' and not r['ok'] and '"block in"' in r['reason'] and '"block out"' in r['reason'],
+ok(r['part'] == 'a' and not r['ok'] and '"block in"' in r['reason'] and '"block out"' in r['reason'] and 'wrong' not in r,
    'rules-render fails where every block rule was written commented out: the part blocks nothing')
-core.probe = lambda: {'stopped': 'config.inc could not be loaded'}
-ok(not core.rules_check()['ok'], 'rules-render fails where OPNsense\'s files could not be loaded')
+core.probe = lambda: {'unlooked': 'config.inc could not be loaded', 'short': '', 'doubt': True}
+r = core.rules_check()
+ok(r['ok'] is None and 'config.inc' in r['reason'] and r['doubt'] is True, 'rules-render is in doubt where OPNsense\'s files could not be loaded')
+core.probe = lambda: {'unlooked': 'ended by signal 9', 'at': 'firewall'}
+ok(core.rules_check().get('doubt') is True, 'and where the kernel ended PHP at the hook')
+core.probe = lambda: {'unlooked': 'ended by signal 9', 'at': 'class A'}
+r = core.rules_check()
+ok(r['ok'] is None and 'doubt' not in r, 'where it ended PHP before it came to the hook there is no answer and no doubt')
+core.probe = lambda: {'firewall': {'rules': [], 'error': None, 'stopped': None, 'unlooked': 'not set up'}}
+r = core.rules_check()
+ok(r['ok'] is None and r['doubt'] is True, 'in doubt too where OPNsense\'s own plugin system could not be set up')
+core.probe = lambda: {'firewall': {'rules': [lost], 'error': None, 'stopped': None}, 'short': 'PHP runs without gettext'}
+r = core.rules_check()
+ok(r['ok'] is False and r['wrong'] is True, 'a rule written wrong has failed at once by a PHP without an extension too: pf would get it so')
+for told in ({'rules': [GOOD], 'error': 'refused'}, {'rules': [], 'stopped': 'undefined function'}, {'rules': [SHUT_IN]}):
+    core.probe = lambda told=told: {'firewall': dict({'error': None, 'stopped': None}, **told), 'short': 'PHP runs without gettext'}
+    r = core.rules_check()
+    ok(r['ok'] is None and r['doubt'] is True and r['reason'].startswith('PHP runs without gettext: '), 'what else failed by such a PHP is in doubt: %s' % r['reason'])
+core.probe = lambda: {'firewall': {'rules': [GOOD], 'error': None, 'stopped': None}, 'short': 'PHP runs without gettext'}
+ok(core.rules_check()['ok'] is True, 'while what passes there passes')
+core._data = {'opnsense': [{'section': 'classes', 'entry': 'A', 'part': 'a'}, {'section': 'classes', 'entry': 'B', 'part': 'b'},
+                           {'section': 'files', 'entry': '/nonexistent/x', 'part': 'b'}], 'parts': {'a': 'part a', 'b': 'part b'},
+              'models': ['M', 'N']}
+core.probe = lambda: {'classes': [], 'models': [{'class': 'M', 'ok': False, 'reason': 'x'}], 'unlooked': 'killed', 'short': ''}
+got = {x['id']: x for x in core.opnsense_checks()}
+ok(got['opnsense-a']['ok'] is None and got['opnsense-a']['reason'] == 'killed', 'a class the probe did not come to has no answer')
+ok(got['opnsense-b']['ok'] is False and '/nonexistent/x' in got['opnsense-b']['reason'] and 'killed' not in got['opnsense-b']['reason'],
+   'beside an entry that is gone the part\'s check is failed all the same')
+ok(core.models()['ok'] is None, 'and a model it did not come to has none')
+ok('doubt' not in got['opnsense-a'], 'one it did not come to for want of memory is not in doubt')
+for told, words in (({'at': 'class A'}, 'the one it was ended at'), ({'doubt': True}, 'where PHP was not started, each')):
+    core.probe = lambda told=told: dict({'classes': [{'entry': 'B', 'ok': True}], 'unlooked': 'killed'}, **told)
+    ok({x['id']: x for x in core.opnsense_checks()}['opnsense-a'].get('doubt') is True, '%s is' % words)
+core.probe = lambda: {'classes': [{'entry': 'A', 'ok': False, 'reason': 'no such class'}, {'entry': 'B', 'ok': True}], 'short': 'PHP runs without dom'}
+got = {x['id']: x for x in core.opnsense_checks()}
+ok(got['opnsense-a']['ok'] is None and 'PHP runs without dom: no such class' == got['opnsense-a']['reason'] and got['opnsense-a']['doubt'] is True,
+   'a class not loaded by a PHP without an extension: in doubt')
+core.probe = lambda: {'classes': [{'entry': 'A', 'ok': False, 'reason': 'no such class'}, {'entry': 'B', 'ok': True}], 'short': ''}
+ok({x['id']: x['ok'] for x in core.opnsense_checks()} == {'opnsense-a': False, 'opnsense-b': False}, 'by a whole PHP: failed')
+real_run = core.run
+core.run = lambda argv, **kw: subprocess.CompletedProcess(argv, 0, '%s{"at": "class A"}\n%s{"classes": {"ent' % ((core.PROBED,) * 2), '')
+ok(core.probe_run([], 9)[0] == [{'at': 'class A'}], 'a line of the probe that was cut short is no answer')
+core.run = real_run
+
+# ------------------------------------------------------------------- the record, look after look
+importlib.reload(core)
+real_probe = core.probe
+fake_core()
+core.probe = real_probe
+PROBES = []
+core.probed = lambda: PROBES.append(1) or {'firewall': {'rules': [lost], 'error': None, 'stopped': None}}
+core._data['firewall'] = {'part': 'a', 'marker': 'X: '}
+afresh()
+Fake.answers, Fake.uses, Fake.left = {}, {}, set()
+r = core.selfcheck('boot', now=90000)
+ok(len(PROBES) == 2 and list(r['off']) == ['a'] and [x['id'] for x in r['checks']].count('rules-render') == 1,
+   'PHP is asked again for the second look at a failed check, and its result is taken once')
+LOGGED.clear()
+r = core.selfcheck('boot', now=90100)
+ok(len(PROBES) == 3 and r['off']['a']['since'] == 90000 and [p for p, m in LOGGED if m.startswith('part a')] == [ERR],
+   'still off at a boot: PHP asked once, since when kept, its error line again')
+printed = []
+core.print = lambda *a, **k: printed.append(json.loads(a[0]))
+core.main(['--status'], Fake)
+ok(printed == [core.record()] and printed[0]['run'] == 90100, '--status prints the last record as it is')
+del core.print
+
+
+def found(cid, part, good=False):
+    return {'id': cid, 'part': part, 'ok': good, 'reason': '' if good else 'x'}
+
+
+off, entered, left = core.decide({}, [found('a1', 'a', True), found('a2', 'a'), found('b1', 'b', True), found('w1', None)], 100, '26.7.10')
+ok(off == {'a': {'since': 100, 'checks': ['a2'], 'opnsense': '26.7.10'}} and entered == ['a'] and left == [],
+   'decide(): the part of the failed check goes off, by that check, on that version')
+off, entered, left = core.decide(off, [found('a2', 'a'), found('a1', 'a')], 200, '26.7.11')
+ok(off == {'a': {'since': 100, 'checks': ['a2', 'a1'], 'opnsense': '26.7.10'}} and entered == left == [],
+   'decide(): still off, since when and the version it went off on are kept, the checks failing now named')
+ok(core.decide(off, [found('a1', 'a', True)], 300, '') == ({}, [], ['a']), 'decide(): every check of its own passing, it is back on')
+ok(core.decide({}, [found('w1', None)], 400, '') == ({}, [], []), 'decide(): a check of no part switches nothing off')
+ok(core.decide({'gone': {'since': 1}}, [], 500, '') == ({}, [], []), 'decide(): a part in the record that this version does not have is neither kept nor said back on')
+ok(core.decide({'b': 'bad'}, [found('b1', 'b')], 600, '')[0]['b']['since'] == 600, 'decide(): the record of a part not as written is taken as new')
+importlib.reload(core)
 
 # ------------------------------------------------------------------------------ PHP: the status, the hook
 PHP = shutil.which('php')
@@ -948,6 +1728,19 @@ function fake_firewall($fw) {
   try { $fw->registerFilterRule(1, ['refuse' => 1]); } catch (\Throwable $e) { $GLOBALS['fake_selfcheck_error'] = $e->getMessage(); }
 }
 ''')
+    # classes that end PHP where they are loaded: one that does not compile, one that runs out of memory, one that
+    # never ends, one the kernel ends, one that exits
+    broken = {'Broken': 'class Base { public function f($a = false, $b = null) {} } class Broken extends Base { public function f($a = false) {} }',
+              'Big': 'class Big { public function __construct() { ini_set("memory_limit", "16M"); $a = []; while (true) { $a[] = str_repeat("x", 65536); } } }',
+              'Slow': 'class Slow { public function __construct() { sleep(60); } }',
+              'Killed': 'class Killed { public function __construct() { exec("kill -9 " . getmypid()); sleep(5); } }',
+              'Leaves': 'class Leaves { public function __construct() { exit(0); } }',
+              'Crashes': 'class Crashes { public function __construct() { exec("kill -11 " . getmypid()); sleep(5); } }'}
+    for name, code in broken.items():
+        open(os.path.join(inc, name + '.php'), 'w').write('<?php\nnamespace OPNsense;\n' + code + '\n')
+    open(os.path.join(inc, 'config.inc'), 'w').write(
+        '<?php\nspl_autoload_register(function ($c) { $f = __DIR__ . "/" . basename(str_replace("\\\\", "/", $c)) . ".php";\n'
+        '    if (is_file($f)) { require $f; } });\necho "what a file of OPNsense prints itself\\n";\n')
     data = {'opnsense': [{'section': 'classes', 'entry': 'OPNsense\\Firewall\\Plugin::registerFilterRule'},
                          {'section': 'classes', 'entry': 'OPNsense\\Firewall\\Plugin::gone'},
                          {'section': 'classes', 'entry': 'OPNsense\\Gone'}],
@@ -955,23 +1748,102 @@ function fake_firewall($fw) {
                          'error': 'fake_selfcheck_error', 'constant': 'FAKE_SELFCHECK_RECORD', 'nat': True,
                          'samples': [{'prio': 2, 'conf': {'type': 'block', 'from': '<sample>', 'descr': 'X: sample'}}]},
             'models': ['OPNsense\\Firewall\\Plugin', 'OPNsense\\Gone']}
-    df = os.path.join(WORK, 'data.json')
-    json.dump(data, open(df, 'w'))
-    probe = os.path.join(SCRIPTS, 'selfcheck_probe.php')
-    out = subprocess.run([PHP, '-d', 'include_path=' + inc, probe, df], capture_output=True, text=True)
-    try:
-        a = json.loads(out.stdout)
-    except ValueError:
-        a = {'stopped': out.stdout + out.stderr}
-    cl = {c['entry']: c['ok'] for c in a.get('classes', [])}
+    importlib.reload(core)
+    core.PROBE = os.path.join(SCRIPTS, 'selfcheck_probe.php')
+    core.DATA = os.path.join(WORK, 'data.json')
+    core.PHP = os.path.join(WORK, 'php')
+
+    def probed(some, folder=inc, more=''):
+        """The probe's answer as the core takes it, over the stand-ins, with these data."""
+        json.dump(some, open(core.DATA, 'w'))
+        with open(core.PHP, 'w') as h:
+            h.write('#!/bin/sh\nexec %s -d include_path=%s %s "$@"\n' % (PHP, folder, more))
+        os.chmod(core.PHP, 0o755)
+        return core.probed()
+
+    a = probed(data)
+    cl = {c['entry']: c['ok'] for c in a['classes']}
     ok(cl == {'OPNsense\\Firewall\\Plugin::registerFilterRule': True, 'OPNsense\\Firewall\\Plugin::gone': False, 'OPNsense\\Gone': False},
        'the probe loads the classes and their methods: %s' % (cl or a))
-    fw = a.get('firewall') or {}
+    fw = a['firewall'] or {}
     ok([r['conf']['descr'] for r in fw.get('rules', [])] == ['X: mine', 'X: sample'] and fw.get('error') == 'refused' and
        fw.get('nat') == ['rdr on igb0 X: nat'], 'the probe\'s dry run: the plugin\'s rules and samples, the hook\'s error, its NAT lines (%s)' % fw)
-    ok([m['ok'] for m in a.get('models', [])] == [True, False], 'the probe constructs the models')
-    out = subprocess.run([PHP, '-d', 'include_path=' + os.path.join(WORK, 'none'), probe, df], capture_output=True, text=True)
-    ok('could not be loaded' in json.loads(out.stdout).get('stopped', ''), 'OPNsense\'s files missing: the probe says so, and answers')
+    ok([m['ok'] for m in a['models']] == [True, False] and a['unlooked'] == a['short'] == '', 'the probe constructs the models')
+    a = probed(data, folder=os.path.join(WORK, 'none'))
+    ok('could not be loaded' in a['unlooked'] and a['classes'] == [] and a['firewall'] is None and a['doubt'] is True,
+       'OPNsense\'s files missing: all of it in doubt: %s' % a['unlooked'])
+
+    def model(name):
+        return dict(data, models=['OPNsense\\Firewall\\Plugin', 'OPNsense\\' + name, 'OPNsense\\Gone'])
+
+    def sound(a):
+        return len(a['classes']) == 3 and len((a['firewall'] or {}).get('rules', [])) == 2
+
+    a = probed(model('Broken'))
+    says = {m['class']: (m['ok'], m['reason']) for m in a['models']}
+    ok(sound(a) and [says[c][0] for c in ('OPNsense\\Firewall\\Plugin', 'OPNsense\\Broken', 'OPNsense\\Gone')] == [True, False, False]
+       and 'must be compatible' in says['OPNsense\\Broken'][1] and says['OPNsense\\Gone'][1] == 'no such class' and a['unlooked'] == '',
+       'a model that does not compile ends PHP: that one failed, the classes, the rules and the model after it have their answers (%s)' % says)
+    a = probed(model('Leaves'))
+    says = {m['class']: m['reason'] for m in a['models']}
+    ok(sound(a) and 'ended by itself' in says['OPNsense\\Leaves'] and says['OPNsense\\Gone'] == 'no such class', 'one that ends PHP by itself: the same')
+    def hook(name, body):
+        path = os.path.join(inc, name + '.inc')
+        open(path, 'w').write('<?php\nfunction fake_firewall($fw) { ' + body + ' }\n')
+        return dict(data, firewall=dict(data['firewall'], hook=path))
+
+    ends = {'Big': 'ini_set("memory_limit", "16M"); $a = []; while (true) { $a[] = str_repeat("x", 65536); }', 'Slow': 'sleep(60);',
+            'Crashes': 'exec("kill -11 " . getmypid()); sleep(5);', 'Killed': 'exec("kill -9 " . getmypid()); sleep(5);'}
+    for name, words, limit in (('Big', 'Allowed memory size', 180), ('Crashes', 'ended by signal 11', 180), ('Slow', 'not ended within 4 seconds', 4)):
+        core.PROBE_TIMEOUT = limit
+        a = probed(model(name))
+        says = {m['class']: (m['ok'], m['reason']) for m in a['models']}
+        ok(sound(a) and says['OPNsense\\' + name][0] is False and words in says['OPNsense\\' + name][1] and says['OPNsense\\Gone'][1] == 'no such class'
+           and a['unlooked'] == '', '%s at a model: that one failed, the one after it has its answer (%s)' % (words, says))
+        a = probed(hook(name, ends[name]))
+        ok(len(a['classes']) == 3 and words in ((a['firewall'] or {}).get('stopped') or '') and len(a['models']) == 2 and a['unlooked'] == '',
+           '%s at the hook: every filter reload would end there, so it failed: %s' % (words, a['firewall']))
+    a = probed(dict(hook('Slow', ends['Slow']), models=['OPNsense\\Slow', 'OPNsense\\Gone']))
+    ok(a['firewall']['stopped'] and a['models'] == [] and 'not ended within 2 seconds, at model OPNsense\\Slow' in a['unlooked'] and
+       (a['doubt'], a['at']) == (False, 'model OPNsense\\Slow'), 'a second one that does not end has no whole half of the time: in doubt, and the rest no answer')
+    open(os.path.join(inc, 'Late.php'), 'w').write('<?php\nnamespace OPNsense;\nsleep(3);\nclass Late {}\n')
+    a = probed(dict(hook('Slow', ends['Slow']), opnsense=[{'section': 'classes', 'entry': 'OPNsense\\Late'}]))
+    ok([c['ok'] for c in a['classes']] == [True] and a['firewall'] is None and (a['doubt'], a['at']) == (False, 'firewall'),
+       'a hook the time ran out at, most of it gone before: in doubt, not failed (%s)' % a['unlooked'])
+    core.PROBE_TIMEOUT = 180
+    for a, at in ((probed(model('Killed')), 'model OPNsense\\Killed'), (probed(hook('Killed', ends['Killed'])), 'firewall')):
+        ok(len(a['classes']) == 3 and 'ended by signal 9, at ' + at in a['unlooked'] and (a['doubt'], a['at']) == (False, at),
+           'ended by the kernel: what was said before it stands, the one it was at is in doubt, the rest has no answer: %s' % a['unlooked'])
+    # memory the system did not give: PHP 8.5 says so on stderr and runs nothing more, one before it ends by an error
+    for name, body in (('NoRoom', 'ini_set("memory_limit", "-1"); $a = str_repeat("x", 1 << 47);'),
+                       ('NoRoomBefore', 'trigger_error("Out of memory (allocated 2) (tried to allocate 1)", E_USER_ERROR);')):
+        a = probed(hook(name, body))
+        ok(a['firewall'] is None and 'Out of memory' in a['unlooked'] and (a['doubt'], a['at']) == (False, 'firewall'),
+           'memory the system did not give: the same (%s: %s)' % (name, a['unlooked']))
+    a = probed(dict(data, opnsense=[{'section': 'classes', 'entry': 'OPNsense\\Broken'}] + data['opnsense']))
+    ok(len(a['classes']) == 4 and not a['classes'][0]['ok'] and a['classes'][1]['ok'] and len(a['firewall']['rules']) == 2,
+       'a class that does not compile fails itself alone')
+    open(os.path.join(inc, 'exits.inc'), 'w').write('<?php\nfunction fake_firewall($fw) { exit(1); }\n')
+    a = probed(dict(data, firewall=dict(data['firewall'], hook=os.path.join(inc, 'exits.inc'))))
+    ok(len(a['classes']) == 3 and 'ended by itself' in a['firewall']['stopped'] and len(a['models']) == 2, 'a hook that ends PHP fails the dry run, as it would end a filter reload')
+    a = probed(data, more='-d extension=/nonexistent/simplexml.so')
+    ok(sound(a) and '/nonexistent/simplexml.so' in a['short'], 'PHP without an extension it is told to load: said beside its answers: %s' % a['short'])
+    core.PROBE_RUNS = 1
+    a = probed(model('Broken'))
+    ok('ended 1 times' in a['unlooked'] and a['doubt'] is True, 'it is run again for the rest PROBE_RUNS times at the most, and that is in doubt')
+    with open(core.PHP, 'w') as h:
+        h.write('#!/bin/sh\necho \'ld-elf.so.1: Shared object "libxml2.so.16" not found, required by "php"\' >&2\nexit 1\n')
+    a = core.probed()
+    ok('libxml2.so.16' in a['unlooked'] and a['doubt'] is True, 'a PHP that does not start: all of it in doubt: %s' % a['unlooked'])
+    core.PHP = os.path.join(WORK, 'no-php')
+    a = core.probed()
+    ok(a['unlooked'] != '' and a['doubt'] is True, 'and where there is none')
+    with open(os.path.join(WORK, 'killed-php'), 'w') as h:
+        h.write('#!/bin/sh\nkill -9 $$\n')
+    os.chmod(os.path.join(WORK, 'killed-php'), 0o755)
+    core.PHP = os.path.join(WORK, 'killed-php')
+    a = core.probed()
+    ok('ended by signal 9' in a['unlooked'] and (a['doubt'], a['at']) == (False, ''), 'one the kernel ended as it started: no answer, and no doubt')
 
 shutil.rmtree(WORK, ignore_errors=True)
 print('%d failed' % len(FAILED) if FAILED else 'all passed')
