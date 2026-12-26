@@ -175,13 +175,15 @@ struct npuflow_conn {
 	 * carry there, as it was made. nm_hand: made by hand while one of them was in netmap mode, which
 	 * the gate lets be. nm_hold: its cut after the inspector's depth refused by
 	 * flow.netmap_gate_cut 0, so it stays inspected, and no frame asks for the cut again until the
-	 * sweep finds the reason gone. ips_was: set to forward after it was inspected.
+	 * sweep finds the reason gone. ips_was: set to forward after it was inspected. ips_over: a
+	 * frame of it was longer than oxips0 takes, so it is given back (npuflow_ips_over).
 	 */
 	uint8_t		nm_port[4];
 	uint16_t	nm_vlan[4];
 	uint8_t		nm_hand;
 	uint8_t		nm_hold;
 	uint8_t		ips_was;
+	uint8_t		ips_over;
 	/*
 	 * Its TCP window as FLOW_CREATE_FP carries it (issue #679), the OCTEON TX driver's tcp_on and
 	 * tcp (octep.h): filled from pf's live numbers when it was made, then the fast path checks the
@@ -544,6 +546,9 @@ struct npuflow_softc {
 	uint32_t		 ips_new;
 	uint64_t		 ips_depth;
 	uint64_t		 ips_made, ips_cut;
+	uint64_t		 ips_kept;	/* connections kept with the host: longer than oxips0 takes */
+	uint64_t		 ips_given;	/* and given back for it after they were made */
+	uint64_t		 ips_unread;	/* and kept while nothing reads oxips0, each once */
 	struct mtx		 ips_mtx;
 	uint32_t		 ips_pend[NPUFLOW_IPS_PEND];
 	uint32_t		 ips_npend;
@@ -615,6 +620,8 @@ static int	npuflow_netmap_cut_held(const struct npuflow_softc *, const struct np
 static int	npuflow_netmap_out(const struct npuflow_softc *, const struct npuflow_conn *,
 		    struct npuflow_nm_seen *);
 static void	npuflow_netmap_sweep(struct npuflow_softc *);
+static void	npuflow_gate_give(struct npuflow_softc *, int, int);
+static int	npuflow_ips_out(const struct npuflow_conn *);
 static void	npuflow_takeout(struct npuflow_softc *, int);
 static int	npuflow_takeout_all(struct npuflow_softc *);
 static int	npuflow_kept(struct npuflow_softc *, const struct npuep_pf_tuple *, int);
@@ -887,7 +894,7 @@ npuflow_fast_ask(struct npuflow_softc *sc, struct npuep_flow_cand *c, uint32_t s
 void
 npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
     const struct npuep_pf_tuple *t, int closing, const struct npuep_tcp_seg *seg,
-    const uint8_t *mac, uint16_t vlan)
+    const uint8_t *mac, uint16_t vlan, int over)
 {
 	struct npuflow_softc *sc = npuflow_sc;
 	struct npuep_flow_cand *c;
@@ -915,6 +922,8 @@ npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 	} else {
 		if (c->frames != 0)
 			sc->replaced++;
+		else if (npuflow_tuple_same(&c->tuple, t))
+			over |= c->over;	/* aged here, and come again */
 		bzero(c, sizeof(*c));
 		c->tuple = *t;
 		c->id = id;
@@ -929,6 +938,7 @@ npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 		c->vlan = vlan;
 		sc->pushed++;
 	}
+	c->over |= (uint8_t)over;	/* until another tuple takes the place */
 	if (c->fm_run != UINT32_MAX)
 		c->fm_run++;
 	if (sc->autom && !sc->detaching) {
@@ -1709,6 +1719,7 @@ npuflow_conn_alloc(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2],
 	c->nm_hand = 0;
 	c->nm_hold = 0;
 	c->ips_was = 0;
+	c->ips_over = 0;
 	npuflow_conn_link(sc, i);
 	c->live_pos = sc->conn_nlive;
 	sc->conn_live[sc->conn_nlive++] = i;
@@ -2111,17 +2122,29 @@ npuflow_ips_first(const struct npuflow_softc *sc)
 }
 
 /*
- * Whether a plain connection about to be made, or revived, should be inspected (discovery 4): new
- * connections are (npuflow_ips_first), it is not dropped, and the inspector has not let it through
- * to the depth already - or it has, and its cut is refused while a port of it is in netmap mode
- * (flow.netmap_gate_cut 0, npuflow_netmap_cut_held). Returns the verdict to make it with. Under
- * FLOW_LOCK.
+ * Whether they would be, but nothing reads oxips0, and ips.loop 0 says that nothing passes there then: a
+ * new connection waits with the host (#1470, npuflow_ips_gate). Takes no lock, as npuflow_ips_first.
+ */
+static int
+npuflow_ips_unread(const struct npuflow_softc *sc)
+{
+
+	return (sc->ips_new != 0 && npuflow_action(sc) == NPURPC_MFLOW_ACTION_IPS && npuips_shut());
+}
+
+/*
+ * Whether a connection about to be made, or revived, should be inspected (discovery 4): it is not a
+ * tunnel's, whose microflow asks no verdict (npuflow_make_tunnel); new ones are (npuflow_ips_first), it
+ * is not dropped, and the inspector has not let it through to the depth already - or it has, and its cut
+ * is refused while a port of it is in netmap mode (flow.netmap_gate_cut 0, npuflow_netmap_cut_held). Also
+ * where nothing reads oxips0 since the gate was asked (npuflow_ips_unread): its frames are dropped then,
+ * and it is not let through unseen. Returns the verdict to make it with. Under FLOW_LOCK.
  */
 static uint32_t
 npuflow_ips_verdict(const struct npuflow_softc *sc, const struct npuflow_conn *c)
 {
 
-	return (npuflow_ips_first(sc) && !c->dropped &&
+	return (c->sa == 0 && (npuflow_ips_first(sc) || npuflow_ips_unread(sc)) && !c->dropped &&
 	    (sc->ips_depth == 0 || c->ips_bytes < sc->ips_depth ||
 	    (c->ips && npuflow_netmap_cut_held(sc, c, NULL))) ?
 	    NPURPC_CONN_VERDICT_SEND_TO_IPS : NPURPC_CONN_VERDICT_CUT_THRU);
@@ -2211,13 +2234,34 @@ npuflow_ips_unwatched(uint32_t ci)
 }
 
 /*
+ * A frame of inspected connection `ci` was longer than oxips0 takes, and is lost (npuips.c): the
+ * connection is given back to the host, by the task below at once, or by the sweep where the request
+ * could not be queued (npuflow_ips_out). Nothing locked, as npuflow_ips_passed.
+ */
+void
+npuflow_ips_over(uint32_t ci)
+{
+	struct npuflow_softc *sc = npuflow_sc;
+
+	if (sc == NULL || sc->detaching || sc->conn == NULL || ci < 2 || ci >= sc->conn_cap ||
+	    !sc->conn[ci].ips)
+		return;
+	sc->conn[ci].ips_over = 1;
+	npuflow_ips_done_req(sc, ci);
+}
+
+/*
  * The requests, carried out: each connection still inspected, not dropped since, and either let
  * through to the depth or with nothing reading oxips0 any more, is set to forward. One whose slot
  * was reused since is new and has let nothing through yet, so the revision check leaves it alone.
  * Not one a port of which is in netmap mode while flow.netmap_gate_cut is 0 (npuflow_netmap_cut_held,
  * npuflow_netmap_on says why): it stays inspected, marked nm_hold so that its frames stop asking,
  * and counted once in flow.netmap_cut_refused; the sweep asks for the cut again once the reason has
- * gone (npuflow_netmap_sweep). On the flow's taskqueue, under sc->sx as every request that waits.
+ * gone (npuflow_netmap_sweep). And one a longer frame came on is given back to the host instead
+ * (npuflow_ips_over). Where ips.loop 0 lets nothing pass unseen and nothing reads oxips0 any more, one
+ * short of the depth is left as it is, whatever it was asked for: its frames are dropped there, and the
+ * sweep gives back the one with the longer frame once something reads again. On the flow's taskqueue,
+ * under sc->sx as every request that waits.
  */
 static void
 npuflow_ips_task(void *arg, int pending)
@@ -2239,8 +2283,17 @@ npuflow_ips_task(void *arg, int pending)
 	for (i = 0; i < n && !sc->detaching; i++) {
 		FLOW_LOCK(sc);
 		c = &sc->conn[idx[i]];
+		if (c->used && !c->making && npuflow_ips_out(c)) {
+			c->ips_req = 0;
+			FLOW_UNLOCK(sc);
+			CURVNET_SET(vnet0);
+			npuflow_gate_give(sc, (int)idx[i], 1);
+			CURVNET_RESTORE();
+			continue;
+		}
 		go = c->used && !c->making && !c->dropped && c->ips &&
-		    !(listening && sc->ips_depth != 0 && c->ips_bytes < sc->ips_depth);
+		    !(listening && sc->ips_depth != 0 && c->ips_bytes < sc->ips_depth) &&
+		    !(npuips_shut() && (sc->ips_depth == 0 || c->ips_bytes < sc->ips_depth));
 		if (go && npuflow_netmap_cut_held(sc, c, NULL)) {
 			if (!c->nm_hold)
 				sc->netmap_cut_refused++;
@@ -2382,15 +2435,100 @@ npuflow_netmap_on(int port, uint16_t vlan, char *name)
 }
 
 /*
- * A candidate flow.netmap_gate keeps with the host stays so while the gate is on and the port or VLAN
- * it was kept for is still in netmap mode. Under FLOW_LOCK.
+ * WHAT THE INSPECTOR CANNOT CARRY (#1468), as the OCTEON TX driver has it above octep_ips_gate. Every
+ * frame of a connection made inspected goes to whatever reads oxips0 until flow.ips_depth bytes of it
+ * are let through, and netmap's emulated adapter behind oxips0 holds a frame in 2,048 bytes. Measured on
+ * the XGS 3300 on 2026-12-26, a connection between two front ports at MTU 9000: its handshake and its
+ * small answers passed, its first full frame did not, was sent again and lost again, and the transfer
+ * stopped for good within 215 KB. So while new connections are made inspected, one that a frame longer
+ * than oxips0's MTU came on stays with the host, with pf and with whatever inspects its ports there. It
+ * is not made to forward uninspected instead: "Inspect, then hardware" says that nothing runs in hardware
+ * which the inspector has not let through.
+ *
+ * The frames say it, and not the ports: between two ports at MTU 9000 a connection whose every frame the
+ * inspector takes is made and inspected as between any other two. A longer frame that comes to the host
+ * before its connection is made keeps it from being made (npuflow_ips_gate). One that comes to the
+ * inspector is lost, and its connection given back to the host at once, to stay there (npuflow_ips_over):
+ * what is sent again passes.
+ *
+ * But a longer frame need not pass, and that the ports do say. One that may not be fragmented leaves only
+ * by a port that takes it whole - the port's own MTU, or that of the VLAN's interface on it which the
+ * frames belong to: toward a port at 1500 the host answers that it is too long, what follows is shorter,
+ * and the connection is made, and inspected, as before. One that may be fragmented leaves by a port of
+ * any MTU, the host sending it on in fragments.
+ *
+ * AND WHILE NOTHING READS OXIPS0 (#1470), Suricata stopped, starting again or not started yet, a new
+ * connection cannot be made inspected. It was made to forward then, whatever ips.loop said, and stayed
+ * uninspected for as long as it lasted. With ips.loop 1, the driver's own, it still is. With 0 - XGS:
+ * Settings, "Drop when the inspection stops" - it stays with the host the same way, and is made,
+ * inspected, once something reads oxips0.
+ */
+
+/* A front port's MTU, or that of the VLAN's interface on it; 0 for no such port. Takes no lock. */
+static int
+npuflow_ips_port_mtu(int port, uint16_t vlan)
+{
+	struct epoch_tracker et;
+	struct ifnet *vifp;
+	if_t ifp;
+	int mtu;
+
+	if ((ifp = npugiu_port_ifp(port)) == NULL)
+		return (0);
+	mtu = if_getmtu(ifp);
+	if (vlan != 0) {
+		NET_EPOCH_ENTER(et);
+		vifp = VLAN_DEVAT((struct ifnet *)ifp, vlan);
+		if (vifp != NULL)
+			mtu = if_getmtu((if_t)vifp);
+		NET_EPOCH_EXIT(et);
+	}
+	return (mtu);
+}
+
+/*
+ * Whether two ports, each with the VLAN the frames carry there, both take a frame longer than oxips0
+ * does. Takes no lock.
+ */
+static int
+npuflow_ips_long(int in, uint16_t in_vlan, int out, uint16_t out_vlan)
+{
+	int most = npuips_mtu();
+
+	return (npuflow_ips_port_mtu(in, in_vlan) > most && npuflow_ips_port_mtu(out, out_vlan) > most);
+}
+
+/*
+ * Whether the longer frames that came (over, a candidate's) pass between two ports: one that may be
+ * fragmented always, one that may not only where both take it whole. Takes no lock.
+ */
+static int
+npuflow_ips_passes(int over, int in, uint16_t in_vlan, int out, uint16_t out_vlan)
+{
+
+	return ((over & NPUFLOW_OVER_ANY) != 0 ||
+	    (over != 0 && npuflow_ips_long(in, in_vlan, out, out_vlan)));
+}
+
+/*
+ * A candidate kept with the host stays so while what it was kept for still is: by flow.netmap_gate,
+ * the gate on and the port or VLAN in netmap mode; or because the inspector cannot carry it
+ * (npuflow_ips_gate), new connections still made inspected, and the longer frame that came still able to
+ * pass between the two ports, or between any; or for want of anything that reads oxips0, which is still
+ * so. Under FLOW_LOCK.
  */
 static int
 npuflow_netmap_still(const struct npuflow_softc *sc, const struct npuep_flow_cand *c)
 {
 
-	return (c->nm_port != 0 && sc->netmap_gate != 0 &&
-	    npuflow_netmap_on(c->nm_port - 1, c->nm_vlan, NULL) != 0);
+	if (c->nm_port == 0)
+		return (0);
+	if (c->nm_in == NPUFLOW_NM_UNREAD + 1)
+		return (npuflow_ips_unread(sc));
+	if (c->nm_in != 0)
+		return (npuflow_ips_first(sc) && (c->nm_in == NPUFLOW_NM_OVER + 1 ||
+		    npuflow_ips_long(c->nm_in - 1, c->nm_in_vlan, c->nm_port - 1, c->nm_vlan)));
+	return (sc->netmap_gate != 0 && npuflow_netmap_on(c->nm_port - 1, c->nm_vlan, NULL) != 0);
 }
 
 /*
@@ -2493,6 +2631,134 @@ npuflow_netmap_out(const struct npuflow_softc *sc, const struct npuflow_conn *c,
 }
 
 /*
+ * Which frames longer than oxips0 takes have come on a connection's two tuples: NPUFLOW_OVER_, 0 for none.
+ * Under FLOW_LOCK.
+ */
+static int
+npuflow_cand_over(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2])
+{
+	int d, i, over = 0;
+
+	for (d = 0; d < 2; d++)
+		if ((i = npuflow_find_tuple(sc, &tup[d])) >= 0)
+			over |= sc->cand[i].over;
+	return (over);
+}
+
+/*
+ * Whether a longer frame than oxips0 takes came on connection c: to the inspector (ips_over), or to the
+ * host since it was given back - one that passes between its ports, which are kept as a set (nm_port), not
+ * in pairs: every one of them. Under FLOW_LOCK.
+ */
+static int
+npuflow_conn_long(struct npuflow_softc *sc, const struct npuflow_conn *c)
+{
+	int k, over;
+
+	if (c->ips_over)
+		return (1);
+	if ((over = npuflow_cand_over(sc, c->tuple)) == 0)
+		return (0);
+	for (k = 0; k < 4; k++)
+		if (c->nm_port[k] != 0 && !npuflow_ips_passes(over, c->nm_port[k] - 1, c->nm_vlan[k],
+		    c->nm_port[k] - 1, c->nm_vlan[k]))
+			return (0);
+	return (1);
+}
+
+/*
+ * Whether inspected connection c is to be given back to the host: a longer frame came to the inspector on
+ * it, whether or not new ones are still made inspected. Not one dropped by its verdict, which stays
+ * dropped here; and not once nothing reads oxips0: what its frames meet then is ips.loop's to say. Under
+ * FLOW_LOCK.
+ */
+static int
+npuflow_ips_out(const struct npuflow_conn *c)
+{
+
+	return (c->ips && !c->dropped && c->ips_over && npuips_listening());
+}
+
+/*
+ * Mark both tuples' candidates as kept with the host by the inspector's gate - NPUFLOW_NM_OVER for good, a
+ * longer frame having come, which the candidate's own word on it says too: nm_in and nm_port of
+ * struct npuep_flow_cand, from the ports' indices. Returns whether one was marked so already. Under
+ * FLOW_LOCK.
+ */
+static int
+npuflow_cand_keep(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2], int in,
+    uint16_t in_vlan, int out, uint16_t out_vlan)
+{
+	struct npuep_flow_cand *c;
+	int d, i, was = 0;
+
+	for (d = 0; d < 2; d++)
+		if ((i = npuflow_find_tuple(sc, &tup[d])) >= 0) {
+			c = &sc->cand[i];
+			was |= (c->nm_port != 0 && c->nm_in != 0);
+			c->nm_port = (uint8_t)(out + 1);
+			c->nm_vlan = out_vlan;
+			c->nm_in = (uint8_t)(in + 1);
+			c->nm_in_vlan = in_vlan;
+			if (in == NPUFLOW_NM_OVER)
+				c->over |= NPUFLOW_OVER_ANY;
+		}
+	return (was);
+}
+
+/*
+ * The inspector's answer for a plain connection about to be made, asked before flow.netmap_gate's. in
+ * and out are each direction's ports, the original's and then the reply's, with the VLAN its frames
+ * carry there. 0 to go on. EACCES while new connections are made inspected and a frame longer than
+ * oxips0 takes came that passes in either direction (npuflow_ips_passes): the connection stays with the
+ * host. Both its candidates are marked - with the two ports it passes between, or NPUFLOW_NM_OVER for
+ * any - so that the sweep does not ask again while that stays so (npuflow_automake), and it is counted -
+ * here, once. By hand it is refused the same way: made, it would lose the next. And EACCES while they are
+ * to be made inspected and nothing reads oxips0, where ips.loop 0 lets nothing pass uninspected
+ * (NPUFLOW_NM_UNREAD). Called under sc->sx, with no other lock held.
+ */
+static int
+npuflow_ips_gate(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2], const int in[2],
+    const uint16_t in_vlan[2], const int out[2], const uint16_t out_vlan[2], struct sbuf *sb)
+{
+	int k, over, was;
+
+	if (npuflow_ips_unread(sc)) {
+		FLOW_LOCK(sc);
+		if (!npuflow_cand_keep(sc, tup, NPUFLOW_NM_UNREAD, 0, NPUFLOW_NM_UNREAD, 0))
+			sc->ips_unread++;
+		FLOW_UNLOCK(sc);
+		if (sb != NULL)
+			sbuf_cat(sb, "not accelerated: nothing reads oxips0, and ips.loop 0 lets nothing pass "
+			    "in hardware that the inspector has not seen - it stays with the host until "
+			    "something does\n");
+		return (EACCES);
+	}
+	if (!npuflow_ips_first(sc))
+		return (0);
+	FLOW_LOCK(sc);
+	over = npuflow_cand_over(sc, tup);
+	for (k = 0; k < 2; k++)
+		if (npuflow_ips_passes(over, in[k], in_vlan[k], out[k], out_vlan[k]))
+			break;
+	if (k == 2) {
+		FLOW_UNLOCK(sc);
+		return (0);
+	}
+	if ((over & NPUFLOW_OVER_ANY) != 0)
+		was = npuflow_cand_keep(sc, tup, NPUFLOW_NM_OVER, 0, NPUFLOW_NM_OVER, 0);
+	else
+		was = npuflow_cand_keep(sc, tup, in[k], in_vlan[k], out[k], out_vlan[k]);
+	if (!was)
+		sc->ips_kept++;
+	FLOW_UNLOCK(sc);
+	if (sb != NULL)
+		sbuf_cat(sb, "not accelerated: a frame longer than oxips0 takes came on this connection, and "
+		    "the inspector must see every one first - it stays with the host\n");
+	return (EACCES);
+}
+
+/*
  * flow.netmap_gate's answer for a connection about to be made: n front ports, each with the VLAN its
  * frames carry there (0 untagged; a port of -1 is passed over), and whether it is a plain one, which
  * is made inspected while new ones are. 0 to go on. EACCES for the automatic maker (sb NULL) when it
@@ -2529,6 +2795,7 @@ npuflow_netmap_gate(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2]
 		if ((i = npuflow_find_tuple(sc, &tup[d])) >= 0) {
 			sc->cand[i].nm_port = (uint8_t)(port[k] + 1);
 			sc->cand[i].nm_vlan = on == 2 ? vlan[k] : 0;
+			sc->cand[i].nm_in = 0;
 		}
 	sc->netmap_refused++;
 	FLOW_UNLOCK(sc);
@@ -2876,14 +3143,17 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 	 * flow.netmap_gate (npuflow_netmap_gate): each direction's way in - the candidate's port, and the
 	 * reply's - and its way out, its next hop's, each with the VLAN its frames carry there.
 	 */
-	nmp[0] = c.port;
-	nmp[1] = r.port;
+	nmp[0] = (d == 0) ? c.port : r.port;	/* the original's way in, the reply's, and their ways out */
+	nmp[1] = (d == 0) ? r.port : c.port;
 	nmp[2] = nho.port;
 	nmp[3] = nhr.port;
-	nmv[0] = c.vlan;
-	nmv[1] = r.vlan;
+	nmv[0] = (d == 0) ? c.vlan : r.vlan;
+	nmv[1] = (d == 0) ? r.vlan : c.vlan;
 	nmv[2] = nho.vlan;
 	nmv[3] = nhr.vlan;
+	/* and first whether the inspector can carry it, where it is to be inspected (npuflow_ips_gate) */
+	if ((err = npuflow_ips_gate(sc, tup, nmp, nmv, nmp + 2, nmv + 2, sb)) != 0)
+		return (err);
 	if ((err = npuflow_netmap_gate(sc, tup, nmp, nmv, 4, 1, sb, &nmh)) != 0)
 		return (err);
 
@@ -4137,6 +4407,23 @@ npuflow_revive(struct npuflow_softc *sc, int ci)
 	 */
 	if (verdict == NPURPC_CONN_VERDICT_CUT_THRU && npuflow_netmap_out(sc, &sc->conn[ci], NULL)) {
 		FLOW_UNLOCK(sc);
+		sc->netmap_given++;
+		return (EACCES);
+	}
+	/*
+	 * Nor one that would be inspected now, where nothing reads oxips0 (npuflow_ips_unread) or where a
+	 * longer frame than that takes came on it (npuflow_conn_long). The first is counted by the gate,
+	 * which its next frame asks.
+	 */
+	if (verdict == NPURPC_CONN_VERDICT_SEND_TO_IPS && npuflow_ips_unread(sc)) {
+		FLOW_UNLOCK(sc);
+		return (EACCES);
+	}
+	if (verdict == NPURPC_CONN_VERDICT_SEND_TO_IPS && npuflow_conn_long(sc, &sc->conn[ci])) {
+		if (sc->conn[ci].ips_over)
+			(void)npuflow_cand_keep(sc, tup, NPUFLOW_NM_OVER, 0, NPUFLOW_NM_OVER, 0);
+		FLOW_UNLOCK(sc);
+		sc->ips_given++;
 		return (EACCES);
 	}
 	FLOW_UNLOCK(sc);
@@ -4307,10 +4594,8 @@ npuflow_letgo(struct npuflow_softc *sc)
 			/* waiting for a segment of each direction: the next pass revives it */
 			if (n == EBUSY)
 				continue;
-			/* a port of it in netmap mode: given back, and the remake below meets the gate */
-			if (n == EACCES)
-				sc->netmap_given++;
-			else
+			/* EACCES: given back and counted there, and the remake below meets the gates */
+			if (n != EACCES)
 				sc->revive_failed++;
 		}
 		FLOW_LOCK(sc);
@@ -4433,21 +4718,50 @@ npuflow_policy_sweep(struct npuflow_softc *sc)
 }
 
 /*
+ * Give connection i back to the host, for flow.netmap_gate or - longer - for a frame longer than oxips0
+ * takes that came to the inspector: what it carried handed to pf, the connection taken out and counted,
+ * and for a longer frame both its candidates marked, so that it stays there. Under sc->sx, in curvnet,
+ * with no other lock held.
+ */
+static void
+npuflow_gate_give(struct npuflow_softc *sc, int i, int longer)
+{
+	struct npuep_pf_tuple tup[2];
+
+	FLOW_LOCK(sc);
+	tup[0] = sc->conn[i].tuple[0];
+	tup[1] = sc->conn[i].tuple[1];
+	FLOW_UNLOCK(sc);
+	npuflow_give_pf(sc, i);
+	npuflow_takeout(sc, i);
+	if (longer)
+		sc->ips_given++;
+	else
+		sc->netmap_given++;
+	if (!longer)
+		return;
+	FLOW_LOCK(sc);
+	(void)npuflow_cand_keep(sc, tup, NPUFLOW_NM_OVER, 0, NPUFLOW_NM_OVER, 0);
+	FLOW_UNLOCK(sc);
+}
+
+/*
  * The sweep's half of flow.netmap_gate, once a pass, whether or not flow.auto is set: every
  * connection npuflow_netmap_out says is to go - a reader started on a port of it in netmap mode
  * after it was made - is given back, what it carried handed to pf first, and counted
  * (flow.netmap_given); its next frames reach the host, and the gate meets them as a new
  * connection's. And a connection whose cut flow.netmap_gate_cut refused has it asked for again once
- * the reason has gone - its port out of netmap mode, the gate or the cut knob changed. Each port
- * and VLAN is asked once a pass (struct npuflow_nm_seen). Under sc->sx, in curvnet; the live list
- * is walked from its end, as npuflow_policy_sweep walks it.
+ * the reason has gone - its port out of netmap mode, the gate or the cut knob changed. The same for
+ * one a longer frame than oxips0 takes came on (npuflow_ips_out, flow.ips_given). Each port and VLAN is
+ * asked once a pass (struct npuflow_nm_seen). Under sc->sx, in curvnet; the live list is walked from
+ * its end, as npuflow_policy_sweep walks it.
  */
 static void
 npuflow_netmap_sweep(struct npuflow_softc *sc)
 {
 	struct npuflow_nm_seen seen;
 	struct npuflow_conn *c;
-	int i, k, release, out;
+	int i, k, longer, release, out;
 
 	if (sc->conn == NULL)
 		return;
@@ -4472,14 +4786,12 @@ npuflow_netmap_sweep(struct npuflow_softc *sc)
 			}
 		} else
 			out = npuflow_netmap_out(sc, c, &seen);
+		longer = npuflow_ips_out(c);
 		FLOW_UNLOCK(sc);
-		if (release)
+		if (release && !longer)
 			npuflow_ips_done_req(sc, (uint32_t)i);
-		if (out) {
-			npuflow_give_pf(sc, i);
-			npuflow_takeout(sc, i);
-			sc->netmap_given++;
-		}
+		if (out || longer)
+			npuflow_gate_give(sc, i, longer);
 	}
 }
 
@@ -6040,7 +6352,14 @@ npuflow_sysctl_candidates(SYSCTL_HANDLER_ARGS)
 			    " (not Ethernet underneath)" : "");
 		if (c.nh_ok && c.nh.vlan != 0)
 			sbuf_printf(sb, " vlan %u", c.nh.vlan);
-		if (c.nm_port != 0)
+		if (c.nm_port == NPUFLOW_NM_OVER + 1)
+			sbuf_cat(sb, " | with the host: longer than oxips0 takes, it came");
+		else if (c.nm_port == NPUFLOW_NM_UNREAD + 1)
+			sbuf_cat(sb, " | with the host: nothing reads oxips0");
+		else if (c.nm_port != 0 && c.nm_in != 0)
+			sbuf_printf(sb, " | with the host: longer than oxips0 takes, port %d vlan %u to "
+			    "port %d vlan %u", c.nm_in - 1, c.nm_in_vlan, c.nm_port - 1, c.nm_vlan);
+		else if (c.nm_port != 0)
 			sbuf_printf(sb, " | with the host by netmap_gate: port %d vlan %u in netmap mode",
 			    c.nm_port - 1, c.nm_vlan);
 		sbuf_cat(sb, "\n");
@@ -6204,6 +6523,16 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    &sc->ips_made, 0, "connections made inspected");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_cut", CTLFLAG_RD,
 		    &sc->ips_cut, 0, "of those, set to forward once inspected");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_kept", CTLFLAG_RD,
+		    &sc->ips_kept, 0, "connections kept with the host while new ones are made inspected, "
+		    "because a frame longer than oxips0 takes came on them. Each once, when it was to be "
+		    "made, and not again while that stays so");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_given", CTLFLAG_RD,
+		    &sc->ips_given, 0, "inspected connections given back to the host for the same reason "
+		    "after they were made, that frame lost");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_unread", CTLFLAG_RD,
+		    &sc->ips_unread, 0, "connections kept with the host because they are to be inspected, "
+		    "nothing reads oxips0 and ips.loop is 0: each once, and made once something reads it");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "excluded", CTLFLAG_RD,
 		    &sc->excluded, 0, "times a connection was not made, or was taken out, because the "
 		    "owner keeps it with the host - an attempt each, not a count of connections");

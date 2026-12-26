@@ -14,7 +14,8 @@ With "Inspect, then hardware" on, the fast path sends each new connection's fram
 inspector function, and the driver gives them to oxips0 for Suricata. While nothing reads oxips0 - the
 Intrusion Detection stopped, restarting, or exited - each driver does what its knob says: 1, its own
 default, hands the frame straight back and sets the connection to forward, so it runs in hardware
-uninspected; 0 drops the frame (dev.octep.0.dp.ips_loop, dev.npuep.0.ips.loop). This keeps that knob
+uninspected, as every new one does; 0 drops the frame, and leaves new connections with the host until
+something reads oxips0 again (dev.octep.0.dp.ips_loop, dev.npuep.0.ips.loop). This keeps that knob
 in step with the configuration:
 
     0  failclose on, "Inspect, then hardware" on, and the Intrusion Detection enabled in IPS mode

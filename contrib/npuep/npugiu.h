@@ -445,6 +445,7 @@
 
 /* The inspector's function's transmit queue (discovery 4): a frame handed back, its 66 bytes first. */
 struct mbuf;
-int	npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *f, int flen);
+int	npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan, const uint8_t *f,
+	    int flen);
 
 #endif /* _NPUGIU_H_ */

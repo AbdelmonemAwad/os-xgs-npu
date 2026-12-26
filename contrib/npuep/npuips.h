@@ -25,6 +25,10 @@ void		 npuips_attach(device_t dev);
 void		 npuips_detach(void);
 struct ifnet	*npuips_ifnet(void);
 int		 npuips_listening(void);
+int		 npuips_shut(void);
+int		 npuips_mtu(void);
+int		 npuips_too_long(uint32_t flen);
+int		 npuips_frame_over(const uint8_t *ip, uint32_t flen);
 struct mbuf	*npuips_rx(const uint8_t *src, int total);
 
 #endif /* _NPUIPS_H_ */

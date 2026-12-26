@@ -251,7 +251,7 @@ struct npuep_flow_cand {
 	struct npuep_pf_tuple tuple;
 	uint32_t id, rev, frames, fm_run;
 	uint16_t tag, vlan;
-	uint8_t closing, nm_port, fm_due, mac[12];
+	uint8_t closing, nm_port, over, fm_due, mac[12];
 	int port, when, hold_until;
 	struct npuep_tcp_seg seg;
 };
@@ -428,7 +428,7 @@ push(uint16_t port, uint8_t proto, int closing)
 	memset(&t, 0, sizeof(t));
 	t.sport = port;
 	t.proto = proto;
-	npuflow_cand_push(1, 0, 1000u + port, 1, &t, closing, &seg, mac, 0);
+	npuflow_cand_push(1, 0, 1000u + port, 1, &t, closing, &seg, mac, 0, 0);
 }
 
 /* The fast task, as its queue's thread runs it once it was queued. */

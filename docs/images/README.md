@@ -19,10 +19,10 @@ to a new image, and the checks fail on one without them.
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 938 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 940 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1134 images in all.
+1136 images in all.
 
 ## The web interface
 
@@ -651,7 +651,7 @@ The page: [image-136-2026-10-21.md](../measurements/image-136-2026-10-21.md).
 the sources the image carries, the update to 26.7.7 with the reboot held until the driver was built
 for the new kernel, and the IPsec offload, ports and route after the restored configuration | [image-136-2026-10-21.md](../measurements/image-136-2026-10-21.md) |
 
-### measurements/inspect-2026-10-23/ (13)
+### measurements/inspect-2026-10-23/ (15)
 
 The page: [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md).
 
@@ -670,6 +670,8 @@ The page: [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md).
 | [11-136-inspected-then-hardware.png](measurements/inspect-2026-10-23/11-136-inspected-then-hardware.png) | XGS 136, inspection then hardware: a new TCP stream through Suricata, then forwarded in hardware at 930 Mbit/s; a new UDP stream to the blocked port dropped by Suricata, 199,507 drop events | [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md) |
 | [12-136-the-ids-service-on-oxips0.png](measurements/inspect-2026-10-23/12-136-the-ids-service-on-oxips0.png) | XGS 136, Inspect, then hardware through OPNsense's Intrusion Detection service: a new TCP stream inspected, alerted on, then carried in hardware at 941 Mbit/s; a new UDP stream blocked by a drop rule | [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md) |
 | [13-3300-the-ids-service-on-oxips0.png](measurements/inspect-2026-10-23/13-3300-the-ids-service-on-oxips0.png) | XGS 3300, Inspect, then hardware through OPNsense's Intrusion Detection service: a new TCP stream inspected, alerted on, then carried in hardware at 3.98 Gbit/s; a new UDP stream blocked by a drop rule | [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md) |
+| [14-3300-longer-frames-and-vlans.png](measurements/inspect-2026-10-23/14-3300-longer-frames-and-vlans.png) | XGS 3300, octep.ko 9a93d9bf, inspected, then in hardware: between two ports and from a VLAN, with ordinary frames and with longer ones, every TCP connection whole; longer frames lose two of 3,000 datagrams and the connection is given back to the host once | [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md) |
+| [15-136-longer-frames-and-vlans.png](measurements/inspect-2026-10-23/15-136-longer-frames-and-vlans.png) | XGS 136, npuep.ko cf6801c9, inspected, then in hardware: by a port and by a VLAN, with ordinary frames and with longer ones, every TCP connection whole and at most one of 3,000 datagrams missing; with longer frames given back to the host once | [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md) |
 
 ### measurements/ips-speed-2026-11-11/ (2)
 
