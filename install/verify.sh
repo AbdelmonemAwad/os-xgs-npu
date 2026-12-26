@@ -336,6 +336,13 @@ heartbeat() {
         info "the heartbeat is not asked: the fast path of vendor version 21 has no answer to it, so this cannot tell whether the fast path answers"
     elif [ "${hb}" = off ]; then
         note "the heartbeat is switched off (dev.$d.0.heartbeat.on), so this cannot tell whether the fast path answers"
+    elif [ "$d" = npuep ] && ! sysctl -N dev.npuep.0.giu >/dev/null 2>&1; then
+        # npuep adds its heartbeat's nodes with the GIU's datapath (npugiu_add_sysctls, once the datapath
+        # is up), so where the datapath did not come up there are none, whatever the driver's age, and the
+        # front ports' section below fails for it. Said, and not counted; releases up to 0.2.0-alpha.5
+        # note it as a driver from before the heartbeat, as on XGS 136s whose front ports never came up
+        # (#1303, #1432).
+        info "no dev.npuep.0.heartbeat.state: npuep adds it with its datapath, which is not up (no dev.npuep.0.giu) - the front ports below say why"
     else
         note "no dev.$d.0.heartbeat.state - a driver from before the heartbeat, so this cannot tell whether the fast path answers"
     fi

@@ -15,7 +15,9 @@ twelve working ports was told it had none). And what it says of this project's i
 release installed, the last update, the installer's files against their digests - which until
 2026-11-06 it did not say at all (issue 911; the review's U13). And whether the coprocessor's fast path
 answers its heartbeat, or the driver has taken the coprocessor as gone - a failure of the chain, which
-until 2026-11-08 it did not look at. And the coprocessor family the machine does not have, said for
+until 2026-11-08 it did not look at; where the ARMADA driver's datapath did not come up, and so no
+heartbeat node, that said for what it is and not counted: releases up to 0.2.0-alpha.5 call it a driver
+from before the heartbeat (#1303, #1432). And the coprocessor family the machine does not have, said for
 information and not counted as worth a look, which until 2026-12-07 it was on every appliance - but
 still worth a look where neither family's endpoint is on the bus. And plain FreeBSD, with no OPNsense:
 the boot hooks only OPNsense's boot runs are said not to apply and count for nothing in the chain, and a
@@ -80,10 +82,15 @@ STUBS = {
                # endpoint answering, the interface table confirmed
                '[ "$1" = -N ] && [ "$2" = dev.npuep.0.giu.rx_port ] && { i=0; while [ "${i}" -lt "${FAKE_NPUP:-0}" ]; '
                'do echo "dev.npuep.0.giu.rx_port.${i}"; i=$((i + 1)); done; exit 0; }; '
-               '[ "$1" = -n ] && [ "${FAKE_NPUP:-0}" -gt 0 ] && case "$2" in '
+               '[ "$1" = -n ] && { [ "${FAKE_NPUP:-0}" -gt 0 ] || [ "${FAKE_ATTACHED}" = 1 ]; } && case "$2" in '
                'dev.npuep.0.%desc) echo "the NPU endpoint"; exit 0 ;; '
-               'dev.npuep.0.doorbells) printf \'%s\\n\' doorbells "0 1 2 3" "00000000 00000001"; exit 0 ;; '
-               'dev.npuep.0.iftable) echo confirmed; exit 0 ;; esac; '
+               'dev.npuep.0.doorbells) printf \'%s\\n\' doorbells "0 1 2 3" "00000000 00000001"; exit 0 ;; esac; '
+               '[ "$1" = -n ] && [ "${FAKE_NPUP:-0}" -gt 0 ] && [ "$2" = dev.npuep.0.iftable ] && '
+               '{ echo confirmed; exit 0; }; '
+               # the GIU's own node, there only with its datapath, which brings the front ports; FAKE_ATTACHED=1
+               # alone is the endpoint attached with no datapath
+               '[ "$1" = -N ] && [ "$2" = dev.npuep.0.giu ] && [ "${FAKE_NPUP:-0}" -gt 0 ] && '
+               '{ echo dev.npuep.0.giu.ready_ms; exit 0; }; '
                # the heartbeat and the gone flag, either driver's, as the case sets them; unset is a node
                # the driver does not have
                '[ "$1" = -n ] || exit 1; v=""; case "$2" in dev.octep.0.*|dev.npuep.0.*) case "${2#dev.*.0.}" in '
@@ -315,6 +322,24 @@ with tempfile.TemporaryDirectory() as tmp:
           in out, True)
     rc, out = run(tmp, FAKE_ARMADA='1', **dict(HB, FAKE_HB_STATE='alive'))
     check('the ARMADA family answering: said', "ok    the coprocessor's fast path answers its heartbeat" in out, True)
+
+    # npuep adds its heartbeat's nodes with the GIU's datapath, so where the datapath did not come up there are
+    # none, whatever the driver's age. The output pasted in #1303 and #1432, XGS 136s whose front ports never
+    # came up, called it "a driver from before the heartbeat". Said for what it is, and not counted: the front
+    # ports' failure is the one to look at.
+    NO_DATAPATH = ('  info  no dev.npuep.0.heartbeat.state: npuep adds it with its datapath, which is not up '
+                   '(no dev.npuep.0.giu) - the front ports below say why\n')
+    rc, out = run(tmp, FAKE_ARMADA='1', FAKE_ATTACHED='1')
+    check('the ARMADA family, its datapath not up: no heartbeat node, said why, not called an older driver',
+          (NO_DATAPATH in out, 'a driver from before the heartbeat' in out, 'ok    the endpoint attached' in out),
+          (True, False, True))
+    check('... not counted as worth a look, and the front ports fail the chain',
+          ([line for line in out.splitlines() if line.startswith('  note  ') and 'heartbeat' in line], summary(out),
+           'FAIL  no npup interfaces at all' in out, PORTS_FAIL in out, rc), ([], counted(out), True, True, 1))
+    rc, out = run(tmp, FAKE_ARMADA='1', FAKE_NPUP='14')
+    check('the ARMADA family, its datapath up and no heartbeat node: an older driver, worth a look, as before',
+          ('note  no dev.npuep.0.heartbeat.state - a driver from before the heartbeat' in out, NO_DATAPATH in out),
+          (True, False))
 
     # After an update the kernel follower built octep.ko for the kernel now in /boot: nothing is broken,
     # the reboot loads it (until 2026-11-06 this said there were no working front ports).
