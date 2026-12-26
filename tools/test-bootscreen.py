@@ -25,6 +25,7 @@ longer follow fails here.
 import base64
 import importlib.util
 import inspect
+import io
 import json
 import os
 import shutil
@@ -32,6 +33,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'xgs', 'bootscreen.py')
@@ -221,6 +223,20 @@ class Settings(unittest.TestCase):
                            text=True, env=dict(os.environ))
         self.assertIn('usage', r.stdout + r.stderr)
         self.assertNotIn('send', bs.main.__code__.co_consts)
+
+
+class Narrow(unittest.TestCase):
+    def test_live_rows_cut_at_the_edge(self):
+        # a live row wider than the terminal must not wrap onto a second row: the cursor is taken up one
+        # row per live row, so a wrapped row would leave the stage's row behind on every redraw
+        screen = bs.Screen(False)
+        buf = io.StringIO()
+        with mock.patch('sys.stdout', buf):
+            screen.show(['  3/8  System  ' + '#' * 60, '  > ' + 'x' * 70])
+            screen.show(['  3/8  System  ' + '#' * 61, '  > y'])
+        out = buf.getvalue()
+        self.assertIn('\033[?7l', out, 'live rows are drawn with autowrap off')
+        self.assertIn('\033[?7h', out, 'autowrap is on again after the live rows')
 
 
 class Panel(unittest.TestCase):
