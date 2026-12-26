@@ -19,12 +19,33 @@ GitHub - so a string added here needs its Arabic there first.
 
     catalogue() -> {msgid: msgstr}, the entries without a context
 """
+import http.client
 import os
 import re
+import time
+import urllib.error
 import urllib.request
 
 ARABIC_PO = os.environ.get('ARABIC_PO', '')
 ARABIC_URL = 'https://raw.githubusercontent.com/AbdelmonemAwad/opnsense-arabic/main/ar_SA.po'
+PASSING = (429, 500, 502, 503, 504)      # what a server busy for a moment answers
+WAITS = (5, 20, 60)                      # seconds before the second, the third and the fourth try
+
+
+def fetched(url):
+    """The text at url. A failure that passes - one of PASSING, a timeout, a connection that breaks, an answer
+    cut short - is tried again after each of WAITS: a busy server is not a string without its Arabic. Any other
+    HTTP status fails at once."""
+    for wait in (0,) + WAITS:
+        time.sleep(wait)
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                return response.read().decode('utf-8')
+        except (OSError, http.client.HTTPException) as exc:
+            if isinstance(exc, urllib.error.HTTPError) and exc.code not in PASSING:
+                raise
+            last = exc
+    raise OSError('%s: %s (tried %d times)' % (url, last, len(WAITS) + 1))
 
 
 def unquote(s):
@@ -36,8 +57,7 @@ def catalogue():
         with open(ARABIC_PO, encoding='utf-8') as handle:
             text = handle.read()
     else:
-        with urllib.request.urlopen(ARABIC_URL, timeout=60) as response:
-            text = response.read().decode('utf-8')
+        text = fetched(ARABIC_URL)
     entries, cur, key = {}, {}, None
 
     def flush():

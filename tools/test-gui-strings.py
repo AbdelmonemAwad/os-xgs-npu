@@ -13,17 +13,26 @@
 """tools/check-gui-strings.py on a made-up repository: a page with two strings, and a catalogue with
 the Arabic of one of them. Without ARABIC_LATER the other fails the check, as on a pull request from a
 branch of this repository; with ARABIC_LATER=1 - a contributor's pull request, or main - it is a
-warning GitHub shows and a line of the job's summary, and the check passes.
+warning GitHub shows and a line of the job's summary, and the check passes. And the catalogue read from
+the network, where the server is busy or the connection breaks: tools/arabic_catalogue.py asks again.
 
     python3 tools/test-gui-strings.py
 """
+import http.client
+import io
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import arabic_catalogue                                                  # noqa: E402
+
 CHECK = os.path.join(HERE, 'check-gui-strings.py')
 PAGE = "<h1>{{ lang._('Board') }}</h1>\n<p>{{ lang._('A string nobody has translated yet') }}</p>\n"
 CATALOGUE = ('msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n\n'
@@ -93,6 +102,48 @@ class ArabicLater(unittest.TestCase):
                     'msgstr[0] "none"\nmsgstr[1] "one"\n')
         done = self.check(False)
         self.assertEqual(done.returncode, 0, done.stdout)
+
+
+class FromTheNetwork(unittest.TestCase):
+
+    @staticmethod
+    def status(code):
+        return urllib.error.HTTPError(arabic_catalogue.ARABIC_URL, code, 'Backend.max_conn reached', {}, io.BytesIO())
+
+    def ask(self, *answers):
+        """catalogue() with these answers in turn, an exception being raised: what it gives or raises, and its waits."""
+        waits = []
+        with mock.patch.object(arabic_catalogue, 'ARABIC_PO', ''), \
+                mock.patch.object(arabic_catalogue.time, 'sleep', waits.append), \
+                mock.patch.object(arabic_catalogue.urllib.request, 'urlopen', side_effect=answers) as urlopen:
+            try:
+                got = arabic_catalogue.catalogue()
+            except OSError as exc:
+                got = exc
+        self.assertEqual(urlopen.call_count, len(answers))
+        return got, waits
+
+    def test_a_failure_that_passes_is_tried_again(self):
+        failures = [self.status(code) for code in (429, 500, 502, 503, 504)] + [
+            urllib.error.URLError(TimeoutError('timed out')), TimeoutError('timed out'), ConnectionResetError(),
+            http.client.RemoteDisconnected('no answer'), http.client.IncompleteRead(b'msgid')]
+        for failure in failures:
+            with self.subTest(failure=failure):
+                got, waits = self.ask(failure, failure, io.BytesIO(CATALOGUE.encode()))
+                self.assertEqual(got['Board'], 'Board, translated')
+                self.assertEqual(waits, [0, 5, 20])
+
+    def test_one_that_goes_on_is_an_error(self):
+        got, waits = self.ask(*[self.status(503)] * 4)
+        self.assertIsInstance(got, OSError)
+        self.assertIn('HTTP Error 503: Backend.max_conn reached (tried 4 times)', str(got))
+        self.assertEqual(waits, [0, 5, 20, 60])
+        got, _ = self.ask(*[http.client.IncompleteRead(b'msgid')] * 4)
+        self.assertIsInstance(got, OSError)      # which check-gui-strings.py says in one line
+
+    def test_a_file_that_is_not_there_is_an_error_at_once(self):
+        got, waits = self.ask(self.status(404))
+        self.assertEqual((got.code, waits), (404, [0]))
 
 
 if __name__ == '__main__':
