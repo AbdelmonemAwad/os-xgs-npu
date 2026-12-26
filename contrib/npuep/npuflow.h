@@ -188,10 +188,27 @@ struct npuep_flow_cand {
 	/*
 	 * Kept with the host by flow.netmap_gate when it was to be made (npuflow_netmap_gate): the front
 	 * port found in netmap mode, its index plus one and 0 for none, and the VLAN on it, 0 for the
-	 * port itself. The sweep asks again whether they still are, and clears it once they are not.
+	 * port itself; nm_in is 0. Or because the inspector cannot carry it (npuflow_ips_gate), a frame
+	 * longer than oxips0's MTU having come: the two ports it passes between, in by nm_in and out by
+	 * nm_port, each plus one and with its VLAN - or NPUFLOW_NM_OVER plus one in both, where the
+	 * ports do not matter - or NPUFLOW_NM_UNREAD, for want of anything that reads oxips0. The same
+	 * for both directions' candidates. The sweep asks again whether that is still so, and clears it
+	 * once it is not.
 	 */
 	uint8_t			 nm_port;
+	uint8_t			 nm_in;
 	uint16_t		 nm_vlan;
+	uint16_t		 nm_in_vlan;
+#define	NPUFLOW_NM_OVER		254		/* in place of a port's index */
+#define	NPUFLOW_NM_UNREAD	253		/* the same */
+	/*
+	 * Frames of it longer than oxips0 takes came. _ANY: one that may be fragmented, which leaves by
+	 * a port of any MTU - or one the inspector was given and lost. _WHOLE: one that may not be, which
+	 * leaves only by a port that takes it whole.
+	 */
+	uint8_t			 over;
+#define	NPUFLOW_OVER_ANY	1
+#define	NPUFLOW_OVER_WHOLE	2
 	/*
 	 * Asked for between sweeps (flow.fast_make, issue #885): its slot is in the fast task's queue
 	 * and not yet taken by a run (npuflow_fast_ask, npuflow_fast_make); and the frames in a row the
@@ -264,7 +281,7 @@ int	npuep_ports_one_bridge(int a, int b);
 int	npuep_nhop_bridged(int out_port, const uint8_t *mac, struct npuep_nhop *out);
 void	npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 	    const struct npuep_pf_tuple *t, int closing, const struct npuep_tcp_seg *seg,
-	    const uint8_t *mac, uint16_t vlan);
+	    const uint8_t *mac, uint16_t vlan, int over);
 int	npuflow_tcp_closing(const uint8_t *ip, uint32_t len, int v6);
 struct mbuf;
 int	npuflow_closing_hold(struct mbuf *m, const struct npuep_pf_tuple *t);
@@ -275,5 +292,6 @@ void	npuflow_detach(void);
 uint64_t npuflow_ipsec_sa_gone(uint32_t handle, uint8_t rev);
 void	npuflow_ips_passed(uint32_t ci, uint32_t len);
 void	npuflow_ips_unwatched(uint32_t ci);
+void	npuflow_ips_over(uint32_t ci);
 
 #endif /* _NPUFLOW_H_ */

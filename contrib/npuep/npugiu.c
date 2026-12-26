@@ -2542,7 +2542,9 @@ npugiu_rx_queue(struct npugiu_softc *sc, int q, int budget, struct mbuf **head,
 						ct = t;
 					npuflow_cand_push(npugiu_port_of_tag(sc, port), port,
 					    ident & 0x01ffffffu, (ident >> 25) & 0x3fu, &t, closing,
-					    &seg, src + NPUGIU_HDR_LEN, vid);
+					    &seg, src + NPUGIU_HDR_LEN, vid,
+					    npuips_frame_over(src + NPUGIU_HDR_LEN + l2,
+					    (uint32_t)len));
 				}
 			}
 		}
@@ -5396,11 +5398,12 @@ static void npugiu_goodbye_sc(struct npugiu_softc *);
 /*
  * Hand one frame back to the fast path on the inspector's function's transmit queue (discovery 4):
  * the sixty-six bytes `hdr` - the tag and usfp_dp_md the frame's connection arrived with - then the
- * frame, out of the mbuf `m` when there is one and out of `f` when not. The fast path applies the
- * forwarding block and sends it on. Returns 0, or an errno when there is no function or no room.
+ * frame, out of the mbuf `m` when there is one, the VLAN tag at `vlan` put back into it unless that is
+ * NULL, and out of `f` when not. The fast path applies the forwarding block and sends it on. Returns 0,
+ * or an errno when there is no function or no room.
  */
 int
-npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *f, int flen)
+npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan, const uint8_t *f, int flen)
 {
 	struct npugiu_softc *sc = npugiu_vf_sc;
 	struct npugiu_ring *r;
@@ -5410,7 +5413,9 @@ npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *f, int flen)
 
 	if (sc == NULL || !sc->datapath)
 		return (ENXIO);
-	if (flen <= 0 || total > sc->buf_size)
+	if (m != NULL && vlan != NULL)
+		total += ETHER_VLAN_ENCAP_LEN;
+	if (flen < ETHER_HDR_LEN || total > sc->buf_size)
 		return (EMSGSIZE);
 	r = &sc->tx[0];
 	mtx_lock(&sc->txmtx[0]);
@@ -5421,10 +5426,17 @@ npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *f, int flen)
 	else {
 		b = sc->txbuf[push].vaddr;
 		memcpy(b, hdr, NPUGIU_HDR_LEN);
-		if (m != NULL)
-			m_copydata(m, 0, flen, (caddr_t)(b + NPUGIU_HDR_LEN));
-		else
-			memcpy(b + NPUGIU_HDR_LEN, f, flen);
+		b += NPUGIU_HDR_LEN;
+		if (m == NULL)
+			memcpy(b, f, flen);
+		else if (vlan == NULL)
+			m_copydata(m, 0, flen, (caddr_t)b);
+		else {
+			m_copydata(m, 0, 2 * ETHER_ADDR_LEN, (caddr_t)b);
+			memcpy(b + 2 * ETHER_ADDR_LEN, vlan, ETHER_VLAN_ENCAP_LEN);
+			m_copydata(m, 2 * ETHER_ADDR_LEN, flen - 2 * ETHER_ADDR_LEN,
+			    (caddr_t)(b + 2 * ETHER_ADDR_LEN + ETHER_VLAN_ENCAP_LEN));
+		}
 		d = desc_at(r, push);
 		memset(d, 0, AGNIC_TXD_SIZE);
 		le32enc(d + AGNIC_TXD_FLAGS, AGNIC_TXD_F_MD_MODE | AGNIC_TXD_F_GEN_L4_CSUM_NOT |

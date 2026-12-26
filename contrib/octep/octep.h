@@ -1103,7 +1103,9 @@ enum octep_sdp_hs {
  * What the driver remembers of each connection the inspector is seeing, so a frame the inspector
  * lets through can be handed back with the metadata its kind arrived with: the frame's own key - the
  * address family, the protocol, both addresses and both ports, which also tells the two directions
- * apart - and the 66 bytes, tag and usfp_dp_md, that went in front of it. A frame passes through
+ * apart - and the 66 bytes, tag and usfp_dp_md, that went in front of it, and its VLAN tag where it
+ * arrived with one: the inspector is given the frame without it, so that both directions of a
+ * connection look alike to it, and the frame goes back as it came. A frame passes through
  * Suricata as a copy in netmap's buffers, so nothing tied to the mbuf comes back with it.
  * Direct-mapped: a connection that collides with another loses its entry until its next frame
  * arrives, and a frame handed back without one is dropped and counted.
@@ -1121,6 +1123,7 @@ struct octep_ips_ent {
 	uint8_t		 klen;
 	uint8_t		 key[OCTEP_IPS_KEY_MAX];
 	uint8_t		 hdr[2 + 64];		/* OCTEP_TOTAL_TAG_LEN */
+	uint8_t		 vlan[4];		/* its frames' VLAN tag, type and all; zeros: none */
 };
 #define	  OCTEP_RX_MD_VALID_OFF	(OCTEP_RX_META_OFF + 4)
 #define	  OCTEP_RX_MD_FLOW_OFF	(OCTEP_RX_META_OFF + 8)
@@ -1856,9 +1859,31 @@ struct octep_flow_cand {
 	uint8_t			 due;
 	uint32_t		 run;
 	int			 when;		/* ticks at the last write: the oldest makes room */
-	uint8_t			 nm_dif;	/* kept by dp.netmap_gate: the port's dp_if + 1, 0 none */
-	uint16_t		 nm_vlan;	/* and its VLAN, 0 the port itself: octep_netmap_gate */
+	/*
+	 * Kept with the host. By dp.netmap_gate (octep_netmap_gate): nm_dif, the dp_if index plus one
+	 * of the port found in netmap mode, 0 for none, and nm_vlan, its VLAN, 0 the port itself; nm_in
+	 * is 0. Because the inspector cannot carry it (octep_ips_gate), a frame longer than oxips0 takes
+	 * having come: the two ports it passes between, in by nm_in and out by nm_dif, each plus one and
+	 * with its VLAN - or OCTEP_NM_OVER plus one in both, where the ports do not matter - or
+	 * OCTEP_NM_UNREAD, for want of anything that reads oxips0. Both directions' candidates are marked
+	 * with the same.
+	 */
+	uint8_t			 nm_dif;
+	uint8_t			 nm_in;
+	uint16_t		 nm_vlan;
+	uint16_t		 nm_in_vlan;
+	uint8_t			 over;		/* frames of it longer than oxips0 takes came: OCTEP_OVER_ */
 };
+/*
+ * Such a frame that may be fragmented, which leaves by a port of any MTU - or one the inspector was given
+ * and lost; and one that may not be, which leaves only by a port that takes it whole.
+ */
+#define	OCTEP_OVER_ANY		1
+#define	OCTEP_OVER_WHOLE	2
+#define	OCTEP_NM_OVER		254		/* in place of a dp_if index */
+#define	OCTEP_NM_UNREAD		253		/* the same */
+/* The longest frame oxips0 is given: what one receive buffer holds (octep_dp_ips_rx). */
+#define	OCTEP_IPS_FRAME_MAX	(OCTEP_DP_BUF_SIZE - OCTEP_RX_PREFIX_LEN)
 
 /*
  * A slot: the tuples whose hash chose it, as many as there are places, and the one word every
@@ -2153,12 +2178,14 @@ struct octep_conn {
 	 * them was in netmap mode, which the gate lets be. nm_hold: its cut after the inspector's depth
 	 * refused by dp.netmap_gate_cut 0, so it stays inspected, and no frame asks for the cut again
 	 * until the sweep finds the reason gone. ips_was: set to forward after it was inspected.
+	 * ips_over: a frame of it was longer than oxips0 takes, so it is given back (octep_ips_over).
 	 */
 	uint8_t			 nm_dif[4];
 	uint16_t		 nm_vlan[4];
 	uint8_t			 nm_hand;
 	uint8_t			 nm_hold;
 	uint8_t			 ips_was;
+	uint8_t			 ips_over;
 	/* Its live user (dp.live_users), 0 for none: made with it, and revived with it while it lasts. */
 	uint16_t		 luid;
 	uint8_t			 lu_side;	/* 0 the client opened it, 1 it was opened to the client */
@@ -2559,7 +2586,7 @@ void	octep_ipsec_flow_count(struct octep_softc *sc, const struct octep_conn *c,
 int	octep_dp_tuple_from_ip(const uint8_t *ip, uint32_t len, struct octep_pf_tuple *t);
 void	octep_flow_cand_put(struct octep_softc *sc, const struct octep_pf_tuple *t, uint32_t slot,
 	    uint32_t rev, int in_dif, uint16_t tag, uint16_t sa, uint16_t sa_rev, uint8_t closing,
-	    const struct octep_tcp_seg *seg, const uint8_t *mac, uint16_t vlan);
+	    const struct octep_tcp_seg *seg, const uint8_t *mac, uint16_t vlan, int over);
 uint8_t	octep_dp_tcp_closing(const uint8_t *ip, uint32_t len);
 void	octep_dp_tcp_seg(const uint8_t *ip, uint32_t len, struct octep_tcp_seg *s);
 void	octep_dp_flows_sa_gone(struct octep_softc *sc, uint32_t handle, uint32_t rev,
@@ -4515,6 +4542,10 @@ struct octep_softc {
 	uint64_t		 dp_ips_rx;
 	uint64_t		 dp_ips_back;
 	uint64_t		 dp_ips_dropped;
+	uint64_t		 dp_ips_long;		/* of those, longer than oxips0 takes */
+	uint64_t		 dp_ips_kept;		/* connections kept with the host for that, each once */
+	uint64_t		 dp_ips_given;		/* and given back for it after they were made */
+	uint64_t		 dp_ips_unread;		/* and kept while nothing reads oxips0, each once */
 	if_t			 dp_ips_ifp;		/* oxips0, where the inspector reads them */
 	struct octep_ips_ent	*dp_ips_tab;
 	struct mtx		 dp_ips_tab_mtx;

@@ -119,6 +119,24 @@ after its first data, so what Suricata sees depends on how it runs:
   appliances: a new TCP stream inspected, then forwarded in hardware at 3.82 to 3.85 Gbit/s on the
   XGS 3300 and 930 to 940 Mbit/s on the XGS 136, and a stream its rule blocked kept dropped
   ([the measurement](../measurements/inspect-2026-10-23.md)).
+  *Added 2026-12-26:* Suricata takes no frame longer than 1,500 bytes this way. So a connection on which
+  a longer one comes stays with the host while the Intrusion Detection runs, at the host's speed, and is
+  inspected only where the Intrusion Detection listens on one of its own ports. That takes two ports
+  whose MTU is above 1,500, or a longer UDP datagram toward any port; every other connection is inspected
+  and then carried in hardware, between two such ports too. When the first longer frame comes after the
+  connection went to the hardware, that frame is lost and the connection goes back to the host at once:
+  TCP sends it again, a pause of about a quarter of a second, once. **Up to v0.2.0-alpha.5 these
+  connections stopped instead, and so did every one from a VLAN**
+  ([#1468](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1468),
+  [#1469](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1469)): there, with the Intrusion
+  Detection in IPS mode, turn "Inspect, then hardware" off, or keep VLANs and longer frames off the
+  front ports ([measured](../measurements/inspect-2026-10-23.md#longer-frames-and-vlans)).
+  While Suricata is not reading - at a boot until it has started, and at a restart of it - and "Drop
+  when the inspection stops" is on, the connections being inspected wait for it, and those that begin
+  meanwhile are carried by the host, uninspected as OPNsense's own are then, until it reads again. Up
+  to v0.2.0-alpha.5 those ran in hardware uninspected for as long as they lasted
+  ([#1470](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1470),
+  [measured](../measurements/inspect-2026-10-23.md#while-nothing-reads-oxips0)).
 - **In IDS mode**, which only listens, **or in IPS mode with that setting off**: Suricata sees only
   how a connection starts. Nothing after the hand-over reaches it, and an alert that would come
   later does not come. ~~No page says so yet.~~ Since 2026-10-24 XGS: Overview and XGS: Settings say

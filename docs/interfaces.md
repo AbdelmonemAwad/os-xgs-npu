@@ -273,7 +273,7 @@ the page their value comes from.
 
 ### `dev.octep.0`, the OCTEON TX driver
 
-591 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
+595 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
 
 | `dev.octep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -412,7 +412,10 @@ the page their value comes from.
 | `dp.ips_cut` | u64 | read | of those, set to forward once inspected |
 | `dp.ips_depth` | u64 | read-write | bytes of a connection the inspector lets through before it is set to forward; 0 inspects it for good |
 | `dp.ips_dropped` | u64 | read | of those, dropped here |
-| `dp.ips_loop` | uint | read-write | 1 hands every frame the fast path sends the inspector straight back, as an inspector that passes everything; 0 drops them (discovery 4, with the inspector's function) |
+| `dp.ips_given` | u64 | read | inspected connections given back to the host for the same reason after they were made, that frame lost |
+| `dp.ips_kept` | u64 | read | connections kept with the host while new ones are made inspected, because a frame longer than oxips0 takes came on them. Each once, when it was to be made, and not again while that stays so |
+| `dp.ips_long` | u64 | read | frames longer than oxips0 takes, which is one receive buffer, dropped |
+| `dp.ips_loop` | uint | read-write | while nothing reads oxips0: 1 hands every frame the fast path sends the inspector straight back and makes new connections to forward, as without an inspector; 0 drops them, and keeps new connections with the host while dp.ips_new is 1 (discovery 4, with the inspector's function) |
 | `dp.ips_made` | u64 | read | connections made inspected |
 | `dp.ips_new` | uint | read-write | 1 makes new connections inspected - every frame to whatever reads oxips0 until it has let ips_depth bytes through - while something reads it; 0 makes them forward |
 | `dp.ips_nomd` | u64 | read | frames let through with no metadata kept for their connection, dropped |
@@ -420,6 +423,7 @@ the page their value comes from.
 | `dp.ips_pkind` | uint | read-write | the PKIND a frame handed back from the inspector is posted with |
 | `dp.ips_rx` | u64 | read | frames the fast path sent the inspector |
 | `dp.ips_unkeyed` | u64 | read | frames that were not IP, so had no key, dropped |
+| `dp.ips_unread` | u64 | read | connections kept with the host because they are to be inspected, nothing reads oxips0 and dp.ips_loop is 0: each once, and made once something reads it |
 | `dp.ips_up` | u64 | read | of those, given to oxips0 for an inspector reading it |
 | `dp.istat_clear` | uint | read-write | 1: each pass clears its ring's bit of R_OUT_INT_STATUS before it reads the count, which this driver has always done. 0: the bit is left alone, as the vendor's host leaves it |
 | `dp.istat_others` | u64 | read | passes that found other rings' bits in R_OUT_INT_STATUS, which holds a bit for every ring, and left them: every pass used to clear them all (#361) |
@@ -871,7 +875,7 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-360 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+364 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -938,8 +942,11 @@ the page their value comes from.
 | `flow.hw_to_pf` | int | read-write | 1 (the default): every sweep, add what the coprocessor counted for each connection to its pf states and the rule that passed it, as its packets would have; 0 off |
 | `flow.ips_cut` | u64 | read | of those, set to forward once inspected |
 | `flow.ips_depth` | u64 | read-write | bytes of a connection the inspector lets through before it is set to forward; 0 inspects it for good |
+| `flow.ips_given` | u64 | read | inspected connections given back to the host for the same reason after they were made, that frame lost |
+| `flow.ips_kept` | u64 | read | connections kept with the host while new ones are made inspected, because a frame longer than oxips0 takes came on them. Each once, when it was to be made, and not again while that stays so |
 | `flow.ips_made` | u64 | read | connections made inspected |
 | `flow.ips_new` | uint | read-write | 1 makes new plain connections inspected - every frame to whatever reads oxips0 until it has let ips_depth bytes through, then forwarded in hardware - while something reads it and mflow_action is 2; 0 makes them forward |
+| `flow.ips_unread` | u64 | read | connections kept with the host because they are to be inspected, nothing reads oxips0 and ips.loop is 0: each once, and made once something reads it |
 | `flow.ipsec_flows` | int | read-write | tunnel connections in hardware: 0 (the default) leaves every connection an IPsec policy covers with the host; 1 puts a tunnel connection's encrypting direction in the flow table with its association, the fast path encrypting it on the engine, while the direction that arrives decrypted stays with the host and its inbound policy check |
 | `flow.ipsec_gone` | u64 | read | tunnel connections taken out because their association was removed - a rekey, or the tunnel going |
 | `flow.ipsec_made` | u64 | read | tunnel connections made, their encrypting direction in hardware |
@@ -1130,7 +1137,8 @@ the page their value comes from.
 | `ips` | node |  | the inspector's function and oxips0 (discovery 4) |
 | `ips.back` | u64 | read | frames handed back to the fast path, let through or with nothing reading |
 | `ips.dropped` | u64 | read | frames dropped here |
-| `ips.loop` | int | read-write | while nothing reads oxips0: 1 hands every frame straight back and sets its connection to forward, 0 drops them |
+| `ips.long` | u64 | read | frames longer than oxips0's MTU, dropped |
+| `ips.loop` | int | read-write | while nothing reads oxips0: 1 hands every frame straight back, sets its connection to forward and makes new ones so, as without an inspector; 0 drops them, and keeps new connections with the host while flow.ips_new is 1 |
 | `ips.nomd` | u64 | read | frames let through with no metadata kept for their connection, dropped |
 | `ips.passed` | u64 | read | frames the inspector let through oxips0, handed back |
 | `ips.rx` | u64 | read | frames the fast path sent the inspector |

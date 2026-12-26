@@ -936,9 +936,16 @@ static void	octep_dp_txq_down(struct octep_softc *sc, struct octep_dp_txq *q);
 static void	octep_ips_if_create(struct octep_softc *sc);
 static void	octep_ips_if_destroy(struct octep_softc *sc);
 static void	octep_ips_mark(struct octep_softc *sc, struct octep_conn *c);
+static int	octep_ips_read(struct octep_softc *sc);
 static int	octep_ips_first(struct octep_softc *sc);
+static int	octep_ips_unread(struct octep_softc *sc);
+static int	octep_ips_due(struct octep_softc *sc, const struct octep_conn *c);
 static void	octep_ips_done_req(struct octep_softc *sc, uint32_t idx);
 struct octep_nm_seen;
+static int	octep_conn_long(struct octep_softc *sc, const struct octep_conn *c);
+static int	octep_cand_over(struct octep_softc *sc, const struct octep_pf_tuple *t);
+static int	octep_cand_keep(struct octep_softc *sc, const struct octep_pf_tuple *t, int in,
+		    uint16_t in_vlan, int dif, uint16_t vlan);
 static int	octep_netmap_out(struct octep_softc *sc, const struct octep_conn *c,
 		    struct octep_nm_seen *seen);
 static void	octep_netmap_sweep(struct octep_softc *sc);
@@ -3944,6 +3951,7 @@ octep_conn_alloc(struct octep_softc *sc, const struct octep_pf_state *st,
 		c->nm_hand = 0;
 		c->nm_hold = 0;
 		c->ips_was = 0;
+		c->ips_over = 0;
 		c->tuple[0] = tup[0];
 		c->tuple[1] = tup[1];
 		c->nat.snat = st->nat_snat;
@@ -4252,7 +4260,7 @@ octep_tcp_segs(struct octep_softc *sc, const struct octep_pf_tuple *tup, const u
 void
 octep_flow_cand_put(struct octep_softc *sc, const struct octep_pf_tuple *t, uint32_t slot,
     uint32_t rev, int in_dif, uint16_t tag, uint16_t sa, uint16_t sa_rev, uint8_t closing,
-    const struct octep_tcp_seg *seg, const uint8_t *mac, uint16_t vlan)
+    const struct octep_tcp_seg *seg, const uint8_t *mac, uint16_t vlan, int over)
 {
 	struct octep_flow_cand_slot *cs;
 	struct octep_flow_cand *e, *o;
@@ -4348,8 +4356,10 @@ octep_flow_cand_put(struct octep_softc *sc, const struct octep_pf_tuple *t, uint
 	ask = 0;
 	if (!same) {
 		e->due = 0;
-		e->nm_dif = 0;		/* dp.netmap_gate's mark was the place's last tuple's */
+		e->nm_dif = 0;		/* the gates' marks were the place's last tuple's */
+		e->over = 0;
 	}
+	e->over |= (uint8_t)over;
 	need = 1u << (sc->dp_fast_make_log2 < 16 ? sc->dp_fast_make_log2 : 16);
 	if (sc->dp_fast_make != 0 && closing == 0 && run >= need && (run & (run - 1)) == 0 &&
 	    (t->proto == IPPROTO_TCP || t->proto == IPPROTO_UDP) &&
@@ -4477,14 +4487,14 @@ octep_dp_tcp_seg(const uint8_t *ip, uint32_t len, struct octep_tcp_seg *s)
 static void
 octep_flow_cand_push(struct octep_softc *sc, const struct octep_pf_tuple *t, uint32_t slot,
     uint32_t rev, uint16_t tag, uint8_t closing, const struct octep_tcp_seg *seg,
-    const uint8_t *mac, uint16_t vlan)
+    const uint8_t *mac, uint16_t vlan, int over)
 {
 	struct octep_dp_if *dif;
 
 	/* Outside the candidate's lock: a walk of up to twelve interfaces is the whole cost. */
 	dif = octep_dp_if_by_tag(sc, tag);
 	octep_flow_cand_put(sc, t, slot, rev, (dif != NULL) ? (int)(dif - sc->dp_if) : -1, tag,
-	    0, 0, closing, seg, mac, vlan);
+	    0, 0, closing, seg, mac, vlan, over);
 }
 
 /*
@@ -5378,7 +5388,7 @@ octep_conn_probe(struct octep_softc *sc, struct octep_conn *c)
 	struct octep_pf_tuple held[2];
 	uint8_t seq[OCTEP_TCP_SEQ_LEN];
 	uint32_t state = 0, rev = 0, retrans = 0;
-	int err, rerr, hold = 0, nmo;
+	int d, err, rerr, hold = 0, nmo;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 	err = octep_rpc_conn_read(sc, c->idx, &state, &rev, &retrans);
@@ -5399,6 +5409,22 @@ octep_conn_probe(struct octep_softc *sc, struct octep_conn *c)
 	    octep_netmap_out(sc, c, NULL));
 	if (nmo)
 		sc->dp_netmap_given++;
+	/*
+	 * Nor one that would be inspected now, where nothing reads oxips0 (octep_ips_unread) or where a
+	 * longer frame than that takes came on it (octep_conn_long, dp.ips_given). The first is counted by
+	 * the gate, which its next frame asks.
+	 */
+	if (!nmo && err == 0 && state == OCTEP_CONN_RECLAIM_PENDING && rev == c->conn_rev &&
+	    octep_ips_wanted(sc, c)) {
+		if (octep_ips_unread(sc))
+			nmo = 1;
+		else if (octep_conn_long(sc, c)) {
+			sc->dp_ips_given++;
+			nmo = 1;
+			for (d = 0; c->ips_over && d < 2; d++)
+				(void)octep_cand_keep(sc, &c->tuple[d], OCTEP_NM_OVER, 0, OCTEP_NM_OVER, 0);
+		}
+	}
 	/* A connection whose live user is no longer listed is not revived: its client has gone. */
 	if (err == 0 && state == OCTEP_CONN_RECLAIM_PENDING && rev == c->conn_rev && !nmo &&
 	    sc->dp_revive != 0 && retrans >= OCTEP_CONN_MAX_RETRANS && !c->closing &&
@@ -6817,23 +6843,171 @@ octep_netmap_out(struct octep_softc *sc, const struct octep_conn *c, struct octe
 }
 
 /*
+ * WHAT THE INSPECTOR CANNOT CARRY (#1468). Every frame of a connection made inspected goes to whatever
+ * reads oxips0 until dp.ips_depth bytes of it are let through, and oxips0 takes no frame longer than
+ * one receive buffer (octep_dp_ips_rx); netmap's emulated adapter behind it holds one in 2,048 bytes.
+ * Measured on the XGS 3300 on 2026-12-26, a connection between two front ports at MTU 9000: its
+ * handshake and its small answers passed, its first full frame was dropped here, was sent again and
+ * dropped again, and the transfer stopped for good within 215 KB. So while new connections are made
+ * inspected, one that a longer frame came on stays with the host, with pf and with whatever inspects its
+ * ports there. It is not made to forward uninspected instead: "Inspect, then hardware" says that nothing
+ * runs in hardware which the inspector has not let through.
+ *
+ * The frames say it, and not the ports. Between two ports at MTU 9000 there are connections too whose
+ * every frame the inspector takes, and they are made and inspected as between any other two. A longer
+ * frame that comes to the host before its connection is made keeps it from being made (octep_ips_gate).
+ * One that comes to the inspector is lost, and its connection given back to the host at once, to stay
+ * there (octep_ips_over): what is sent again passes.
+ *
+ * But a longer frame need not pass, and that the ports do say. One that may not be fragmented - TCP's, as
+ * a rule - leaves only by a port that takes it whole: the port's own MTU, or that of the VLAN's interface
+ * on it which the frames belong to. Toward a port at 1500 the host answers that it is too long, what
+ * follows is shorter, and the connection is made, and inspected, as before. One that may be fragmented
+ * leaves by a port of any MTU, the host sending it on in fragments - and the fast path gave such a frame
+ * to the inspector's function all the same: 3,000 datagrams of 4,000 bytes toward a port at 1500, none of
+ * them came, measured the same day.
+ *
+ * AND WHILE NOTHING READS OXIPS0 (#1470), Suricata stopped, starting again or not started yet, a new
+ * connection cannot be made inspected. It was made to forward then, whatever dp.ips_loop said, and
+ * stayed uninspected for as long as it lasted. With dp.ips_loop 1, the driver's own, it still is. With 0
+ * - XGS: Settings, "Drop when the inspection stops" - it stays with the host the same way, and is made,
+ * inspected, once something reads oxips0.
+ */
+
+/* A front port's MTU, or that of the VLAN's interface on it; 0 for no such port. Takes no lock. */
+static int
+octep_ips_port_mtu(struct octep_softc *sc, int dif, uint16_t vlan)
+{
+	struct epoch_tracker et;
+	struct ifnet *vifp;
+	if_t ifp;
+	int mtu;
+
+	if (dif < 0 || dif >= OCTEP_DP_IF_MAX || (ifp = sc->dp_if[dif].ifp) == NULL)
+		return (0);
+	mtu = if_getmtu(ifp);
+	if (vlan != 0) {
+		NET_EPOCH_ENTER(et);
+		vifp = VLAN_DEVAT((struct ifnet *)ifp, vlan);
+		if (vifp != NULL)
+			mtu = if_getmtu((if_t)vifp);
+		NET_EPOCH_EXIT(et);
+	}
+	return (mtu);
+}
+
+/*
+ * Whether two ports, each with the VLAN the frames carry there, both take a frame longer than oxips0
+ * does. What that takes is its own MTU, and never more than one receive buffer holds of a tagged frame.
+ */
+static int
+octep_ips_long(struct octep_softc *sc, int in, uint16_t in_vlan, int out, uint16_t out_vlan)
+{
+	if_t ifp = sc->dp_ips_ifp;
+	int most;
+
+	most = OCTEP_IPS_FRAME_MAX - ETHER_HDR_LEN - ETHER_VLAN_ENCAP_LEN;
+	if (ifp != NULL)
+		most = imin(most, if_getmtu(ifp));
+	return (octep_ips_port_mtu(sc, in, in_vlan) > most &&
+	    octep_ips_port_mtu(sc, out, out_vlan) > most);
+}
+
+/*
+ * Whether the longer frames that came (over, octep_cand_over's answer) pass between two ports: one that
+ * may be fragmented always, one that may not only where both take it whole.
+ */
+static int
+octep_ips_passes(struct octep_softc *sc, int over, int in, uint16_t in_vlan, int out,
+    uint16_t out_vlan)
+{
+
+	return ((over & OCTEP_OVER_ANY) != 0 ||
+	    (over != 0 && octep_ips_long(sc, in, in_vlan, out, out_vlan)));
+}
+
+/*
+ * Whether a longer frame than oxips0 takes came on connection c: to the inspector (ips_over), or to the
+ * host since it was given back - one that passes between its ports, which are kept as a set (nm_dif),
+ * not in pairs: every one of them. Under sc->mtx.
+ */
+static int
+octep_conn_long(struct octep_softc *sc, const struct octep_conn *c)
+{
+	int k, over;
+
+	if (c->ips_over)
+		return (1);
+	over = octep_cand_over(sc, &c->tuple[0]) | octep_cand_over(sc, &c->tuple[1]);
+	if (over == 0)
+		return (0);
+	for (k = 0; k < 4; k++)
+		if (c->nm_dif[k] != 0 && !octep_ips_passes(sc, over, c->nm_dif[k] - 1, c->nm_vlan[k],
+		    c->nm_dif[k] - 1, c->nm_vlan[k]))
+			return (0);
+	return (1);
+}
+
+/*
+ * Whether inspected connection c is to be given back to the host: a longer frame came to the inspector on
+ * it, whether or not new ones are still made inspected. Not one dropped by its verdict, which stays
+ * dropped here; and not once nothing reads oxips0: what its frames meet then is dp.ips_loop's to say.
+ * Under sc->mtx.
+ */
+static int
+octep_ips_out(struct octep_softc *sc, const struct octep_conn *c)
+{
+
+	return (c->ips && !c->dropped && c->ips_over && octep_ips_read(sc));
+}
+
+/*
+ * Give connection c back to the host, for dp.netmap_gate or - longer - for a frame longer than oxips0
+ * takes that came to the inspector: its microflows switched off and the connection reclaimed, counted,
+ * and for a longer frame both its candidates marked, so that it stays there. Called with sc->mtx held,
+ * returns with it dropped. ETIMEDOUT where the far side stopped answering: the connection is marked
+ * doomed, and the audit finishes it.
+ */
+static int
+octep_gate_give(struct octep_softc *sc, struct octep_conn *c, int longer)
+{
+	struct octep_pf_tuple tup[2];
+	int d, err;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	tup[0] = c->tuple[0];
+	tup[1] = c->tuple[1];
+	err = octep_conn_takeout(sc, c, 1) == ETIMEDOUT ? ETIMEDOUT : 0;
+	if (err == 0 && longer)
+		sc->dp_ips_given++;
+	else if (err == 0)
+		sc->dp_netmap_given++;
+	mtx_unlock(&sc->mtx);
+	for (d = 0; longer && d < 2; d++)
+		(void)octep_cand_keep(sc, &tup[d], OCTEP_NM_OVER, 0, OCTEP_NM_OVER, 0);
+	octep_dp_handback_run(sc);
+	return (err);
+}
+
+/*
  * The sweep's half of dp.netmap_gate, once a poll (octep_flow_sweep): every connection
  * octep_netmap_out says is to go is taken out, its microflows switched off and the connection
  * reclaimed, and counted (dp.netmap_given); its next frames reach the host, and the gate meets
  * them as a new connection's. And a connection whose cut dp.netmap_gate_cut refused has it asked
  * for again once the reason has gone - its port out of netmap mode, the gate or the cut knob
- * changed. Nothing locked on entry; each connection under sc->mtx in turn.
+ * changed. The same for one a longer frame than oxips0 takes came on (octep_ips_out, dp.ips_given).
+ * Nothing locked on entry; each connection under sc->mtx in turn.
  */
 static void
 octep_netmap_sweep(struct octep_softc *sc)
 {
 	struct octep_nm_seen seen;
 	struct octep_conn *c;
-	int i, k, release, given;
+	int held, i, k, longer, release;
 
 	seen.n = 0;
 	for (k = (int)sc->dp_conn_nlive - 1; k >= 0; k--) {
-		release = given = 0;
+		release = 0;
 		mtx_lock(&sc->mtx);
 		if ((uint32_t)k >= sc->dp_conn_nlive) {
 			mtx_unlock(&sc->mtx);
@@ -6845,26 +7019,162 @@ octep_netmap_sweep(struct octep_softc *sc)
 			mtx_unlock(&sc->mtx);
 			continue;
 		}
-		if (c->nm_hold) {
-			if (!c->ips || !octep_netmap_cut_held(sc, c, &seen)) {
-				c->nm_hold = 0;
-				release = c->ips;
-			}
-		} else if (octep_netmap_out(sc, c, &seen)) {
-			if (octep_conn_takeout(sc, c, 1) == ETIMEDOUT) {
-				mtx_unlock(&sc->mtx);
-				octep_dp_handback_run(sc);
+		held = c->nm_hold;
+		if (held && (!c->ips || !octep_netmap_cut_held(sc, c, &seen))) {
+			c->nm_hold = 0;
+			release = c->ips;
+		}
+		longer = octep_ips_out(sc, c);
+		if (longer || (!held && octep_netmap_out(sc, c, &seen))) {
+			if (octep_gate_give(sc, c, longer) != 0)
 				return;		/* marked doomed: the audit finishes it */
-			}
-			sc->dp_netmap_given++;
-			given = 1;
+			continue;
 		}
 		mtx_unlock(&sc->mtx);
 		if (release)
 			octep_ips_done_req(sc, (uint32_t)i);
-		if (given)
-			octep_dp_handback_run(sc);
 	}
+}
+
+/*
+ * A tuple's candidate with its slot's word taken, the slot in *csp for the word to be dropped; NULL,
+ * with nothing taken, where the table has none or the word cannot be had.
+ */
+static struct octep_flow_cand *
+octep_cand_take(struct octep_softc *sc, const struct octep_pf_tuple *t,
+    struct octep_flow_cand_slot **csp)
+{
+	struct octep_flow_cand_slot *cs = &sc->dp_cand[octep_flow_cand_slot(t)];
+	int got, i, w;
+
+	for (got = 0, i = 0; i < OCTEP_CAND_TRIES && !got; i++) {
+		got = octep_flow_cand_word_try(cs);
+		if (!got)
+			cpu_spinwait();
+	}
+	if (!got)
+		return (NULL);
+	for (w = 0; w < OCTEP_FLOW_CAND_WAYS; w++)
+		if (cs->way[w].stamp != 0 && octep_tuple_same(&cs->way[w].tuple, t)) {
+			*csp = cs;
+			return (&cs->way[w]);
+		}
+	octep_flow_cand_word_drop(cs);
+	return (NULL);
+}
+
+/*
+ * Mark a tuple's candidate as kept with the host, by dp.netmap_gate (in -1) or by the inspector's gate:
+ * nm_in and nm_dif of struct octep_flow_cand, from dp_if indices. OCTEP_NM_OVER says for good that a longer
+ * frame came: the candidate's own word on it (over) says so too, for the gate to read. Returns whether
+ * the inspector's gate had marked it already.
+ */
+static int
+octep_cand_keep(struct octep_softc *sc, const struct octep_pf_tuple *t, int in, uint16_t in_vlan,
+    int dif, uint16_t vlan)
+{
+	struct octep_flow_cand_slot *cs;
+	struct octep_flow_cand *e;
+	int was;
+
+	if ((e = octep_cand_take(sc, t, &cs)) == NULL)
+		return (0);
+	was = (e->nm_dif != 0 && e->nm_in != 0);
+	e->nm_dif = (uint8_t)(dif + 1);
+	e->nm_vlan = vlan;
+	e->nm_in = (uint8_t)(in + 1);
+	e->nm_in_vlan = in_vlan;
+	if (in == OCTEP_NM_OVER)
+		e->over |= OCTEP_OVER_ANY;
+	octep_flow_cand_word_drop(cs);
+	return (was);
+}
+
+/* Which frames of a tuple longer than oxips0 takes have come: OCTEP_OVER_, 0 for none. */
+static int
+octep_cand_over(struct octep_softc *sc, const struct octep_pf_tuple *t)
+{
+	struct octep_flow_cand_slot *cs;
+	struct octep_flow_cand *e;
+	int over;
+
+	if ((e = octep_cand_take(sc, t, &cs)) == NULL)
+		return (0);
+	over = e->over;
+	octep_flow_cand_word_drop(cs);
+	return (over);
+}
+
+/*
+ * Whether what a candidate was kept with the host for still holds, its mark in dp_if indices: the port
+ * dif, or its VLAN, in netmap mode while dp.netmap_gate is on (in -1); or new connections still made
+ * inspected, and the longer frame that came still able to come in by in and leave by dif, or by any port
+ * (OCTEP_NM_OVER); or still nothing that reads oxips0 (OCTEP_NM_UNREAD). Called with nothing locked.
+ */
+static int
+octep_cand_kept(struct octep_softc *sc, int in, uint16_t in_vlan, int dif, uint16_t vlan)
+{
+	int inspected, unread;
+
+	if (in < 0)
+		return (sc->dp_netmap_gate != 0 && octep_netmap_on(sc, dif, vlan, NULL) != 0);
+	mtx_lock(&sc->mtx);
+	inspected = octep_ips_first(sc);
+	unread = octep_ips_unread(sc);
+	mtx_unlock(&sc->mtx);
+	if (in == OCTEP_NM_UNREAD)
+		return (unread);
+	return (inspected && (in == OCTEP_NM_OVER || octep_ips_long(sc, in, in_vlan, dif, vlan)));
+}
+
+/*
+ * The inspector's answer for a new plain connection about to be made, asked before dp.netmap_gate's:
+ * dif and vlan are the way in and the way out of one direction, then of the other, -1 for a port not
+ * known yet. 0 to go on. EACCES while new connections are made inspected and a frame longer than oxips0
+ * takes came that passes in either direction (octep_ips_passes): the connection stays with the host. Both
+ * its directions' candidates are marked - with the two ports it passes between, or OCTEP_NM_OVER for any -
+ * so that the drain does not ask again while that stays so, and it is counted - here, once. By hand it is
+ * refused the same way: made, it would lose the next. And EACCES while they are to be made inspected and
+ * nothing reads oxips0, where dp.ips_loop 0 lets nothing pass uninspected (OCTEP_NM_UNREAD). Called with
+ * nothing locked.
+ */
+static int
+octep_ips_gate(struct octep_softc *sc, const struct octep_pf_tuple tup[2], const int *dif,
+    const uint16_t *vlan, struct sbuf *sb)
+{
+	int d, inspected, k, over, unread, was = 0;
+
+	mtx_lock(&sc->mtx);
+	inspected = octep_ips_first(sc);
+	unread = octep_ips_unread(sc);
+	mtx_unlock(&sc->mtx);
+	if (unread) {
+		for (d = 0; d < 2; d++)
+			was |= octep_cand_keep(sc, &tup[d], OCTEP_NM_UNREAD, 0, OCTEP_NM_UNREAD, 0);
+		if (!was)
+			sc->dp_ips_unread++;
+		sbuf_cat(sb, "not accelerated: nothing reads oxips0, and dp.ips_loop 0 lets nothing pass in "
+		    "hardware that the inspector has not seen - it stays with the host until something "
+		    "does\n");
+		return (EACCES);
+	}
+	if (!inspected)
+		return (0);
+	over = octep_cand_over(sc, &tup[0]) | octep_cand_over(sc, &tup[1]);
+	for (k = 0; k < 4; k += 2)
+		if (octep_ips_passes(sc, over, dif[k], vlan[k], dif[k + 1], vlan[k + 1]))
+			break;
+	if (k == 4)
+		return (0);
+	for (d = 0; d < 2; d++)
+		was |= (over & OCTEP_OVER_ANY) != 0 ?
+		    octep_cand_keep(sc, &tup[d], OCTEP_NM_OVER, 0, OCTEP_NM_OVER, 0) :
+		    octep_cand_keep(sc, &tup[d], dif[k], vlan[k], dif[k + 1], vlan[k + 1]);
+	if (!was)
+		sc->dp_ips_kept++;
+	sbuf_cat(sb, "not accelerated: a frame longer than oxips0 takes came on this connection, and the "
+	    "inspector must see every one first - it stays with the host\n");
+	return (EACCES);
 }
 
 /*
@@ -6883,10 +7193,8 @@ static int
 octep_netmap_gate(struct octep_softc *sc, const struct octep_pf_tuple tup[2], const int *dif,
     const uint16_t *vlan, int n, int plain, int automatic, struct sbuf *sb, int *hand)
 {
-	struct octep_flow_cand_slot *cs;
-	struct octep_flow_cand *e;
 	char name[IFNAMSIZ];
-	int d, got, i, inspected, k, on = 0, w;
+	int d, inspected, k, on = 0;
 
 	*hand = 0;
 	if (sc->dp_netmap_gate == 0)
@@ -6910,25 +7218,8 @@ octep_netmap_gate(struct octep_softc *sc, const struct octep_pf_tuple tup[2], co
 		*hand = 1;
 		return (0);
 	}
-	for (d = 0; d < 2; d++) {
-		cs = &sc->dp_cand[octep_flow_cand_slot(&tup[d])];
-		for (got = 0, i = 0; i < OCTEP_CAND_TRIES && !got; i++) {
-			got = octep_flow_cand_word_try(cs);
-			if (!got)
-				cpu_spinwait();
-		}
-		if (!got)
-			continue;
-		for (w = 0; w < OCTEP_FLOW_CAND_WAYS; w++) {
-			e = &cs->way[w];
-			if (e->stamp != 0 && octep_tuple_same(&e->tuple, &tup[d])) {
-				e->nm_dif = (uint8_t)(dif[k] + 1);
-				e->nm_vlan = on == 2 ? vlan[k] : 0;
-				break;
-			}
-		}
-		octep_flow_cand_word_drop(cs);
-	}
+	for (d = 0; d < 2; d++)
+		(void)octep_cand_keep(sc, &tup[d], -1, 0, dif[k], on == 2 ? vlan[k] : 0);
 	sc->dp_netmap_refused++;
 	sbuf_printf(sb, "not accelerated: %s is in netmap mode, and its reader sees a connection only "
 	    "while the host carries it - dp.netmap_gate keeps it with the host\n", name);
@@ -6951,7 +7242,7 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 	uint8_t rclosing, tcpblk[OCTEP_CONN_TCP_LEN];
 	int err, d, fd, rd, rin_dif, oin_dif, have_rev, attach, hint, marked;
 	int ipsec, ipsec_half, dec, tunmiss, kept, perr, tcp_on, tcp_able, tos_marked;
-	int bridged, fb, nmd[4], nmh = 0, nmk;
+	int bridged, fb, longer, nmd[4], nmh = 0, nmk;
 	uint16_t dscp[2], rvlan = 0, nmv[4];
 	uint8_t rmac[12];
 
@@ -7555,7 +7846,11 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 	nmd[3] = have_rev ? nh[rd].ifname_unit : -1;
 	nmv[3] = have_rev ? nh[rd].vlan : 0;
 	if (!attach) {
-		err = octep_netmap_gate(sc, tup, nmd, nmv, 4, ipsec == 0, stop != NULL, sb, &nmh);
+		/* and first whether the inspector can carry it, where it is to be inspected */
+		err = ipsec == 0 ? octep_ips_gate(sc, tup, nmd, nmv, sb) : 0;
+		if (err == 0)
+			err = octep_netmap_gate(sc, tup, nmd, nmv, 4, ipsec == 0, stop != NULL, sb,
+			    &nmh);
 		if (err != 0)
 			return (err);
 	}
@@ -7631,8 +7926,12 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 		 */
 		for (nmk = 0; nmk < 2; nmk++)
 			octep_conn_nm_add(c, nmd[nmk], nmv[nmk]);
-		if (octep_netmap_out(sc, c, NULL)) {
-			if (stop == NULL) {
+		/* an inspected one a longer frame than oxips0 takes came on goes back whole */
+		longer = (ipsec == 0 && c->ips && !c->dropped && octep_ips_first(sc) &&
+		    (c->ips_over || octep_ips_passes(sc, octep_cand_over(sc, &tup[d]), nmd[0], nmv[0],
+		    nmd[1], nmv[1])));
+		if (longer || octep_netmap_out(sc, c, NULL)) {
+			if (stop == NULL && !longer) {
 				c->nm_hand = 1;
 				sbuf_cat(sb, "warning: a port of this connection is in netmap mode, and its "
 				    "reader sees none of it once it is in hardware; attached because it was "
@@ -7640,15 +7939,21 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 			} else {
 				idx = c->idx;
 				err = octep_conn_takeout(sc, c, 1);
-				if (err == 0)
+				if (err == 0 && longer)
+					sc->dp_ips_given++;
+				else if (err == 0)
 					sc->dp_netmap_given++;
 				mtx_unlock(&sc->mtx);
 				octep_dp_handback_run(sc);
-				if (err == ETIMEDOUT)
+				if (err == ETIMEDOUT && stop != NULL)
 					*stop = 1;
-				sbuf_printf(sb, "connection %u %s: a port of it is in netmap mode - "
-				    "dp.netmap_gate gives it back to the host\n", idx, err == ETIMEDOUT ?
-				    "could not be taken out, the far side is not answering" : "taken out");
+				for (nmk = 0; nmk < 2 && longer; nmk++)
+					(void)octep_cand_keep(sc, &tup[nmk], OCTEP_NM_OVER, 0, OCTEP_NM_OVER, 0);
+				sbuf_printf(sb, "connection %u %s: %s it back to the host\n", idx,
+				    err == ETIMEDOUT ? "could not be taken out, the far side is not "
+				    "answering" : "taken out", longer ? "a frame longer than oxips0 takes came "
+				    "on it - the inspector gives" : "a port of it is in netmap mode - "
+				    "dp.netmap_gate gives");
 				return (err == ETIMEDOUT ? err : EACCES);
 			}
 		}
@@ -8067,8 +8372,8 @@ octep_dp_flow_drain(struct octep_softc *sc, int kicked)
 	struct sbuf *sb;
 	uint32_t slot, rev, stamp;
 	uint16_t tag, sa, sa_rev;
-	uint8_t closing, asked, mac[12], nm_dif;
-	uint16_t vlan, nm_vlan;
+	uint8_t closing, asked, mac[12], nm_dif, nm_in;
+	uint16_t vlan, nm_vlan, nm_in_vlan;
 	uint64_t cmds;
 	uint32_t hb;
 	u_int left;
@@ -8109,6 +8414,8 @@ octep_dp_flow_drain(struct octep_softc *sc, int kicked)
 		asked = e->due;
 		nm_dif = e->nm_dif;
 		nm_vlan = e->nm_vlan;
+		nm_in = e->nm_in;
+		nm_in_vlan = e->nm_in_vlan;
 		if (!kicked) {
 			e->seen = stamp;
 			e->closing = 0;
@@ -8299,13 +8606,12 @@ octep_dp_flow_drain(struct octep_softc *sc, int kicked)
 		 * A connection dp.netmap_gate keeps with the host (octep_netmap_gate) costs nothing here
 		 * either, while the port or VLAN it was kept for stays in netmap mode: not a make, not a
 		 * count, not one of this poll's attempts. The first of its frames read after that ends -
-		 * its reader stopped, or the gate set to 0 - finds it a candidate like any other. Only
-		 * where the table held no connection for the tuple: a direction of one is attached as
-		 * before.
+		 * its reader stopped, or the gate set to 0 - finds it a candidate like any other. Nor one
+		 * the inspector cannot carry (octep_ips_gate), while that stays so. Only where the table
+		 * held no connection for the tuple: a direction of one is attached as before.
 		 */
 		if (nm_dif != 0 && c == NULL) {
-			if (sc->dp_netmap_gate != 0 &&
-			    octep_netmap_on(sc, nm_dif - 1, nm_vlan, NULL) != 0) {
+			if (octep_cand_kept(sc, nm_in - 1, nm_in_vlan, nm_dif - 1, nm_vlan)) {
 				if (newmake)
 					octep_cand_hold(sc, hb);
 				continue;
@@ -8697,8 +9003,16 @@ octep_sysctl_dp_cand_table(SYSCTL_HANDLER_ARGS)
 			    way[w].stamp == way[w].seen ? "read  " : "unread",
 			    way[w].run, way[w].due ? "  asked" : "",
 			    way[w].closing ? "  closing" : "", way[w].slot, way[w].rev);
-			/* kept with the host by dp.netmap_gate: the port, by its dp_if index, and VLAN */
-			if (way[w].nm_dif != 0)
+			/* kept with the host, and for what: ports by their dp_if index, and VLANs */
+			if (way[w].nm_dif == OCTEP_NM_OVER + 1)
+				sbuf_cat(sb, "  longer than oxips0 takes: it came");
+			else if (way[w].nm_dif == OCTEP_NM_UNREAD + 1)
+				sbuf_cat(sb, "  nothing reads oxips0");
+			else if (way[w].nm_dif != 0 && way[w].nm_in != 0)
+				sbuf_printf(sb, "  longer than oxips0 takes: port %d vlan %u to port %d "
+				    "vlan %u", way[w].nm_in - 1, way[w].nm_in_vlan, way[w].nm_dif - 1,
+				    way[w].nm_vlan);
+			else if (way[w].nm_dif != 0)
 				sbuf_printf(sb, "  netmap_gate: port %d vlan %u", way[w].nm_dif - 1,
 				    way[w].nm_vlan);
 			sbuf_cat(sb, "\n");
@@ -10713,8 +11027,10 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "adapter with dev.netmap.generic_rings above 1 keeps a connection in one ring (default 0)");
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_loop",
 	    CTLFLAG_RW, &sc->dp_ips_loop, 0,
-	    "1 hands every frame the fast path sends the inspector straight back, as an inspector "
-	    "that passes everything; 0 drops them (discovery 4, with the inspector's function)");
+	    "while nothing reads oxips0: 1 hands every frame the fast path sends the inspector straight "
+	    "back and makes new connections to forward, as without an inspector; 0 drops them, and keeps "
+	    "new connections with the host while dp.ips_new is 1 (discovery 4, with the inspector's "
+	    "function)");
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_pkind",
 	    CTLFLAG_RW, &sc->dp_ips_pkind, 0,
 	    "the PKIND a frame handed back from the inspector is posted with");
@@ -10733,6 +11049,9 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "frames let through with no metadata kept for their connection, dropped");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_unkeyed",
 	    CTLFLAG_RD, &sc->dp_ips_unkeyed, 0, "frames that were not IP, so had no key, dropped");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_long",
+	    CTLFLAG_RD, &sc->dp_ips_long, 0,
+	    "frames longer than oxips0 takes, which is one receive buffer, dropped");
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_new",
 	    CTLFLAG_RW, &sc->dp_ips_new, 0,
 	    "1 makes new connections inspected - every frame to whatever reads oxips0 until it has "
@@ -10745,6 +11064,19 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    CTLFLAG_RD, &sc->dp_ips_made, 0, "connections made inspected");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_cut",
 	    CTLFLAG_RD, &sc->dp_ips_cut, 0, "of those, set to forward once inspected");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_kept",
+	    CTLFLAG_RD, &sc->dp_ips_kept, 0,
+	    "connections kept with the host while new ones are made inspected, because a frame longer "
+	    "than oxips0 takes came on them. Each once, when it was to be made, and not again while that "
+	    "stays so");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_given",
+	    CTLFLAG_RD, &sc->dp_ips_given, 0,
+	    "inspected connections given back to the host for the same reason after they were made, that "
+	    "frame lost");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_unread",
+	    CTLFLAG_RD, &sc->dp_ips_unread, 0,
+	    "connections kept with the host because they are to be inspected, nothing reads oxips0 and "
+	    "dp.ips_loop is 0: each once, and made once something reads it");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tx_posted",
 	    CTLFLAG_RD, &sc->dp_tx_posted, 0, "instructions this driver has posted");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tx_iq_full",
@@ -10994,6 +11326,26 @@ octep_dp_oq_ahead(struct octep_softc *sc, struct octep_dma *bufs, uint32_t ring)
 }
 
 /*
+ * How a frame of flen bytes, its IPv4 or IPv6 header at ip, is longer than oxips0 takes: OCTEP_OVER_ANY
+ * for a whole datagram that may be fragmented, OCTEP_OVER_WHOLE for one that may not be, as IPv6's never
+ * may. 0 for one that is not longer, and for a fragment, whose datagram is more than the one frame.
+ */
+static __inline int
+octep_frame_over(const uint8_t *ip, uint32_t flen)
+{
+	uint16_t off;
+
+	if (flen <= OCTEP_IPS_FRAME_MAX)
+		return (0);
+	if ((ip[0] >> 4) == 6)
+		return (OCTEP_OVER_WHOLE);
+	off = be16dec(ip + 6);
+	if ((off & 0x3fff) != 0)
+		return (0);
+	return ((off & 0x4000) != 0 ? OCTEP_OVER_WHOLE : OCTEP_OVER_ANY);
+}
+
+/*
  * Take the five-tuple out of a punted frame, beside its prefix.
  *
  * Not for the datapath's sake - nothing here changes what happens to the frame. It is the other
@@ -11111,7 +11463,8 @@ octep_dp_rx_tuple(struct octep_softc *sc, uint16_t tag, uint32_t slot, uint32_t 
 				struct octep_tcp_seg seg;
 
 				octep_dp_tcp_seg(ip, flen - l2, &seg);
-				octep_flow_cand_push(sc, &t, slot, rev, tag, closing, &seg, f, vid);
+				octep_flow_cand_push(sc, &t, slot, rev, tag, closing, &seg, f, vid,
+				    octep_frame_over(ip, flen));
 			}
 		}
 		sc->dp_rx_tuple = t;
@@ -11184,7 +11537,8 @@ octep_dp_rx_tuple(struct octep_softc *sc, uint16_t tag, uint32_t slot, uint32_t 
 		struct octep_tcp_seg seg;
 
 		octep_dp_tcp_seg(ip, flen - l2, &seg);
-		octep_flow_cand_push(sc, &t, slot, rev, tag, closing, &seg, f, vid);
+		octep_flow_cand_push(sc, &t, slot, rev, tag, closing, &seg, f, vid,
+		    octep_frame_over(ip, flen));
 	}
 
 	/*
@@ -11216,25 +11570,38 @@ octep_dp_rx_tuple(struct octep_softc *sc, uint16_t tag, uint32_t slot, uint32_t 
  */
 
 /*
+ * The length of a frame's VLAN tag, or 0. A frame that arrived on a VLAN comes for the inspector with
+ * its tag, as it arrived; taken for a frame that is not IP, every one was dropped, and a connection
+ * from a VLAN stopped while it was inspected (#1469).
+ */
+static uint32_t
+octep_ips_vlan(const uint8_t *f, uint32_t len)
+{
+
+	return (len >= ETHER_HDR_LEN + ETHER_VLAN_ENCAP_LEN &&
+	    be16dec(f + 2 * ETHER_ADDR_LEN) == ETHERTYPE_VLAN ? ETHER_VLAN_ENCAP_LEN : 0);
+}
+
+/*
  * The frame's key: its address family, protocol, both addresses and, where there are some, both
- * ports - which a frame of the other direction has the other way round. Returns its length, or 0 for a
- * frame that is not IP.
+ * ports - which a frame of the other direction has the other way round. The same with a VLAN tag as
+ * without. Returns its length, or 0 for a frame that is not IP.
  */
 static uint32_t
 octep_ips_key(const uint8_t *f, uint32_t len, uint8_t *key)
 {
 	const uint8_t *ip;
-	uint32_t ihl, k;
+	uint32_t ihl, k, l2 = ETHER_HDR_LEN + octep_ips_vlan(f, len);
 	uint8_t proto;
 
-	if (len < ETHER_HDR_LEN + 20)
+	if (len < l2 + 20)
 		return (0);
-	ip = f + ETHER_HDR_LEN;
+	ip = f + l2;
 	k = 0;
-	switch (be16dec(f + 12)) {
+	switch (be16dec(ip - 2)) {
 	case ETHERTYPE_IP:
 		ihl = (uint32_t)(ip[0] & 0x0f) * 4;
-		if (ihl < 20 || len < ETHER_HDR_LEN + ihl)
+		if (ihl < 20 || len < l2 + ihl)
 			return (0);
 		proto = ip[9];
 		key[k++] = 4;
@@ -11243,13 +11610,13 @@ octep_ips_key(const uint8_t *f, uint32_t len, uint8_t *key)
 		k += 8;
 		/* Ports from the first piece only: a later fragment has none, and is keyed without. */
 		if ((proto == IPPROTO_TCP || proto == IPPROTO_UDP || proto == IPPROTO_SCTP) &&
-		    (be16dec(ip + 6) & 0x1fff) == 0 && len >= ETHER_HDR_LEN + ihl + 4) {
+		    (be16dec(ip + 6) & 0x1fff) == 0 && len >= l2 + ihl + 4) {
 			memcpy(key + k, ip + ihl, 4);
 			k += 4;
 		}
 		return (k);
 	case ETHERTYPE_IPV6:
-		if (len < ETHER_HDR_LEN + 40)
+		if (len < l2 + 40)
 			return (0);
 		proto = ip[6];
 		key[k++] = 6;
@@ -11257,7 +11624,7 @@ octep_ips_key(const uint8_t *f, uint32_t len, uint8_t *key)
 		memcpy(key + k, ip + 8, 32);
 		k += 32;
 		if ((proto == IPPROTO_TCP || proto == IPPROTO_UDP || proto == IPPROTO_SCTP) &&
-		    len >= ETHER_HDR_LEN + 44) {
+		    len >= l2 + 44) {
 			memcpy(key + k, ip + 40, 4);
 			k += 4;
 		}
@@ -11267,8 +11634,10 @@ octep_ips_key(const uint8_t *f, uint32_t len, uint8_t *key)
 	}
 }
 
+/* `vlan`: the frame's VLAN tag, or NULL when it has none. */
 static void
-octep_ips_remember(struct octep_softc *sc, const uint8_t *key, uint32_t klen, const uint8_t *hdr)
+octep_ips_remember(struct octep_softc *sc, const uint8_t *key, uint32_t klen, const uint8_t *hdr,
+    const uint8_t *vlan)
 {
 	struct octep_ips_ent *e;
 
@@ -11277,11 +11646,17 @@ octep_ips_remember(struct octep_softc *sc, const uint8_t *key, uint32_t klen, co
 	e->klen = (uint8_t)klen;
 	memcpy(e->key, key, klen);
 	memcpy(e->hdr, hdr, OCTEP_TOTAL_TAG_LEN);
+	if (vlan != NULL)
+		memcpy(e->vlan, vlan, sizeof(e->vlan));
+	else
+		memset(e->vlan, 0, sizeof(e->vlan));
 	mtx_unlock(&sc->dp_ips_tab_mtx);
 }
 
+/* `vlan`: room for the tag its frames arrived with, zeros when they had none. */
 static int
-octep_ips_recall(struct octep_softc *sc, const uint8_t *key, uint32_t klen, uint8_t *hdr)
+octep_ips_recall(struct octep_softc *sc, const uint8_t *key, uint32_t klen, uint8_t *hdr,
+    uint8_t *vlan)
 {
 	struct octep_ips_ent *e;
 	int found;
@@ -11289,26 +11664,30 @@ octep_ips_recall(struct octep_softc *sc, const uint8_t *key, uint32_t klen, uint
 	e = &sc->dp_ips_tab[hash32_buf(key, klen, HASHINIT) & (OCTEP_IPS_TAB - 1)];
 	mtx_lock(&sc->dp_ips_tab_mtx);
 	found = (e->klen == klen && memcmp(e->key, key, klen) == 0);
-	if (found)
+	if (found) {
 		memcpy(hdr, e->hdr, OCTEP_TOTAL_TAG_LEN);
+		memcpy(vlan, e->vlan, sizeof(e->vlan));
+	}
 	mtx_unlock(&sc->dp_ips_tab_mtx);
 	return (found);
 }
 
 /*
  * Hand one frame back to the fast path on the inspector's function's input ring: the sixty-six bytes
- * `hdr`, then the frame - out of the mbuf `m` when there is one, out of `f` when not. Returns 0, or
- * ENOBUFS when the ring is down or full.
+ * `hdr`, then the frame - out of the mbuf `m` when there is one, the VLAN tag at `vlan` put back into
+ * it unless that is NULL, and out of `f` when not. Returns 0, or ENOBUFS when the ring is down or full.
  */
 static int
-octep_ips_post(struct octep_softc *sc, const uint8_t *hdr, struct mbuf *m, const uint8_t *f,
-    uint32_t flen)
+octep_ips_post(struct octep_softc *sc, const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan,
+    const uint8_t *f, uint32_t flen)
 {
 	struct octep_dp_txq *q = &sc->dp_ips_txq;
-	uint32_t slot;
+	uint32_t slot, total = OCTEP_TOTAL_TAG_LEN + flen;
 	uint8_t *d;
 
-	if (OCTEP_TOTAL_TAG_LEN + flen > OCTEP_DP_TXBUF_STRIDE)
+	if (m != NULL && vlan != NULL)
+		total += ETHER_VLAN_ENCAP_LEN;
+	if (total > OCTEP_DP_TXBUF_STRIDE)
 		return (ENOBUFS);
 	mtx_lock(&q->mtx);
 	if (!q->up || (octep_dp_ring_rd(sc, q->ring, OCTEP_SDP_R_IN_INSTR_DBELL) & 0xffffffffULL) >=
@@ -11320,14 +11699,20 @@ octep_ips_post(struct octep_softc *sc, const uint8_t *hdr, struct mbuf *m, const
 	slot = q->prod;
 	d = (uint8_t *)q->bufs.vaddr + (size_t)slot * OCTEP_DP_TXBUF_STRIDE;
 	memcpy(d, hdr, OCTEP_TOTAL_TAG_LEN);
-	if (m != NULL)
-		m_copydata(m, 0, flen, (caddr_t)(d + OCTEP_TOTAL_TAG_LEN));
-	else
-		memcpy(d + OCTEP_TOTAL_TAG_LEN, f, flen);
+	d += OCTEP_TOTAL_TAG_LEN;
+	if (m == NULL)
+		memcpy(d, f, flen);
+	else if (vlan == NULL)
+		m_copydata(m, 0, flen, (caddr_t)d);
+	else {
+		m_copydata(m, 0, 2 * ETHER_ADDR_LEN, (caddr_t)d);
+		memcpy(d + 2 * ETHER_ADDR_LEN, vlan, ETHER_VLAN_ENCAP_LEN);
+		m_copydata(m, 2 * ETHER_ADDR_LEN, flen - 2 * ETHER_ADDR_LEN,
+		    (caddr_t)(d + 2 * ETHER_ADDR_LEN + ETHER_VLAN_ENCAP_LEN));
+	}
 	bus_dmamap_sync(q->bufs.tag, q->bufs.map, BUS_DMASYNC_PREWRITE);
 	octep_dp_build_instr_pk(sc, q->iq.vaddr, slot,
-	    q->bufs.paddr + (bus_addr_t)slot * OCTEP_DP_TXBUF_STRIDE, OCTEP_TOTAL_TAG_LEN + flen,
-	    sc->dp_ips_pkind);
+	    q->bufs.paddr + (bus_addr_t)slot * OCTEP_DP_TXBUF_STRIDE, total, sc->dp_ips_pkind);
 	bus_dmamap_sync(q->iq.tag, q->iq.map, BUS_DMASYNC_PREWRITE);
 	q->prod = (q->prod + 1) % OCTEP_DP_IQ_DESCS;
 	q->posted++;
@@ -11392,6 +11777,7 @@ octep_ips_input(if_t ifp, struct mbuf *m)
 {
 	struct octep_softc *sc = if_getsoftc(ifp);
 	uint8_t head[ETHER_HDR_LEN + 60 + 4], key[OCTEP_IPS_KEY_MAX], hdr[OCTEP_TOTAL_TAG_LEN];
+	uint8_t vlan[ETHER_VLAN_ENCAP_LEN];
 	uint32_t flen, hlen, klen;
 
 	while (m != NULL) {
@@ -11405,10 +11791,10 @@ octep_ips_input(if_t ifp, struct mbuf *m)
 		if (klen == 0) {
 			atomic_add_64(&sc->dp_ips_unkeyed, 1);
 			atomic_add_64(&sc->dp_ips_dropped, 1);
-		} else if (!octep_ips_recall(sc, key, klen, hdr)) {
+		} else if (!octep_ips_recall(sc, key, klen, hdr, vlan)) {
 			atomic_add_64(&sc->dp_ips_nomd, 1);
 			atomic_add_64(&sc->dp_ips_dropped, 1);
-		} else if (octep_ips_post(sc, hdr, m, NULL, flen) != 0) {
+		} else if (octep_ips_post(sc, hdr, m, vlan[0] != 0 ? vlan : NULL, NULL, flen) != 0) {
 			atomic_add_64(&sc->dp_ips_dropped, 1);
 		} else {
 			atomic_add_64(&sc->dp_ips_passed, 1);
@@ -11418,6 +11804,16 @@ octep_ips_input(if_t ifp, struct mbuf *m)
 		m_freem(m);
 		m = n;
 	}
+}
+
+/* Whether something reads oxips0: its input function is no longer this driver's. */
+static int
+octep_ips_read(struct octep_softc *sc)
+{
+	if_t ifp = sc->dp_ips_ifp;
+
+	return (ifp != NULL && (if_getdrvflags(ifp) & IFF_DRV_RUNNING) != 0 &&
+	    if_getinputfn(ifp) != octep_ips_input);
 }
 
 /*
@@ -11430,28 +11826,47 @@ octep_ips_input(if_t ifp, struct mbuf *m)
 static int
 octep_ips_first(struct octep_softc *sc)
 {
-	if_t ifp = sc->dp_ips_ifp;
 
-	return (sc->dp_ips_new != 0 && sc->dp_ips_on && ifp != NULL &&
-	    (if_getdrvflags(ifp) & IFF_DRV_RUNNING) != 0 &&
-	    if_getinputfn(ifp) != octep_ips_input &&
+	return (sc->dp_ips_new != 0 && sc->dp_ips_on && octep_ips_read(sc) &&
 	    sc->dp_mflow_action == OCTEP_MFLOW_ACTION_IPS);
 }
 
 /*
+ * Whether they would be, but nothing reads oxips0, and dp.ips_loop 0 says that nothing passes there
+ * then: a new connection waits with the host (#1470, octep_ips_gate). With sc->mtx held.
+ */
+static int
+octep_ips_unread(struct octep_softc *sc)
+{
+
+	return (sc->dp_ips_new != 0 && sc->dp_ips_on && !octep_ips_read(sc) && sc->dp_ips_loop == 0 &&
+	    sc->dp_mflow_action == OCTEP_MFLOW_ACTION_IPS);
+}
+
+/*
+ * A connection's own part of whether it is to be inspected: it is not a tunnel's, and - for one revived
+ * after a give-back - it has not been let through to the depth already, or it has and its cut is refused
+ * while a port of it is in netmap mode (dp.netmap_gate_cut 0, octep_netmap_cut_held). With sc->mtx held.
+ */
+static int
+octep_ips_due(struct octep_softc *sc, const struct octep_conn *c)
+{
+
+	return (!c->ipsec && (sc->dp_ips_depth == 0 || c->ips_bytes < sc->dp_ips_depth ||
+	    (c->ips && octep_netmap_cut_held(sc, c, NULL))));
+}
+
+/*
  * Whether a connection about to be made should be made inspected: new connections are
- * (octep_ips_first), the connection is not a tunnel's, and - for one revived after a give-back - it
- * has not been let through to the depth already, or it has and its cut is refused while a port of it
- * is in netmap mode (dp.netmap_gate_cut 0, octep_netmap_cut_held). octep_rpc_flow_create asks, with
- * sc->mtx held.
+ * (octep_ips_first), and it is to be itself (octep_ips_due). Also where nothing reads oxips0 since the
+ * gate was asked (octep_ips_unread): its frames are dropped then, and it is not let through unseen.
+ * octep_rpc_flow_create asks, with sc->mtx held.
  */
 int
 octep_ips_wanted(struct octep_softc *sc, const struct octep_conn *c)
 {
 
-	return (octep_ips_first(sc) && !c->ipsec &&
-	    (sc->dp_ips_depth == 0 || c->ips_bytes < sc->dp_ips_depth ||
-	    (c->ips && octep_netmap_cut_held(sc, c, NULL))));
+	return ((octep_ips_first(sc) || octep_ips_unread(sc)) && octep_ips_due(sc, c));
 }
 
 /* After a connection is made: inspected, if that is the verdict it was made with. */
@@ -11475,7 +11890,10 @@ octep_ips_mark(struct octep_softc *sc, struct octep_conn *c)
  * Not one a port of which is in netmap mode while dp.netmap_gate_cut is 0 (octep_netmap_cut_held,
  * octep_netmap_gate says why): it stays inspected, marked nm_hold so that its frames stop asking,
  * and counted once in dp.netmap_cut_refused; the sweep asks for the cut again once the reason has
- * gone (octep_netmap_sweep).
+ * gone (octep_netmap_sweep). And one a longer frame came on is given back to the host instead
+ * (octep_ips_over). Where dp.ips_loop 0 lets nothing pass unseen and nothing reads oxips0 any more, one
+ * short of the depth is left as it is, whatever it was asked for: its frames are dropped there, and the
+ * sweep gives back the one with the longer frame once something reads again.
  */
 static void
 octep_ips_done_task(void *arg, int pending)
@@ -11484,7 +11902,7 @@ octep_ips_done_task(void *arg, int pending)
 	uint32_t idx[OCTEP_IPS_PEND], n, i;
 	struct octep_conn *c;
 	if_t ifp;
-	int listening;
+	int listening, shut;
 
 	(void)pending;
 	mtx_lock(&sc->dp_ips_tab_mtx);
@@ -11497,11 +11915,19 @@ octep_ips_done_task(void *arg, int pending)
 	ifp = sc->dp_ips_ifp;
 	listening = ifp != NULL && if_getinputfn(ifp) != octep_ips_input;
 	for (i = 0; i < n; i++) {
+		shut = sc->dp_ips_loop == 0 && !octep_ips_read(sc);
 		if (sc->dp_conn == NULL || idx[i] >= sc->dp_conn_cap)
 			continue;
 		c = &sc->dp_conn[idx[i]];
+		if (c->used && !c->doomed && octep_ips_out(sc, c)) {
+			c->ips_req = 0;
+			(void)octep_gate_give(sc, c, 1);
+			mtx_lock(&sc->mtx);
+			continue;
+		}
 		if (!c->used || c->doomed || c->dropped || !c->ips ||
-		    (listening && sc->dp_ips_depth != 0 && c->ips_bytes < sc->dp_ips_depth)) {
+		    (listening && sc->dp_ips_depth != 0 && c->ips_bytes < sc->dp_ips_depth) ||
+		    (shut && (sc->dp_ips_depth == 0 || c->ips_bytes < sc->dp_ips_depth))) {
 			c->ips_req = 0;
 			continue;
 		}
@@ -11523,42 +11949,70 @@ octep_ips_done_task(void *arg, int pending)
 }
 
 /*
+ * A frame of inspected connection `idx` - the session in its own metadata - was longer than oxips0
+ * takes, and is lost: the connection is given back to the host, by the task above at once, or by the
+ * sweep where the request could not be queued (octep_ips_out). Nothing locked.
+ */
+static void
+octep_ips_over(struct octep_softc *sc, uint32_t idx)
+{
+
+	if (sc->dp_conn == NULL || idx < 2 || idx >= sc->dp_conn_cap || !sc->dp_conn[idx].ips)
+		return;
+	sc->dp_conn[idx].ips_over = 1;
+	octep_ips_done_req(sc, idx);
+}
+
+/*
  * A frame the fast path handed to the inspector, `b` its receive buffer. Returns an mbuf for the
  * caller to give oxips0 with the rest of the pass, or NULL when the frame was handed straight back or
- * dropped here.
+ * dropped here. One of several buffers is dropped, and its connection given back, or set to forward
+ * where nothing reads oxips0.
  */
 static struct mbuf *
 octep_dp_ips_rx(struct octep_softc *sc, const uint8_t *b, uint32_t flen, uint32_t span)
 {
 	if_t ifp = sc->dp_ips_ifp;
 	const uint8_t *f = b + OCTEP_RX_PREFIX_LEN;
-	uint8_t key[OCTEP_IPS_KEY_MAX];
+	uint8_t key[OCTEP_IPS_KEY_MAX], *d;
 	struct mbuf *m;
-	uint32_t klen;
+	uint32_t klen, vlan;
+	int read = octep_ips_read(sc);
 
 	atomic_add_64(&sc->dp_ips_rx, 1);
 	if (span > 1 || flen < ETHER_HDR_LEN ||
 	    OCTEP_TOTAL_TAG_LEN + flen > OCTEP_DP_TXBUF_STRIDE) {
+		if (span > 1) {
+			atomic_add_64(&sc->dp_ips_long, 1);
+			if (read)
+				octep_ips_over(sc, le32dec(b + OCTEP_RX_META_OFF + 8));
+			else if (sc->dp_ips_loop != 0)
+				octep_ips_done_req(sc, le32dec(b + OCTEP_RX_META_OFF + 8));
+		}
 		atomic_add_64(&sc->dp_ips_dropped, 1);
 		return (NULL);
 	}
 
-	/* Something reads oxips0: its input function is no longer this driver's. */
-	if (ifp != NULL && (if_getdrvflags(ifp) & IFF_DRV_RUNNING) != 0 &&
-	    if_getinputfn(ifp) != octep_ips_input) {
+	if (read) {
 		klen = octep_ips_key(f, flen, key);
 		if (klen == 0) {
 			atomic_add_64(&sc->dp_ips_unkeyed, 1);
 			atomic_add_64(&sc->dp_ips_dropped, 1);
 			return (NULL);
 		}
-		m = m_get2((int)flen, M_NOWAIT, MT_DATA, M_PKTHDR);
+		/* Without its VLAN tag, which octep_ips_input puts back. */
+		vlan = octep_ips_vlan(f, flen);
+		m = m_get2((int)(flen - vlan), M_NOWAIT, MT_DATA, M_PKTHDR);
 		if (m == NULL) {
 			atomic_add_64(&sc->dp_ips_dropped, 1);
 			return (NULL);
 		}
-		octep_ips_remember(sc, key, klen, b + OCTEP_RX_TAG_OFF);
-		memcpy(mtod(m, uint8_t *), f, flen);
+		octep_ips_remember(sc, key, klen, b + OCTEP_RX_TAG_OFF,
+		    vlan != 0 ? f + 2 * ETHER_ADDR_LEN : NULL);
+		flen -= vlan;
+		d = mtod(m, uint8_t *);
+		memcpy(d, f, 2 * ETHER_ADDR_LEN);
+		memcpy(d + 2 * ETHER_ADDR_LEN, f + 2 * ETHER_ADDR_LEN + vlan, flen - 2 * ETHER_ADDR_LEN);
 		m->m_len = m->m_pkthdr.len = (int)flen;
 		m->m_pkthdr.rcvif = ifp;
 		if_inc_counter(ifp, IFCOUNTER_IPACKETS, 1);
@@ -11572,7 +12026,8 @@ octep_dp_ips_rx(struct octep_softc *sc, const uint8_t *b, uint32_t flen, uint32_
 	 * connection is set to forward - an inspector that stops costs its connections nothing - and
 	 * without it the frame is dropped.
 	 */
-	if (sc->dp_ips_loop == 0 || octep_ips_post(sc, b + OCTEP_RX_TAG_OFF, NULL, f, flen) != 0) {
+	if (sc->dp_ips_loop == 0 ||
+	    octep_ips_post(sc, b + OCTEP_RX_TAG_OFF, NULL, NULL, f, flen) != 0) {
 		atomic_add_64(&sc->dp_ips_dropped, 1);
 		return (NULL);
 	}

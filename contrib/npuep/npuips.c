@@ -29,7 +29,9 @@
  * What is kept of each connection is the sixty-six bytes its frames arrived with, by the frame's own
  * key - the address family, the protocol, both addresses and both ports, which also tells the two
  * directions apart - since a frame passes through Suricata as a copy in netmap's buffers and nothing
- * tied to the mbuf comes back with it. The same as the XGS 3300's (octep_dp.c, octep_ips_*).
+ * tied to the mbuf comes back with it. And its VLAN tag, where it arrived with one: the inspector is
+ * given the frame without it, so that both directions of a connection look alike to it, and the frame
+ * goes back as it came. The same as the XGS 3300's (octep_dp.c, octep_ips_*).
  */
 
 #include "opt_inet.h"
@@ -71,6 +73,7 @@ struct npuips_ent {
 	uint8_t		 klen;
 	uint8_t		 key[NPUIPS_KEY_MAX];
 	uint8_t		 hdr[NPUIPS_HDR];
+	uint8_t		 vlan[ETHER_VLAN_ENCAP_LEN];	/* its frames' tag, type and all; zeros: none */
 };
 
 static if_t		 npuips_ifp;
@@ -78,28 +81,41 @@ static struct npuips_ent *npuips_tab;
 static struct mtx	 npuips_mtx;
 static int		 npuips_loop = 1;
 static uint64_t		 npuips_n_rx, npuips_n_up, npuips_n_passed, npuips_n_back;
-static uint64_t		 npuips_n_nomd, npuips_n_unkeyed, npuips_n_dropped;
+static uint64_t		 npuips_n_nomd, npuips_n_unkeyed, npuips_n_long, npuips_n_dropped;
 
 static void	npuips_input(if_t ifp, struct mbuf *m);
 
 /*
+ * The length of a frame's VLAN tag, or 0. A frame that arrived on a VLAN comes for the inspector with
+ * its tag, as it arrived; taken for a frame that is not IP, every one was dropped, and a connection
+ * from a VLAN stopped while it was inspected (#1469).
+ */
+static uint32_t
+npuips_vlan(const uint8_t *f, uint32_t len)
+{
+
+	return (len >= ETHER_HDR_LEN + ETHER_VLAN_ENCAP_LEN &&
+	    be16dec(f + 2 * ETHER_ADDR_LEN) == ETHERTYPE_VLAN ? ETHER_VLAN_ENCAP_LEN : 0);
+}
+
+/*
  * The frame's key: its address family, protocol, both addresses and, where there are some, both
- * ports. Returns its length, or 0 for a frame that is not IP.
+ * ports. The same with a VLAN tag as without. Returns its length, or 0 for a frame that is not IP.
  */
 static uint32_t
 npuips_key(const uint8_t *f, uint32_t len, uint8_t *key)
 {
 	const uint8_t *ip;
-	uint32_t ihl, k = 0;
+	uint32_t ihl, k = 0, l2 = ETHER_HDR_LEN + npuips_vlan(f, len);
 	uint8_t proto;
 
-	if (len < ETHER_HDR_LEN + 20)
+	if (len < l2 + 20)
 		return (0);
-	ip = f + ETHER_HDR_LEN;
-	switch (be16dec(f + 12)) {
+	ip = f + l2;
+	switch (be16dec(ip - 2)) {
 	case ETHERTYPE_IP:
 		ihl = (uint32_t)(ip[0] & 0x0f) * 4;
-		if (ihl < 20 || len < ETHER_HDR_LEN + ihl)
+		if (ihl < 20 || len < l2 + ihl)
 			return (0);
 		proto = ip[9];
 		key[k++] = 4;
@@ -107,13 +123,13 @@ npuips_key(const uint8_t *f, uint32_t len, uint8_t *key)
 		memcpy(key + k, ip + 12, 8);
 		k += 8;
 		if ((proto == IPPROTO_TCP || proto == IPPROTO_UDP || proto == IPPROTO_SCTP) &&
-		    (be16dec(ip + 6) & 0x1fff) == 0 && len >= ETHER_HDR_LEN + ihl + 4) {
+		    (be16dec(ip + 6) & 0x1fff) == 0 && len >= l2 + ihl + 4) {
 			memcpy(key + k, ip + ihl, 4);
 			k += 4;
 		}
 		return (k);
 	case ETHERTYPE_IPV6:
-		if (len < ETHER_HDR_LEN + 40)
+		if (len < l2 + 40)
 			return (0);
 		proto = ip[6];
 		key[k++] = 6;
@@ -121,7 +137,7 @@ npuips_key(const uint8_t *f, uint32_t len, uint8_t *key)
 		memcpy(key + k, ip + 8, 32);
 		k += 32;
 		if ((proto == IPPROTO_TCP || proto == IPPROTO_UDP || proto == IPPROTO_SCTP) &&
-		    len >= ETHER_HDR_LEN + 44) {
+		    len >= l2 + 44) {
 			memcpy(key + k, ip + 40, 4);
 			k += 4;
 		}
@@ -131,8 +147,9 @@ npuips_key(const uint8_t *f, uint32_t len, uint8_t *key)
 	}
 }
 
+/* `vlan`: the frame's VLAN tag, or NULL when it has none. */
 static void
-npuips_remember(const uint8_t *key, uint32_t klen, const uint8_t *hdr)
+npuips_remember(const uint8_t *key, uint32_t klen, const uint8_t *hdr, const uint8_t *vlan)
 {
 	struct npuips_ent *e = &npuips_tab[hash32_buf(key, klen, HASHINIT) & (NPUIPS_TAB - 1)];
 
@@ -140,19 +157,26 @@ npuips_remember(const uint8_t *key, uint32_t klen, const uint8_t *hdr)
 	e->klen = (uint8_t)klen;
 	memcpy(e->key, key, klen);
 	memcpy(e->hdr, hdr, NPUIPS_HDR);
+	if (vlan != NULL)
+		memcpy(e->vlan, vlan, sizeof(e->vlan));
+	else
+		memset(e->vlan, 0, sizeof(e->vlan));
 	mtx_unlock(&npuips_mtx);
 }
 
+/* `vlan`: room for the tag its frames arrived with, zeros when they had none. */
 static int
-npuips_recall(const uint8_t *key, uint32_t klen, uint8_t *hdr)
+npuips_recall(const uint8_t *key, uint32_t klen, uint8_t *hdr, uint8_t *vlan)
 {
 	struct npuips_ent *e = &npuips_tab[hash32_buf(key, klen, HASHINIT) & (NPUIPS_TAB - 1)];
 	int found;
 
 	mtx_lock(&npuips_mtx);
 	found = (e->klen == klen && memcmp(e->key, key, klen) == 0);
-	if (found)
+	if (found) {
 		memcpy(hdr, e->hdr, NPUIPS_HDR);
+		memcpy(vlan, e->vlan, sizeof(e->vlan));
+	}
 	mtx_unlock(&npuips_mtx);
 	return (found);
 }
@@ -174,17 +198,66 @@ npuips_listening(void)
 	    if_getinputfn(ifp) != npuips_input);
 }
 
+/* Whether a frame sent to the inspector is dropped, since nothing reads oxips0 and ips.loop is 0. */
+int
+npuips_shut(void)
+{
+
+	return (npuips_ifp != NULL && npuips_loop == 0 && !npuips_listening());
+}
+
+/* The longest packet the inspector is given: oxips0's MTU. */
+int
+npuips_mtu(void)
+{
+	if_t ifp = npuips_ifp;
+
+	return (ifp != NULL ? if_getmtu(ifp) : ETHERMTU);
+}
+
+/* Whether a frame of flen bytes, tagged or not, is longer than oxips0 takes. */
+int
+npuips_too_long(uint32_t flen)
+{
+
+	return (flen > (uint32_t)npuips_mtu() + ETHER_HDR_LEN + ETHER_VLAN_ENCAP_LEN);
+}
+
+/*
+ * How a frame of flen bytes, its IPv4 or IPv6 header at ip, is longer than oxips0 takes: NPUFLOW_OVER_ANY
+ * for a whole datagram that may be fragmented, NPUFLOW_OVER_WHOLE for one that may not be, as IPv6's never
+ * may. 0 for one that is not longer, and for a fragment, whose datagram is more than the one frame.
+ */
+int
+npuips_frame_over(const uint8_t *ip, uint32_t flen)
+{
+	uint16_t off;
+
+	if (!npuips_too_long(flen))
+		return (0);
+	if ((ip[0] >> 4) == 6)
+		return (NPUFLOW_OVER_WHOLE);
+	off = be16dec(ip + 6);
+	if ((off & 0x3fff) != 0)
+		return (0);
+	return ((off & 0x4000) != 0 ? NPUFLOW_OVER_WHOLE : NPUFLOW_OVER_ANY);
+}
+
 /*
  * A frame from the inspector's function, `total` bytes at `src`, the sixty-six in front. Called by
  * npugiu's receive path with the function's lock held. Returns an mbuf for that path to give oxips0
- * with the rest of its pass, or NULL when the frame was handed straight back or dropped here.
+ * with the rest of its pass, or NULL when the frame was handed straight back or dropped here. One
+ * longer than oxips0's MTU is dropped and counted, and its connection given back to the host
+ * (npuflow_ips_over): netmap's emulated adapter behind oxips0 holds a frame in 2,048 bytes, and what it
+ * hands on of a longer one is not the frame. npuflow_ips_gate keeps a connection with the host whose
+ * longer frames came there before it was made.
  */
 struct mbuf *
 npuips_rx(const uint8_t *src, int total)
 {
 	const uint8_t *f = src + NPUIPS_HDR;
-	uint8_t key[NPUIPS_KEY_MAX];
-	uint32_t flen, klen;
+	uint8_t key[NPUIPS_KEY_MAX], *d;
+	uint32_t flen, klen, vlan;
 	struct mbuf *m;
 
 	atomic_add_64(&npuips_n_rx, 1);
@@ -201,6 +274,12 @@ npuips_rx(const uint8_t *src, int total)
 			atomic_add_64(&npuips_n_dropped, 1);
 			return (NULL);
 		}
+		if (npuips_too_long(flen)) {
+			atomic_add_64(&npuips_n_long, 1);
+			atomic_add_64(&npuips_n_dropped, 1);
+			npuflow_ips_over(npuips_session(src));
+			return (NULL);
+		}
 		m = m_getjcl(M_NOWAIT, MT_DATA, M_PKTHDR, flen <= MCLBYTES ? MCLBYTES :
 		    flen <= MJUMPAGESIZE ? MJUMPAGESIZE : MJUM9BYTES);
 		if (m == NULL || flen > MJUM9BYTES) {
@@ -209,8 +288,13 @@ npuips_rx(const uint8_t *src, int total)
 			atomic_add_64(&npuips_n_dropped, 1);
 			return (NULL);
 		}
-		npuips_remember(key, klen, src);
-		memcpy(mtod(m, uint8_t *), f, flen);
+		/* Without its VLAN tag, which npuips_input puts back. */
+		vlan = npuips_vlan(f, flen);
+		npuips_remember(key, klen, src, vlan != 0 ? f + 2 * ETHER_ADDR_LEN : NULL);
+		flen -= vlan;
+		d = mtod(m, uint8_t *);
+		memcpy(d, f, 2 * ETHER_ADDR_LEN);
+		memcpy(d + 2 * ETHER_ADDR_LEN, f + 2 * ETHER_ADDR_LEN + vlan, flen - 2 * ETHER_ADDR_LEN);
 		m->m_len = m->m_pkthdr.len = (int)flen;
 		m->m_pkthdr.rcvif = npuips_ifp;
 		m->m_nextpkt = NULL;
@@ -220,7 +304,7 @@ npuips_rx(const uint8_t *src, int total)
 		return (m);
 	}
 
-	if (npuips_loop == 0 || npugiu_ips_send(src, NULL, f, (int)flen) != 0) {
+	if (npuips_loop == 0 || npugiu_ips_send(src, NULL, NULL, f, (int)flen) != 0) {
 		atomic_add_64(&npuips_n_dropped, 1);
 		return (NULL);
 	}
@@ -237,6 +321,7 @@ static void
 npuips_input(if_t ifp, struct mbuf *m)
 {
 	uint8_t head[ETHER_HDR_LEN + 60 + 4], key[NPUIPS_KEY_MAX], hdr[NPUIPS_HDR];
+	uint8_t vlan[ETHER_VLAN_ENCAP_LEN];
 	uint32_t flen, hlen, klen;
 
 	(void)ifp;
@@ -251,10 +336,10 @@ npuips_input(if_t ifp, struct mbuf *m)
 		if (klen == 0) {
 			atomic_add_64(&npuips_n_unkeyed, 1);
 			atomic_add_64(&npuips_n_dropped, 1);
-		} else if (!npuips_recall(key, klen, hdr)) {
+		} else if (!npuips_recall(key, klen, hdr, vlan)) {
 			atomic_add_64(&npuips_n_nomd, 1);
 			atomic_add_64(&npuips_n_dropped, 1);
-		} else if (npugiu_ips_send(hdr, m, NULL, (int)flen) != 0) {
+		} else if (npugiu_ips_send(hdr, m, vlan[0] != 0 ? vlan : NULL, NULL, (int)flen) != 0) {
 			atomic_add_64(&npuips_n_dropped, 1);
 		} else {
 			atomic_add_64(&npuips_n_passed, 1);
@@ -361,8 +446,9 @@ npuips_attach(device_t dev)
 		struct sysctl_oid_list *k = SYSCTL_CHILDREN(node);
 
 		SYSCTL_ADD_INT(ctx, k, OID_AUTO, "loop", CTLFLAG_RW, &npuips_loop, 0,
-		    "while nothing reads oxips0: 1 hands every frame straight back and sets its "
-		    "connection to forward, 0 drops them");
+		    "while nothing reads oxips0: 1 hands every frame straight back, sets its connection to "
+		    "forward and makes new ones so, as without an inspector; 0 drops them, and keeps new "
+		    "connections with the host while flow.ips_new is 1");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "rx", CTLFLAG_RD, &npuips_n_rx, 0,
 		    "frames the fast path sent the inspector");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "up", CTLFLAG_RD, &npuips_n_up, 0,
@@ -375,6 +461,8 @@ npuips_attach(device_t dev)
 		    "frames let through with no metadata kept for their connection, dropped");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "unkeyed", CTLFLAG_RD, &npuips_n_unkeyed, 0,
 		    "frames that were not IP, so had no key, dropped");
+		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "long", CTLFLAG_RD, &npuips_n_long, 0,
+		    "frames longer than oxips0's MTU, dropped");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "dropped", CTLFLAG_RD, &npuips_n_dropped, 0,
 		    "frames dropped here");
 	}
