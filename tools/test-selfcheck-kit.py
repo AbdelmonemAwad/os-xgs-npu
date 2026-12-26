@@ -68,6 +68,28 @@ def gen(*args):
     return subprocess.run([sys.executable, GEN] + list(args), capture_output=True, text=True)
 
 
+TESTS = []
+
+
+def start_test(tree):
+    """The generated test of a plugin tree, started on a copy of it: the three run side by side."""
+    copy = tree + '-test'
+    shutil.copytree(tree, copy)
+    said = open(os.path.join(copy, 'said.txt'), 'w+', encoding='utf-8', errors='replace')
+    TESTS.append((os.path.basename(tree), said, subprocess.Popen([sys.executable, 'tools/test-selfcheck-core.py'],
+                                                                 cwd=copy, stdout=said, stderr=subprocess.STDOUT)))
+
+
+def end_tests():
+    for name, said, run in TESTS:
+        code = run.wait()
+        said.seek(0)
+        text = said.read()
+        said.close()
+        failed = '\n'.join(line for line in text.splitlines() if line.startswith('FAIL'))
+        ok(code == 0, 'the generated test passes in %s%s' % (name, '' if code == 0 else ':\n%s\n%s' % (failed, text[-2000:])))
+
+
 def load(name, path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -151,7 +173,13 @@ echo removing
 rm -f /usr/local/etc/inc/plugins.inc.d/sample.inc
 rm -rf /usr/local/opnsense/scripts/sample
 rm -f /usr/local/opnsense/service/conf/actions.d/actions_sample.conf
+rm -rf /var/db/os-sample
 echo "Sample removed"
+'''
+DEINSTALL = '''#!/bin/sh
+# Run by pkg(8) after the files have been removed.
+rm -rf /usr/local/opnsense/scripts/sample/__pycache__ \\
+    /var/db/os-sample
 '''
 POST = '''#!/bin/sh
 echo post
@@ -190,6 +218,7 @@ def plugin(tree):
     write(tree, 'install/install.sh', INSTALL)
     write(tree, 'install/uninstall.sh', UNINSTALL)
     write(tree, 'pkg/post-install.sh', POST)
+    write(tree, 'pkg/post-deinstall.sh', DEINSTALL)
     write(tree, 'README.md', README)
     write(tree, '.github/workflows/checks.yml', CHECKS)
 
@@ -205,6 +234,31 @@ try:
     r = gen(tree)
     ok(r.returncode == 0 and ': wrote ' not in r.stdout and ': changed ' not in r.stdout, 'a second run changes nothing')
     ok(gen('--check', tree).returncode == 0, '--check passes on what it wrote')
+
+    # a removal takes the self-check's record: its folder, or the record by its name; a comment takes nothing
+    whole = {path: read(tree, path) for path in ('install/uninstall.sh', 'pkg/post-deinstall.sh')}
+    for path, text in whole.items():
+        for change, left, what in (
+                (lambda t: t.replace('/var/db/os-sample', '/var/db/os-other'), True, 'another folder removed'),
+                (lambda t: t.replace('/var/db/os-sample', '/var/db/os-sample-old'), True, 'one whose name only begins with it'),
+                (lambda t: t.replace('/var/db/os-sample', '') + '# rm -rf /var/db/os-sample\n', True, 'a comment'),
+                (lambda t: t.replace('/var/db/os-sample', '') + 'ls /var/db/os-sample\n', True, 'the folder only named'),
+                (lambda t: t.replace('/var/db/os-sample', '') + 'rm -f /var/db/os-sample/selfcheck.json /tmp/x\n', False, 'the record by its name'),
+                (lambda t: t.replace('/var/db/os-sample', '/var/db/os-sample/'), False, 'the folder with a slash')):
+            write(tree, path, change(text))
+            r = gen('--check', tree)
+            said = "%s: leaves the self-check's record behind: remove /var/db/os-sample/selfcheck.json there" % path in r.stdout
+            ok((r.returncode, said) == ((1, True) if left else (0, False)), '%s, %s: %s' % (
+                path, what, 'refused, and the record named' if left else 'taken'))
+        write(tree, path, text)
+    ok(gen('--check', tree).returncode == 0, 'both removals taking it again: passes')
+    settings = read(tree, 'selfcheck.json')
+    write(tree, 'selfcheck.json', json.dumps(dict(SETTINGS, state_dir='/var/db/sample'), indent=1))
+    r = gen(tree)
+    ok(r.returncode == 1 and r.stdout.count('remove /var/db/sample/selfcheck.json there') == 2,
+       'a state_dir of its own: both removals held to that one, and the files written all the same')
+    write(tree, 'selfcheck.json', settings)
+    ok(gen(tree).returncode == 0, 'and back')
 
     headers = load('check_headers', os.path.join(ROOT, 'tools', 'check-headers.py'))
     kit = load('generate', GEN)
@@ -264,8 +318,7 @@ try:
     ok(gen('--check', tree).returncode == 0 and read(tree, 'install/install.sh') == before['install/install.sh'],
        'a run puts them back, and the block once only')
 
-    r = subprocess.run([sys.executable, 'tools/test-selfcheck-core.py'], cwd=tree, capture_output=True, text=True)
-    ok(r.returncode == 0, 'the generated test passes in the plugin%s' % ('' if r.returncode == 0 else ':\n' + r.stdout[-3000:] + r.stderr[-2000:]))
+    start_test(tree)
 
     reader = load('safemode', os.path.join(tree, p['safemode']))
     where = os.path.join(WORK, 'record.json')
@@ -325,9 +378,7 @@ try:
        'sample_selfcheck_off' in read(both, 'src/etc/inc/plugins.inc.d/sample.inc') and
        'only warns' in read(both, 'README.md'), 'a plugin with both kinds has the texts and the reader of both')
     for tree in (warns, both):
-        r = subprocess.run([sys.executable, 'tools/test-selfcheck-core.py'], cwd=tree, capture_output=True, text=True)
-        ok(r.returncode == 0, 'the generated test passes in %s%s' % (
-            os.path.basename(tree), '' if r.returncode == 0 else ':\n' + r.stdout[-3000:] + r.stderr[-2000:]))
+        start_test(tree)
 
     for bad, why in (({'contract': {'configd:filter reload': 'nopart'}}, 'not a part'),
                      ({'parts': {'rules': part(warn='yes')}}, 'warn is true or false'),
@@ -340,7 +391,11 @@ try:
         write(broken, 'selfcheck.json', json.dumps(settings))
         r = gen(broken)
         ok(r.returncode == 1 and why in r.stdout, 'refused: %s' % why)
+    end_tests()
 finally:
+    for _name, _said, run in TESTS:
+        run.kill()
+        run.wait()
     shutil.rmtree(WORK, ignore_errors=True)
 
 print('%d failed' % len(FAILED) if FAILED else 'all passed')
