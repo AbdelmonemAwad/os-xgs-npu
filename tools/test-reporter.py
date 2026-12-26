@@ -2575,6 +2575,58 @@ class ReporterTest(unittest.TestCase):
         entry = dict(entry, last_seen=BOOT)
         self.assertNotIn(said, self.reporter.payload(entry, 'manual', system, self.reporter.Scrubber())['body'])
 
+    def test_a_time_by_a_clock_not_set_yet_is_said_so_and_not_taken_for_another_boot(self):
+        """#1454: an XGS 107r1 sent a report seen "between 2020-07-01 00:20:12 UTC and 2020-07-01 00:20:12
+        UTC", by its clock before it was set, from the boot it was seen in. Told by that time the sighting
+        was years before the boot's start, and the sentence of #1403 would call the table another boot's."""
+        self.manual('The ports went down', 'Once', 'os-xgs-npu')
+        entry = self.reporter.entries()[self.reporter.listing()['rows'][0]['id']]
+        system = self.reporter.system_block()
+
+        def body(**seen):
+            return self.reporter.payload(dict(entry, **seen), 'automatic', system, self.reporter.Scrubber())['body']
+
+        later = 'The table is read as this report is sent, in a boot that started after the problem was last seen'
+        unset = "by the appliance's clock before it was set, and not when the problem was seen"
+        at = int(datetime.datetime(2020, 7, 1, 0, 20, 12, tzinfo=datetime.timezone.utc).timestamp())
+        sent = body(first_seen=at, last_seen=at)
+        self.assertNotIn(later, sent)
+        self.assertIn('The times below are ' + unset + ': they are earlier than 2026-09-25', sent)
+        # sent by its owner after a restart, the table is another boot's, and no time says so: that is said
+        untold = 'They do not tell whether the table, read as this report is sent, is of the boot the evidence comes from'
+        self.assertIn(untold, sent)
+        self.assertNotIn(untold, body(first_seen=at, last_seen=BOOT - 300))
+        # the line the relay reads the last sighting from keeps its form
+        self.assertIn('Seen 1 time(s) between 2020-07-01 00:20:12 UTC and 2020-07-01 00:20:12 UTC. Sent '
+                      'automatically', sent)
+        # the first sighting by the clock before it was set and the last by the clock set: the first time
+        # alone is said, and the last is judged as before - here, a boot before this one
+        sent = body(first_seen=at, last_seen=BOOT - 300)
+        self.assertIn('The first time below is ' + unset + ': it is earlier than 2026-09-25', sent)
+        self.assertNotIn('The times below are', sent)
+        self.assertIn(later, sent)
+        # times by a clock that was set say nothing of it; the project's first day is a time that can be right
+        for seen in ({}, {'first_seen': self.reporter.CLOCK_SET_BY, 'last_seen': self.reporter.CLOCK_SET_BY}):
+            self.assertNotIn(unset, body(**seen))
+
+    def test_a_crash_dump_older_than_the_project_keeps_its_own_time(self):
+        """A firewall that ran OPNsense before os-xgs-npu was installed can hold a dump from then: its time is
+        its file's, and right, and the table is a later boot's."""
+        crash = os.path.join(self.root, 'var/crash')
+        os.makedirs(crash, exist_ok=True)
+        with open(os.path.join(crash, 'info.0'), 'w') as f:
+            f.write('Dump header from device: /dev/ada0p3\n  Panic String: page fault\n')
+        at = int(datetime.datetime(2026, 5, 10, 8, 0, tzinfo=datetime.timezone.utc).timestamp())
+        os.utime(os.path.join(crash, 'info.0'), (at, at))
+        self.collect()
+        panics = [e for e in self.reporter.entries().values() if e['kind'] == 'kernel-panic']
+        self.assertEqual([e['last_seen'] for e in panics], [at])
+        sent = self.reporter.payload(panics[0], 'automatic', self.reporter.system_block(),
+                                     self.reporter.Scrubber())['body']
+        self.assertNotIn("the appliance's clock before it was set", sent)
+        self.assertIn('in a boot that started after the problem was last seen', sent)
+        self.assertIn('between 2026-05-10 08:00:00 UTC and 2026-05-10 08:00:00 UTC', sent)
+
     def test_the_kernel_row_is_the_running_kernel_with_the_one_on_disk_beside_it(self):
         """#1072, P10 (2026-11-06): the release came from freebsd-version -k - the kernel on disk - and
         the commit from the running one, so between an update and its reboot the row named a kernel that

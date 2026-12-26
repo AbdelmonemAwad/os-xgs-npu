@@ -2521,6 +2521,20 @@ def from_reset():
 
 # ------------------------------------------------------------------------------------ the sending
 
+# A TIME BEFORE THIS PROJECT'S FIRST CODE IS BY A CLOCK NOT SET YET. No part of os-xgs-npu wrote a line,
+# and this reporter saw nothing, before 2026-09-25, the day of the project's first commit. An XGS 107r1
+# sent a report seen "between 2020-07-01 00:20:12 UTC and 2020-07-01 00:20:12 UTC": its clock read
+# 2020-07-01 when its look saw the problem, in the boot that sent the report, 25 minutes after it began
+# (#1454). Told by such a time, the sighting falls years before this boot's start, and the sentence on
+# the table below (#1405) would call its readings another boot's. A time that cannot be right is not
+# judged so: the report says what its times are, and that they do not tell which boot the table is of - on a
+# firewall that waits for its owner's Send it can be a later one. A crash dump's is not such a time: it is its
+# file's, and savecore can have left it long before os-xgs-npu was installed. A dump is judged as
+# before, and is always of a boot before this one. The line "Seen ... between ..." keeps its form: the
+# relay reads the last sighting from it.
+CLOCK_SET_BY = 1790294400  # 2026-09-25 00:00:00 UTC
+
+
 def payload(entry, mode, system, scrub):
     # The table is read as the report is sent (system_block()), so a problem last seen in a boot before
     # this one goes out with this boot's readings beside its evidence. On 2026-12-21 a coprocessor seen
@@ -2528,13 +2542,21 @@ def payload(entry, mode, system, scrub):
     # The boot's start as the table has it, with a minute's room: a report dated by the start of this
     # boot, as a reset's is, is of this boot.
     uptime = system.get('uptime')
-    later = uptime is not None and entry['last_seen'] < int(time.time()) - uptime - 60
+    dump = entry['kind'] == 'kernel-panic'
+    unset_last = not dump and entry['last_seen'] < CLOCK_SET_BY
+    unset_first = not dump and entry['first_seen'] < CLOCK_SET_BY
+    later = uptime is not None and not unset_last and entry['last_seen'] < int(time.time()) - uptime - 60
+    unset = ("by the appliance's clock before it was set, and not when the problem was seen: %s earlier "
+             "than 2026-09-25, the day of os-xgs-npu's first code." % ('they are' if unset_last else 'it is'))
     body = '\n'.join([
         '### What happened', '', entry['summary'] or entry['title'], '',
         '### Evidence', '', '```text', '\n'.join(entry['evidence']) or '(none)', '```', '',
         '### The appliance', '', system_table(system), '',
     ] + (['The table is read as this report is sent, in a boot that started after the problem was last '
-          'seen: its readings are of that boot, not of the one the evidence comes from.', ''] if later else []) + [
+          'seen: its readings are of that boot, not of the one the evidence comes from.', ''] if later else []) + (
+        ['The times below are ' + unset + ' They do not tell whether the table, read as this report is sent, is of '
+         'the boot the evidence comes from or of a later one.', ''] if unset_last else
+        ['The first time below is ' + unset, ''] if unset_first else []) + [
         'Seen %d time(s) between %s and %s. Sent %s by the problem reporter of os-xgs-npu.' % (
             entry['count'], iso(entry['first_seen']), iso(entry['last_seen']),
             'automatically' if mode == 'automatic' else 'by its owner'),
