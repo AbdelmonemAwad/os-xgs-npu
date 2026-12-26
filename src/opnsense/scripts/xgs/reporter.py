@@ -1583,14 +1583,14 @@ def from_driver():
         evidence = ['hs_state: ' + state,
                     'target_status: ' + sysctl(node + '.target_status'),
                     'host_status: ' + sysctl(node + '.host_status')]
+        this_boot = [line for line in run(['/sbin/dmesg']).split('---<<BOOT>>---')[-1].splitlines()
+                     if re.search(r'\boctep0: ', line)]
         if state.startswith('completed'):
             # Readiness lost after a handshake that completed. On 2026-12-21 an XGS 3300's driver took the
             # coprocessor as gone, its readiness register in BAR0 having lost its magic (#1397), and this
             # check's report from the same appliance six minutes later said "the handshake did not
             # complete" over evidence reading "hs_state: completed", grouped under #560 with handshakes
             # that never completed (#1403). This boot's lines of the driver say what it saw.
-            lines = [line for line in run(['/sbin/dmesg']).split('---<<BOOT>>---')[-1].splitlines()
-                     if re.search(r'\boctep0: ', line)]
             return [{
                 'part': 'os-xgs-npu', 'kind': 'driver-not-ready',
                 'title': 'octep is attached and its handshake completed, but it is not ready ten minutes '
@@ -1598,14 +1598,27 @@ def from_driver():
                 'summary': 'The handshake with the coprocessor completed, and the coprocessor was lost '
                            'after it: the driver no longer takes it as ready. The driver\'s lines of this '
                            'boot are below.',
-                'evidence': evidence + lines[-(EVIDENCE_LINES - len(evidence)):],
+                'evidence': evidence + this_boot[-(EVIDENCE_LINES - len(evidence)):],
                 'signature': 'driver not ready after its handshake octeontx',
                 'condition': 'boot %d' % boot,
             }]
+        summary = 'The handshake with the coprocessor did not complete.'
+        if sysctl(node + '.gone') == '1':
+            # Once the driver holds the coprocessor as gone it reads nothing from it, and gives all ones for
+            # the handshake's register (octep_sdp_hs_read). On 2026-12-22 an XGS 3300's report had "timed out
+            # - nobody was listening (scratch 0xffffffffffffffff)" at 13:54:01 and not a word of its driver
+            # having taken the coprocessor as gone at 13:48:20 (#1397), so the all ones read as something the
+            # coprocessor had written. No handshake was made in that boot all the same: it is the same
+            # problem, and the report says whose value that is, since when, and what the driver said.
+            summary += (' The driver has since taken the coprocessor as gone and reads nothing from it: all '
+                        'ones in the state below is the driver\'s own value, not one the coprocessor wrote. '
+                        'The driver\'s lines of this boot are below.')
+            evidence += ['gone: 1', 'gone_at: %s s after the boot' % (sysctl(node + '.gone_at') or '?')]
+            evidence += this_boot[-(EVIDENCE_LINES - len(evidence)):]
         return [{
             'part': 'os-xgs-npu', 'kind': 'driver-not-ready',
             'title': 'octep is attached but not ready ten minutes after boot',
-            'summary': 'The handshake with the coprocessor did not complete.',
+            'summary': summary,
             'evidence': evidence,
             'signature': 'driver not ready octeontx',
             'condition': 'boot %d' % boot,

@@ -67,6 +67,8 @@ class Machine:
     def __init__(self):
         self.ready = '1'
         self.hs_state = ''		# dev.octep.0.sdp.hs_state, when a test gives it one
+        self.gone = '0'			# dev.octep.0.gone: 1 once the driver holds the coprocessor as gone
+        self.gone_at = '0'		# dev.octep.0.gone_at: seconds after the boot that it was set
         self.attached = True
         self.stamp = KERNEL
         self.boot = BOOT
@@ -97,6 +99,8 @@ class Machine:
                 'dev.octep.0.%desc': 'Cavium OCTEON TX CN83XX PCIe endpoint (Sophos XGS NPU)' if self.attached else '',
                 'dev.octep.0.ready': self.ready,
                 'dev.octep.0.sdp.hs_state': self.hs_state,
+                'dev.octep.0.gone': self.gone,
+                'dev.octep.0.gone_at': self.gone_at,
                 'dev.octep.0.barmap_version': '2',
                 'kern.shutdown.dumpdevname': 'ada0p3',
             }.get(argv[-1], self.heartbeat.get(argv[-1].replace('dev.octep.0.heartbeat.', ''), '')
@@ -1004,6 +1008,49 @@ class ReporterTest(unittest.TestCase):
         found = self.reporter.from_driver()
         self.assertEqual([(p['summary'], p['signature']) for p in found],
                          [('The handshake with the coprocessor did not complete.', 'driver not ready octeontx')])
+
+    def test_a_handshake_never_made_says_when_the_driver_holds_the_coprocessor_as_gone(self):
+        """#560: on 2026-12-22 an XGS 3300's report had "timed out - nobody was listening (scratch
+        0xffffffffffffffff)" and not a word of its driver having taken the coprocessor as gone before
+        (#1397). All ones is the value the driver gives for the handshake's register from then on."""
+        never = self.reporter.fingerprint('os-xgs-npu', 'driver-not-ready', 'driver not ready octeontx')
+        self.machine.ready = '0'
+        self.machine.hs_state = 'timed out - nobody was listening (scratch 0x0000000000000000)'
+        offered = ''.join('[%d] octep0: sdp: no answer in 5 s - the target is not polling this register\n'
+                          % (40 + 6 * n) for n in range(60))
+        self.machine.dmesg = ('[4100] octep0: a line of the boot before\n---<<BOOT>>---\n'
+                              '[12] octep0: attached\n[13] KLD octep.ko: loaded\n' + offered)
+        self.collect()
+
+        def told():
+            return [e for e in self.reporter.entries().values() if e['kind'] == 'driver-not-ready']
+
+        # offered for its whole time and never answered, the driver not holding the coprocessor as gone
+        self.assertEqual([(e['id'], e['summary'], len(e['evidence'])) for e in told()],
+                         [(never, 'The handshake with the coprocessor did not complete.', 3)])
+        # taken as gone after that, by a read of the driver's own nodes: one problem still, counted once,
+        # and its report says so from the next look on
+        self.machine.gone, self.machine.gone_at = '1', '683'
+        self.machine.hs_state = 'timed out - nobody was listening (scratch 0xffffffffffffffff)'
+        self.machine.dmesg += ('[683] octep0: the coprocessor is taken as gone: its readiness register in BAR0 '
+                               'lost its magic: it is being reset\n')
+        self.collect()
+        self.assertEqual([(e['id'], e['count']) for e in told()], [(never, 1)])
+        self.assertIn('The handshake with the coprocessor did not complete. The driver has since taken the '
+                      'coprocessor as gone', told()[0]['summary'])
+        self.assertIn("the driver's own value, not one the coprocessor wrote", told()[0]['summary'])
+        evidence = told()[0]['evidence']
+        self.assertLessEqual(len(evidence), self.reporter.EVIDENCE_LINES)
+        self.assertEqual(evidence[0], 'hs_state: ' + self.machine.hs_state)
+        self.assertIn('gone: 1', evidence)
+        self.assertIn('gone_at: 683 s after the boot', evidence)
+        self.assertIn('no answer in 5 s', evidence[-2])
+        self.assertIn('[683] octep0: the coprocessor is taken as gone', evidence[-1])
+        self.assertNotIn('the boot before', '\n'.join(evidence))
+        # a handshake that completed is told as before, gone or not
+        self.machine.hs_state = 'completed; target reports ports started: 0xffffffffffffffff (PF up)'
+        self.assertEqual([p['signature'] for p in self.reporter.from_driver()],
+                         ['driver not ready after its handshake octeontx'])
 
     def test_fast_path_stopped_is_reported_with_this_boots_lines(self):
         # As the second XGS 3300 had it on 2026-10-22, its fast path stopped for 45 seconds.
