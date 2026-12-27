@@ -361,6 +361,13 @@ def descriptions():
     return found
 
 
+def ends(section, key):
+    """A connection or a child that was given no description, by its two ends: `local_addrs` and
+    `remote_addrs`, or `local_ts` and `remote_ts`; None where the file names neither."""
+    here, there = (section.get(side + key, '') for side in ('local', 'remote'))
+    return '%s -> %s' % (here or '%any', there or '%any') if here or there else None
+
+
 def profile():
     """The encryption profile as OPNsense configured it (VPN: IPsec), read from the swanctl.conf it
     writes: each child's ESP proposals with what the engine makes of them, its mode, and the
@@ -387,8 +394,8 @@ def profile():
                 props.append({'proposal': p, 'verdict': verdict})
             verdicts = {p['verdict'] for p in props}
             out.append({
-                'connection': names.get(cname, cname),
-                'child': names.get(chname, chname),
+                'connection': names.get(cname) or ends(conn, '_addrs') or cname,
+                'child': names.get(chname) or ends(child, '_ts') or chname,
                 'mode': mode,
                 'esp': props,
                 'verdict': verdicts.pop() if len(verdicts) == 1 else 'some',

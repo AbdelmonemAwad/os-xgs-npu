@@ -215,8 +215,10 @@ reads back what the coprocessor is doing now, which can differ from the page unt
 then hardware offloading, the flow maker that hands settled connections to the coprocessor on its
 own, and **Never offloaded** - addresses, networks and ports whose connections always stay with the
 firewall. **IPsec** puts the associations in the coprocessor's engine. **Hardware** has the flow
-table, the switch chip, the watchdog, what is done when the fast path stops, and assigning the ports
-again; on the XGS 136, the receive path too. **Full help** shows the text under each setting, as on
+table and the transmit queues, the switch chip, then each under a heading of its own what is of the
+**Host** (its watchdog), of the **Coprocessor** (what is done when its fast path stops, the alert for
+errors in its memory) and of the **WAN** (the daily PPPoE reconnection and the two alerts below), and
+assigning the ports again; on the XGS 136, the receive path too. **Full help** shows the text under each setting, as on
 the Security tab below; **advanced mode** shows the rest. Since 2026-10-23 **Cut in hardware**, on
 by default, has both cuts on the **Security** tab drop a connection on the coprocessor itself first
 and keep it there while its sender goes on ([measured](../measurements/verdict-2026-10-23.md)).
