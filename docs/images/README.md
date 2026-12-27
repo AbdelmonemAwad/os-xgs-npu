@@ -19,10 +19,10 @@ to a new image, and the checks fail on one without them.
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 940 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 941 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1136 images in all.
+1137 images in all.
 
 ## The web interface
 
@@ -1112,6 +1112,12 @@ The page: [policy-guard-136-2026-10-20.md](../measurements/policy-guard-136-2026
 | [02-with-the-guard.png](measurements/policy-guard-136-2026-10-20/02-with-the-guard.png) | With the guard: taken out of the flow table, no frame in the clear, the stream goes on at 916 Mbit/s | [policy-guard-136-2026-10-20.md](../measurements/policy-guard-136-2026-10-20.md) |
 | [03-the-counts.png](measurements/policy-guard-136-2026-10-20/03-the-counts.png) | The counts after the run: 5 taken out, 40 refused, every frame of it through the engine | [policy-guard-136-2026-10-20.md](../measurements/policy-guard-136-2026-10-20.md) |
 | [04-on-the-xgs-3300.png](measurements/policy-guard-136-2026-10-20/04-on-the-xgs-3300.png) | The XGS 3300: the stream in the clear on the 136's Port7 until the tunnel covers it, then none, the 3300's flow_reval at 2 | [policy-guard-136-2026-10-20.md](../measurements/policy-guard-136-2026-10-20.md) |
+
+### measurements/poll-held-2026-12-26/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-136-log.png](measurements/poll-held-2026-12-26/01-136-log.png) | XGS 136, the heartbeat's lines in its own log: five silences of 23 to 49 s with the change under test, then 41 and 54 s with v0.2.0-alpha.5's driver and the coprocessor taken as gone; with the driver mended 1,629 beats sent and answered, none late, after 45 minutes of the same load | [the-poll-waited-behind-the-receive-thread-on-the-armada.md](../findings/the-poll-waited-behind-the-receive-thread-on-the-armada.md) |
 
 ### measurements/pollmode-2026-10-25/ (1)
 
