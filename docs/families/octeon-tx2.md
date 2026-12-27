@@ -2,10 +2,10 @@
 # OCTEON TX2 - Marvell CN9xxx
 
     PCI id     177d:b200   (VF 177d:b203)
-    driver     none here
+    driver     being written; in no release
     platforms  xgs1ul, xgs1ul_4x80, xgs2u, xgs2ub
-    hardware   NONE. Nothing has been powered on.
-    state      documented from the vendor's own tables and binaries
+    hardware   in the lab: an XGS 5500 here, an XGS 4300 and an XGS 4500 with contributors
+    state      documented from the vendor's own tables and binaries; nothing read on those appliances is here yet
 
 **No claim is made about this family.** What follows is what the vendor's material says, carried
 because it is useful to anyone who owns such a board and because the family table has to be complete

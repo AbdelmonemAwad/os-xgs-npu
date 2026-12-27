@@ -165,7 +165,7 @@
   },
   "appliances": {
     "title": "Two families answer now",
-    "lede": "On silicon that shares nothing. Two more, OCTEON TX2 and its 98XX, are described from the vendor's binaries and wait for hardware; TOPAZ and GR have no coprocessor to drive.",
+    "lede": "On silicon that shares nothing. A third, OCTEON TX2, is in the lab and comes next; its 98XX is described from the vendor's binaries and waits for hardware; TOPAZ and GR have no coprocessor to drive.",
     "items": [
       {
         "name": "XGS 3300",
@@ -177,7 +177,13 @@
           "the front panel's LCD and keys"
         ],
         "boards": "AMDA0202: XGS 2100, 2300, 3100, 3300",
-        "link": "docs/hardware/xgs3300/"
+        "link": "docs/hardware/xgs3300/",
+        "people": [
+          {
+            "account": "AbdelmonemAwad",
+            "role": "developer"
+          }
+        ]
       },
       {
         "name": "XGS 136",
@@ -189,7 +195,13 @@
           "the coprocessor's console and switch read from the host"
         ],
         "boards": "AMDA0200, 0201, 0208, 0224: XGS 87, 107, 116, 126, 136, 138",
-        "link": "docs/hardware/xgs136/"
+        "link": "docs/hardware/xgs136/",
+        "people": [
+          {
+            "account": "AbdelmonemAwad",
+            "role": "developer"
+          }
+        ]
       }
     ],
     "more": "Six families",
@@ -212,6 +224,54 @@
       "add_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new?template=appliance.yml",
       "others": "and {count} models of the families without a driver",
       "note": "Appliances of these models will be bought to test on. Until then, each model marked untested is confirmed or corrected by its first owner's report."
+    },
+    "lab": {
+      "title": "In the lab",
+      "lede": "Appliances of the next family, here and with the project's contributors. Support for them is being written and is not released yet.",
+      "works": "works now",
+      "soon": "soon",
+      "lcd": "soon",
+      "items": [
+        {
+          "name": "XGS 5500",
+          "slug": "xgs-5500",
+          "family": "OCTEON TX2",
+          "ports": "16 front ports:",
+          "people": [
+            {
+              "account": "AbdelmonemAwad",
+              "role": "developer"
+            }
+          ],
+          "sockets": "8 RJ45, 8 SFP+"
+        },
+        {
+          "name": "XGS 4300",
+          "slug": "xgs-4300",
+          "family": "OCTEON TX2",
+          "ports": "12 front ports:",
+          "people": [
+            {
+              "account": "Redders03",
+              "role": "contributor"
+            }
+          ],
+          "sockets": "8 RJ45, 4 SFP+"
+        },
+        {
+          "name": "XGS 4500",
+          "slug": "xgs-4500",
+          "family": "OCTEON TX2",
+          "ports": "12 front ports:",
+          "people": [
+            {
+              "account": "rmamao",
+              "role": "contributor"
+            }
+          ],
+          "sockets": "8 RJ45, 4 SFP+"
+        }
+      ]
     }
   },
   "pages": {
@@ -734,11 +794,13 @@
     "nodriver": "no driver",
     "nodriver_title": {
       "cop": "No driver for this family yet",
+      "lab": "Its driver is being written",
       "topaz": "No coprocessor",
       "gr": "No coprocessor"
     },
     "nodriver_text": {
       "cop": "The {model} is of the {family} family, whose coprocessor this project does not drive yet. This page is drawn from the vendor's board file and installer alone; nothing of it has been seen here. Installed on one, this project names the model and installs nothing.",
+      "lab": "The {model} is of the {family} family. Appliances of that family are in the lab, this model among them, and their driver is being written; no release has it yet. This page is still drawn from the vendor's board file and installer alone, not from what was read on an appliance. Installed on one, this project names the model and installs nothing.",
       "topaz": "The {model} has no coprocessor: its copper ports are the host's own Intel I226 network controllers, which FreeBSD's igc driver is written for, and its cage is behind a PHY on a controller of the host's whose kind is not read. This project has nothing to load on it, and has not been run on one; installed on one, it names the model and installs nothing.",
       "gr": "The {model} has no coprocessor: its front ports are on the host processor's own Intel Ethernet switch, which the vendor's system sets up with drivers of its own. Nothing of this project drives it, and whether FreeBSD can is not known. Installed on one, this project names the model and installs nothing."
     },
@@ -771,6 +833,7 @@
     "arch_cages": "cages, straight to the switch",
     "arch_nodriver": {
       "cop": "Two computers in one box, as on the families this project drives: the host, and the coprocessor with the front ports behind the board's switches or on itself. From the vendor's board file alone: how the switches reach the coprocessor is not in it, and nothing here has been seen on this model.",
+      "lab": "Two computers in one box, as on the families this project drives: the host, and the coprocessor with the front ports behind the board's switches or on itself. From the vendor's board file alone: how the switches reach the coprocessor is not in it, and what was read on an appliance of this model is not here yet.",
       "topaz": "One computer: the host reaches every front port itself, each copper port an Intel I226 of its own. From the vendor's board file alone; nothing here has been seen on this model.",
       "gr": "One computer: the host processor's own Ethernet switch carries every front port, the copper through a GPY241 PHY each, the cages straight to it. From the vendor's board file alone; nothing here has been seen on this model."
     },

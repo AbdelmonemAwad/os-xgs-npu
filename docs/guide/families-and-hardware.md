@@ -20,7 +20,7 @@ on.
 |---|---|---|---|---|---|---|
 | [ARMADA](../families/armada.md) | `11ab:7080` | `xgsdt1`, `xgsdt2-116`, `xgsdt2-126136`, `xgsdt2-138` | `npuep` | yes | **XGS 136** | **all 14 front ports**, flow and IPsec offload |
 | [OCTEON TX](../families/octeon-tx.md) | `177d:a300` | `xgs1us` | `octep` | yes | **XGS 3300** | **all 12 front ports** and the module's, flow and IPsec offload |
-| [OCTEON TX2](../families/octeon-tx2.md) | `177d:b200` | `xgs1ul`, `xgs1ul_4x80`, `xgs2u`, `xgs2ub` | none | no | no | nothing - documented only |
+| [OCTEON TX2](../families/octeon-tx2.md) | `177d:b200` | `xgs1ul`, `xgs1ul_4x80`, `xgs2u`, `xgs2ub` | being written, in no release | no | in the lab | nothing yet - documented only |
 | [OCTEON TX2 98XX](../families/octeon-tx2-98xx.md) | `177d:b100` | shares the TX2 platforms | none | no | no | nothing - documented only |
 | [TOPAZ](../families/topaz.md) | `Atom C11` in `/proc/cpuinfo` | - | ~~not needed~~ none | - | no | no coprocessor exists |
 | [GR](../families/gr.md) | `Atom` **and** `P69` | `AMDA0004-*` | ~~not needed~~ none | - | no | no coprocessor exists; FreeBSD support of its switch not known |

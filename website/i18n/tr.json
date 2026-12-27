@@ -165,7 +165,7 @@
   },
   "appliances": {
     "title": "İki aile artık yanıt veriyor",
-    "lede": "Hiçbir ortak yanı olmayan silikon üzerinde. İki aile daha, OCTEON TX2 ve onun 98XX'i, üreticinin ikili dosyalarından tanımlandı ve donanım bekliyor; TOPAZ ve GR'de sürülecek bir yardımcı işlemci yok.",
+    "lede": "Hiçbir ortak yanı olmayan silikon üzerinde. Üçüncüsü, OCTEON TX2, laboratuvarda ve sırada; onun 98XX'i üreticinin ikili dosyalarından tanımlandı ve donanım bekliyor; TOPAZ ve GR'de sürülecek bir yardımcı işlemci yok.",
     "items": [
       {
         "name": "XGS 3300",
@@ -177,7 +177,13 @@
           "ön panelin LCD'si ve tuşları"
         ],
         "boards": "AMDA0202: XGS 2100, 2300, 3100, 3300",
-        "link": "/docs/hardware/xgs3300/"
+        "link": "/docs/hardware/xgs3300/",
+        "people": [
+          {
+            "account": "AbdelmonemAwad",
+            "role": "geliştirici"
+          }
+        ]
       },
       {
         "name": "XGS 136",
@@ -189,7 +195,13 @@
           "yardımcı işlemcinin konsolu ve anahtarı, ana sistemden okunur"
         ],
         "boards": "AMDA0200, 0201, 0208, 0224: XGS 87, 107, 116, 126, 136, 138",
-        "link": "/docs/hardware/xgs136/"
+        "link": "/docs/hardware/xgs136/",
+        "people": [
+          {
+            "account": "AbdelmonemAwad",
+            "role": "geliştirici"
+          }
+        ]
       }
     ],
     "more": "Altı aile (İngilizce)",
@@ -212,6 +224,54 @@
       "add_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new?template=appliance.yml",
       "others": "ve sürücüsü olmayan ailelerin {count} modeli",
       "note": "Bu modellerden cihazlar test için satın alınacak. O zamana kadar, test edilmedi olarak işaretlenen her model ilk sahibinin raporuyla doğrulanır ya da düzeltilir."
+    },
+    "lab": {
+      "title": "Laboratuvarda",
+      "lede": "Sıradaki ailenin cihazları, burada ve projeye katkıda bulunanlarda. Destekleri yazılıyor ve henüz yayımlanmadı.",
+      "works": "şimdi çalışıyor",
+      "soon": "yakında",
+      "lcd": "yakında",
+      "items": [
+        {
+          "name": "XGS 5500",
+          "slug": "xgs-5500",
+          "family": "OCTEON TX2",
+          "ports": "16 ön port:",
+          "people": [
+            {
+              "account": "AbdelmonemAwad",
+              "role": "geliştirici"
+            }
+          ],
+          "sockets": "8 RJ45, 8 SFP+"
+        },
+        {
+          "name": "XGS 4300",
+          "slug": "xgs-4300",
+          "family": "OCTEON TX2",
+          "ports": "12 ön port:",
+          "people": [
+            {
+              "account": "Redders03",
+              "role": "katkıda bulunan"
+            }
+          ],
+          "sockets": "8 RJ45, 4 SFP+"
+        },
+        {
+          "name": "XGS 4500",
+          "slug": "xgs-4500",
+          "family": "OCTEON TX2",
+          "ports": "12 ön port:",
+          "people": [
+            {
+              "account": "rmamao",
+              "role": "katkıda bulunan"
+            }
+          ],
+          "sockets": "8 RJ45, 4 SFP+"
+        }
+      ]
     }
   },
   "pages": {
@@ -739,11 +799,13 @@
     "nodriver": "sürücü yok",
     "nodriver_title": {
       "cop": "Bu aile için henüz sürücü yok",
+      "lab": "Sürücüsü yazılıyor",
       "topaz": "Yardımcı işlemci yok",
       "gr": "Yardımcı işlemci yok"
     },
     "nodriver_text": {
       "cop": "{model}, yardımcı işlemcisini bu projenin henüz sürmediği {family} ailesindendir. Bu sayfa yalnızca üreticinin kart dosyasından ve kurulum programından çizildi; hiçbir kısmı burada görülmedi. Birine kurulduğunda bu proje modeli adlandırır ve hiçbir şey kurmaz.",
+      "lab": "{model}, {family} ailesindendir. Bu ailenin cihazları, bu model de aralarında, laboratuvarda ve sürücüleri yazılıyor; henüz hiçbir sürümde yok. Bu sayfa hâlâ yalnızca üreticinin kart dosyasından ve kurulum programından çizilidir, bir cihazda okunanlardan değil. Birine kurulduğunda bu proje modeli adlandırır ve hiçbir şey kurmaz.",
       "topaz": "{model}'de yardımcı işlemci yok: bakır portları, FreeBSD'nin igc sürücüsünün yazıldığı, ana sistemin kendi Intel I226 ağ denetleyicileridir; SFP yuvası ise türü okunmamış bir ana sistem denetleyicisinde bir PHY'nin arkasındadır. Bu projenin onda yükleyeceği bir şey yok ve hiçbirinde çalıştırılmadı; birine kurulduğunda modeli adlandırır ve hiçbir şey kurmaz.",
       "gr": "{model}'de yardımcı işlemci yok: ön portları, üreticinin sisteminin kendi sürücüleriyle kurduğu, ana sistem işlemcisinin kendi Intel Ethernet anahtarındadır. Bu projeden hiçbir şey onu sürmez ve FreeBSD'nin sürüp süremeyeceği bilinmiyor. Birine kurulduğunda bu proje modeli adlandırır ve hiçbir şey kurmaz."
     },
@@ -776,6 +838,7 @@
     "arch_cages": "yuvalar, doğrudan anahtara",
     "arch_nodriver": {
       "cop": "Bu projenin sürdüğü ailelerde olduğu gibi tek kutuda iki bilgisayar: ana sistem ve ön portları kartın anahtarlarının arkasında ya da kendisinde olan yardımcı işlemci. Yalnızca üreticinin kart dosyasından: anahtarların yardımcı işlemciye nasıl ulaştığı onda yok ve burada hiçbir şey bu modelde görülmedi.",
+      "lab": "Bu projenin sürdüğü ailelerde olduğu gibi tek kutuda iki bilgisayar: ana sistem ve ön portları kartın anahtarlarının arkasında ya da kendisinde olan yardımcı işlemci. Yalnızca üreticinin kart dosyasından: anahtarların yardımcı işlemciye nasıl ulaştığı onda yok ve bu modelin bir cihazında okunanlar henüz burada yok.",
       "topaz": "Tek bilgisayar: ana sistem her ön porta kendisi ulaşır, her bakır port kendine ait bir Intel I226. Yalnızca üreticinin kart dosyasından; burada hiçbir şey bu modelde görülmedi.",
       "gr": "Tek bilgisayar: ana sistem işlemcisinin kendi Ethernet anahtarı her ön portu taşır, bakır portlar her biri bir GPY241 PHY üzerinden, yuvalar doğrudan. Yalnızca üreticinin kart dosyasından; burada hiçbir şey bu modelde görülmedi."
     },

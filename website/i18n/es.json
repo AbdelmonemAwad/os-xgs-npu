@@ -165,7 +165,7 @@
   },
   "appliances": {
     "title": "Dos familias responden ya",
-    "lede": "Sobre silicio que no comparte nada. Otras dos, OCTEON TX2 y su 98XX, están descritas a partir de los binarios del fabricante y esperan hardware; TOPAZ y GR no tienen coprocesador que controlar.",
+    "lede": "Sobre silicio que no comparte nada. Una tercera, OCTEON TX2, está en el laboratorio y es la siguiente; su 98XX está descrito a partir de los binarios del fabricante y espera hardware; TOPAZ y GR no tienen coprocesador que controlar.",
     "items": [
       {
         "name": "XGS 3300",
@@ -177,7 +177,13 @@
           "la pantalla LCD y las teclas del panel frontal"
         ],
         "boards": "AMDA0202: XGS 2100, 2300, 3100, 3300",
-        "link": "/docs/hardware/xgs3300/"
+        "link": "/docs/hardware/xgs3300/",
+        "people": [
+          {
+            "account": "AbdelmonemAwad",
+            "role": "desarrollador"
+          }
+        ]
       },
       {
         "name": "XGS 136",
@@ -189,7 +195,13 @@
           "la consola y el switch del coprocesador, leídos desde el host"
         ],
         "boards": "AMDA0200, 0201, 0208, 0224: XGS 87, 107, 116, 126, 136, 138",
-        "link": "/docs/hardware/xgs136/"
+        "link": "/docs/hardware/xgs136/",
+        "people": [
+          {
+            "account": "AbdelmonemAwad",
+            "role": "desarrollador"
+          }
+        ]
       }
     ],
     "more": "Seis familias (en inglés)",
@@ -212,6 +224,54 @@
       "add_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new?template=appliance.yml",
       "others": "y {count} modelos de las familias sin controlador",
       "note": "Se comprarán equipos de estos modelos para probarlos. Hasta entonces, cada modelo marcado sin probar lo confirma o corrige el informe de su primer propietario."
+    },
+    "lab": {
+      "title": "En el laboratorio",
+      "lede": "Equipos de la próxima familia, aquí y con quienes colaboran en el proyecto. Su soporte se está escribiendo y todavía no se ha publicado.",
+      "works": "funciona ya",
+      "soon": "pronto",
+      "lcd": "pronto",
+      "items": [
+        {
+          "name": "XGS 5500",
+          "slug": "xgs-5500",
+          "family": "OCTEON TX2",
+          "ports": "16 puertos frontales:",
+          "people": [
+            {
+              "account": "AbdelmonemAwad",
+              "role": "desarrollador"
+            }
+          ],
+          "sockets": "8 RJ45, 8 SFP+"
+        },
+        {
+          "name": "XGS 4300",
+          "slug": "xgs-4300",
+          "family": "OCTEON TX2",
+          "ports": "12 puertos frontales:",
+          "people": [
+            {
+              "account": "Redders03",
+              "role": "colaboración"
+            }
+          ],
+          "sockets": "8 RJ45, 4 SFP+"
+        },
+        {
+          "name": "XGS 4500",
+          "slug": "xgs-4500",
+          "family": "OCTEON TX2",
+          "ports": "12 puertos frontales:",
+          "people": [
+            {
+              "account": "rmamao",
+              "role": "colaboración"
+            }
+          ],
+          "sockets": "8 RJ45, 4 SFP+"
+        }
+      ]
     }
   },
   "pages": {
@@ -739,11 +799,13 @@
     "nodriver": "sin controlador",
     "nodriver_title": {
       "cop": "Aún sin controlador para esta familia",
+      "lab": "Su controlador se está escribiendo",
       "topaz": "Sin coprocesador",
       "gr": "Sin coprocesador"
     },
     "nodriver_text": {
       "cop": "El {model} es de la familia {family}, cuyo coprocesador este proyecto aún no controla. Esta página está dibujada solo a partir del archivo de placa y del instalador del fabricante; nada de ella se ha visto aquí. Instalado en uno, este proyecto nombra el modelo y no instala nada.",
+      "lab": "El {model} es de la familia {family}. Hay equipos de esa familia en el laboratorio, entre ellos este modelo, y su controlador se está escribiendo; ninguna versión lo trae todavía. Esta página sigue dibujada solo a partir del archivo de placa y del instalador del fabricante, no de lo leído en un equipo. Instalado en uno, este proyecto nombra el modelo y no instala nada.",
       "topaz": "El {model} no tiene coprocesador: sus puertos de cobre son los propios controladores de red Intel I226 del host, para los que está escrito el controlador igc de FreeBSD, y su jaula está tras un PHY en un controlador del host cuyo tipo no se ha leído. Este proyecto no tiene nada que cargar en él ni se ha ejecutado en ninguno; instalado en uno, nombra el modelo y no instala nada.",
       "gr": "El {model} no tiene coprocesador: sus puertos frontales están en el propio switch Ethernet Intel del procesador del host, que el sistema del fabricante configura con controladores propios. Nada de este proyecto lo controla, y no se sabe si FreeBSD puede. Instalado en uno, este proyecto nombra el modelo y no instala nada."
     },
@@ -776,6 +838,7 @@
     "arch_cages": "jaulas, directas al switch",
     "arch_nodriver": {
       "cop": "Dos ordenadores en una caja, como en las familias que este proyecto controla: el host, y el coprocesador con los puertos frontales tras los switches de la placa o en él mismo. Solo a partir del archivo de placa del fabricante: cómo llegan los switches al coprocesador no está en él, y nada de esto se ha visto en este modelo.",
+      "lab": "Dos ordenadores en una caja, como en las familias que este proyecto controla: el host, y el coprocesador con los puertos frontales tras los switches de la placa o en él mismo. Solo a partir del archivo de placa del fabricante: cómo llegan los switches al coprocesador no está en él, y lo leído en un equipo de este modelo aún no está aquí.",
       "topaz": "Un ordenador: el host llega por sí mismo a cada puerto frontal, cada puerto de cobre un Intel I226 propio. Solo a partir del archivo de placa del fabricante; nada de esto se ha visto en este modelo.",
       "gr": "Un ordenador: el propio switch Ethernet del procesador del host lleva cada puerto frontal, el cobre a través de un PHY GPY241 cada uno, las jaulas directas. Solo a partir del archivo de placa del fabricante; nada de esto se ha visto en este modelo."
     },

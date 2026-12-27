@@ -257,11 +257,12 @@
   box-shadow: 0 1.2rem 3rem #00000080;
 }
 .nf-hero__figure figcaption { margin-top: .6rem; font-size: .62rem; color: #98a2af; }
-/* The drawn appliances: the hero is carbon in both themes, so the drawing takes the dark theme's
-   tokens whatever the page's are. */
-.nf-hero__figure--drawn {
+/* The drawn appliances: carbon in both themes, on the hero, on the home page's cards and on a model's
+   page alike, so the drawing takes the dark theme's tokens whatever the page's are - on a light page a
+   body in its colours was white on white, its fixtures and lights hardly to be seen. */
+.nf-hero__figure--drawn, .nf-unit__drawing, .nf-hw:not(.nf-hw--arch) .nf-hw-scroll {
   --xgs-ground: #0d0f12; --xgs-surface: #1a1f25; --xgs-line: #343c47; --xgs-text: #e6e9ed;
-  --xgs-muted: #98a2af; --xgs-copper: #e8834a; --xgs-signal: #39c2c6;
+  --xgs-muted: #98a2af; --xgs-copper: #e8834a; --xgs-signal: #39c2c6; --xgs-fixture: #5d6978;
 }
 .nf-hero__drawing { width: 100%; filter: drop-shadow(0 1rem 1.6rem #00000080); }
 .nf-hw-ear { fill: #15191e; stroke: var(--xgs-line); stroke-width: 1.2; }
@@ -435,6 +436,56 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .md-typeset .nf-appliance li { margin-bottom: .2rem; }
 .md-typeset .nf-appliance li::marker { color: var(--xgs-up); }
 .nf-appliance__meta { font-size: .62rem; color: var(--xgs-muted); }
+
+/* An appliance's card: its state, its front, and the account of whoever has it. The whole card leads to
+   its page; an account's own link lies above that. */
+.md-typeset .nf-unit {
+  position: relative; display: flex; flex-direction: column;
+  padding: 1rem 1.1rem .9rem; border: 1px solid var(--xgs-line); border-radius: var(--nf-radius);
+  background: var(--xgs-surface); transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.md-typeset .nf-unit:hover { box-shadow: inset 0 -3px 0 var(--xgs-copper), 0 .4rem 1.2rem #0000001a; transform: translateY(-2px); }
+.nf-unit__head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; min-height: 1.3rem; }
+.md-typeset .nf-unit h3 { margin-bottom: 0; }
+.md-typeset .nf-unit__link { color: var(--xgs-text); }
+.md-typeset .nf-unit__link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.nf-unit__drawing { margin: .8rem 0 .7rem; direction: ltr; }
+.md-typeset .nf-unit__svg { width: 100%; height: auto; max-width: 100%; }
+/* The lab's stand one under the other, as in a rack, all to one scale: a 2U front twice as high as a 1U. */
+.nf-lab { display: grid; gap: .9rem; margin-top: 1.1rem; }
+.md-typeset .nf-unit--soon { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); column-gap: 1.6rem; align-items: center; border-style: dashed; }
+.nf-unit--soon .nf-unit__head { justify-content: flex-start; }
+.nf-unit--soon .nf-unit__drawing { margin: .1rem 0; }
+.md-typeset .nf-unit--soon .nf-unit__ports { margin: .2rem 0 .6rem; }
+.nf-unit--soon .nf-unit__people { padding-top: 0; border-top: 0; }
+/* A front keeps its shape at every width: in a small one its ports' numbers are drawn larger, and it
+   comes closer to the card's edges. */
+@media screen and (max-width: 76.1875em) {
+  .nf-unit .nf-hw-label { font-size: 14px; }
+  .nf-unit .nf-hw-ledlabel { display: none; }
+  .nf-unit .nf-unit__drawing { margin-inline: -.45rem; }
+}
+@media screen and (max-width: 44.9375em) {
+  .md-typeset .nf-unit--soon { display: flex; flex-direction: column; align-items: stretch; }
+  .nf-unit--soon .nf-unit__text { display: contents; }
+  .nf-unit--soon .nf-unit__head { justify-content: space-between; }
+  .nf-unit--soon .nf-unit__drawing { order: 1; margin-block: .8rem .5rem; }
+  .nf-unit--soon .nf-unit__ports { order: 2; }
+  .nf-unit--soon .nf-unit__people { order: 3; padding-top: .65rem; border-top: 1px solid var(--xgs-line); }
+}
+.nf-dev-state--soon { color: var(--xgs-caution); background: color-mix(in srgb, var(--xgs-caution) 14%, transparent); }
+.md-typeset .nf-unit__ports { margin: 0 0 .7rem; font-size: .68rem; color: var(--xgs-muted); }
+.nf-unit__people { position: relative; z-index: 1; margin-top: auto; padding-top: .65rem; border-top: 1px solid var(--xgs-line); display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.nf-appliance .nf-appliance__meta { margin-bottom: .8rem; }
+.md-typeset .nf-unit__person { display: inline-flex; gap: .4rem; align-items: center; font: 600 .7rem/1.6 var(--md-code-font); color: var(--xgs-text); }
+.md-typeset .nf-unit__person:hover { color: var(--xgs-copper); }
+.nf-unit__mark { display: inline-flex; }
+.nf-unit__mark svg { width: .95rem; height: .95rem; fill: currentColor; }
+.nf-unit__role { font: 400 .62rem/1.6 var(--md-text-font); color: var(--xgs-muted); }
+.nf-hero__soon { display: flex; flex-wrap: wrap; gap: .4rem .5rem; align-items: center; margin: .7rem 0 0; font-size: .64rem; }
+.nf-hero__soon span { color: #e9b04c; font-weight: 700; }
+.nf-hero__soon a { padding: .08rem .6rem; border: 1px dashed #e9b04c80; border-radius: 999px; color: #e6e9ed; font: 600 .62rem/1.7 var(--md-code-font); }
+.nf-hero__soon a:hover { color: #e8834a; border-color: #e8834a; }
 
 .nf-pages { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 2rem; align-items: center; }
 .nf-pages p { font-size: .76rem; line-height: 1.7; }
@@ -689,10 +740,11 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
   .nf-hw-scroll { overflow-x: auto; }
   .md-typeset .nf-hw-svg { max-width: none; width: auto; height: 120px; }
   .md-typeset .nf-hw--arch .nf-hw-svg { width: 620px; height: auto; }
+  .md-typeset .nf-unit .nf-unit__svg { max-width: 100%; width: 100%; height: auto; }
 }
 .md-typeset .nf-hw figcaption { max-width: none; margin: .4rem 0 0; font-size: .64rem; color: var(--xgs-muted); text-align: start; }
 .nf-hw-panel { fill: var(--xgs-surface); stroke: var(--xgs-line); stroke-width: 1.5; }
-.nf-hw-fixture { fill: none; stroke: var(--xgs-line); stroke-width: 1.2; }
+.nf-hw-fixture { fill: none; stroke: var(--xgs-fixture, var(--xgs-line)); stroke-width: 1.2; }
 .nf-hw-bay { fill: none; stroke: var(--xgs-muted); stroke-width: 1; stroke-dasharray: 4 3; }
 .nf-hw-jack { fill: var(--xgs-ground); stroke: var(--xgs-muted); stroke-width: 1.3; }
 .nf-hw-latch { fill: var(--xgs-line); stroke: none; }
