@@ -157,6 +157,20 @@ def jack(p, x, y, w, flip, page_link='', lit=None):
     return ''.join(out), gw
 
 
+def arrows(col, x, lit):
+    """The lights of two cages one above the other, in the strip between them as on the panel: four
+    arrows, down and up in turn, each pointing at its cage - the first of a cage's two its link, the
+    second its activity."""
+    out = []
+    for i, p in enumerate((col[1], col[0], col[1], col[0])):
+        ax, up, on = x + 3 + i * 9, i % 2, p['label'] in lit
+        kind = ('link10', 'act10')[i // 2]
+        out.append('<path class="nf-led%s" d="M%s %sh6l-3 %s5z"%s/>' % (
+            ' nf-led--' + kind if on else '', ax, MID + 2.5 if up else MID - 2.5, '-' if up else '',
+            ' style="animation-delay: -%.1fs"' % (sum(map(ord, p['label'])) % 14 / 10) if on and i > 1 else ''))
+    return ''.join(out)
+
+
 def panel_parts(page, w, page_link='', lcd='LCD', lit=None):
     """The panel's fixtures and ports from its layout, left to right, band under band (a 2U front has
     two, '//' between them); and how wide and how high it came out. lcd is what the display shows, or
@@ -239,6 +253,17 @@ def band_parts(page, band, w, page_link='', lcd='LCD', lit=None):
             parts.append(text(x + 56, 61, name, 'nf-hw-muted nf-hw-small'))
             x += 120
             continue
+        if tok.startswith('gap:'):
+            x += int(tok[4:])
+            continue
+        if tok.startswith('slot:'):
+            # a bay in a small drawing: its letter only, 48 wide or as many as follow its '*'
+            letter, _, wide = tok[5:].partition('*')
+            wide = int(wide or 48)
+            parts.append('<rect class="nf-hw-bay" x="%s" y="28" width="%d" height="58" rx="4"/>' % (x, wide))
+            parts.append(text(x + wide / 2, 61, letter, 'nf-hw-muted'))
+            x += wide + 8
+            continue
         col = [ports.get(l) for l in tok.split('/')]
         width = max(GLYPH.get(p['socket'], (38, 18))[0] for p in col if p)
         on = (lambda p: p['label'] in lit) if lit is not None else (lambda p: None)
@@ -249,6 +274,8 @@ def band_parts(page, band, w, page_link='', lcd='LCD', lit=None):
                 parts.append(g + text(x + width / 2, ROW1 - 6, short(col[0]['label']), 'nf-hw-label'))
             g, _ = jack(col[1], x, ROW2, w, True, page_link, on(col[1]))
             parts.append(g + text(x + width / 2, ROW2 + ROWH + 14, short(col[1]['label']), 'nf-hw-label'))
+            if lit is not None and col[0] and all(p['socket'] in ('SFP+', 'SFP28') for p in col):
+                parts.append(arrows(col, x, lit))
         else:
             g, _ = jack(col[0], x, MID - ROWH / 2, w, False, page_link, on(col[0]))
             parts.append(g + text(x + width / 2, MID + ROWH / 2 + 15, short(col[0]['label']), 'nf-hw-label'))
@@ -265,12 +292,27 @@ def panel_svg(page, w):
         ''.join(parts))
 
 
+def unit_svg(page, w, base, lcd=None, lit=None, layout=None):
+    """A model's front for its card on the home page: one body, as the appliance is - a 1U in one row, a
+    2U in two - as wide as the card, its ports linked to their rows on the model's page. layout: the
+    front closer together than on the model's page, its bays by their letters."""
+    page = dict(page, panel=dict(page['panel'], layout=layout or page['panel']['layout']))
+    parts, width, height = panel_parts(page, w, '%s/devices/%s/' % (base, page['slug']), lcd=lcd or 'LCD', lit=lit)
+    return ('<svg class="nf-hw-svg nf-unit__svg" viewBox="0 0 %d %d" role="img" aria-label="%s" direction="ltr">'
+            '<rect class="nf-hw-panel" x="1" y="1" width="%d" height="%d" rx="8"/>%s</svg>') % (
+        width, height, esc(w['panel_aria'].format(model=page['model'])), width - 2, height - 2, ''.join(parts))
+
+
 # The home page's drawing moves a little, as the bench does: some ports' lights on, their activity
 # blinking - for the look, as the port strip under the buttons, not any appliance's state - and the
 # XGS 3300's display showing in turn what the front panel plugin shows on it. The XGS 136's RJ45
 # jacks have their lights; its cages' are on its front, which the drawing does not show.
 HERO_LIT = {'XGS 3300': {'F1', 'F2', 'Port2', 'Port3', 'Port5', 'Port6', 'Port8'},
             'XGS 136': {'Port1', 'Port3', 'Port4', 'Port6', 'Port9', 'Port11'}}
+UNIT_LIT = dict(HERO_LIT, **{
+    'XGS 5500': {'F1', 'F2', 'F5', 'F6', 'F8', 'Port1', 'Port2', 'Port4', 'Port6', 'Port7'},
+    'XGS 4300': {'F1', 'F2', 'F4', 'Port1', 'Port2', 'Port5', 'Port8'},
+    'XGS 4500': {'F2', 'F3', 'Port1', 'Port3', 'Port4', 'Port6', 'Port7'}})
 HERO_LCD = ['OPNsense', 'XGS 3300', 'Ports OK']
 
 
@@ -437,7 +479,13 @@ FAMILY_DOC = {'armada': 'armada', 'octeontx': 'octeon-tx', 'octeontx2': 'octeon-
               'topaz': 'topaz', 'gr': 'gr'}
 
 
+# In the lab, here or with a contributor, their driver being written: the home page's "In the lab" names the same.
+LAB = ('XGS 5500', 'XGS 4300', 'XGS 4500')
+
+
 def nodriver_kind(page):
+    if page['model'] in LAB:
+        return 'lab'
     return page['family_key'] if page['family_key'] in ('topaz', 'gr') else 'cop'
 
 

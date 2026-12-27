@@ -165,7 +165,7 @@
   },
   "appliances": {
     "title": "Zwei Familien antworten jetzt",
-    "lede": "Auf Silizium, das nichts gemeinsam hat. Zwei weitere, OCTEON TX2 und sein 98XX, sind aus den Binärdateien des Herstellers beschrieben und warten auf Hardware; TOPAZ und GR haben keinen Koprozessor zum Ansteuern.",
+    "lede": "Auf Silizium, das nichts gemeinsam hat. Eine dritte, OCTEON TX2, ist im Labor und kommt als Nächstes; ihr 98XX ist aus den Binärdateien des Herstellers beschrieben und wartet auf Hardware; TOPAZ und GR haben keinen Koprozessor zum Ansteuern.",
     "items": [
       {
         "name": "XGS 3300",
@@ -177,7 +177,13 @@
           "LCD und Tasten der Frontblende"
         ],
         "boards": "AMDA0202: XGS 2100, 2300, 3100, 3300",
-        "link": "/docs/hardware/xgs3300/"
+        "link": "/docs/hardware/xgs3300/",
+        "people": [
+          {
+            "account": "AbdelmonemAwad",
+            "role": "Entwickler"
+          }
+        ]
       },
       {
         "name": "XGS 136",
@@ -189,7 +195,13 @@
           "Konsole und Switch des Koprozessors vom Host aus gelesen"
         ],
         "boards": "AMDA0200, 0201, 0208, 0224: XGS 87, 107, 116, 126, 136, 138",
-        "link": "/docs/hardware/xgs136/"
+        "link": "/docs/hardware/xgs136/",
+        "people": [
+          {
+            "account": "AbdelmonemAwad",
+            "role": "Entwickler"
+          }
+        ]
       }
     ],
     "more": "Sechs Familien (Englisch)",
@@ -212,6 +224,54 @@
       "add_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new?template=appliance.yml",
       "others": "und {count} Modelle der Familien ohne Treiber",
       "note": "Geräte dieser Modelle werden zum Testen gekauft. Bis dahin wird jedes als ungetestet markierte Modell durch den Bericht seines ersten Besitzers bestätigt oder korrigiert."
+    },
+    "lab": {
+      "title": "Im Labor",
+      "lede": "Geräte der nächsten Familie, hier und bei den Mitwirkenden des Projekts. Ihre Unterstützung wird gerade geschrieben und ist noch nicht veröffentlicht.",
+      "works": "läuft jetzt",
+      "soon": "bald",
+      "lcd": "bald",
+      "items": [
+        {
+          "name": "XGS 5500",
+          "slug": "xgs-5500",
+          "family": "OCTEON TX2",
+          "ports": "16 Front-Ports:",
+          "people": [
+            {
+              "account": "AbdelmonemAwad",
+              "role": "Entwickler"
+            }
+          ],
+          "sockets": "8 RJ45, 8 SFP+"
+        },
+        {
+          "name": "XGS 4300",
+          "slug": "xgs-4300",
+          "family": "OCTEON TX2",
+          "ports": "12 Front-Ports:",
+          "people": [
+            {
+              "account": "Redders03",
+              "role": "Mitwirkung"
+            }
+          ],
+          "sockets": "8 RJ45, 4 SFP+"
+        },
+        {
+          "name": "XGS 4500",
+          "slug": "xgs-4500",
+          "family": "OCTEON TX2",
+          "ports": "12 Front-Ports:",
+          "people": [
+            {
+              "account": "rmamao",
+              "role": "Mitwirkung"
+            }
+          ],
+          "sockets": "8 RJ45, 4 SFP+"
+        }
+      ]
     }
   },
   "pages": {
@@ -739,11 +799,13 @@
     "nodriver": "kein Treiber",
     "nodriver_title": {
       "cop": "Noch kein Treiber für diese Familie",
+      "lab": "Der Treiber wird geschrieben",
       "topaz": "Kein Koprozessor",
       "gr": "Kein Koprozessor"
     },
     "nodriver_text": {
       "cop": "Das {model} gehört zur Familie {family}, deren Koprozessor dieses Projekt noch nicht ansteuert. Diese Seite ist allein aus der Platinendatei und dem Installer des Herstellers gezeichnet; nichts davon wurde hier gesehen. Auf einem installiert, nennt dieses Projekt das Modell und installiert nichts.",
+      "lab": "Das {model} gehört zur Familie {family}. Geräte dieser Familie sind im Labor, darunter dieses Modell, und ihr Treiber wird geschrieben; noch keine Version enthält ihn. Diese Seite ist weiterhin allein aus der Platinendatei und dem Installer des Herstellers gezeichnet, nicht aus dem, was an einem Gerät gelesen wurde. Auf einem installiert, nennt dieses Projekt das Modell und installiert nichts.",
       "topaz": "Das {model} hat keinen Koprozessor: seine Kupfer-Ports sind die eigenen Intel-I226-Netzwerkcontroller des Hosts, für die der igc-Treiber von FreeBSD geschrieben ist, und sein Schacht liegt hinter einem PHY an einem Controller des Hosts, dessen Art nicht gelesen ist. Dieses Projekt hat darauf nichts zu laden und lief auf keinem; auf einem installiert, nennt es das Modell und installiert nichts.",
       "gr": "Das {model} hat keinen Koprozessor: seine Front-Ports liegen am eigenen Intel-Ethernet-Switch des Host-Prozessors, den das System des Herstellers mit eigenen Treibern einrichtet. Nichts von diesem Projekt steuert ihn an, und ob FreeBSD es kann, ist nicht bekannt. Auf einem installiert, nennt dieses Projekt das Modell und installiert nichts."
     },
@@ -776,6 +838,7 @@
     "arch_cages": "Schächte, direkt am Switch",
     "arch_nodriver": {
       "cop": "Zwei Computer in einem Gehäuse, wie bei den Familien, die dieses Projekt ansteuert: der Host, und der Koprozessor mit den Front-Ports hinter den Switches der Platine oder an ihm selbst. Allein aus der Platinendatei des Herstellers: wie die Switches den Koprozessor erreichen, steht nicht darin, und nichts hier wurde an diesem Modell gesehen.",
+      "lab": "Zwei Computer in einem Gehäuse, wie bei den Familien, die dieses Projekt ansteuert: der Host, und der Koprozessor mit den Front-Ports hinter den Switches der Platine oder an ihm selbst. Allein aus der Platinendatei des Herstellers: wie die Switches den Koprozessor erreichen, steht nicht darin, und was an einem Gerät dieses Modells gelesen wurde, steht hier noch nicht.",
       "topaz": "Ein Computer: der Host erreicht jeden Front-Port selbst, jeder Kupfer-Port ein eigener Intel I226. Allein aus der Platinendatei des Herstellers; nichts hier wurde an diesem Modell gesehen.",
       "gr": "Ein Computer: der eigene Ethernet-Switch des Host-Prozessors trägt jeden Front-Port, die Kupfer-Ports über je einen GPY241-PHY, die Schächte direkt. Allein aus der Platinendatei des Herstellers; nichts hier wurde an diesem Modell gesehen."
     },

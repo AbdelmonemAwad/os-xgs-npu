@@ -165,7 +165,7 @@
   },
   "appliances": {
     "title": "Deux familles répondent déjà",
-    "lede": "Sur du silicium qui n'a rien en commun. Deux autres, OCTEON TX2 et son 98XX, sont décrites d'après les binaires du constructeur et attendent du matériel ; TOPAZ et GR n'ont pas de coprocesseur à piloter.",
+    "lede": "Sur du silicium qui n'a rien en commun. Une troisième, OCTEON TX2, est au laboratoire et vient ensuite ; son 98XX est décrit d'après les binaires du constructeur et attend du matériel ; TOPAZ et GR n'ont pas de coprocesseur à piloter.",
     "items": [
       {
         "name": "XGS 3300",
@@ -177,7 +177,13 @@
           "l'écran LCD et les touches de la façade"
         ],
         "boards": "AMDA0202 : XGS 2100, 2300, 3100, 3300",
-        "link": "/docs/hardware/xgs3300/"
+        "link": "/docs/hardware/xgs3300/",
+        "people": [
+          {
+            "account": "AbdelmonemAwad",
+            "role": "développeur"
+          }
+        ]
       },
       {
         "name": "XGS 136",
@@ -189,7 +195,13 @@
           "la console et le switch du coprocesseur, lus depuis l'hôte"
         ],
         "boards": "AMDA0200, 0201, 0208, 0224 : XGS 87, 107, 116, 126, 136, 138",
-        "link": "/docs/hardware/xgs136/"
+        "link": "/docs/hardware/xgs136/",
+        "people": [
+          {
+            "account": "AbdelmonemAwad",
+            "role": "développeur"
+          }
+        ]
       }
     ],
     "more": "Six familles (en anglais)",
@@ -212,6 +224,54 @@
       "add_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new?template=appliance.yml",
       "others": "et {count} modèles des familles sans pilote",
       "note": "Des boîtiers de ces modèles seront achetés pour les tester. D'ici là, chaque modèle marqué non testé est confirmé ou corrigé par le rapport de son premier propriétaire."
+    },
+    "lab": {
+      "title": "Au laboratoire",
+      "lede": "Des boîtiers de la prochaine famille, ici et chez celles et ceux qui contribuent au projet. Leur prise en charge est en cours d'écriture et n'est pas encore publiée.",
+      "works": "fonctionne déjà",
+      "soon": "bientôt",
+      "lcd": "bientôt",
+      "items": [
+        {
+          "name": "XGS 5500",
+          "slug": "xgs-5500",
+          "family": "OCTEON TX2",
+          "ports": "16 ports de façade :",
+          "people": [
+            {
+              "account": "AbdelmonemAwad",
+              "role": "développeur"
+            }
+          ],
+          "sockets": "8 RJ45, 8 SFP+"
+        },
+        {
+          "name": "XGS 4300",
+          "slug": "xgs-4300",
+          "family": "OCTEON TX2",
+          "ports": "12 ports de façade :",
+          "people": [
+            {
+              "account": "Redders03",
+              "role": "contribution"
+            }
+          ],
+          "sockets": "8 RJ45, 4 SFP+"
+        },
+        {
+          "name": "XGS 4500",
+          "slug": "xgs-4500",
+          "family": "OCTEON TX2",
+          "ports": "12 ports de façade :",
+          "people": [
+            {
+              "account": "rmamao",
+              "role": "contribution"
+            }
+          ],
+          "sockets": "8 RJ45, 4 SFP+"
+        }
+      ]
     }
   },
   "pages": {
@@ -739,11 +799,13 @@
     "nodriver": "sans pilote",
     "nodriver_title": {
       "cop": "Pas encore de pilote pour cette famille",
+      "lab": "Son pilote est en cours d'écriture",
       "topaz": "Pas de coprocesseur",
       "gr": "Pas de coprocesseur"
     },
     "nodriver_text": {
       "cop": "Le {model} est de la famille {family}, dont ce projet ne pilote pas encore le coprocesseur. Cette page est dessinée uniquement d'après le fichier de carte et l'installateur du constructeur ; rien n'en a été vu ici. Installé sur l'un d'eux, ce projet nomme le modèle et n'installe rien.",
+      "lab": "Le {model} est de la famille {family}. Des boîtiers de cette famille sont au laboratoire, dont ce modèle, et leur pilote est en cours d'écriture ; aucune version ne le contient encore. Cette page reste dessinée uniquement d'après le fichier de carte et l'installateur du constructeur, pas d'après ce qui a été lu sur un boîtier. Installé sur l'un d'eux, ce projet nomme le modèle et n'installe rien.",
       "topaz": "Le {model} n'a pas de coprocesseur : ses ports cuivre sont les propres contrôleurs réseau Intel I226 de l'hôte, pour lesquels le pilote igc de FreeBSD est écrit, et sa cage est derrière un PHY sur un contrôleur de l'hôte dont le type n'est pas lu. Ce projet n'a rien à y charger et n'a tourné sur aucun ; installé sur l'un d'eux, il nomme le modèle et n'installe rien.",
       "gr": "Le {model} n'a pas de coprocesseur : ses ports de façade sont sur le propre switch Ethernet Intel du processeur de l'hôte, que le système du constructeur configure avec ses propres pilotes. Rien de ce projet ne le pilote, et on ne sait pas si FreeBSD le peut. Installé sur l'un d'eux, ce projet nomme le modèle et n'installe rien."
     },
@@ -776,6 +838,7 @@
     "arch_cages": "cages, directement au switch",
     "arch_nodriver": {
       "cop": "Deux ordinateurs dans un boîtier, comme dans les familles que ce projet pilote : l'hôte, et le coprocesseur avec les ports de façade derrière les switches de la carte ou sur lui-même. D'après le seul fichier de carte du constructeur : comment les switches rejoignent le coprocesseur n'y figure pas, et rien ici n'a été vu sur ce modèle.",
+      "lab": "Deux ordinateurs dans un boîtier, comme dans les familles que ce projet pilote : l'hôte, et le coprocesseur avec les ports de façade derrière les switches de la carte ou sur lui-même. D'après le seul fichier de carte du constructeur : comment les switches rejoignent le coprocesseur n'y figure pas, et ce qui a été lu sur un boîtier de ce modèle n'est pas encore ici.",
       "topaz": "Un seul ordinateur : l'hôte atteint lui-même chaque port de façade, chaque port cuivre un Intel I226 à lui. D'après le seul fichier de carte du constructeur ; rien ici n'a été vu sur ce modèle.",
       "gr": "Un seul ordinateur : le propre switch Ethernet du processeur de l'hôte porte chaque port de façade, le cuivre via un PHY GPY241 chacun, les cages en direct. D'après le seul fichier de carte du constructeur ; rien ici n'a été vu sur ce modèle."
     },

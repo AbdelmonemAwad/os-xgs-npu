@@ -63,6 +63,9 @@
       <figure class="nf-hero__figure nf-hero__figure--drawn">
         {{ drawn | safe }}
         <figcaption>{{ t.hero.drawing_caption }}</figcaption>
+        {%- if t.appliances.lab %}
+        <p class="nf-hero__soon"><span>{{ t.appliances.lab.soon }}</span>{% for a in t.appliances.lab["items"] %}<a href="{{ href("devices/" ~ a.slug ~ "/") }}">{{ a.name }}</a>{% endfor %}</p>
+        {%- endif %}
       </figure>
       {%- else %}
       <figure class="nf-hero__figure">
@@ -152,14 +155,40 @@
   <section class="nf-section">
     <h2>{{ t.appliances.title }}</h2>
     <p class="nf-section__lede">{{ t.appliances.lede }}</p>
+    {#- A card an appliance: its state, its front drawn, and the account of whoever has it. Two run; the
+        others are in the lab, here or with a contributor, and come next. #}
+    {%- set units = (config.extra.units or {}).get(page.meta.lang or "en", {}) %}
+    {%- set lab = t.appliances.lab %}
+    {%- macro person(who) %}
+      <a class="nf-unit__person" href="https://github.com/{{ who.account }}"><span class="nf-unit__mark">{% include ".icons/fontawesome/brands/github.svg" %}</span><bdi>@{{ who.account }}</bdi>
+        <span class="nf-unit__role">{{ who.role }}</span></a>
+    {%- endmacro %}
     <div class="nf-grid nf-grid--2">
       {% for a in t.appliances["items"] %}
-      <a class="nf-card nf-appliance" href="{{ href(a.link) }}">
-        <span class="nf-appliance__family">{{ a.family }}</span>
-        <h3>{{ a.name }}</h3>
+      <article class="nf-unit nf-appliance">
+        <div class="nf-unit__head"><span class="nf-appliance__family">{{ a.family }}</span><span class="nf-dev-state nf-dev-state--run">{{ lab.works }}</span></div>
+        <h3><a class="nf-unit__link" href="{{ href(a.link) }}">{{ a.name }}</a></h3>
+        {%- set slug = a.name|lower|replace(" ", "-") %}
+        <div class="nf-unit__drawing">{{ units.get(slug, "")|safe }}</div>
         <ul>{% for p in a.points %}<li>{{ p }}</li>{% endfor %}</ul>
         <span class="nf-appliance__meta"><code>{{ a.driver }}</code> &middot; <span dir="ltr">{{ a.boards }}</span></span>
-      </a>
+        <div class="nf-unit__people">{% for who in a.people %}{{ person(who) }}{% endfor %}</div>
+      </article>
+      {% endfor %}
+    </div>
+    <h3 class="nf-devices__title">{{ lab.title }}</h3>
+    <p class="nf-section__lede">{{ lab.lede }}</p>
+    <div class="nf-lab">
+      {% for a in lab["items"] %}
+      <article class="nf-unit nf-appliance nf-unit--soon">
+        <div class="nf-unit__text">
+          <div class="nf-unit__head"><span class="nf-appliance__family">{{ a.family }}</span><span class="nf-dev-state nf-dev-state--soon">{{ lab.soon }}</span></div>
+          <h3><a class="nf-unit__link" href="{{ href("devices/" ~ a.slug ~ "/") }}">{{ a.name }}</a></h3>
+          <p class="nf-unit__ports">{{ a.ports }} <bdi>{{ a.sockets }}</bdi></p>
+          <div class="nf-unit__people">{% for who in a.people %}{{ person(who) }}{% endfor %}</div>
+        </div>
+        <div class="nf-unit__drawing">{{ units.get(a.slug, "")|safe }}</div>
+      </article>
       {% endfor %}
     </div>
     {#- Every model, short: a row a model, each to its page under devices/. devices.py writes the pages and

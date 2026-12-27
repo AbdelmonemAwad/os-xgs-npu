@@ -108,7 +108,21 @@ def on_config(config):
             base = home_of(lang).rstrip('/')
             if lang in catalogues and 'devices' in catalogues[lang]:
                 config.extra['hero'][lang] = devices.hero_svg(config.extra['devices'], catalogues[lang]['devices'], base)
+                lcd = ((catalogues[lang].get('appliances') or {}).get('lab') or {}).get('lcd')
+                config.extra.setdefault('units', {})[lang] = {
+                    p['slug']: devices.unit_svg(p, catalogues[lang]['devices'], base,
+                                                lcd='OPNsense' if p['slug'] == 'xgs-3300' else lcd,
+                                                lit=devices.UNIT_LIT.get(p['model']), layout=UNIT_LAYOUT.get(p['slug']))
+                    for p in config.extra['devices']['pages'] if p['model'] in devices.UNIT_LIT}
     return config
+
+
+# The lab's fronts, one under the other on the home page: drawn to one width, so that they come out at one scale.
+FRONT_1U = ('lcd | com usb mgmt | F2/F1 F4/F3 | Port2/Port1 Port4/Port3 gap:8 Port6/Port5 Port8/Port7 | '
+            'slot:A*71 slot:B*71')
+FRONT_2U = ('lcd | com usb mgmt | slot:C*230 // F2/F1 F4/F3 gap:8 F6/F5 F8/F7 gap:106 | '
+            'Port2/Port1 Port4/Port3 gap:8 Port6/Port5 Port8/Port7 | slot:A*90 slot:B*90')
+UNIT_LAYOUT = {'xgs-5500': FRONT_2U, 'xgs-4300': FRONT_1U, 'xgs-4500': FRONT_1U}
 
 
 def github_markdown(markdown):
