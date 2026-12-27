@@ -333,7 +333,7 @@ refused every association - its `SA_ADD` is 200 bytes (#759, fixed in #760) - an
 ([measured](../measurements/ipsec-step-2026-10-25.md)). They are sent by hand only, as they were for
 that measurement: octep's RPC probe builds all three as `rpc.cmd` 33 to 35, behind `rpc.allow_write`
 (`contrib/octep/octep_rpc.c:996-1019`, from `SA_REPLAY_UPDATE` on), and npuep's `rpc_channel.command`
-sends any command by its number (`contrib/npuep/npurpc.c:1812`).
+sends any command by its number (`contrib/npuep/npurpc.c:1821`).
 
 ### Ciphers nobody has tried
 

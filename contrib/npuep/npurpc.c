@@ -679,7 +679,16 @@ npurpc_command(struct npurpc_softc *sc, uint8_t cmd, const void *payload, int pl
 
 	sx_assert(&sc->lock, SA_XLOCKED);
 
-	if (!sc->opened)
+	/*
+	 * Nothing is asked of a coprocessor taken as gone (npuep_gone in npuep.h, #768), as octep asks
+	 * it nothing. Its reads answer all ones, and the wait below takes those for a command that is
+	 * done: each came back at once as one without an answer, and said so on the console. An unload
+	 * asks one for every connection in hardware, and one more where the fast path checks its window,
+	 * and the console takes about twelve such lines a second: the recovery of an XGS 136 stood in the
+	 * unload for 65 seconds with 411 connections, and for three and a half minutes with 1,615, every
+	 * front port down meanwhile.
+	 */
+	if (npuep_gone || !sc->opened)
 		return (-ENXIO);
 	if ((wire = npurpc_wire_cmd(sc, cmd)) < 0)
 		return (-EOPNOTSUPP);
@@ -832,7 +841,7 @@ npurpc_post(struct npurpc_softc *sc, uint8_t cmd, const void *payload, int plen)
 	int wire;
 
 	sx_assert(&sc->lock, SA_XLOCKED);
-	if (!sc->opened || sc->stalled || sc->hi_off || sc->hi_vaddr == NULL)
+	if (npuep_gone || !sc->opened || sc->stalled || sc->hi_off || sc->hi_vaddr == NULL)
 		return (-ENXIO);
 	if ((wire = npurpc_wire_cmd(sc, cmd)) < 0)
 		return (-EOPNOTSUPP);

@@ -435,6 +435,12 @@ jobs:
       - name: The high ring's slots
         run: python3 tools/test-rpc-post.py
 
+      # Nothing is asked of a coprocessor the ARMADA driver has taken as gone: a command is refused at once
+      # on either ring, with nothing written, waited for or said, and an unload that takes back 1,615
+      # connections writes no line on the console (#1487). tools/test-gone-asks-nothing.py.
+      - name: Nothing is asked of a coprocessor taken as gone
+        run: python3 tools/test-gone-asks-nothing.py
+
       # The wait for the GIU's DEV_READY: thirty seconds by the clock, the look after the limit taken,
       # a long wait said (#1290), and past it within the bring-up window while the coprocessor is still
       # coming up (#1432). tools/test-giu-ready.py.

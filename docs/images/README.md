@@ -19,10 +19,10 @@ to a new image, and the checks fail on one without them.
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 951 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 952 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1147 images in all.
+1148 images in all.
 
 ## The web interface
 
@@ -597,6 +597,12 @@ The page: [giu-goodbye-2026-10-25.md](../measurements/giu-goodbye-2026-10-25.md)
 | image | what it shows | used on |
 |---|---|---|
 | [02-sfos21-six-reloads-goodbye-first.png](measurements/giu-goodbye-2026-10-25/02-sfos21-six-reloads-goodbye-first.png) | Six reloads of the XGS 136 with npuep.ko a20cdaf6 in /root/giu741: the first unloads the previous build and its PF_DISABLE fails, the command never taken; the other five say "giu: datapath disabled"; each new load has all fourteen ports confirmed and a ping to the second XGS 3300 answered | [giu-goodbye-2026-10-25.md](../measurements/giu-goodbye-2026-10-25.md) |
+
+### measurements/gone-quick-2026-12-27/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-136-three-recoveries.png](measurements/gone-quick-2026-12-27/01-136-three-recoveries.png) | XGS 136, three recoveries with 1,000 downloads in hardware: with v0.2.0-alpha.5's driver the unload took 113 and 121 s and the front ports were back after 139 and 145 s; with the driver mended 1 s and 41 s. The fan-control service was ended by its watchdog in the first and went on in the other two | [the-recovery-stood-in-the-unload-on-the-armada.md](../findings/the-recovery-stood-in-the-unload-on-the-armada.md) |
 
 ### measurements/hand-back-2026-11-17/ (2)
 
