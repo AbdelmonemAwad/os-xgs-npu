@@ -1107,11 +1107,15 @@ enum octep_sdp_hs {
  * arrived with one: the inspector is given the frame without it, so that both directions of a
  * connection look alike to it, and the frame goes back as it came. A frame passes through
  * Suricata as a copy in netmap's buffers, so nothing tied to the mbuf comes back with it.
- * Direct-mapped: a connection that collides with another loses its entry until its next frame
- * arrives, and a frame handed back without one is dropped and counted.
+ *
+ * Four entries for each value of the key's hash, the one used longest ago given up. There was one, and
+ * with many connections in the inspector at once two directions that shared it took it from each other:
+ * a frame that came back after the other's had passed found none and was dropped (#1482). One that finds
+ * none still is, and counted (dp.ips_nomd).
  */
 #define	OCTEP_IPS_KEY_MAX	40
-#define	OCTEP_IPS_TAB		16384		/* a power of two */
+#define	OCTEP_IPS_TAB		16384		/* entries, a power of two */
+#define	OCTEP_IPS_WAYS		4		/* of them for each value of the hash, a power of two */
 #define	OCTEP_IPS_PEND		512		/* connections waiting to be set to forward */
 /*
  * Suricata's own stream depth, its default: what it reassembles and inspects of each direction of a
@@ -1120,7 +1124,8 @@ enum octep_sdp_hs {
  */
 #define	OCTEP_IPS_DEPTH		(1024 * 1024)
 struct octep_ips_ent {
-	uint8_t		 klen;
+	uint32_t	 used;			/* dp_ips_tab_uses when it was last written or found */
+	uint8_t		 klen;			/* 0: empty */
 	uint8_t		 key[OCTEP_IPS_KEY_MAX];
 	uint8_t		 hdr[2 + 64];		/* OCTEP_TOTAL_TAG_LEN */
 	uint8_t		 vlan[4];		/* its frames' VLAN tag, type and all; zeros: none */
@@ -4016,6 +4021,15 @@ struct octep_softc {
 	 * dp_conn_head, which the same mix indexes, and the table holds 65,536 connections.
 	 */
 	uint16_t		 dp_conn_hot[OCTEP_CONN_HOT_MAX];
+	/*
+	 * For a frame the fast path hands back with its connection's translation on it (#1483,
+	 * octep_dp_rx_undo_nat): how many translated connections the table holds, and the smallest MTU
+	 * a next hop was programmed with since the table last had none. The receive path reads both
+	 * with nothing held: on an appliance whose ports are all at one MTU no frame is longer.
+	 */
+	uint32_t		 dp_conn_nat;
+	uint32_t		 dp_nhop_mtu;
+	uint64_t		 dp_nat_undone;
 	struct taskqueue	*dp_fast_tq;
 	struct task		 dp_fast_task;
 	volatile u_int		 dp_fast_kick;		/* 1 while the task is queued or running */
@@ -4548,6 +4562,7 @@ struct octep_softc {
 	uint64_t		 dp_ips_unread;		/* and kept while nothing reads oxips0, each once */
 	if_t			 dp_ips_ifp;		/* oxips0, where the inspector reads them */
 	struct octep_ips_ent	*dp_ips_tab;
+	uint32_t		 dp_ips_tab_uses;	/* every write and find of the table; its mutex */
 	struct mtx		 dp_ips_tab_mtx;
 	uint64_t		 dp_ips_up;		/* given to oxips0 */
 	uint64_t		 dp_ips_passed;		/* came back through oxips0 */

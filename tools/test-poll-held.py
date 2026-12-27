@@ -14,7 +14,8 @@ The poll (npugiu_tick) runs in the kernel's clock thread, one step under the rec
 Under the load of a soak the receive thread kept its CPU for 23 to 54 s and the poll with it: the
 inspector's frames stood still, and the heartbeat took the fast path as stopped, and once the coprocessor
 as gone, for a silence nobody had broken. So the thread stands aside once a tick (npugiu_rx_yield), and a
-silence is counted from what was asked (npugiu_hb_judge).
+silence is counted from what was asked (npugiu_hb_judge). It stands aside for the clock thread wherever
+the scheduler has put that one back to: one step back it still waited, 12 to 20 s.
 
 npugiu_hb_judge, npugiu_hb_answer, npugiu_hb_tick and npugiu_rx_yield are cut out of
 contrib/npuep/npugiu.c, compiled with stand-ins for the kernel, every warning fatal, and run against a
@@ -51,6 +52,8 @@ typedef int64_t sbintime_t;
 #define MA_OWNED 0
 #define PI_NET 1
 #define PI_SOFTCLOCK 2
+#define PRI_MAX_ITHD 7
+#define RQ_PPQ 1
 struct mtx { int m; };
 struct fac { void *dev; };
 @STATES@
@@ -65,6 +68,7 @@ struct npugiu_softc {
 static sbintime_t clk;
 static int stopped, full, gone;
 static int ticks, curthread;
+static int clock_pri = PI_SOFTCLOCK, clock_ran;	/* the kernel's clock thread, waiting for this CPU */
 static char trace[4096];
 
 static void
@@ -83,7 +87,7 @@ static sbintime_t sbinuptime(void) { return (clk); }
 static void npuep_set_gone(const char *why) { if (!gone) say("%lld gone: %s\n", (long long)(clk / 1000 / SBT_1MS), why); gone = 1; }
 static int npugiu_hb_taken(struct npugiu_softc *sc) { (void)sc; return (!stopped); }
 static int npugiu_hb_send(struct npugiu_softc *sc) { (void)sc; return (full ? 55 : 0); }
-static void kern_yield(int prio) { say("yield %d at %d\n", prio, ticks); }
+static void kern_yield(int prio) { say("yield %d at %d\n", prio, ticks); clock_ran = clock_pri <= prio; }
 static void thread_lock(int td) { (void)td; say("lock\n"); }
 static void thread_unlock(int td) { (void)td; say("unlock\n"); }
 static void sched_prio(int td, int prio) { (void)td; say("prio %d\n", prio); }
@@ -124,6 +128,14 @@ static void
 held(int seconds)
 {
 	clk += seconds * 1000 * SBT_1MS;
+}
+
+/* the clock thread has used a whole slice: sched_clock()'s way with an interrupt's thread */
+static void
+slice(void)
+{
+	if (clock_pri + RQ_PPQ < PRI_MAX_ITHD)
+		clock_pri += RQ_PPQ;
 }
 
 static void
@@ -206,6 +218,12 @@ main(void)
 		npugiu_rx_yield(&sc);
 	}
 	printf("%s", trace);
+	begin("the clock thread's turn");
+	for (i = 0; i < 8; i++, ticks++, slice()) {
+		clock_ran = 0;
+		npugiu_rx_yield(&sc);
+		printf("at %d: %s\n", clock_pri, clock_ran ? "runs" : "waits");
+	}
 	return (0);
 }
 '''
@@ -306,8 +324,11 @@ class ThePoll(unittest.TestCase):
             'sent 1 answered 0 lates 1 deaths 1 revivals 0 gone 1']])
 
     def test_the_receive_thread_stands_aside_once_a_tick(self):
-        aside = ['yield 2 at %d', 'lock', 'prio 1', 'unlock']
+        aside = ['yield 7 at %d', 'lock', 'prio 1', 'unlock']
         self.assertEqual(self.said['yields'], [[line % t if '%' in line else line for t in (7, 8, 9) for line in aside]])
+
+    def test_the_clock_thread_runs_however_far_the_scheduler_put_it_back(self):
+        self.assertEqual(self.said["the clock thread's turn"], [['at %d: runs' % p for p in (2, 3, 4, 5, 6, 6, 6, 6)]])
 
 
 class TheReceiveThread(unittest.TestCase):

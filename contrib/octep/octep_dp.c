@@ -4012,6 +4012,8 @@ octep_conn_alloc(struct octep_softc *sc, const struct octep_pf_state *st,
 		c->ka_time = time_uptime;
 		sc->dp_conn_hot[octep_conn_hot_slot(&c->tuple[0])]++;
 		sc->dp_conn_hot[octep_conn_hot_slot(&c->tuple[1])]++;
+		if (c->nat.snat || c->nat.dnat)
+			sc->dp_conn_nat++;
 		octep_conn_link(sc, c);
 		c->live_pos = sc->dp_conn_nlive;
 		sc->dp_conn_live[sc->dp_conn_nlive++] = i;
@@ -4631,6 +4633,7 @@ octep_dp_flows_forget(struct octep_softc *sc)
 		sc->dp_forgot_n = k;
 	}
 	sc->dp_conn_used = 0;
+	sc->dp_conn_nat = 0;
 	memset(sc->dp_conn_hot, 0, sizeof(sc->dp_conn_hot));
 	memset(sc->dp_conn_head, 0, ((size_t)1 << sc->dp_conn_hbits) * sizeof(*sc->dp_conn_head));
 	sc->dp_conn_nlive = 0;
@@ -4654,6 +4657,7 @@ octep_dp_flows_forget(struct octep_softc *sc)
 		sc->dp_nhop[i].refcnt = 0;
 	}
 	sc->dp_nhop_used = 0;
+	sc->dp_nhop_mtu = UINT16_MAX;
 	sc->dp_nhop_hi = 2;
 }
 
@@ -4688,6 +4692,8 @@ octep_conn_free(struct octep_softc *sc, struct octep_conn *c)
 		sc->dp_conn_free[sc->dp_conn_nfree++] = c->idx;
 	if (sc->dp_conn_used > 0)
 		sc->dp_conn_used--;
+	if ((c->nat.snat || c->nat.dnat) && sc->dp_conn_nat > 0)
+		sc->dp_conn_nat--;
 	/*
 	 * And its two candidate slots are the poll's until the poll has been round. A connection
 	 * that is taken out while its frames keep coming would otherwise be asked for again
@@ -8105,6 +8111,17 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 			sbuf_cat(sb, "the table changed under this frame - try again\n");
 			return (EAGAIN);
 		}
+		/*
+		 * Nor is one made whose other direction the table holds: a tuple belongs to one connection
+		 * and has one microflow. Such a frame came with its connection's translation still on it
+		 * (#1483), and the connection made of it put the wrong addresses on the reply's microflow.
+		 */
+		if (octep_conn_find(sc, &tup[d ^ 1], NULL) != NULL) {
+			mtx_unlock(&sc->mtx);
+			sbuf_cat(sb, "not accelerated: another connection in the table holds this one's other "
+			    "direction\n");
+			return (EEXIST);
+		}
 		c = octep_conn_alloc(sc, &st, tup, d, slot, rev, in_dif, tag,
 		    tcp_on ? tcpblk : NULL, tcp_able);
 		if (c == NULL) {
@@ -9830,6 +9847,7 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	sc->dp_conn_live = malloc((size_t)cap * sizeof(*sc->dp_conn_live), M_DEVBUF,
 	    M_WAITOK | M_ZERO);
 	sc->dp_conn_nlive = 0;
+	sc->dp_nhop_mtu = UINT16_MAX;
 	sc->dp_nhop_hi = 2;
 	octep_conn_free_fill(sc);
 	device_printf(sc->dev, "flow table: %u connections, %u chains, %ju bytes - %s "
@@ -10490,6 +10508,9 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "or what a 16th of the memory holds), capped by the board's");
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "nhops",
 	    CTLFLAG_RD, &sc->dp_nhop_used, 0, "next hops currently programmed");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "nat_undone",
+	    CTLFLAG_RD, &sc->dp_nat_undone, 0, "frames of translated connections, too long for the port they "
+	    "leave by, that the fast path handed back translated and that got their own addresses back");
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "nhop_max",
 	    CTLFLAG_RD, &sc->dp_nhop_max, 0,
 	    "how many next hops this table can hold: the host's bound, capped by the board's");
@@ -11396,6 +11417,106 @@ octep_dp_rx_capture(struct octep_softc *sc, uint16_t tag, const uint8_t *f, uint
 	sc->dp_rx_tuple_seq = 0;
 }
 
+/* A checksum's words changed for others (RFC 1624, equation 3), all of them as they stand in the frame. */
+static void
+octep_cksum_change(uint8_t *ck, const uint16_t *was, const uint16_t *now, int n)
+{
+	uint32_t sum;
+	uint16_t v;
+	int k;
+
+	memcpy(&v, ck, sizeof(v));
+	sum = (uint16_t)~v;
+	for (k = 0; k < n; k++)
+		sum += (uint32_t)(uint16_t)~was[k] + now[k];
+	sum = (sum >> 16) + (sum & 0xffff);
+	sum += sum >> 16;
+	v = (uint16_t)~sum;
+	memcpy(ck, &v, sizeof(v));
+}
+
+/*
+ * A FRAME HANDED BACK WITH ITS TRANSLATION ON IT (#1483). A frame of a connection in hardware that is
+ * longer than its next hop takes, and may not be fragmented, is the host's to answer: "fragmentation
+ * needed". The answers of a connection whose source is translated come to it after the fast path has
+ * put the inside address back into them - its other frames come as they arrived, measured on the XGS
+ * 3300 and the XGS 136 on 2026-12-27. So what came was a frame from the server to the inside address on
+ * the outside port. pf knows no such connection there and dropped it, the sender was never told, and
+ * the connection stood still: from a port at 9,000 to one at 1,500 not one of 2,000,000 bytes came.
+ *
+ * So the frame gets the addresses and ports back that it arrived with, before anything here reads it:
+ * pf judges it as any frame of its connection, and the candidate made of it is the right one. It is
+ * known by two things together. Turned round it is the other direction's tuple as that one arrives,
+ * which is what the translation makes of it; and it names the microflow of its own direction. While a
+ * connection is inspected its frames come here from the inspector, by way of the fast path, and name
+ * no microflow at all: such a one has to be of a connection that is inspected, or has been, and to
+ * have come in by its direction's port. A frame that only looks so, sent by somebody to the inside
+ * address, names a microflow of its own and stays as it came - measured the same day too.
+ */
+static void
+octep_dp_rx_undo_nat(struct octep_softc *sc, uint8_t *f, uint32_t flen, uint16_t tag, uint32_t slot)
+{
+	struct octep_pf_tuple t;
+	const struct octep_conn *c;
+	uint16_t was[6], now[6];	/* the two addresses, then the two ports */
+	uint32_t ihl, l2 = ETHER_HDR_LEN;
+	uint8_t *ip, *ck;
+	int d, its;
+
+	if (sc->dp_conn_nat == 0 || flen <= sc->dp_nhop_mtu + ETHER_HDR_LEN)
+		return;
+	if (be16dec(f + 12) == ETHERTYPE_VLAN)
+		l2 += ETHER_VLAN_ENCAP_LEN;
+	ip = f + l2;
+	if (flen < l2 + 20 || be16dec(ip - 2) != ETHERTYPE_IP || (ip[0] >> 4) != 4)
+		return;
+	ihl = (uint32_t)(ip[0] & 0x0f) * 4;
+	if (ihl < 20 || flen < l2 + ihl + 20 || (be16dec(ip + 6) & 0x1fff) != 0)
+		return;
+	if (ip[9] == IPPROTO_TCP)
+		ck = ip + ihl + 16;
+	else if (ip[9] == IPPROTO_UDP)
+		ck = ip + ihl + 6;
+	else
+		return;
+	bzero(&t, sizeof(t));
+	t.af = AF_INET;
+	t.proto = ip[9];
+	memcpy(&t.sip, ip + 16, 4);
+	memcpy(&t.dip, ip + 12, 4);
+	memcpy(&t.sport, ip + ihl + 2, 2);
+	memcpy(&t.dport, ip + ihl, 2);
+	if (sc->dp_conn_hot[octep_conn_hot_slot(&t)] == 0)
+		return;
+	mtx_lock(&sc->mtx);
+	c = octep_conn_find(sc, &t, &d);
+	its = c != NULL && (c->nat.snat || c->nat.dnat) && (slot != 0 ? c->mf[d ^ 1].slot == slot :
+	    (c->ips || c->ips_was) && c->mf[d ^ 1].in_tag == tag);
+	if (its)
+		t = c->tuple[d ^ 1];
+	mtx_unlock(&sc->mtx);
+	if (!its)
+		return;
+
+	memcpy(was, ip + 12, 8);
+	memcpy(was + 4, ip + ihl, 4);
+	memcpy(now, &t.sip, 4);
+	memcpy(now + 2, &t.dip, 4);
+	now[4] = t.sport;
+	now[5] = t.dport;
+	memcpy(ip + 12, now, 8);
+	memcpy(ip + ihl, now + 4, 4);
+	octep_cksum_change(ip + 10, was, now, 4);
+	if (t.proto == IPPROTO_TCP)
+		octep_cksum_change(ck, was, now, 6);
+	else if ((ck[0] | ck[1]) != 0) {	/* a datagram may have none, and 0 says so */
+		octep_cksum_change(ck, was, now, 6);
+		if ((ck[0] | ck[1]) == 0)
+			ck[0] = ck[1] = 0xff;
+	}
+	sc->dp_nat_undone++;
+}
+
 static int
 octep_dp_rx_tuple(struct octep_softc *sc, uint16_t tag, uint32_t slot, uint32_t rev,
     const uint8_t *f, uint32_t flen, struct octep_pf_tuple *out)
@@ -11653,6 +11774,39 @@ octep_ips_key(const uint8_t *f, uint32_t len, uint8_t *key)
 	}
 }
 
+/*
+ * The entry that holds this key, or NULL; with `make`, the one to write it into: its own, else an empty
+ * one, else the one used longest ago of those its hash may lie in. Called with dp_ips_tab_mtx held.
+ *
+ * murmur3_32_hash and not hash32_buf, whose multiplier of 33 gives port p and port p - 223 the same value,
+ * and so on up to eight ports: of 500 connections of a machine that takes its ports in a row 93 in 100
+ * shared their entry with another's (#1482).
+ */
+static struct octep_ips_ent *
+octep_ips_entry(struct octep_softc *sc, const uint8_t *key, uint32_t klen, int make)
+{
+	struct octep_ips_ent *e, *old;
+	int i;
+
+	mtx_assert(&sc->dp_ips_tab_mtx, MA_OWNED);
+	e = &sc->dp_ips_tab[(murmur3_32_hash(key, klen, HASHINIT) & (OCTEP_IPS_TAB / OCTEP_IPS_WAYS - 1)) *
+	    OCTEP_IPS_WAYS];
+	old = e;
+	for (i = 0; i < OCTEP_IPS_WAYS; i++, e++) {
+		if (e->klen == klen && memcmp(e->key, key, klen) == 0) {
+			e->used = ++sc->dp_ips_tab_uses;
+			return (e);
+		}
+		if (old->klen != 0 && (e->klen == 0 ||
+		    sc->dp_ips_tab_uses - e->used > sc->dp_ips_tab_uses - old->used))
+			old = e;
+	}
+	if (make == 0)
+		return (NULL);
+	old->used = ++sc->dp_ips_tab_uses;
+	return (old);
+}
+
 /* `vlan`: the frame's VLAN tag, or NULL when it has none. */
 static void
 octep_ips_remember(struct octep_softc *sc, const uint8_t *key, uint32_t klen, const uint8_t *hdr,
@@ -11660,8 +11814,8 @@ octep_ips_remember(struct octep_softc *sc, const uint8_t *key, uint32_t klen, co
 {
 	struct octep_ips_ent *e;
 
-	e = &sc->dp_ips_tab[hash32_buf(key, klen, HASHINIT) & (OCTEP_IPS_TAB - 1)];
 	mtx_lock(&sc->dp_ips_tab_mtx);
+	e = octep_ips_entry(sc, key, klen, 1);
 	e->klen = (uint8_t)klen;
 	memcpy(e->key, key, klen);
 	memcpy(e->hdr, hdr, OCTEP_TOTAL_TAG_LEN);
@@ -11678,17 +11832,15 @@ octep_ips_recall(struct octep_softc *sc, const uint8_t *key, uint32_t klen, uint
     uint8_t *vlan)
 {
 	struct octep_ips_ent *e;
-	int found;
 
-	e = &sc->dp_ips_tab[hash32_buf(key, klen, HASHINIT) & (OCTEP_IPS_TAB - 1)];
 	mtx_lock(&sc->dp_ips_tab_mtx);
-	found = (e->klen == klen && memcmp(e->key, key, klen) == 0);
-	if (found) {
+	e = octep_ips_entry(sc, key, klen, 0);
+	if (e != NULL) {
 		memcpy(hdr, e->hdr, OCTEP_TOTAL_TAG_LEN);
 		memcpy(vlan, e->vlan, sizeof(e->vlan));
 	}
 	mtx_unlock(&sc->dp_ips_tab_mtx);
-	return (found);
+	return (e != NULL);
 }
 
 /*
@@ -12658,9 +12810,12 @@ octep_dp_oq_pass(struct octep_softc *sc, struct octep_dma *bufs, uint32_t ring, 
 		if ((saw & 0xffffu) != 0)
 			octep_dp_rx_capture(sc, tag, m != NULL ? mtod(m, const uint8_t *) :
 			    b + OCTEP_RX_PREFIX_LEN, flen);
-		else
+		else {
+			octep_dp_rx_undo_nat(sc, m != NULL ? mtod(m, uint8_t *) :
+			    b + OCTEP_RX_PREFIX_LEN, flen, tag, ident & 0x01ffffffu);
 			closing = octep_dp_rx_tuple(sc, tag, ident & 0x01ffffffu, (ident >> 25) & 0x3fu,
 			    m != NULL ? mtod(m, const uint8_t *) : b + OCTEP_RX_PREFIX_LEN, flen, &ct);
+		}
 
 		/*
 		 * The length counts everything after the first qword, and the Ethernet header

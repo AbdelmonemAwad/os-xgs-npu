@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-26 -->
+<!-- reviewed: 2026-12-27 -->
 # The poll waited behind the receive thread
 
 Found on an XGS 136, 2026-12-26.
@@ -81,12 +81,39 @@ On the same XGS 136 with the same load, the same evening:
 | the longest time since an answer, a beat being due every 5 s | 54 s | 12.9 s, once, in the first half minute of the load |
 | the path before the load and after it, one gigabit link, Mbit/s there and back | not run | 809 and 636, then 836 and 599 |
 
-**The 12.9 seconds were not explained.** The poll stood still for about eight of them, once, some twenty
-seconds after the load had begun. The threads were not being watched then, so what held it is not known.
-The same beginning was run four times more - an almost empty state table, the path check, then two minutes
-of the load - and the load itself for ten minutes on end, with every thread's stack taken as soon as an
-answer was older than 5.6 seconds: it did not come again. Nothing was late, stopped or gone by it: while
-the poll stands still nothing is asked, and what is not asked is no silence any more.
+**The 12.9 seconds** ~~were not explained~~ are explained in [the rest of it](#the-rest-of-it-2026-12-27).
+The poll stood still for about eight of them, once, some twenty seconds after the load had begun. The
+threads were not being watched then~~, so what held it is not known~~. The same beginning was run four
+times more - an almost empty state table, one minute of the path check, then two minutes of the load - and
+the load itself for ten minutes on end, with every thread's stack taken as soon as an answer was older than
+5.6 seconds: ~~it did not come again~~ it did not come in those. Nothing was late, stopped or gone by it:
+while the poll stands still nothing is asked, and what is not asked is no silence any more.
+
+## The rest of it, 2026-12-27
+
+The next half hour with the mend in began with a hold of 20.0 seconds. The same beginning, run once more
+with every thread watched, had one of 11.6. These two and the 12.9 have the whole path check before the
+load, five minutes of it; the four short runs in between had one.
+
+In all five looks of the watched one, about 1.4 seconds apart, the two threads stand on one processor again:
+
+    npugiu rx    priority -55    CPU 2    79 to 87 % of it
+    clock (0)    priority -53    RUN, waiting for CPU 2
+        ipfw_check_packet  pfil_mbuf_in  ip_tryforward  ip_input  ...  ether_input
+        npugiu_deliver  npugiu_tick  softclock_call_cc  softclock_thread
+
+**-53, where it had been -54.** The clock's thread is an interrupt's thread itself. Under this load it uses
+whole slices, and the scheduler puts it back a step for each, as far as `PRI_MAX_ITHD - 1`, until it has
+been idle once. The receive thread stood aside for `PI_SOFTCLOCK`, a step the clock's thread no longer
+stood on, and so did not let it by.
+
+`npugiu_rx_yield` now stands aside under every interrupt's thread, `PRI_MAX_ITHD`, and
+`tools/test-poll-held.py` puts the clock's thread back a step at a time and looks that it runs from each.
+
+The same beginning three times more, once with the rest of the half hour behind it, shows no hold. The
+longest time since an answer is 4.4, 4.7 and 4.7 seconds, and a beat is due every 5:
+
+![XGS 136, the longest time since the fast path's last answer in six runs that begin with the whole path check, a beat being due every 5 seconds: 12.9, 20.0 and 11.6 s with the first mend, 4.4, 4.7 and 4.7 s with this one](../images/measurements/poll-held-2026-12-27/01-136-runs.png)
 
 ## What it does not settle
 
@@ -104,6 +131,8 @@ the poll stands still nothing is asked, and what is not asked is no silence any 
 - **A thread that a driver makes for its tasks is not an interrupt's thread, whatever its priority.** At
   `PI_NET` the scheduler leaves it on its processor for as long as it has work. It has to make room
   itself.
+- **An interrupt's thread has no fixed priority.** Room made for the one it starts with is not made for the
+  one it has after a tenth of a second of work.
 - **Silence is counted from a question.** A clock that also counts the time in which nothing was asked
   finds the other side at fault for its own standing still.
 - **A long test that looks once a minute does not see what lasts 54 seconds.** This one had said PASS,
