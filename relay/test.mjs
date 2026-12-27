@@ -41,7 +41,8 @@ function environment() {
     };
 }
 
-const github = {issues: new Map(), comments: [], calls: [], refuseLabels: false};
+// `gone`: what it answers for an issue it does not have - 404, or 410 for one that was deleted
+const github = {issues: new Map(), comments: [], calls: [], refuseLabels: false, failGet: false, gone: 404};
 globalThis.fetch = async (url, init) => {
     const path = new URL(url).pathname;
     const body = init.body ? JSON.parse(init.body) : null;
@@ -65,7 +66,11 @@ globalThis.fetch = async (url, init) => {
         return reply(201, {number, html_url: `https://github.com/AbdelmonemAwad/${match[1]}/issues/${number}`});
     }
     match = path.match(/\/issues\/(\d+)$/);
-    if (match && init.method === 'GET') return reply(200, github.issues.get(Number(match[1])));
+    if (match && init.method === 'GET' && github.failGet) return reply(502, {message: 'Server Error'});
+    if (match && init.method === 'GET') {
+        const issue = github.issues.get(Number(match[1]));
+        return issue ? reply(200, issue) : reply(github.gone, {message: 'gone'});
+    }
     if (match && init.method === 'PATCH') {
         Object.assign(github.issues.get(Number(match[1])), body);
         return reply(200, {});
@@ -401,6 +406,134 @@ await test('an issue takes ten notes a day in all, and is reopened once a day', 
             `198.51.100.${i}`);
     }
     assert.equal(notes(), 10);
+});
+
+/* ------------------------------------------------------- a report written by hand is its own (#975) */
+
+// A report written by hand as the reporter sends it; its fingerprint as one before 0.1.0-alpha.12 gave
+// every such report with this title, from any appliance.
+const byHand = (extra) => report({kind: 'manual', mode: 'manual', title: '[manual] question',
+    fingerprint: '9999999999999975', body: '### What happened\n\nthe first owner', ...extra});
+
+await test('a report written by hand from another appliance opens its own issue, whatever its fingerprint (#975)', async () => {
+    const {openedFrom} = await import('./worker.js');
+    const env = environment();
+    const notesOn = (issue) => github.comments.filter(c => c.issue === issue);
+    const first = await post(env, byHand());
+    assert.equal(first.data.created, true);
+    assert.equal(openedFrom(github.issues.get(first.data.issue).body), 'a1b2c3d4e5f6');
+
+    // another owner, the same title and so the same fingerprint: an issue of its own, and nothing of
+    // theirs on the first owner's
+    const other = await post(env, byHand({appliance: '0e0e0e0e0e0e', body: '### What happened\n\nanother owner',
+        contact: 'other@example.org'}), '203.0.113.30');
+    assert.equal(other.data.created, true);
+    assert.notEqual(other.data.issue, first.data.issue);
+    assert.equal(notesOn(first.data.issue).length, 0);
+    assert.match(github.issues.get(other.data.issue).body, /another owner/);
+    assert.deepEqual(await env.REPORTS.get(`contact:os-xgs-npu:${first.data.issue}`, 'json'), ['owner@example.org']);
+
+    // each appliance's report sent again, the next day: noted on its own issue, as before
+    nextDay(env);
+    const again = await post(env, byHand({count: 2}));
+    assert.deepEqual([again.data.issue, again.data.created, again.data.noted], [first.data.issue, false, true]);
+    const theirs = await post(env, byHand({appliance: '0e0e0e0e0e0e', count: 2}), '203.0.113.30');
+    assert.deepEqual([theirs.data.issue, theirs.data.noted], [other.data.issue, true]);
+    assert.equal(notesOn(first.data.issue).length, 1);
+    assert.match(notesOn(first.data.issue)[0].body, /^Seen again on appliance `a1b2c3d4e5f6`/);
+    assert.equal(notesOn(other.data.issue).length, 1);
+
+    // an automatic problem is one wherever it is seen, its owner's Send too (mode "manual", not kind)
+    const auto = await post(env, report({fingerprint: '0000000000097501'}));
+    const sent = await post(env, report({fingerprint: '0000000000097501', appliance: '0e0e0e0e0e0e', mode: 'manual'}),
+        '203.0.113.30');
+    assert.deepEqual([sent.data.issue, sent.data.created, sent.data.noted], [auto.data.issue, false, true]);
+});
+
+await test('a report written by hand filed before stays its own appliance\'s, and no other\'s (#975)', async () => {
+    const env = environment();
+    // as the relay before this kept it: an issue opened from a1b2c3d4e5f6, under the fingerprint alone
+    const number = github.issues.size + 1;
+    github.issues.set(number, {repo: 'os-xgs-npu', title: '[manual] question', state: 'open', state_reason: null,
+        body: '### What happened\n\nthe first owner\n\n---\nAppliance `a1b2c3d4e5f6`'});
+    await env.REPORTS.put('fp:os-xgs-npu:9999999999999975', JSON.stringify({issue: number, at: 1}));
+
+    // GitHub not showing the issue stops the filing: the appliance sends it again, nothing opened
+    const opened = github.issues.size;
+    const logged = [];
+    const consoleError = console.error;
+    console.error = (...args) => logged.push(args.join(' '));	// the Worker's log, kept off the test's
+    github.failGet = true;
+    let failed;
+    try {
+        failed = await post(env, byHand({count: 2}));
+    } finally {
+        github.failGet = false;
+        console.error = consoleError;
+    }
+    assert.match(logged.join('\n'), /GitHub did not show issue \d+: 502/);
+    assert.equal(failed.status, 502);
+    assert.equal(github.issues.size, opened);
+
+    // its own appliance: noted on it, and kept under its appliance from then on
+    const own = await post(env, byHand({count: 2}));
+    assert.deepEqual([own.data.issue, own.data.created, own.data.noted], [number, false, true]);
+    assert.equal((await env.REPORTS.get('fp:os-xgs-npu:9999999999999975:a1b2c3d4e5f6', 'json')).issue, number);
+
+    // another appliance: an issue of its own, and the first owner's takes nothing of it
+    const other = await post(env, byHand({appliance: '0e0e0e0e0e0e', body: '### What happened\n\nanother owner'}),
+        '203.0.113.30');
+    assert.equal(other.data.created, true);
+    assert.notEqual(other.data.issue, number);
+    assert.equal(github.comments.filter(c => c.issue === number && /another owner/.test(c.body)).length, 0);
+});
+
+await test('the appliance an issue was opened from is read from every form its line has had (#975)', async () => {
+    const {openedFrom} = await import('./worker.js');
+    const text = '### What happened\n\nthe first owner';
+    assert.equal(openedFrom(text + '\n\n---\nAppliance `a1b2c3d4e5f6`'), 'a1b2c3d4e5f6');
+    // until 2026-10-19 the fingerprint stood on the line too
+    assert.equal(openedFrom(text + '\n\n---\nAppliance `a1b2c3d4e5f6` - fingerprint `9999999999999975`'), 'a1b2c3d4e5f6');
+    // edited on GitHub's page: CR LF line ends, an end of line after it, a line added under it
+    const edited = (text + '\n\n---\nAppliance `a1b2c3d4e5f6`').replace(/\n/g, '\r\n');
+    assert.equal(openedFrom(edited), 'a1b2c3d4e5f6');
+    assert.equal(openedFrom(edited + '\r\n'), 'a1b2c3d4e5f6');
+    assert.equal(openedFrom(edited + '\r\n\r\nThe address in the title was taken out.'), 'a1b2c3d4e5f6');
+    // a report that quotes another appliance's line: the relay's own comes after the report's text
+    const quoted = text + ', the same as:\n\n---\nAppliance `0e0e0e0e0e0e`\n\nand mine';
+    assert.equal(openedFrom(quoted + '\n\n---\nAppliance `a1b2c3d4e5f6`'), 'a1b2c3d4e5f6');
+    // no such line, or one that only looks like it, names nobody
+    for (const other of [null, '', text, text + '\nAppliance `a1b2c3d4e5f6`', text + '\n\n---\nAppliance `a1b2c3d4e5`',
+        text + '\n\n---\nAppliance `a1b2c3d4e5f6` and more']) {
+        assert.equal(openedFrom(other), null);
+    }
+});
+
+await test('a report written by hand filed by the first relay, or edited since, is noted on its own issue (#975)', async () => {
+    for (const body of ['the first owner\n\n---\nAppliance `a1b2c3d4e5f6` - fingerprint `9999999999999975`',
+        'the first owner\r\n\r\n---\r\nAppliance `a1b2c3d4e5f6`\r\n']) {
+        const env = environment();
+        const number = github.issues.size + 1;
+        github.issues.set(number, {repo: 'os-xgs-npu', title: '[manual] question', state: 'open', state_reason: null, body});
+        await env.REPORTS.put('fp:os-xgs-npu:9999999999999975', JSON.stringify({issue: number, at: 1}));
+        const own = await post(env, byHand({count: 2}));
+        assert.deepEqual([own.data.issue, own.data.created, own.data.noted], [number, false, true]);
+        const other = await post(env, byHand({appliance: '0e0e0e0e0e0e'}), '203.0.113.30');
+        assert.equal(other.data.created, true);
+        assert.notEqual(other.data.issue, number);
+    }
+});
+
+await test('a report written by hand whose issue is gone opens a new one (#975)', async () => {
+    for (const gone of [404, 410]) {
+        const env = environment();
+        await env.REPORTS.put('fp:os-xgs-npu:9999999999999975', JSON.stringify({issue: 99999, at: 1}));
+        github.gone = gone;
+        const own = await post(env, byHand());
+        github.gone = 404;
+        assert.equal(own.data.created, true);
+        assert.equal((await env.REPORTS.get('fp:os-xgs-npu:9999999999999975:a1b2c3d4e5f6', 'json')).issue, own.data.issue);
+    }
 });
 
 /* ------------------------------------------------------------- the second cleaning (#1246) */

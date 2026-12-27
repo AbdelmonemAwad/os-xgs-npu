@@ -26,6 +26,8 @@
  *     that says a model's front ports are all behind the switch, is noted once for each appliance and
  *     binding it confirms - the report's evidence without its link states - and never reopens its
  *     issue (confirms());
+ *   - files a report written by hand as its own appliance's: one from another appliance under the
+ *     same fingerprint opens its own issue (issueKey(), #975);
  *   - keeps a contact address, when one is given, in its own store and never in the issue;
  *   - takes the addresses out of the title, the body and the model before any of them is written to
  *     GitHub (scrub()): the appliance cleaned the text before it was sent, and this is for a cleaner
@@ -129,6 +131,32 @@ export async function evidenceDigest(body) {
 
 async function confirmedKey(doc) {
     return `confirmed:${doc.repo}:${doc.fingerprint}:${doc.appliance}:${await evidenceDigest(doc.body)}`;
+}
+
+// Where the store keeps the issue a report is filed under. A report written by hand - the kind
+// "manual", which the reporter gives the reports its owner writes and nothing else; the mode "manual"
+// is how a report was sent, and an automatic problem its owner sends by hand has it too - is its
+// owner's own, whatever its title, and is kept under its appliance as well as its fingerprint. Since
+// 0.1.0-alpha.12 the reporter takes the appliance, the title and the text into such a report's
+// fingerprint as they are (reporter.py, its "manual" command: the key), so two appliances never give
+// one; before it, the fingerprint came from "manual <title> <time>", whose numbers normalise() turns
+// into '#', so every hand-written report with one title had the same one, whichever appliance sent
+// it. The relay filed the second appliance's as "Seen again" on the first owner's issue, which then
+// carried another person's text (#975). Every other report is one problem wherever it is seen, and
+// is kept under its fingerprint alone.
+function issueKey(doc) {
+    return doc.kind === 'manual'
+        ? `fp:${doc.repo}:${doc.fingerprint}:${doc.appliance}` : `fp:${doc.repo}:${doc.fingerprint}`;
+}
+
+// The appliance an issue was opened from, or null, as the line the relay puts under the report's text
+// names it: the last line of that form in the issue, since a report may quote one of its own. Until
+// 2026-10-19 the line went on with the fingerprint (file()), and an issue whose text was edited on
+// GitHub's page has CR LF line ends, and may have a line more under this one.
+export function openedFrom(body) {
+    const form = /\n---\r?\nAppliance `([0-9a-f]{12})`(?: - fingerprint `[0-9a-f]{16}`)?[ \t]*(?=\r?\n|$)/g;
+    const lines = [...(body || '').matchAll(form)];
+    return lines.length ? lines[lines.length - 1][1] : null;
 }
 
 function labelsFor(doc) {
@@ -377,6 +405,27 @@ async function installationToken(env) {
 
 /* -------------------------------------------------------------------------------------- the work */
 
+// The issue a report was filed under before, as the store keeps it, or null. A report written by
+// hand filed before its key took in its appliance is under its fingerprint alone; it is this
+// appliance's only if its issue was opened from it (openedFrom()), and is then kept under the new key
+// too. An issue GitHub does not show for another reason than its being gone stops the filing, and
+// the appliance sends the report again: taken as none, it would open a second issue for its owner.
+async function knownIssue(doc, env, token) {
+    const kv = env.REPORTS;
+    const key = issueKey(doc);
+    const known = await kv.get(key, 'json');
+    if (known || doc.kind !== 'manual') return known;
+    const before = await kv.get(`fp:${doc.repo}:${doc.fingerprint}`, 'json');
+    if (!before || !before.issue) return null;
+    const issue = await github(env, token, 'GET', `/repos/${env.GITHUB_OWNER}/${doc.repo}/issues/${before.issue}`);
+    if (!issue.ok && issue.status !== 404 && issue.status !== 410) {
+        throw new Error(`GitHub did not show issue ${before.issue}: ${issue.status}`);
+    }
+    if (!issue.ok || openedFrom(issue.data.body) !== doc.appliance) return null;
+    await kv.put(key, JSON.stringify(before));
+    return before;
+}
+
 export async function file(doc, env, address) {
     const kv = env.REPORTS;
     const day = today();
@@ -391,7 +440,7 @@ export async function file(doc, env, address) {
     const repo = `/repos/${env.GITHUB_OWNER}/${doc.repo}`;
     // What GitHub is given; every key and decision below is read from doc, the report as it came.
     const issueText = shown(doc);
-    const known = await kv.get(`fp:${doc.repo}:${doc.fingerprint}`, 'json');
+    const known = await knownIssue(doc, env, token);
     const confirmation = confirms(doc);
     const confirmed = confirmation ? await confirmedKey(doc) : null;
 
@@ -452,7 +501,7 @@ export async function file(doc, env, address) {
     }
     if (!created.ok) return refuse(502, 'GitHub did not open the issue: ' + created.status);
     const number = created.data.number;
-    await kv.put(`fp:${doc.repo}:${doc.fingerprint}`, JSON.stringify({issue: number, at: Date.now()}));
+    await kv.put(issueKey(doc), JSON.stringify({issue: number, at: Date.now()}));
     await kv.put(`seen:${doc.repo}:${doc.fingerprint}:${doc.appliance}:${day}`, '1', {expirationTtl: 2 * DAY});
     if (confirmation) await kv.put(confirmed, '1');
     await keepContact(kv, doc, number);

@@ -32,6 +32,15 @@ the project's repositories that the reporter files in. The owner of an appliance
   day on one issue in all - and reopens it, labelled `seen again after a fix`, if it had been closed
   as completed, at most once a day. The appliance's name and the fingerprint are the sender's word,
   so the limits per issue hold whoever sends them.
+- Files a report written by hand - the kind `manual`, which the reporter gives only the reports an
+  owner writes; the mode `manual` is how a report was sent - as its own appliance's, whatever its
+  title: it is kept under its appliance as well as its fingerprint, so one from another appliance
+  opens its own issue, and only its own appliance's is noted on it (#975). Since 0.1.0-alpha.12 the
+  reporter takes the appliance, the title and the text into such a report's fingerprint; before it,
+  every hand-written report with one title had the same fingerprint, from any appliance, and the
+  relay filed a second owner's as "Seen again" on the first owner's issue. One the relay filed before
+  this, under its fingerprint alone, is still its appliance's: the line the relay puts under the
+  report's text in the issue names the appliance it was opened from.
 - Takes a port check that agrees - an `untested-model` report whose verdict is "they agree" - as what
   it is, a model's table confirmed: it never reopens its issue, and is noted once for each appliance
   and what it confirmed - the report's Evidence section with each line's last `; <link state>` taken
