@@ -45,6 +45,10 @@ answers, OPNsense's interfaces reloaded at 20:18:51, the fast path answering at 
 the recovery, 174 s after the stop. The host was never restarted, the management link answered, and
 the receive path had refused no frame.
 
+How many connections were in hardware was not written down. With a thousand of them the ports of a 136
+stayed down for more than two minutes, until 2026-12-27: [the recovery stood in the driver's
+unload](../findings/the-recovery-stood-in-the-unload-on-the-armada.md).
+
 The order is the boot's own - the coprocessor reset first, the driver changed after - because the
 two other orders failed on this board the same day: an unload with the coprocessor still running,
 which its own watchdog reset part-way through, froze the host until its hardware watchdog restarted

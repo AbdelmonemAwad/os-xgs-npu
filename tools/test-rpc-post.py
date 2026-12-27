@@ -147,6 +147,7 @@ struct npurpc_softc {
 	struct npuep_facility fac;
 };
 static uint64_t done_count;
+static volatile unsigned int npuep_gone;	/* what happens once it is set: tools/test-gone-asks-nothing.py */
 
 static int npurpc_wire_cmd(struct npurpc_softc *sc, uint8_t cmd) { (void)sc; return (cmd); }
 static uint32_t

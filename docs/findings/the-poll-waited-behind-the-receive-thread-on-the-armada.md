@@ -90,6 +90,9 @@ the poll stands still nothing is asked, and what is not asked is no silence any 
 
 ## What it does not settle
 
+- **The length of that recovery.** Most of its five minutes was the driver's unload, with 1,615
+  connections in hardware: a fault of its own, [mended the day
+  after](the-recovery-stood-in-the-unload-on-the-armada.md).
 - **The other models of the family.** The XGS 87, 107, 116 and 126 run the same driver, and it was not
   tried on one. No appliance has reported this so far.
 - **The XGS 2100 to 3300.** `octep`'s receive passes run in the interrupts' own threads, which the
