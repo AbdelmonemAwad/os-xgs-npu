@@ -47,6 +47,13 @@ FOLDERS = {
 }
 
 
+def folder(d):
+    """What a folder holds: its line above, or the model a hardware folder is named after - xgs116w, the
+    XGS 116w - for photographs of a model that has no line yet."""
+    m = re.fullmatch(r'hardware/xgs(\d+)(w?)', d)
+    return FOLDERS.get(d) or (f'The XGS {m.group(1)}{m.group(2)}' if m else '')
+
+
 def md_pages():
     for base, dirs, files in os.walk(ROOT):
         dirs[:] = sorted(d for d in dirs if d not in ('.git', 'kernel-sources', 'node_modules'))
@@ -150,7 +157,10 @@ def render(old):
          '[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): use them freely, naming the author and',
          'linking here. Each carries that notice in a strip added below it - never over the picture, so a',
          'measurement is still what the screen showed - and in its metadata: `tools/mark-images.py` adds both',
-         'to a new image, and the checks fail on one without them.', '',
+         'to a new image, and the checks fail on one without them. A photograph an appliance\'s owner took',
+         'and gives the project stays its taker\'s: it carries the taker\'s own notice, under the same licence',
+         '(`tools/mark-images.py --owner NAME --account LOGIN`,',
+         '[#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)).', '',
          '| folder | what it holds | images |', '|---|---|---|']
     for top in ('screens', 'hardware', 'measurements', 'readme'):
         n = sum(1 for p in imgs if rel(p).startswith(top + '/'))
@@ -177,7 +187,7 @@ def render(old):
     L += ['## Hardware', '']
     for d in sorted(k for k in by_dir if k.startswith('hardware/')):
         paths = by_dir[d]
-        L += [f'### {d}/ - {FOLDERS.get(d, "")} ({len(paths)})', '', thumbs(paths, refs), '']
+        L += [f'### {d}/ - {folder(d)} ({len(paths)})', '', thumbs(paths, refs), '']
 
     # The measurements, a list per folder beside its page.
     L += ['## Measurements', '',

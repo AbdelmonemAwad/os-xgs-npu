@@ -62,6 +62,40 @@ rather than out of source. Two families have no hardware here and nobody has don
 
 See [docs/families/README.md](docs/families/README.md) for what material exists per family.
 
+## Photographs of your own appliance
+
+Photographs of an appliance's inside - its board from both sides, each chip with its markings readable,
+its pin headers, its connectors and its labels - help most for a model no one here has. A photograph
+stays its taker's: it carries your own notice, not the project's, under the licence the project's own
+photographs have, CC BY 4.0 ([#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)), and is
+taken on the terms of any contribution, [below](#copyright-and-what-a-contribution-agrees-to).
+
+1. The appliance switched off and unplugged before it is opened. Full resolution, straight from the
+   camera; even light and no flash; the camera square to the board.
+2. Each one, from your own copy, into `docs/images/hardware/<model>/` - `xgs116` for an XGS 116 - under a
+   name that says what it shows, through `tools/blur-labels.py`:
+
+       python3 tools/blur-labels.py IMG_0001.jpg docs/images/hardware/xgs116/board-top.jpg --pct --box 60,14,82,25
+
+   Each `--box` - left, top, right, bottom, in percent of the picture - is pixelated: give one to every
+   serial number, MAC address, barcode and QR code, which tell your appliance from another, and none to a
+   chip's marking, a part number or the board's own number, which are the design's. What the camera wrote
+   into the file, where it was taken among it, is left out, and the longer side becomes 1600 pixels, as
+   in most photographs here; `--max 3000` keeps more where a marking would be lost.
+3. Your own notice on all of them - a strip below each picture, never over it, and the same in the file:
+
+       python3 tools/mark-images.py --owner "Your Name" --account your-github-login docs/images/hardware/xgs116
+
+   The name is in ASCII, and your GitHub login will do for it. `--year` gives the year they were taken
+   in, when it is not this one.
+4. `python3 tools/images-index.py`, which lists them in [the image index](docs/images/README.md). A model
+   with a page under `docs/hardware/` has each named on that page first: the index says what a picture
+   shows in its page's words.
+5. Open a pull request, and say in it what each one shows and which boxes it was given.
+   `tools/mark-images.py --check`, which CI runs, takes your notice for a marked image.
+
+Steps 2 and 3 need Pillow for Python. On Windows, `py -3` stands for `python3`.
+
 ## Small tasks for a first contribution
 
 Some of the work here needs no appliance and no history of the project, and takes a few hours. An

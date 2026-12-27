@@ -16,7 +16,7 @@ also where a finding in a dependency that reaches nothing is recorded ([below](#
 | MkDocs, Material for MkDocs and Pillow, which build npuforge.org | [website/requirements.txt](../website/requirements.txt) | GitHub's runners |
 | the problem reports' relay | [relay/package.json](../relay/package.json), which names no package the Worker runs | the relay's Worker |
 | wrangler, which deploys the site's Workers and the relay's | [website/package.json](../website/package.json) and [relay/package.json](../relay/package.json), each at the same exact version, since 2026-12-21 | GitHub's runners, and the computer that runs `relay/setup.mjs` |
-| pyflakes, Jinja2 and PyYAML for the checks | the `run:` steps of [checks.yml](../.github/workflows/checks.yml), which install each at its newest version; no manifest | GitHub's runners |
+| pyflakes, Jinja2, PyYAML and Pillow for the checks | the `run:` steps of [checks.yml](../.github/workflows/checks.yml), which install each at its newest version; no manifest | GitHub's runners |
 
 Nothing an appliance installs comes from a package registry: the drivers are built against the
 appliance's own kernel, and the plugin and its scripts use the PHP and the Python OPNsense ships. None
@@ -44,7 +44,8 @@ site is where owners take their images from.
 No other scanner is run: these read every manifest the repository has. The table's last row is in
 no manifest, so none of them reads it: each run installs the newest version, which carries any fix
 published before it, and an advisory against one of these tools is handled as the tables below say
-once it is known. Their licences, read on 2026-12-11 - MIT, BSD-3-Clause and MIT - are on the list.
+once it is known. Their licences - MIT, BSD-3-Clause and MIT, read on 2026-12-11, and Pillow's
+MIT-CMU - are on the list.
 
 wrangler is named at one exact version, not its newest: until 2026-12-21 each deploy fetched the
 newest wrangler 4, and one published a moment before could be listed before it could be fetched,

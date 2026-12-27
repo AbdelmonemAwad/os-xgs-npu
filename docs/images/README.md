@@ -13,7 +13,10 @@ image to its folder, use it on a page, and run the tool.
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): use them freely, naming the author and
 linking here. Each carries that notice in a strip added below it - never over the picture, so a
 measurement is still what the screen showed - and in its metadata: `tools/mark-images.py` adds both
-to a new image, and the checks fail on one without them.
+to a new image, and the checks fail on one without them. A photograph an appliance's owner took
+and gives the project stays its taker's: it carries the taker's own notice, under the same licence
+(`tools/mark-images.py --owner NAME --account LOGIN`,
+[#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)).
 
 | folder | what it holds | images |
 |---|---|---|
