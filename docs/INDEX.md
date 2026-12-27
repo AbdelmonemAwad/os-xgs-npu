@@ -18,7 +18,7 @@
 | | <a name="kind-top"></a>**The hub and the pages beside it** &nbsp;<sub>`docs/`</sub> | **17** | **60 days** | | |
 | 1 | [The documentation](README.md) | | | 2026-12-11 | 2027-02-09 |
 | 2 | [How the pages are kept current](REVIEW.md) | | | 2026-11-05 | 2027-01-04 |
-| 3 | [Advisories checked against the appliances](advisories.md) | | | 2026-11-19 | 2027-01-18 |
+| 3 | [Advisories checked against the appliances](advisories.md) | | | 2026-12-27 | 2027-02-25 |
 | 4 | [The assurance case](assurance-case.md) | | | 2026-12-10 | 2027-02-08 |
 | 5 | [Behaviour tests](behaviour-tests.md) | | | 2026-12-01 | 2027-01-30 |
 | 6 | [The boot screen and its records](boot-screen.md) | | | 2026-12-26 | 2027-02-24 |

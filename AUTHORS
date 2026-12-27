@@ -26,4 +26,6 @@ Contributors
   and a running update not called stopped while its apply lock is held (#1396), both in
   src/opnsense/scripts/xgs/reporter.py with tools/test-reporter.py; and two updates started a moment
   apart both running, in src/opnsense/scripts/xgs/plugins.py with tools/test-plugins.py (#1410), all
-  merged 2026-12-21.
+  merged 2026-12-21; and the boot screen's running stage left behind at every redraw in a console
+  narrower than 76 columns, in src/opnsense/scripts/xgs/bootscreen.py with tools/test-bootscreen.py
+  (#1467, merged 2026-12-26), for issue #1466.

@@ -86,7 +86,9 @@ rules, a ping and an ssh, which is what the proof below is read from.
   Since 2026-11-22 the Ports page and `mgmt-link.sh status` say so when it is in a bridge anyway,
   and `mgmt-link.php` gives it no interface key the configuration still names elsewhere, such as a
   bridge's member left behind by a removed interface.
-- No DHCP on either end. No IPv6 on either end.
+- No DHCP on either end. ~~No IPv6 on either end.~~ No IPv6 on this host's end. The coprocessor's Linux
+  gives itself a link-local address there, as on each of its network ports that is up
+  ([read 2026-12-27](../advisories.md#from-a-front-port-itself)); nothing here uses it.
 - The vendor's firmware image on the coprocessor is changed by exactly one appended line in
   `authorized_keys`, under its own remount script; `/persistent` is not used.
 - ~~Nothing is driven on the coprocessor by the plugin's own initiative; the link is for reading
