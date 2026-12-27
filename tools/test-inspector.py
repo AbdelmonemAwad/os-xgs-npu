@@ -202,9 +202,11 @@ struct octep_softc {
 #define bus_dmamap_sync(t, m, op) ((void)(t), (void)(m))
 #define octep_dp_ring_rd(sc, r, reg) ((uint64_t)(no_room ? OCTEP_DP_IQ_DESCS - 1 : 0))
 #define octep_dp_ring_wr(sc, r, reg, v) ((void)0)
+static uint32_t octep_dp_ckoff(const struct mbuf *m) { (void)m; return (0); }
 static void octep_dp_build_instr_pk(struct octep_softc *sc, void *iq, uint32_t slot, bus_addr_t pa,
-    uint32_t len, int pkind)
+    uint32_t len, int pkind, uint32_t ckoff)
 { (void)sc; (void)iq; CHECK(pkind == 40 && pa == (bus_addr_t)slot * OCTEP_DP_TXBUF_STRIDE, "the wrong place");
+	CHECK(ckoff == 0, "a checksum asked for a frame on its way through");
 	sent = (int)slot + 1; sent_len = (int)len; }
 static struct taskqueue *taskqueue_thread;
 #define taskqueue_enqueue(q, t) ((void)(q), (void)(t), kicks++)

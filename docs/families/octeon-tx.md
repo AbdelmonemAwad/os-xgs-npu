@@ -884,6 +884,16 @@ once the 66-byte private header was added - and the outbound path computes an L3
 without guarding against having nowhere to find the headers. The test frame is now proper IPv4/UDP,
 inert by construction rather than by being malformed.
 
+*2026-12-26:* the offset belongs only in the instruction of a frame whose checksum the stack left to the
+hardware, and there the vendor's own host driver puts it. This driver put it in every frame's, so the
+coprocessor computed the TCP or UDP checksum of each again as it left, and one that had come in damaged
+went out with a checksum that fitted the damage
+([#1471](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1471)). The field is zero now unless the
+stack asks. That is not the zero of the first test frames: the parser has been told where a frame begins
+since the 66-byte header was added, and frames of 39 kinds, among them ones that are not IP or are
+malformed, left as they were written with the fast path up
+([measured](../measurements/checksum-2026-12-26.md)).
+
 **The host must bring its ring up BEFORE the handshake, not after.** The coprocessor is configured to
 start the fast path at boot - `/usr/sbin/xgs_startup.sh` dispatches by assembly number to
 `xgs_1us_startup.sh`, which sources `/etc/sophos/dp_startup.conf` and runs its
@@ -1005,7 +1015,7 @@ This driver had `TOTAL_TAG_LEN` as zero, which made two derived constants wrong 
 | | was | is |
 |---|---|---|
 | `pki_ih3.sl` | 28 | **94**, which is `fsz` plus the tag length |
-| `irh` checksum offset | 15 | **81**, which is `TOTAL_TAG_LEN + sizeof(ethhdr) + 1` |
+| `irh` checksum offset | 15 | **81**, which is `TOTAL_TAG_LEN + sizeof(ethhdr) + 1`; since 2026-12-26 only where the stack asks for the checksum, else 0 |
 
 With `sl` 66 bytes short the parser was being told to start inside the private header.
 

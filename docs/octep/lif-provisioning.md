@@ -56,7 +56,7 @@ The LIF table is addressed `(iface_id << 12) | vlan`, which the driver writes at
 Interface units were handed out in `dp.if_add` order, at `if_initname(ifp, "oxp", sc->dp_nif)`,
 until 2026-11-06. Since then the bring-up gives each port its unit, `dp.if_unit` before its
 `dp.if_add` - its place on the model's panel, which is the same order - at
-`if_initname(ifp, "oxp", (int)unit)` - `contrib/octep/octep_dp.c:14994` - so that a port whose
+`if_initname(ifp, "oxp", (int)unit)` - `contrib/octep/octep_dp.c:15014` - so that a port whose
 interface is not made leaves its unit empty rather than renaming the ports after it (the review's
 O3). The bring-up script adds the two cages first and then the ten switch ports, so:
 
@@ -110,7 +110,7 @@ On ARMADA, recorded at the time:
 > *"**The LIF table reads back empty** at entries 0 to 7 even though counter 37 says a LIF matches.
 > The table is indexed by `iface_id << 12 | vlan`, per the vendor's own dump, so the entry is
 > probably not where it was looked for."*
-> - `docs/families/octeon-tx.md:1184`
+> - `docs/families/octeon-tx.md:1194`
 
 And `docs/npuep/rpc.md` says it as a rule, in the imperative, for whoever reads next:
 
@@ -229,7 +229,7 @@ out: nothing in this repository establishes that the fast path clears the table 
 clears it *as part of its startup*, and the fast path can restart. A loop that re-reads and
 re-installs costs two reads per interface per period when nothing is wrong, which is the same trade
 the receive-filter reconcile already makes in this driver
-(`contrib/octep/octep_dp.c:13966`).
+(`contrib/octep/octep_dp.c:13986`).
 
 ### Where it should run
 
