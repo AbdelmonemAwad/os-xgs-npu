@@ -53,7 +53,9 @@ is asked again - its saved "automatic" was the old default far more often than a
 saved settings cannot tell the two apart. **View** on any report shows exactly what is sent, and **Report
 a problem** writes one by hand, which goes the same way. A report written by hand is its own issue,
 whatever its title: the same title and text sent again from the same appliance is counted on the
-first, and nothing else is merged into it (#975 - until then two with one title were one).
+first, and nothing else is merged into it (#975 - until then two with one title were one). The relay
+keeps it apart for each appliance as well, for an appliance on a release before 0.1.0-alpha.12, which
+gives every such report with one title the same fingerprint ([relay/README.md](../relay/README.md)).
 
 Nobody needs a GitHub account. The relay files the issue as the project's GitHub App; an optional
 contact address goes to the relay with the report and is kept beside the issue's number, never written
