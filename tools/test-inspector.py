@@ -153,8 +153,27 @@ static inline void m_copydata(const struct mbuf *m, int off, int len, caddr_t to
 { CHECK(off >= 0 && len >= 0 && off + len <= m->m_pkthdr.len, "read past the end of the frame");
 	memcpy(to, m->d + off, (size_t)len); }
 static inline uint64_t atomic_fetchadd_64(uint64_t *p, uint64_t v) { uint64_t o = *p; *p += v; return (o); }
-static inline uint32_t hash32_buf(const void *b, size_t n, uint32_t h)
-{ const uint8_t *p = b; while (n-- > 0) h = h * 33 + *p++; return (h); }
+/* the kernel's own (libkern/murmur3_32.c), word by word */
+static inline uint32_t murmur3_32_hash(const void *b, size_t n, uint32_t h)
+{
+	const uint8_t *p = b;
+	size_t i, k;
+	uint32_t w;
+
+	for (i = 0; i < n; i += 4) {
+		for (w = 0, k = 0; k < 4 && i + k < n; k++)
+			w |= (uint32_t)p[i + k] << (8 * k);
+		w *= 0xcc9e2d51;
+		w = (w << 15 | w >> 17) * 0x1b873593;
+		h ^= w;
+		if (k == 4)
+			h = (h << 13 | h >> 19) * 5 + 0xe6546b64;
+	}
+	h ^= (uint32_t)n;
+	h = (h ^ h >> 16) * 0x85ebca6b;
+	h = (h ^ h >> 13) * 0xc2b2ae35;
+	return (h ^ h >> 16);
+}
 static inline void le16enc(void *p, uint16_t v) { uint8_t *b = p; b[0] = (uint8_t)v; b[1] = (uint8_t)(v >> 8); }
 static inline void le64enc(void *p, uint64_t v) { le32enc(p, (uint32_t)v); le32enc((uint8_t *)p + 4, (uint32_t)(v >> 32)); }
 /* the ring of the inspector's function: what was handed back, and how long the coprocessor was told it is */
@@ -194,6 +213,7 @@ struct octep_softc {
 	uint32_t dp_ips_pend[OCTEP_IPS_PEND], dp_ips_npend;
 	struct task dp_ips_done_task;
 	struct octep_ips_ent *dp_ips_tab;
+	uint32_t dp_ips_tab_uses;
 	struct octep_dp_txq dp_ips_txq;
 	int dp_ips_pkind;
 	uint64_t dp_ips_nomd, dp_ips_passed, dp_ips_unread;
@@ -379,11 +399,29 @@ gate(int port, int a, int av, int b, int bv)
 	return (family_gate(t, a, (uint16_t)av, b, (uint16_t)bv));
 }
 
+/* The key of one direction of a TCP connection from a port of one machine, as npuips_key makes it. */
+#define DIR_KEY 14
+static uint8_t KEYS[TAB_WAYS + 2][40];
+static void
+dir_key(uint8_t *k, int port)
+{
+	static const uint8_t from[DIR_KEY] = { 4, IPPROTO_TCP, 192, 0, 2, 10, 198, 51, 100, 7, 0, 0, 1, 187 };
+
+	memcpy(k, from, DIR_KEY);
+	k[10] = (uint8_t)(port >> 8);
+	k[11] = (uint8_t)port;
+}
+static void
+setup_tab(void)
+{
+	memset(TAB, 0, sizeof(TAB));
+}
+
 int
 main(void)
 {
 	conn_t *c;
-	int i;
+	int i, many, port;
 
 	scene = "how a frame is longer than oxips0 takes";
 	setup();
@@ -675,6 +713,56 @@ main(void)
 	OWN(&IPSIF, &MB);
 	CHECK(family_nomd() == 1 && family_dropped() == 2, "one nothing is kept of, too");
 
+	scene = "many connections in the inspector at once";
+	setup();
+	CHECK(murmur3_32_hash("", 0, 1) == 0x514e28b7 && murmur3_32_hash("abc", 3, 0) == 0xb3dd93fa &&
+		murmur3_32_hash("Hello, world!", 13, 1234) == 0xfaf6cdb3, "the hash is the kernel's");
+	for (i = 0, port = 1000; i < TAB_WAYS + 2; port++) {
+		dir_key(KEYS[i], port);
+		if (i == 0 || family_place(KEYS[i], DIR_KEY) == family_place(KEYS[0], DIR_KEY))
+			i++;
+	}
+	for (i = 0; i < TAB_WAYS; i++)
+		family_keep(KEYS[i], DIR_KEY, (uint8_t)(i + 1));
+	for (i = 0; i < TAB_WAYS; i++)
+		CHECK(family_kept_of(KEYS[i], DIR_KEY) == i + 1, "as many as there are ways lie at one place, each its own");
+	family_keep(KEYS[2], DIR_KEY, 77);
+	CHECK(family_kept_of(KEYS[2], DIR_KEY) == 77, "one's next frame takes its own entry again");
+	CHECK(family_kept_of(KEYS[1], DIR_KEY) == 2 && family_kept_of(KEYS[3], DIR_KEY) == 4 &&
+		family_kept_of(KEYS[0], DIR_KEY) == 1, "and nobody else's");
+	family_keep(KEYS[TAB_WAYS], DIR_KEY, 99);	/* 2 was used longest ago: 77 above, then 1, 3 and 0 */
+	CHECK(family_kept_of(KEYS[TAB_WAYS], DIR_KEY) == 99 && family_kept_of(KEYS[2], DIR_KEY) == -1,
+		"one more takes the entry used longest ago");
+	CHECK(family_kept_of(KEYS[1], DIR_KEY) == 2 && family_kept_of(KEYS[3], DIR_KEY) == 4 &&
+		family_kept_of(KEYS[0], DIR_KEY) == 1, "and no other");
+	family_uses(UINT32_MAX - 1);
+	setup_tab();
+	for (i = 0; i < TAB_WAYS; i++)
+		family_keep(KEYS[i], DIR_KEY, (uint8_t)(i + 1));
+	for (i = 0; i < TAB_WAYS; i++)
+		CHECK(family_kept_of(KEYS[i], DIR_KEY) == i + 1, "an empty entry is taken before one that is used");
+	family_uses(UINT32_MAX - 1);
+	setup_tab();
+	for (i = 0; i < TAB_WAYS + 2; i++)
+		family_keep(KEYS[i], DIR_KEY, (uint8_t)(i + 1));
+	for (i = 0; i < TAB_WAYS + 2; i++)
+		CHECK(family_kept_of(KEYS[i], DIR_KEY) == (i < 2 ? -1 : i + 1),
+			"the same where the count of uses begins anew, and for one only written");
+	for (many = 500; many <= 1500; many += 1000) {
+		int lost = 0;
+
+		setup_tab();
+		for (i = 0; i < many; i++) {
+			dir_key(KEYS[0], 20000 + i);
+			family_keep(KEYS[0], DIR_KEY, (uint8_t)(1 + i % 100));
+		}
+		for (i = 0; i < many; i++) {
+			dir_key(KEYS[0], 20000 + i);
+			lost += family_kept_of(KEYS[0], DIR_KEY) != 1 + i % 100;
+		}
+		CHECK(lost * 100 <= many, "of a machine that takes its ports in a row one in a hundred at most is lost");
+	}
+
 	scene = "a longer frame while nothing reads oxips0";
 	setup();
 	conn(3, 160, 0, 1, 1);
@@ -930,6 +1018,25 @@ family_rx(uint32_t idx, uint32_t len)
 	frame(f, (int)len, 0, 0, 99, 0, 0);
 	return (family_rx_frame(idx, f, (int)len) != NULL);
 }
+#define TAB_WAYS OCTEP_IPS_WAYS
+static uint32_t family_place(const uint8_t *key, uint32_t klen)
+{ return (murmur3_32_hash(key, klen, HASHINIT) & (OCTEP_IPS_TAB / OCTEP_IPS_WAYS - 1)); }
+static void
+family_keep(const uint8_t *key, uint32_t klen, uint8_t what)
+{
+	uint8_t hdr[OCTEP_TOTAL_TAG_LEN];
+
+	memset(hdr, what, sizeof(hdr));
+	octep_ips_remember(&SC, key, klen, hdr, NULL);
+}
+static int
+family_kept_of(const uint8_t *key, uint32_t klen)
+{
+	uint8_t hdr[OCTEP_TOTAL_TAG_LEN], vlan[ETHER_VLAN_ENCAP_LEN];
+
+	return (octep_ips_recall(&SC, key, klen, hdr, vlan) ? hdr[OCTEP_TOTAL_TAG_LEN - 1] : -1);
+}
+static void family_uses(uint32_t v) { SC.dp_ips_tab_uses = v; }
 static int family_unkeyed(void) { return ((int)SC.dp_ips_unkeyed); }
 static int family_nomd(void) { return ((int)SC.dp_ips_nomd); }
 static int family_long(void) { return ((int)SC.dp_ips_long); }
@@ -1016,6 +1123,7 @@ static struct npuflow_softc *npuflow_sc = &SC;
 static struct npuflow_conn CONN[16];
 static struct npuips_ent *npuips_tab, TAB[NPUIPS_TAB];
 static struct mtx npuips_mtx;
+static uint32_t npuips_uses;
 static uint32_t nm_ports;	/* a bit a port in netmap mode */
 static if_t npuips_ifp;
 static int npuips_loop;
@@ -1218,6 +1326,25 @@ family_rx(uint32_t idx, uint32_t len)
 	frame(f, (int)len, 0, 0, 99, 0, 0);
 	return (family_rx_frame(idx, f, (int)len) != NULL);
 }
+#define TAB_WAYS NPUIPS_WAYS
+static uint32_t family_place(const uint8_t *key, uint32_t klen)
+{ return (murmur3_32_hash(key, klen, HASHINIT) & (NPUIPS_TAB / NPUIPS_WAYS - 1)); }
+static void
+family_keep(const uint8_t *key, uint32_t klen, uint8_t what)
+{
+	uint8_t hdr[NPUIPS_HDR];
+
+	memset(hdr, what, sizeof(hdr));
+	npuips_remember(key, klen, hdr, NULL);
+}
+static int
+family_kept_of(const uint8_t *key, uint32_t klen)
+{
+	uint8_t hdr[NPUIPS_HDR], vlan[ETHER_VLAN_ENCAP_LEN];
+
+	return (npuips_recall(key, klen, hdr, vlan) ? hdr[NPUIPS_HDR - 1] : -1);
+}
+static void family_uses(uint32_t v) { npuips_uses = v; }
 static int family_unkeyed(void) { return ((int)npuips_n_unkeyed); }
 static int family_nomd(void) { return ((int)npuips_n_nomd); }
 static int family_long(void) { return ((int)npuips_n_long); }
@@ -1317,7 +1444,8 @@ CC = shutil.which('cc') or shutil.which('gcc') or shutil.which('clang')
 
 family('octep', OCTEP, OCTEP_FAMILY, OCTEP_SCENES, ('contrib/octep/octep_dp.c', 'contrib/octep/octep.h'), (
     ('contrib/octep/octep_dp.c', (
-        'octep_ips_vlan', 'octep_ips_key', 'octep_ips_remember', 'octep_ips_recall', 'octep_ips_post',
+        'octep_ips_vlan', 'octep_ips_key', 'octep_ips_entry', 'octep_ips_remember', 'octep_ips_recall',
+        'octep_ips_post',
         'octep_ips_count', 'octep_ips_input', 'octep_ips_read', 'octep_ips_first', 'octep_ips_unread',
         'octep_netmap_cut_held', 'octep_ips_due', 'octep_ips_wanted', 'octep_netmap_out',
         'octep_ips_port_mtu', 'octep_ips_long', 'octep_ips_passes', 'octep_conn_long', 'octep_ips_out',
@@ -1332,7 +1460,8 @@ family('octep', OCTEP, OCTEP_FAMILY, OCTEP_SCENES, ('contrib/octep/octep_dp.c', 
         'OCTEP_OVER_ANY', 'OCTEP_OVER_WHOLE',
         'OCTEP_IPS_FRAME_MAX', 'OCTEP_DP_IF_MAX', 'OCTEP_CAND_TRIES', 'OCTEP_FLOW_CAND_WAYS',
         'OCTEP_IPS_PEND', 'OCTEP_IPS_KEY_MAX',
-        'OCTEP_CONN_VERDICT_CUT_THRU', 'OCTEP_MFLOW_ACTION_IPS', 'OCTEP_IPS_TAB', 'OCTEP_DP_IQ_DESCS')),
+        'OCTEP_CONN_VERDICT_CUT_THRU', 'OCTEP_MFLOW_ACTION_IPS', 'OCTEP_IPS_TAB', 'OCTEP_IPS_WAYS',
+        'OCTEP_DP_IQ_DESCS')),
 ), ('contrib/octep/octep.h', 'octep_ips_ent'))
 
 family('npuep', NPUEP, NPUEP_FAMILY, NPUEP_SCENES,
@@ -1340,7 +1469,7 @@ family('npuep', NPUEP, NPUEP_FAMILY, NPUEP_SCENES,
         'contrib/npuep/npugiu.c', 'contrib/npuep/npugiu.h'), (
            ('contrib/npuep/npugiu.c', ('npugiu_ips_send',)),
            ('contrib/npuep/npuips.c', (
-               'npuips_vlan', 'npuips_key', 'npuips_remember', 'npuips_recall', 'npuips_session',
+               'npuips_vlan', 'npuips_key', 'npuips_entry', 'npuips_remember', 'npuips_recall', 'npuips_session',
                'npuips_listening', 'npuips_shut', 'npuips_mtu', 'npuips_too_long', 'npuips_frame_over', 'npuips_rx',
                'npuips_input')),
            ('contrib/npuep/npuflow.c', (
@@ -1355,7 +1484,7 @@ family('npuep', NPUEP, NPUEP_FAMILY, NPUEP_SCENES,
            ('contrib/npuep/npuflow.c', ('NPUFLOW_IPS_PEND',)),
            ('contrib/npuep/npuflow.h', ('NPUFLOW_NM_OVER', 'NPUFLOW_NM_UNREAD', 'NPUFLOW_OVER_ANY',
                                         'NPUFLOW_OVER_WHOLE')),
-           ('contrib/npuep/npuips.c', ('NPUIPS_HDR', 'NPUIPS_KEY_MAX', 'NPUIPS_TAB')),
+           ('contrib/npuep/npuips.c', ('NPUIPS_HDR', 'NPUIPS_KEY_MAX', 'NPUIPS_TAB', 'NPUIPS_WAYS')),
            ('contrib/npuep/npugiu.c', ('NPUGIU_TAG_LEN', 'NPUGIU_META_LEN', 'NPUGIU_HDR_LEN')),
            ('contrib/npuep/npugiu.h', (
                'AGNIC_TXD_FLAGS', 'AGNIC_TXD_PKT_OFFSET', 'AGNIC_TXD_BYTE_CNT', 'AGNIC_TXD_BUFFER_ADDR',

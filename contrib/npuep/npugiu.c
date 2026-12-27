@@ -2523,14 +2523,18 @@ npugiu_rx_queue(struct npugiu_softc *sc, int q, int budget, struct mbuf **head,
 			uint32_t ident = le32dec(md + 8);
 			uint16_t et = be16dec(src + NPUGIU_HDR_LEN + 12), vid = 0;
 			uint32_t l2 = ETHER_HDR_LEN;
+			int named = ((le32dec(md + 4) >> 8) & 0xff) != 0 && (ident & 0x80000000u) != 0;
 
+			/* before anything reads the frame; one the inspector handed on names no microflow */
+			if ((saw & 0xffffu) == 0)
+				npuflow_undo_nat((uint8_t *)sc->buf[bufidx].vaddr + off + NPUGIU_HDR_LEN,
+				    len, npugiu_port_of_tag(sc, port), named ? ident & 0x01ffffffu : 0);
 			if (et == ETHERTYPE_VLAN && len > ETHER_HDR_LEN + ETHER_VLAN_ENCAP_LEN) {
 				vid = be16dec(src + NPUGIU_HDR_LEN + 14) & 0x0fff;
 				et = be16dec(src + NPUGIU_HDR_LEN + 16);
 				l2 = ETHER_HDR_LEN + ETHER_VLAN_ENCAP_LEN;
 			}
-			if (((le32dec(md + 4) >> 8) & 0xff) != 0 && (ident & 0x80000000u) != 0 &&
-			    len > l2 + 20 && (et == ETHERTYPE_IP || et == ETHERTYPE_IPV6)) {
+			if (named && len > l2 + 20 && (et == ETHERTYPE_IP || et == ETHERTYPE_IPV6)) {
 				struct npuep_pf_tuple t;
 				struct npuep_tcp_seg seg;
 				int ok;
@@ -3738,6 +3742,11 @@ npugiu_tick(void *arg)
  * heartbeat's next beat was not sent (npugiu_hb_judge). So has the driver done since it had this thread,
  * 2026-10-20 (#616).
  *
+ * Under every interrupt's thread, PRI_MAX_ITHD, and not beside the clock's own PI_SOFTCLOCK: the clock
+ * thread is an interrupt's, so the scheduler puts it back too, a step for each whole slice, as far as
+ * PRI_MAX_ITHD - 1. One step back it waited behind a thread that stood aside for the step above it: 12 to
+ * 20 s in the first half minute of the same load, on the XGS 136, 2026-12-26 and 27 (#1481).
+ *
  * Outside every lock and every epoch, and back to its own priority before the next pass.
  */
 static void
@@ -3746,7 +3755,7 @@ npugiu_rx_yield(struct npugiu_softc *sc)
 	if (ticks == sc->rx_yield_at)
 		return;
 	sc->rx_yield_at = ticks;
-	kern_yield(PI_SOFTCLOCK);
+	kern_yield(PRI_MAX_ITHD);
 	thread_lock(curthread);
 	sched_prio(curthread, PI_NET);
 	thread_unlock(curthread);

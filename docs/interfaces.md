@@ -273,7 +273,7 @@ the page their value comes from.
 
 ### `dev.octep.0`, the OCTEON TX driver
 
-595 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
+596 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
 
 | `dev.octep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -466,6 +466,7 @@ the page their value comes from.
 | `dp.msix_count` | int | read | MSI-X messages allocated |
 | `dp.msix_moved` | u64 | read | watchdog and look visits that found a ring's MSI-X entry holding an address or data other than the kernel's |
 | `dp.msix_spread` | int | read-write | 1: each ring's vector is bound to a CPU of its own when the vectors are hooked, as the vendor's host does; 0 leaves them where the kernel puts them, which was cpu0 for all of them, and a ring's handler waited behind the others' (#361). Read at dp.msix |
+| `dp.nat_undone` | u64 | read | frames of translated connections, too long for the port they leave by, that the fast path handed back translated and that got their own addresses back |
 | `dp.netmap_cut_refused` | u64 | read | inspected connections whose cut netmap_gate_cut 0 refused - each once; the sweep asks for the cut again once the port leaves netmap mode |
 | `dp.netmap_gate` | uint | read-write | 1 (the default): a connection is not made in hardware automatically while a front port either direction enters or leaves by - or the VLAN on it that its frames carry - is in netmap mode: a reader such as Suricata in IPS mode or Zenarmor holds it, and would miss the connection's middle and drop its end (measured on the XGS 136, 2026-11-12). Unless it is made inspected (dp.ips_new; its cut is netmap_gate_cut's); it is made once the port leaves netmap mode. One in hardware already when the port enters netmap mode is given back (netmap_given). By hand (accelerate) it is made all the same, with a warning. 0: made as before |
 | `dp.netmap_gate_cut` | uint | read-write | with netmap_gate on, for a connection made inspected (ips_new) that a port in netmap mode carries: 0 (the default) refuses its cut to hardware after ips_depth, so it stays inspected for its whole life - cut, its closing frames came back through the netmap reader, which dropped them (measured on the XGS 136, 2026-11-12); 1 cuts it as before, safe once Suricata's stream.drop-invalid is off. XGS: Settings sets 1 while "Let rejected TCP segments through" is on |
@@ -875,7 +876,7 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-364 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+365 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -969,6 +970,7 @@ the page their value comes from.
 | `flow.make_nonhop` | u64 | read | makes refused because a direction's next hop did not resolve - flow.accelerate says why for a make by hand |
 | `flow.make_per_sweep` | int | read-write | at most this many flows made automatically per sweep (1 to 1024) |
 | `flow.mflow_action` | uint | read-write | the action plain connections are made with from now on: 2 IPS, which has the fast path ask each connection's verdict for every frame, so a cut can drop it there; anything else FWD. XGS: Settings "Cut in hardware" sets it, at a save and at boot |
+| `flow.nat_undone` | u64 | read | frames of translated connections, too long for the port they leave by, that the fast path handed back translated and that got their own addresses back |
 | `flow.netmap_cut_refused` | u64 | read | inspected connections whose cut netmap_gate_cut 0 refused - each once; the sweep asks for the cut again once the port leaves netmap mode |
 | `flow.netmap_gate` | int | read-write | 1 (the default): a connection is not made in hardware automatically while a front port either direction enters or leaves by - or the VLAN on it that its frames carry - is in netmap mode: a reader such as Suricata in IPS mode or Zenarmor holds it, and would miss the connection's middle and drop its end (measured 2026-11-12). Unless it is made inspected (ips_new; its cut is netmap_gate_cut's); it is made once the port leaves netmap mode. One in hardware already when the port enters netmap mode is given back (netmap_given). By hand (accelerate) it is made all the same, with a warning. 0: made as before |
 | `flow.netmap_gate_cut` | int | read-write | with netmap_gate on, for a connection made inspected (ips_new) that a port in netmap mode carries: 0 (the default) refuses its cut to hardware after ips_depth, so it stays inspected for its whole life - cut, its closing frames came back through the netmap reader, which dropped them (measured 2026-11-12); 1 cuts it as before, safe once Suricata's stream.drop-invalid is off. XGS: Settings sets 1 while "Let rejected TCP segments through" is on |

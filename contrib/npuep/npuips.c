@@ -32,6 +32,11 @@
  * tied to the mbuf comes back with it. And its VLAN tag, where it arrived with one: the inspector is
  * given the frame without it, so that both directions of a connection look alike to it, and the frame
  * goes back as it came. The same as the XGS 3300's (octep_dp.c, octep_ips_*).
+ *
+ * Four entries for each value of the key's hash, the one used longest ago given up. There was one, and
+ * with many connections in the inspector at once two directions that shared it took it from each other:
+ * a frame that came back after the other's had passed found none and was dropped (#1482). One that finds
+ * none still is, and counted (ips.nomd).
  */
 
 #include "opt_inet.h"
@@ -66,11 +71,13 @@
 
 #define	NPUIPS_HDR		(2 + 64)	/* the tag and usfp_dp_md, as NPUGIU_HDR_LEN */
 #define	NPUIPS_KEY_MAX		40
-#define	NPUIPS_TAB		16384		/* a power of two */
+#define	NPUIPS_TAB		16384		/* entries, a power of two */
+#define	NPUIPS_WAYS		4		/* of them for each value of the hash, a power of two */
 #define	NPUIPS_MTU_MAX		9000
 
 struct npuips_ent {
-	uint8_t		 klen;
+	uint32_t	 used;				/* npuips_uses when it was last written or found */
+	uint8_t		 klen;				/* 0: empty */
 	uint8_t		 key[NPUIPS_KEY_MAX];
 	uint8_t		 hdr[NPUIPS_HDR];
 	uint8_t		 vlan[ETHER_VLAN_ENCAP_LEN];	/* its frames' tag, type and all; zeros: none */
@@ -79,6 +86,7 @@ struct npuips_ent {
 static if_t		 npuips_ifp;
 static struct npuips_ent *npuips_tab;
 static struct mtx	 npuips_mtx;
+static uint32_t		 npuips_uses;			/* every write and find of the table; npuips_mtx */
 static int		 npuips_loop = 1;
 static uint64_t		 npuips_n_rx, npuips_n_up, npuips_n_passed, npuips_n_back;
 static uint64_t		 npuips_n_nomd, npuips_n_unkeyed, npuips_n_long, npuips_n_dropped;
@@ -147,13 +155,46 @@ npuips_key(const uint8_t *f, uint32_t len, uint8_t *key)
 	}
 }
 
+/*
+ * The entry that holds this key, or NULL; with `make`, the one to write it into: its own, else an empty
+ * one, else the one used longest ago of those its hash may lie in. Called with npuips_mtx held.
+ *
+ * murmur3_32_hash and not hash32_buf, whose multiplier of 33 gives port p and port p - 223 the same value,
+ * and so on up to eight ports: of 500 connections of a machine that takes its ports in a row 93 in 100
+ * shared their entry with another's (#1482).
+ */
+static struct npuips_ent *
+npuips_entry(const uint8_t *key, uint32_t klen, int make)
+{
+	struct npuips_ent *e, *old;
+	int i;
+
+	mtx_assert(&npuips_mtx, MA_OWNED);
+	e = &npuips_tab[(murmur3_32_hash(key, klen, HASHINIT) & (NPUIPS_TAB / NPUIPS_WAYS - 1)) *
+	    NPUIPS_WAYS];
+	old = e;
+	for (i = 0; i < NPUIPS_WAYS; i++, e++) {
+		if (e->klen == klen && memcmp(e->key, key, klen) == 0) {
+			e->used = ++npuips_uses;
+			return (e);
+		}
+		if (old->klen != 0 && (e->klen == 0 || npuips_uses - e->used > npuips_uses - old->used))
+			old = e;
+	}
+	if (make == 0)
+		return (NULL);
+	old->used = ++npuips_uses;
+	return (old);
+}
+
 /* `vlan`: the frame's VLAN tag, or NULL when it has none. */
 static void
 npuips_remember(const uint8_t *key, uint32_t klen, const uint8_t *hdr, const uint8_t *vlan)
 {
-	struct npuips_ent *e = &npuips_tab[hash32_buf(key, klen, HASHINIT) & (NPUIPS_TAB - 1)];
+	struct npuips_ent *e;
 
 	mtx_lock(&npuips_mtx);
+	e = npuips_entry(key, klen, 1);
 	e->klen = (uint8_t)klen;
 	memcpy(e->key, key, klen);
 	memcpy(e->hdr, hdr, NPUIPS_HDR);
@@ -168,17 +209,16 @@ npuips_remember(const uint8_t *key, uint32_t klen, const uint8_t *hdr, const uin
 static int
 npuips_recall(const uint8_t *key, uint32_t klen, uint8_t *hdr, uint8_t *vlan)
 {
-	struct npuips_ent *e = &npuips_tab[hash32_buf(key, klen, HASHINIT) & (NPUIPS_TAB - 1)];
-	int found;
+	struct npuips_ent *e;
 
 	mtx_lock(&npuips_mtx);
-	found = (e->klen == klen && memcmp(e->key, key, klen) == 0);
-	if (found) {
+	e = npuips_entry(key, klen, 0);
+	if (e != NULL) {
 		memcpy(hdr, e->hdr, NPUIPS_HDR);
 		memcpy(vlan, e->vlan, sizeof(e->vlan));
 	}
 	mtx_unlock(&npuips_mtx);
-	return (found);
+	return (e != NULL);
 }
 
 /* The session in a frame's usfp_dp_md, which is its connection's index. */

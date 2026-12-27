@@ -581,6 +581,8 @@ octep_nhop_get(struct octep_softc *sc, const struct octep_nhop *nh, uint32_t *id
 	memcpy(e->dmac, nh->dmac, ETHER_ADDR_LEN);
 	memcpy(e->smac, nh->smac, ETHER_ADDR_LEN);
 	sc->dp_nhop_used++;
+	if (nh->mtu < sc->dp_nhop_mtu)
+		sc->dp_nhop_mtu = nh->mtu;
 	*idx = free_i;
 	return (0);
 }
@@ -605,7 +607,7 @@ octep_nhop_put(struct octep_softc *sc, uint32_t idx)
 		e->refcnt--;
 	if (e->refcnt == 0) {
 		e->used = 0;
-		if (sc->dp_nhop_used > 0)
-			sc->dp_nhop_used--;
+		if (sc->dp_nhop_used > 0 && --sc->dp_nhop_used == 0)
+			sc->dp_nhop_mtu = UINT16_MAX;
 	}
 }

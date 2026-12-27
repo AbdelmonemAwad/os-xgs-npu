@@ -19,10 +19,10 @@ to a new image, and the checks fail on one without them.
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 952 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 958 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1148 images in all.
+1154 images in all.
 
 ## The web interface
 
@@ -701,6 +701,14 @@ The page: [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md).
 | [14-3300-longer-frames-and-vlans.png](measurements/inspect-2026-10-23/14-3300-longer-frames-and-vlans.png) | XGS 3300, octep.ko 9a93d9bf, inspected, then in hardware: between two ports and from a VLAN, with ordinary frames and with longer ones, every TCP connection whole; longer frames lose two of 3,000 datagrams and the connection is given back to the host once | [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md) |
 | [15-136-longer-frames-and-vlans.png](measurements/inspect-2026-10-23/15-136-longer-frames-and-vlans.png) | XGS 136, npuep.ko cf6801c9, inspected, then in hardware: by a port and by a VLAN, with ordinary frames and with longer ones, every TCP connection whole and at most one of 3,000 datagrams missing; with longer frames given back to the host once | [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md) |
 
+### measurements/inspect-table-2026-12-27/ (1)
+
+The page: [inspect-table-2026-12-27.md](../measurements/inspect-table-2026-12-27.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-lost.png](measurements/inspect-table-2026-12-27/01-lost.png) | Frames given to Suricata in twenty minutes, and lost because the driver no longer knew the way back: on the XGS 136 7,862 of 4,819,774 before and 1 of 4,795,813 with the change, on the XGS 3300 3,534 of 1,452,459 before and none of 1,412,361 with the change | [inspect-table-2026-12-27.md](../measurements/inspect-table-2026-12-27.md) |
+
 ### measurements/ips-speed-2026-11-11/ (2)
 
 The page: [ips-speed-2026-11-11.md](../measurements/ips-speed-2026-11-11.md).
@@ -1004,6 +1012,17 @@ The page: [narrow-path-2026-10-21.md](../measurements/narrow-path-2026-10-21.md)
 | [03-the-3300-before.png](measurements/narrow-path-2026-10-21/03-the-3300-before.png) | The second XGS 3300 on its driver before, octep.ko f7eede10: the tunnel moved to 10.99.67.x, nothing arrives, out_needfrag 15,873,474 and 819,077 more a second later, the sender at 93.8 % of a CPU and still there after kill -9 | [narrow-path-2026-10-21.md](../measurements/narrow-path-2026-10-21.md) |
 | [04-the-3300-fixed.png](measurements/narrow-path-2026-10-21/04-the-3300-fixed.png) | The second XGS 3300 on the fixed driver, octep.ko 4c8b4162: the same move, 914 Mbit/s, out_own_df 129,436, out_needfrag 0, the sender ended | [narrow-path-2026-10-21.md](../measurements/narrow-path-2026-10-21.md) |
 
+### measurements/nat-long-2026-12-27/ (4)
+
+The page: [nat-long-2026-12-27.md](../measurements/nat-long-2026-12-27.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [136-before.png](measurements/nat-long-2026-12-27/136-before.png) | The XGS 136 before the change: the same four downloads stop at 0 of 2,000,000 bytes | [nat-long-2026-12-27.md](../measurements/nat-long-2026-12-27.md) |
+| [136-mended.png](measurements/nat-long-2026-12-27/136-mended.png) | The XGS 136 with the change: the same seven rows, all whole, and none dropped by pf | [nat-long-2026-12-27.md](../measurements/nat-long-2026-12-27.md) |
+| [3300-before.png](measurements/nat-long-2026-12-27/3300-before.png) | The XGS 3300 before the change: all four downloads of a translated connection in hardware, inspected first or not, stop at 0 of 2,000,000 bytes, their long frames dropped by pf, while the uploads and the download carried by the host come whole | [nat-long-2026-12-27.md](../measurements/nat-long-2026-12-27.md) |
+| [3300-mended.png](measurements/nat-long-2026-12-27/3300-mended.png) | The XGS 3300 with the change: every download and upload of a translated connection comes whole, in hardware, inspected first or not, with 2 or 13 frames given their own address back and none dropped by pf | [nat-long-2026-12-27.md](../measurements/nat-long-2026-12-27.md) |
+
 ### measurements/native-netmap-136-2026-11-11/ (10)
 
 The page: [native-netmap-136-2026-11-11.md](../measurements/native-netmap-136-2026-11-11.md).
@@ -1146,6 +1165,12 @@ The page: [policy-guard-136-2026-10-20.md](../measurements/policy-guard-136-2026
 | image | what it shows | used on |
 |---|---|---|
 | [01-136-log.png](measurements/poll-held-2026-12-26/01-136-log.png) | XGS 136, the heartbeat's lines in its own log: five silences of 23 to 49 s with the change under test, then 41 and 54 s with v0.2.0-alpha.5's driver and the coprocessor taken as gone; with the driver mended 1,629 beats sent and answered, none late, after 45 minutes of the same load | [the-poll-waited-behind-the-receive-thread-on-the-armada.md](../findings/the-poll-waited-behind-the-receive-thread-on-the-armada.md) |
+
+### measurements/poll-held-2026-12-27/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-136-runs.png](measurements/poll-held-2026-12-27/01-136-runs.png) | XGS 136, the longest time since the fast path's last answer in six runs that begin with the whole path check, a beat being due every 5 seconds: 12.9, 20.0 and 11.6 s with the first mend, 4.4, 4.7 and 4.7 s with this one | [the-poll-waited-behind-the-receive-thread-on-the-armada.md](../findings/the-poll-waited-behind-the-receive-thread-on-the-armada.md) |
 
 ### measurements/pollmode-2026-10-25/ (1)
 

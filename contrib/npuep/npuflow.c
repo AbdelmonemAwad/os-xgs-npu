@@ -111,6 +111,7 @@ struct npuflow_conn {
 	uint32_t	sa;
 	uint8_t		sa_rev;
 	uint8_t		sa_dir;
+	uint8_t		in_port[2];	/* the front port each comes in by, plus one */
 	uint64_t	sa_pushed_pkts;	/* of hw_pkts[sa_dir], what has been added to the association */
 	uint64_t	sa_pushed_bytes;
 	int		when;		/* ticks at creation, and at each revival */
@@ -411,6 +412,13 @@ struct npuflow_softc {
 	struct npuflow_nhop_ent	*nhop;		/* nhop_cap entries */
 	uint32_t		 nhop_cap, nhop_hi;	/* nothing at or above nhop_hi is in use */
 	uint32_t		 conn_used, nhop_used;
+	/*
+	 * For a frame the fast path hands back with its connection's translation on it (#1483,
+	 * npuflow_undo_nat): how many translated connections the table holds, and the smallest MTU a
+	 * next hop was programmed with since the table last had none. Read with nothing held.
+	 */
+	uint32_t		 conn_nat, nhop_mtu;
+	uint64_t		 nat_undone;
 	uint64_t		 made, taken, auto_made, auto_gone, flow_full, nhop_full, v6_refused;
 	uint64_t		 ppp_refused;	/* candidate passes whose route leaves by a PPP link (PPPoE) */
 	uint64_t		 make_nonhop;	/* makes refused: a direction's next hop did not resolve */
@@ -1066,6 +1074,7 @@ npuflow_tables_alloc(struct npuflow_softc *sc)
 	sc->nhop = nhop;
 	sc->nhop_cap = ncap;
 	sc->nhop_hi = 2;
+	sc->nhop_mtu = UINT16_MAX;
 	FLOW_UNLOCK(sc);
 	device_printf(sc->dev, "flow table: %u connections, %u chains, %u next hops, %ju bytes - "
 	    "%s (the board's %u; a 16th of %ju MB of memory holds %ju)\n", cap, 1u << hbits, ncap,
@@ -1697,6 +1706,7 @@ npuflow_conn_alloc(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2],
 	c->sa = 0;
 	c->sa_rev = 0;
 	c->sa_dir = 0;
+	c->in_port[0] = c->in_port[1] = 0;
 	c->sa_pushed_pkts = c->sa_pushed_bytes = 0;
 	c->tcp_on = 0;			/* npuflow_make sets it when it has a window to send */
 	c->tcp_able = 0;
@@ -1720,6 +1730,8 @@ npuflow_conn_alloc(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2],
 	c->nm_hold = 0;
 	c->ips_was = 0;
 	c->ips_over = 0;
+	if (c->snat || c->dnat)
+		sc->conn_nat++;
 	npuflow_conn_link(sc, i);
 	c->live_pos = sc->conn_nlive;
 	sc->conn_live[sc->conn_nlive++] = i;
@@ -1746,6 +1758,8 @@ npuflow_conn_free(struct npuflow_softc *sc, int idx)
 	c->making = 0;
 	if (sc->conn_used > 0)
 		sc->conn_used--;
+	if ((c->snat || c->dnat) && sc->conn_nat > 0)
+		sc->conn_nat--;
 }
 
 /*
@@ -1802,6 +1816,8 @@ npuflow_nhop_get(struct npuflow_softc *sc, const struct npuep_nhop *nh, uint16_t
 	memcpy(e->dmac, nh->dmac, 6);
 	memcpy(e->smac, nh->smac, 6);
 	sc->nhop_used++;
+	if (nh->mtu < sc->nhop_mtu)
+		sc->nhop_mtu = nh->mtu;
 	*rev = e->rev;
 	*fresh = 1;
 	return (free_i);
@@ -1822,8 +1838,8 @@ npuflow_nhop_put(struct npuflow_softc *sc, int idx)
 		e->refcnt--;
 	if (e->refcnt == 0) {
 		e->used = 0;
-		if (sc->nhop_used > 0)
-			sc->nhop_used--;
+		if (sc->nhop_used > 0 && --sc->nhop_used == 0)
+			sc->nhop_mtu = UINT16_MAX;
 	}
 }
 
@@ -1907,6 +1923,102 @@ npuflow_conn_tcp_seq(uint32_t ci, uint32_t conn_rev, uint8_t *seq)
 		return (EMSGSIZE);
 	memcpy(seq, resp, NPUFLOW_TCP_SEQ_LEN);
 	return (0);
+}
+
+/* A checksum's words changed for others (RFC 1624, equation 3), all of them as they stand in the frame. */
+static void
+npuflow_cksum_change(uint8_t *ck, const uint16_t *was, const uint16_t *now, int n)
+{
+	uint32_t sum;
+	uint16_t v;
+	int k;
+
+	memcpy(&v, ck, sizeof(v));
+	sum = (uint16_t)~v;
+	for (k = 0; k < n; k++)
+		sum += (uint32_t)(uint16_t)~was[k] + now[k];
+	sum = (sum >> 16) + (sum & 0xffff);
+	sum += sum >> 16;
+	v = (uint16_t)~sum;
+	memcpy(ck, &v, sizeof(v));
+}
+
+/*
+ * A frame handed back with its translation on it (#1483), the OCTEON TX driver's octep_dp_rx_undo_nat:
+ * longer than its next hop takes and not to be fragmented, it is the host's to answer, and the answers
+ * of a connection whose source is translated come with the inside address put back into them already, as
+ * frames between two addresses pf knows no connection of on that port. Such a one gets the addresses and
+ * ports back that it arrived with, in the coprocessor's buffer, before anything here reads it. Known by
+ * its tuple, which turned round is the other direction's of a connection in the table, and by the
+ * microflow it names, its own direction's; or by naming none (id 0), where the connection is inspected or
+ * was, and by the front port it came in on (-1 for none): the inspector's frames come so. Called by the
+ * receive path with the datapath's lock held; takes the flow lock only for a frame that may be one.
+ */
+void
+npuflow_undo_nat(uint8_t *f, uint32_t flen, int port, uint32_t id)
+{
+	struct npuflow_softc *sc = npuflow_sc;
+	struct npuep_pf_tuple t;
+	const struct npuflow_conn *c;
+	uint16_t was[6], now[6];	/* the two addresses, then the two ports */
+	uint32_t ihl, l2 = ETHER_HDR_LEN;
+	uint8_t *ip, *ck;
+	int ci, d, its = 0;
+
+	if (sc == NULL || sc->conn_nat == 0 || flen <= sc->nhop_mtu + ETHER_HDR_LEN)
+		return;
+	if (be16dec(f + 12) == ETHERTYPE_VLAN)
+		l2 += ETHER_VLAN_ENCAP_LEN;
+	ip = f + l2;
+	if (flen < l2 + 20 || be16dec(ip - 2) != ETHERTYPE_IP || (ip[0] >> 4) != 4)
+		return;
+	ihl = (uint32_t)(ip[0] & 0x0f) * 4;
+	if (ihl < 20 || flen < l2 + ihl + 20 || (be16dec(ip + 6) & 0x1fff) != 0)
+		return;
+	if (ip[9] == IPPROTO_TCP)
+		ck = ip + ihl + 16;
+	else if (ip[9] == IPPROTO_UDP)
+		ck = ip + ihl + 6;
+	else
+		return;
+	bzero(&t, sizeof(t));
+	t.af = AF_INET;
+	t.proto = ip[9];
+	memcpy(&t.sip, ip + 16, 4);
+	memcpy(&t.dip, ip + 12, 4);
+	memcpy(&t.sport, ip + ihl + 2, 2);
+	memcpy(&t.dport, ip + ihl, 2);
+	FLOW_LOCK(sc);
+	if ((ci = npuflow_conn_find(sc, &t)) >= 0) {
+		c = &sc->conn[ci];
+		d = npuflow_tuple_same(&c->tuple[0], &t) ? 0 : 1;
+		its = (c->snat || c->dnat) && (id != 0 ? c->mf_id[d ^ 1] == id :
+		    (c->ips || c->ips_was) && port >= 0 && c->in_port[d ^ 1] == port + 1);
+		if (its) {
+			t = c->tuple[d ^ 1];
+			sc->nat_undone++;
+		}
+	}
+	FLOW_UNLOCK(sc);
+	if (!its)
+		return;
+
+	memcpy(was, ip + 12, 8);
+	memcpy(was + 4, ip + ihl, 4);
+	memcpy(now, &t.sip, 4);
+	memcpy(now + 2, &t.dip, 4);
+	now[4] = t.sport;
+	now[5] = t.dport;
+	memcpy(ip + 12, now, 8);
+	memcpy(ip + ihl, now + 4, 4);
+	npuflow_cksum_change(ip + 10, was, now, 4);
+	if (t.proto == IPPROTO_TCP)
+		npuflow_cksum_change(ck, was, now, 6);
+	else if ((ck[0] | ck[1]) != 0) {	/* a datagram may have none, and 0 says so */
+		npuflow_cksum_change(ck, was, now, 6);
+		if ((ck[0] | ck[1]) == 0)
+			ck[0] = ck[1] = 0xff;
+	}
 }
 
 /*
@@ -3177,6 +3289,8 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 	sc->conn[ci].tcp_on = (uint8_t)tcp_on;
 	/* what flow.netmap_gate asked about, for the sweep and the revival (npuflow_netmap_out) */
 	npuflow_conn_nm_set(&sc->conn[ci], nmp, nmv, 4);
+	sc->conn[ci].in_port[0] = (uint8_t)(nmp[0] + 1);
+	sc->conn[ci].in_port[1] = (uint8_t)(nmp[1] + 1);
 	sc->conn[ci].nm_hand = (uint8_t)nmh;
 	sc->conn[ci].bridged = (uint8_t)bridged;
 	sc->conn[ci].vlan_rw = (uint8_t)vlan_rw;
@@ -6600,6 +6714,9 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    &sc->nhop_cap, 0, "next hops the table was allocated for: the board's");
 		SYSCTL_ADD_U32(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "nhops", CTLFLAG_RD,
 		    &sc->nhop_used, 0, "next hops programmed now");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "nat_undone", CTLFLAG_RD,
+		    &sc->nat_undone, 0, "frames of translated connections, too long for the port they leave "
+		    "by, that the fast path handed back translated and that got their own addresses back");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "cand_pushed", CTLFLAG_RD,
 		    &sc->pushed, 0, "candidates made from punted frames");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "cand_replaced", CTLFLAG_RD,
