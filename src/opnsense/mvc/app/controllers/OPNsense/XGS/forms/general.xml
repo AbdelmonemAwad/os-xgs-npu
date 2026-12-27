@@ -270,10 +270,18 @@
             <help>Port1 to Port8 and the two cages beside them take their frame limit from the switch chip, which the coprocessor leaves at 2,048 bytes at every boot. On, each port is set to 10,240 bytes at the end of every boot, so an MTU above 2,000 on those ports works. Off, the next boot leaves them at 2,048. On the XGS 136 the network agent sets each port's limit from its MTU instead, and this has no effect there.</help>
         </field>
         <field>
+            <type>header</type>
+            <label>Host</label>
+        </field>
+        <field>
             <id>xgs.general.watchdog</id>
             <label>Hardware watchdog</label>
             <type>checkbox</type>
             <help>Arm the host's own watchdog timer at every boot. If the host stops working for more than two minutes - a hang nothing else can recover from - the timer resets the appliance by itself instead of waiting for somebody to pull the power. It is disarmed at every shutdown, so turning the appliance off stays off.</help>
+        </field>
+        <field>
+            <type>header</type>
+            <label>Coprocessor</label>
         </field>
         <field>
             <id>xgs.general.fastpath_restart</id>
@@ -282,14 +290,14 @@
             <help>The host asks the coprocessor's fast path every five seconds whether it is there, and takes it as stopped after 30 seconds without an answer. Every frame through the front ports goes through the fast path, so while it is stopped nothing passes. Either way it is written in the system log and, unless problem reporting is off, reported. Take it up again, the default: the driver stops reading the coprocessor, which restarts by itself or is restarted, and is brought up again with the host running - every port back in about four minutes, nothing of the host's lost; if that does not bring the fast path back, the appliance is restarted. A restart comes once the fast path has gone that long without answering, the report collected first, and never more than three times a day, so an appliance whose coprocessor does not come back stays up for somebody to look at. On the XGS 136, whose fast path does not answer the heartbeat message, the answer is the message being taken off the host's queue by the fast path.</help>
         </field>
         <field>
-            <type>header</type>
-            <label>Coprocessor memory</label>
-        </field>
-        <field>
             <id>xgs.general.ecc_alert</id>
             <label>Memory error alert</label>
             <type>text</type>
             <help>The coprocessor's memory corrects single-bit errors by itself (ECC) and counts them. When this many corrected errors have been counted since the last alert, or since the coprocessor started, an alert is written in the system log and handed to os-netreport to send. An error the memory could not correct always raises one. 0: no alert for corrected errors. Read every five minutes; XGS: Overview shows the counts. Only the XGS 3300 has these counters: on the XGS 136 nothing is read.</help>
+        </field>
+        <field>
+            <type>header</type>
+            <label>WAN</label>
         </field>
         <field>
             <id>xgs.general.pppoe_reconnect</id>

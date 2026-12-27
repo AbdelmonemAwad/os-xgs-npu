@@ -288,6 +288,19 @@ connections {
             }
         }
     }
+    c2 {
+        local_addrs = 192.0.2.1
+        remote_addrs = 192.0.2.2
+        children {
+            k3 {
+                local_ts = 198.51.100.0/25
+                remote_ts = 203.0.113.0/25
+            }
+            k4 {
+                remote_ts = 203.0.113.128/25
+            }
+        }
+    }
 }
 """
 conf = ip.swanctl_blocks(SWAN)
@@ -298,7 +311,9 @@ ip.SWANCTL = f.name
 ip.CONFIG = os.path.join(tempfile.gettempdir(), 'no-such-config.xml')
 prof = ip.profile()
 os.unlink(f.name)
-check('the profile: one row per child', [(p['connection'], p['child']) for p in prof], [('c1', 'k1'), ('c1', 'k2')])
+check('the profile: one row per child', [(p['connection'], p['child']) for p in prof[:2]], [('c1', 'k1'), ('c1', 'k2')])
+check('the profile: without a description, by the two ends', [(p['connection'], p['child']) for p in prof[2:]],
+      [('192.0.2.1 -> 192.0.2.2', '198.51.100.0/25 -> 203.0.113.0/25'), ('192.0.2.1 -> 192.0.2.2', '%any -> 203.0.113.128/25')])
 check('the profile: each proposal judged', [(e['proposal'], e['verdict']) for e in prof[0]['esp']],
       [('aes256gcm16-modp2048', 'all'), ('aes128-md5', 'none')])
 check('the profile: a child of both, the peer decides', prof[0]['verdict'], 'some')

@@ -118,6 +118,18 @@ r = row()
 check('the copy failed and GitHub answered: the release found', r['latest'], 'v1.0.1')
 check('the copy failed and GitHub answered: the last update as it was', json.load(open(LAST)), UPDATED)
 
+# A plugin updated by its own program after the check, to a release the check did not see: what the
+# check found is older than what is installed, and is not an update to it.
+OLDER = {'plugins': {'os-demo': {'status': 'found', 'tag': 'v1.0.0', 'sha': 'old', 'take': True}}}
+with open(plugins.STATE, 'w') as handle:
+    json.dump(dict(OLDER, at=900), handle)
+r = row()
+check('updated after the check: nothing is offered', (r['take'], r['latest'], r['latest_sha']), (False, 'v1.0.1', 'abc'))
+with open(plugins.STATE, 'w') as handle:
+    json.dump(dict(OLDER, at=1100), handle)
+r = row()
+check('a check later than the update offers what it found', (r['take'], r['latest'], r['latest_sha']), (True, 'v1.0.0', 'old'))
+
 # A reset, then the copy answers on the second ask: GitHub is not asked at all.
 plugins.ask = answers(RESET, FOUND)
 plugins.check()

@@ -178,7 +178,6 @@
                 const flows = (data && Array.isArray(data.flows)) ? data.flows : [];
                 const counters = (data && data.counters) || {};
                 const sealed = flows.filter(function (f) { return (f.ipsec || []).length; }).length;
-                const made = counters.made !== undefined ? counters.made : (counters.flows !== undefined ? counters.flows : '-');
                 /* The count is the driver's own: the listing below stops at the first 4,096. */
                 const inUse = counters.flows !== undefined ? counters.flows : flows.length;
                 const v6 = flows.filter(function (f) { return String(f.src || '').indexOf(':') >= 0; }).length;

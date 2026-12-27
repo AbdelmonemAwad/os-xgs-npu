@@ -641,7 +641,7 @@
          * as the last check found it, and its last update. Update starts the plugin's own
          * self-update; the list is read again every few seconds while one runs.
          */
-        let pluginPoll = null, pluginMisses = 0, pluginSkew = 0, pluginsWereBusy = false;
+        let pluginPoll = null, pluginSkew = 0, pluginsWereBusy = false;
         /*
          * Seconds since the epoch, as plugins.py keeps them. Not when(): a second function of that
          * name took the place of the first, which formats GitHub's dates, and every date at the top
@@ -848,13 +848,11 @@
                 /* An installer restarts configd as well, and meanwhile the page's API answers with
                    an error and no list: that is a miss too, not a list of nothing. */
                 if (!d || !Array.isArray(d.plugins)) {
-                    pluginMisses++;
                     if (pluginPoll !== null) {
                         $('#plugins-away').show();
                     }
                     return;
                 }
-                pluginMisses = 0;
                 pluginSkew = d.now - Date.now() / 1000;
                 $('#plugins-away').hide();
                 const busy = !!pluginsShow(d);
@@ -871,7 +869,6 @@
                     pluginPoll = null;
                 }
             }).fail(function () {
-                pluginMisses++;
                 if (pluginPoll !== null) {
                     $('#plugins-away').show();
                 }

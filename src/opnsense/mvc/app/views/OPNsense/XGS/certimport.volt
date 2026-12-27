@@ -86,7 +86,7 @@
             if (!found) {
                 return;
             }
-            const $btn = $(this).prop('disabled', true);
+            $(this).prop('disabled', true);
             const base = $('#ci_descr').val().trim();
             const results = [];
             let left = found.certs.length;
