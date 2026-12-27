@@ -426,6 +426,11 @@ jobs:
       - name: The ARMADA driver's attach and detach
         run: python3 tools/test-npuep-attach.py
 
+      # A frame leaves an XGS 3300's port with the checksum it came with: the coprocessor is asked for one
+      # only where the stack left it to the hardware (#1471). tools/test-checksum-asked.py.
+      - name: A checksum asked for only where the stack left it
+        run: python3 tools/test-checksum-asked.py
+
       # A command on the high ring written within its slot, on both families (#526). tools/test-rpc-post.py.
       - name: The high ring's slots
         run: python3 tools/test-rpc-post.py

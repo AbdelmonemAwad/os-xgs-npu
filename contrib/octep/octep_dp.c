@@ -1528,14 +1528,30 @@ octep_dp_stop(struct octep_softc *sc)
 /* ---------------------------------------------------------------- transmit */
 
 /*
+ * The checksum offset the instruction of frame `m` carries. With one the coprocessor computes the
+ * frame's TCP or UDP checksum as it leaves, over whatever the frame holds; with zero it sends the frame
+ * as it is. Asked for only where the stack left the checksum to the hardware. It leaves none to these
+ * interfaces (if_hwassist is 0), so a frame passing through keeps the checksum it came with, and one
+ * damaged on its way is still thrown away by the end it was meant for. Until 2026-12-26 every frame
+ * asked, and such a frame left with a checksum that was right: its TCP took the damage for data (#1471).
+ */
+static uint32_t
+octep_dp_ckoff(const struct mbuf *m)
+{
+
+	return ((m->m_pkthdr.csum_flags & (CSUM_DELAY_DATA | CSUM_DELAY_DATA_IPV6)) != 0 ?
+	    OCTEP_IRH_CKSUM_OFF : 0);
+}
+
+/*
  * Build one 64-byte instruction in place. dptr, ih3 and pki_ih3 go in host order because the
  * hardware swaps the instruction fetch - that is what ESR in R_IN_CONTROL turns on - while rptr and
  * irh are written byte-swapped, exactly as the vendor's own NIC path does, with the comment that it
- * saves the far side a swap.
+ * saves the far side a swap. `ckoff` is the checksum offset, octep_dp_ckoff() for a frame.
  */
 static void
 octep_dp_build_instr_pk(struct octep_softc *sc, void *ring, uint32_t slot, bus_addr_t dptr,
-    uint32_t datalen, uint32_t pkind)
+    uint32_t datalen, uint32_t pkind, uint32_t ckoff)
 {
 	char *e = (char *)ring + ((size_t)slot * OCTEP_DP_INSTR_SIZE);
 	uint64_t ih3, pki_ih3, irh;
@@ -1544,7 +1560,7 @@ octep_dp_build_instr_pk(struct octep_softc *sc, void *ring, uint32_t slot, bus_a
 
 	ih3 = OCTEP_IH3(datalen + OCTEP_INSTR_FSZ, pkind, OCTEP_INSTR_FSZ);
 	pki_ih3 = OCTEP_PKI_IH3(OCTEP_ORDERED_TAG, 1, OCTEP_INSTR_SL, OCTEP_INSTR_PM, 1);
-	irh = OCTEP_IRH(OCTEP_IRH_CKSUM_OFF, 0, sc->dp_dport, OCTEP_OCT_NW_PKT_OP);
+	irh = OCTEP_IRH(ckoff, 0, sc->dp_dport, OCTEP_OCT_NW_PKT_OP);
 
 	*(uint64_t *)(e + OCTEP_INSTR_DPTR) = (uint64_t)dptr;
 	*(uint64_t *)(e + OCTEP_INSTR_IH3) = ih3;
@@ -1556,18 +1572,21 @@ octep_dp_build_instr_pk(struct octep_softc *sc, void *ring, uint32_t slot, bus_a
 /* The PF's own pkind, which every ring but the inspector's posts with. */
 static void
 octep_dp_build_instr_in(struct octep_softc *sc, void *ring, uint32_t slot, bus_addr_t dptr,
-    uint32_t datalen)
+    uint32_t datalen, uint32_t ckoff)
 {
 
-	octep_dp_build_instr_pk(sc, ring, slot, dptr, datalen, sc->dp_pkind);
+	octep_dp_build_instr_pk(sc, ring, slot, dptr, datalen, sc->dp_pkind, ckoff);
 }
 
-/* Ring 0's, which the instruments and the control messages post on. */
+/*
+ * Ring 0's, for what the driver makes itself: the instruments' frames and the control messages. They
+ * carry the offset, as they always have.
+ */
 static void
 octep_dp_build_instr(struct octep_softc *sc, uint32_t slot, bus_addr_t dptr, uint32_t datalen)
 {
 
-	octep_dp_build_instr_in(sc, sc->dp_iq.vaddr, slot, dptr, datalen);
+	octep_dp_build_instr_in(sc, sc->dp_iq.vaddr, slot, dptr, datalen, OCTEP_IRH_CKSUM_OFF);
 }
 
 /*
@@ -11712,7 +11731,8 @@ octep_ips_post(struct octep_softc *sc, const uint8_t *hdr, struct mbuf *m, const
 	}
 	bus_dmamap_sync(q->bufs.tag, q->bufs.map, BUS_DMASYNC_PREWRITE);
 	octep_dp_build_instr_pk(sc, q->iq.vaddr, slot,
-	    q->bufs.paddr + (bus_addr_t)slot * OCTEP_DP_TXBUF_STRIDE, total, sc->dp_ips_pkind);
+	    q->bufs.paddr + (bus_addr_t)slot * OCTEP_DP_TXBUF_STRIDE, total, sc->dp_ips_pkind,
+	    m != NULL ? octep_dp_ckoff(m) : 0);
 	bus_dmamap_sync(q->iq.tag, q->iq.map, BUS_DMASYNC_PREWRITE);
 	q->prod = (q->prod + 1) % OCTEP_DP_IQ_DESCS;
 	q->posted++;
@@ -13738,15 +13758,15 @@ octep_dp_tx(struct octep_dp_if *dif, struct mbuf *m, const struct octep_esp_tx *
 	if (q != NULL) {
 		octep_dp_build_instr_in(sc, q->iq.vaddr, slot,
 		    bufs->paddr + (bus_addr_t)slot * OCTEP_DP_TXBUF_STRIDE,
-		    OCTEP_TOTAL_TAG_LEN + wire);
+		    OCTEP_TOTAL_TAG_LEN + wire, octep_dp_ckoff(m));
 		bus_dmamap_sync(q->iq.tag, q->iq.map, BUS_DMASYNC_PREWRITE);
 		q->prod = (q->prod + 1) % OCTEP_DP_IQ_DESCS;
 		q->posted++;
 		octep_dp_ring_wr(sc, q->ring, OCTEP_SDP_R_IN_INSTR_DBELL, 1);
 	} else {
-		octep_dp_build_instr(sc, slot,
+		octep_dp_build_instr_in(sc, sc->dp_iq.vaddr, slot,
 		    bufs->paddr + (bus_addr_t)slot * OCTEP_DP_TXBUF_STRIDE,
-		    OCTEP_TOTAL_TAG_LEN + wire);
+		    OCTEP_TOTAL_TAG_LEN + wire, octep_dp_ckoff(m));
 		bus_dmamap_sync(sc->dp_iq.tag, sc->dp_iq.map, BUS_DMASYNC_PREWRITE);
 		sc->dp_iq_prod = (sc->dp_iq_prod + 1) % OCTEP_DP_IQ_DESCS;
 		sc->dp_tx_posted++;

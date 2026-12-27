@@ -19,10 +19,10 @@ to a new image, and the checks fail on one without them.
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 941 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 949 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1137 images in all.
+1145 images in all.
 
 ## The web interface
 
@@ -293,6 +293,21 @@ The page: [channel-claim-wait-2026-10-24.md](../measurements/channel-claim-wait-
 | [03-136-before-the-change-claimed-in-time.png](measurements/channel-claim-wait-2026-10-24/03-136-before-the-change-claimed-in-time.png) | The module before the change, reloaded with the inspection function off: the data path at second 132, the channel open and the table confirmed at 132, the heartbeat at 138, a ping across Port8 answered | [channel-claim-wait-2026-10-24.md](../measurements/channel-claim-wait-2026-10-24.md) |
 | [04-136-the-wait-20-seconds.png](measurements/channel-claim-wait-2026-10-24/04-136-the-wait-20-seconds.png) | The wait: unclaimed at second 128, the heartbeat at 134, claimed after 20 seconds at 148, the channel open and the table confirmed at 148; the line every 3 s - not reached yet, not yet, confirmed; a ping answered | [channel-claim-wait-2026-10-24.md](../measurements/channel-claim-wait-2026-10-24.md) |
 | [05-136-the-wait-given-up.png](measurements/channel-claim-wait-2026-10-24/05-136-the-wait-given-up.png) | Given up: unclaimed at 387, nothing claimed in 120 seconds at 507; the line naming the channel as not opened and why; three pings lost | [channel-claim-wait-2026-10-24.md](../measurements/channel-claim-wait-2026-10-24.md) |
+
+### measurements/checksum-2026-12-26/ (8)
+
+The page: [checksum-2026-12-26.md](../measurements/checksum-2026-12-26.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-before.png](measurements/checksum-2026-12-26/01-before.png) | Eight frames each way between the XGS 3300 and the XGS 136 before the change: a wrong TCP or UDP checksum leaves the XGS 3300 made right, and leaves the XGS 136 as it was | [checksum-2026-12-26.md](../measurements/checksum-2026-12-26.md) |
+| [02-after.png](measurements/checksum-2026-12-26/02-after.png) | The same eight frames after the change: a wrong checksum leaves both appliances as it was, and the receiver throws the frame away | [checksum-2026-12-26.md](../measurements/checksum-2026-12-26.md) |
+| [03-3300-inspected.png](measurements/checksum-2026-12-26/03-3300-inspected.png) | The XGS 3300 with the change, Inspect, then hardware: every TCP connection whole, by a port and by a VLAN, with longer frames and without | [checksum-2026-12-26.md](../measurements/checksum-2026-12-26.md) |
+| [04-3300-paths.png](measurements/checksum-2026-12-26/04-3300-paths.png) | Eight paths through and from the XGS 3300 with the change: 200,000,000 bytes each way whole on every one, 140 of 140 datagrams the same, none thrown away for a wrong checksum | [checksum-2026-12-26.md](../measurements/checksum-2026-12-26.md) |
+| [05-stream-before.png](measurements/checksum-2026-12-26/05-stream-before.png) | The XGS 3300 before the change, UDP and TCP, translated and not, carried by the host alone, inspected first and in hardware: about 124 damaged frames in each of the twelve runs, every one left with its checksum made right | [checksum-2026-12-26.md](../measurements/checksum-2026-12-26.md) |
+| [06-stream-after.png](measurements/checksum-2026-12-26/06-stream-after.png) | The same twelve runs with the change: every damaged frame left with the checksum it came with, none made right, and every other frame as it was | [checksum-2026-12-26.md](../measurements/checksum-2026-12-26.md) |
+| [07-downloads-before.png](measurements/checksum-2026-12-26/07-downloads-before.png) | Nine downloads of 20,000,000 bytes by HTTPS through the XGS 3300 before the change, every 200th full segment damaged on its way in: every one ended in bad record mac after 114,643 to 278,483 bytes, none thrown away for a wrong checksum | [checksum-2026-12-26.md](../measurements/checksum-2026-12-26.md) |
+| [08-downloads-after.png](measurements/checksum-2026-12-26/08-downloads-after.png) | The same nine downloads with the change: every one whole and the same as on the server, 208 or 209 damaged frames in each three thrown away by the client and sent again | [checksum-2026-12-26.md](../measurements/checksum-2026-12-26.md) |
 
 ### measurements/cipher-2026-10-25/ (6)
 

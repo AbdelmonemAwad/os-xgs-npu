@@ -98,7 +98,7 @@ are written byte-swapped; the rest are not. The three `exhdr` words are never wr
 | `pki_ih3.sl` | **94**, which is `fsz + TOTAL_TAG_LEN` |
 | `pki_ih3` | `w = 1`, `utt = 1`, `tagtype` ordered, `pm = 0`; `qpg` and `uqpg` left unset |
 | `irh.opcode` | `0x1220` |
-| `irh.rlenssz` | **81**, the checksum offset, which is `TOTAL_TAG_LEN + sizeof(ethhdr) + 1` |
+| `irh.rlenssz` | the checksum offset, **81**, which is `TOTAL_TAG_LEN + sizeof(ethhdr) + 1`, where the stack left the TCP or UDP checksum to the hardware; else 0, and the frame leaves with the checksum it has |
 | `irh.param` | the interface index, and 0 on a usfp appliance |
 | `irh.dport` | never written |
 
