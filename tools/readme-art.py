@@ -582,7 +582,7 @@ PEOPLE = [
          tags=('Reports', 'Readings', 'Docs'), changes=(1335,)),
     dict(login='jay23606', uid=4602056, name='jay23606', role='Contributor', since='Dec 2026',
          line='{changes} changes with tests: problem reporter, updates, checks',
-         tags=('Code', 'Tests'), changes=(1322, 1355, 1384, 1388, 1396, 1410)),
+         tags=('Code', 'Tests'), changes=(1322, 1355, 1384, 1388, 1396, 1410, 1467)),
     dict(login='Redders03', uid=17726896, name='Redders03', role='Contributor', since='Dec 2026',
          changes=(), **NOT_YET),
 ]

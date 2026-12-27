@@ -19,10 +19,10 @@ to a new image, and the checks fail on one without them.
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 949 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 951 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1145 images in all.
+1147 images in all.
 
 ## The web interface
 
@@ -392,6 +392,13 @@ The page: [coprocessor-quiesce-2026-11-02.md](../measurements/coprocessor-quiesc
 | [16-second-3300-a-panic-the-watch-slowed-down.png](measurements/coprocessor-quiesce-2026-11-02/16-second-3300-a-panic-the-watch-slowed-down.png) | The second XGS 3300, 21:11:33 UTC, kernel.panic set to 60 by feeder.py itself: taken as gone when its heartbeat died, taken up again in place, the host never restarted, its logger's longest gap 3.6 s | [coprocessor-quiesce-2026-11-02.md](../measurements/coprocessor-quiesce-2026-11-02.md) |
 | [17-first-3300-the-watch-armed-at-its-start.png](measurements/coprocessor-quiesce-2026-11-02/17-first-3300-the-watch-armed-at-its-start.png) | The first XGS 3300, 05:34:38 UTC: its coprocessor up for nine hours; feeder.py started again, and 20 s later the coprocessor's end of the management link taken down for 45 s, everything else running - the watch asked the console at 32 s of silence, 68 s after its start, and left the coprocessor as it was | [coprocessor-quiesce-2026-11-02.md](../measurements/coprocessor-quiesce-2026-11-02.md) |
 | [18-second-3300-a-stop-20-s-into-the-watch.png](measurements/coprocessor-quiesce-2026-11-02/18-second-3300-a-stop-20-s-into-the-watch.png) | The second XGS 3300, 05:38:07 UTC: feeder.py started again and the coprocessor's Linux stopped 23 s later - octep told 39 s after the stop, the coprocessor taken up again in place in 161 s, the host never restarted (775 lines over 424 s, the longest gap 3.8 s), and no second alarm after the recovery | [coprocessor-quiesce-2026-11-02.md](../measurements/coprocessor-quiesce-2026-11-02.md) |
+
+### measurements/coprocessor-reach-2026-12-27/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-xgs136-from-port11.png](measurements/coprocessor-reach-2026-12-27/01-xgs136-from-port11.png) | XGS 136: its coprocessor's Linux asked from a machine on Port11 - no ping and no SSH connection answered, over IPv6 or IPv4, and no frame received since it started | [advisories.md](../advisories.md) |
+| [02-xgs3300-from-port3.png](measurements/coprocessor-reach-2026-12-27/02-xgs3300-from-port3.png) | XGS 3300: its coprocessor's Linux asked from a machine on Port3 - no ping and no SSH connection answered, over IPv6 or IPv4, and no frame received since it started | [advisories.md](../advisories.md) |
 
 ### measurements/coprocessor-recovery-2026-10-26/ (4)
 

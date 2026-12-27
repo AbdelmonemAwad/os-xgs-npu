@@ -4,7 +4,8 @@
   "author": "Abdelmonem Awad <security@npuforge.org>",
   "role": "developer of os-xgs-npu",
   "timestamp": "2026-12-10T21:23:43Z",
-  "version": 1,
+  "last_updated": "2026-12-27T00:42:57Z",
+  "version": 2,
   "tooling": "tools/vex.py, from docs/advisories.md",
   "statements": [
     {
@@ -13,7 +14,7 @@
         "name": "CVE-2026-98432",
         "description": "Linux, TCP over IPv4: a SYN carrying IPv4 options, and a retransmitted SYN, use the options after they are freed"
       },
-      "timestamp": "2026-11-19T00:00:00Z",
+      "timestamp": "2026-12-27T00:00:00Z",
       "products": [
         {
           "@id": "pkg:github/abdelmonemawad/os-xgs-npu",
@@ -26,8 +27,74 @@
       ],
       "status": "not_affected",
       "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "The affected code is the TCP stack of the coprocessor's Linux, 4.14.207-10.22.03 as read on the XGS 3300 and the XGS 136, and no network reaches it. Its only TCP listener is SSH, on a link-local address of the internal link to the host, and it does not forward. FreeBSD never forwards link-local traffic, and pf drops an IPv4 packet carrying options unless the rule that passes it says allow-opts, which on both appliances only three outbound rules do. The only machine that can open a TCP connection to the coprocessor is the firewall itself, where code running as root already controls the coprocessor without this fault.",
-      "status_notes": "Checked on 2026-11-19 against the appliances; what runs the code, whether it can be reached and what was tried: https://github.com/AbdelmonemAwad/os-xgs-npu/blob/main/docs/advisories.md#cve-2026-98432"
+      "impact_statement": "The affected code is the TCP stack of the coprocessor's Linux, 4.14.207-10.22.03 as read on the XGS 3300 and the XGS 136, and no network reaches it. Its only TCP listener is SSH, its only IPv4 address beyond loopback is a link-local one on the internal link to the host, and it does not forward. The vendor's fast path takes every frame of the front ports before that Linux, which receives none of them, IPv6 included. FreeBSD never forwards link-local traffic, and pf drops an IPv4 packet carrying options unless the rule that passes it says allow-opts, which on both appliances only three outbound rules do. The only machine that can open a TCP connection to the coprocessor is the firewall itself, where code running as root already controls the coprocessor without this fault.",
+      "status_notes": "Checked on 2026-12-27 against the appliances; what runs the code, whether it can be reached and what was tried: https://github.com/AbdelmonemAwad/os-xgs-npu/blob/main/docs/advisories.md#cve-2026-98432"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://www.cve.org/CVERecord?id=CVE-2026-43284",
+        "name": "CVE-2026-43284",
+        "description": "Linux, IPsec, one of the two called Dirty Frag: ESP decrypts in place over pages it does not own, and a local user becomes root"
+      },
+      "timestamp": "2026-12-26T00:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:github/abdelmonemawad/os-xgs-npu",
+          "subcomponents": [
+            {
+              "@id": "pkg:generic/linux@4.14.207-10.22.03"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The affected code is ESP in Linux's own IPsec. The coprocessor's Linux, 4.14.207-10.22.03 as read on the XGS 3300 and the XGS 136, is built without it: CONFIG_INET_ESP, CONFIG_INET6_ESP and CONFIG_XFRM_USER are not set. OPNsense runs on FreeBSD, whose IPsec is other code, and an offloaded tunnel is encrypted by the coprocessor's crypto engine, not by its kernel.",
+      "status_notes": "Checked on 2026-12-26 against the appliances; what runs the code, whether it can be reached and what was tried: https://github.com/AbdelmonemAwad/os-xgs-npu/blob/main/docs/advisories.md#cve-2026-43284"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://www.cve.org/CVERecord?id=CVE-2026-43500",
+        "name": "CVE-2026-43500",
+        "description": "Linux, RxRPC, the other one called Dirty Frag: the same over an RxRPC packet"
+      },
+      "timestamp": "2026-12-26T00:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:github/abdelmonemawad/os-xgs-npu",
+          "subcomponents": [
+            {
+              "@id": "pkg:generic/linux@4.14.207-10.22.03"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The affected code came with Linux 5.3. The coprocessor's Linux, 4.14.207-10.22.03 as read on the XGS 3300 and the XGS 136, is older, and is built without RxRPC: CONFIG_AF_RXRPC is not set. OPNsense runs on FreeBSD, which has no RxRPC.",
+      "status_notes": "Checked on 2026-12-26 against the appliances; what runs the code, whether it can be reached and what was tried: https://github.com/AbdelmonemAwad/os-xgs-npu/blob/main/docs/advisories.md#cve-2026-43500"
+    },
+    {
+      "vulnerability": {
+        "@id": "https://www.cve.org/CVERecord?id=CVE-2026-46300",
+        "name": "CVE-2026-46300",
+        "description": "Linux, the one called Fragnesia: two parts of a TCP stream are joined and the mark that their pages are shared is lost, so ESP decrypts over those pages in place, and a local user becomes root"
+      },
+      "timestamp": "2026-12-27T00:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:github/abdelmonemawad/os-xgs-npu",
+          "subcomponents": [
+            {
+              "@id": "pkg:generic/linux@4.14.207-10.22.03"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The fault loses a mark that ESP, in Linux's own IPsec, relies on before it decrypts in place. The coprocessor's Linux, 4.14.207-10.22.03 as read on the XGS 3300 and the XGS 136, is built without ESP: CONFIG_INET_ESP and CONFIG_INET6_ESP are not set. OPNsense runs on FreeBSD, whose network code is other code.",
+      "status_notes": "Checked on 2026-12-27 against the appliances; what runs the code, whether it can be reached and what was tried: https://github.com/AbdelmonemAwad/os-xgs-npu/blob/main/docs/advisories.md#cve-2026-46300"
     }
   ]
 }
