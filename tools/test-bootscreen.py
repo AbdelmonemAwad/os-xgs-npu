@@ -368,6 +368,20 @@ class Export(unittest.TestCase):
             self.assertIn('Abdelmonem Awad', body, kind)
 
 
+class Listed(unittest.TestCase):
+    def test_a_failed_stage_by_its_name_and_its_key(self):
+        """The page says it in its own language by the key; the name is for a reader of the list."""
+        rid = '20261218T131348Z'
+        d = os.path.join(bs.RECORDS, rid)
+        os.makedirs(d)
+        boot = bs.Boot(True, family='octeontx')
+        boot.stages[1]['state'] = 'fail'
+        with open(os.path.join(d, 'summary.json'), 'w', encoding='utf-8') as f:
+            json.dump({'id': rid, 'result': 'fail', 'stages': boot.doc()}, f)
+        got = bs.brief(rid)
+        self.assertEqual((got['failed'], got['failed_keys']), (['Coprocessor'], ['coprocessor']))
+
+
 class Origin(unittest.TestCase):
     def test_credit_and_origin(self):
         self.assertEqual(bs.CREDIT, 'Boot screen of os-xgs-npu - (c) 2026 Abdelmonem Awad - www.npuforge.org')

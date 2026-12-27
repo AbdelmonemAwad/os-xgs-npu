@@ -83,8 +83,9 @@ CASES = {
            "h('3');\n",
            'f("double");\n'),
     'volt': ('src/opnsense/mvc/app/views/OPNsense/X/x.volt',
-             '<div>\n    {{ lang._("x") }}\n</div>\n',
-             None, None,
+             '<div>\n    {{ lang._("x") }}\n</div>\n<script>\n    let a = {{ first }};\n</script>\n',
+             '<script>\n    let b = {{ second }};\n</script>\n',
+             '<script>\n    // style-exception: a test of the marker\n    let c = {{ third }};\n</script>\n',
              '<p>\n\t{{ y }}\n</p>\n'),
 }
 
@@ -173,6 +174,22 @@ class Style(unittest.TestCase):
 
     def test_volt(self):
         self.each('volt')
+
+    def test_a_name_no_page_has(self):
+        """A page's script that asks a name nobody declares stops there in the browser (#1494)"""
+        path = 'src/opnsense/mvc/app/views/OPNsense/X/y.volt'
+        page = ('<script>\n    const words = {on: "{{ lang._(\'On\') }}", rows: {{ rows|json_encode }}};\n'
+                '    {# a word of Volt\'s own: nowhere #}\n    {% if advanced %}\n    $(function () { draw(words); });\n'
+                '    {% endif %}\n</script>\n<script src="/ui/js/x.js">nowhere();</script>\n<p>nowhere</p>\n'
+                '<script>\n    function draw(w) {\n        ajaxGet("/api/x", {}, () => $("#x").text(w.on));\nMORE    }\n</script>\n')
+        self.put(path, page.replace('MORE', ''), 'a page and its two scripts')
+        rc, out = self.check('volt')
+        self.assertEqual(rc, 0, 'a name one script has from another, or Volt\'s own part, taken for a fault:\n' + out)
+        self.put(path, page.replace('MORE', '        if (!done) { return; }\n'), 'a name that is nowhere')
+        rc, out = self.check('volt')
+        self.assertEqual(rc, 1, out)
+        self.assertIn("%s:13: [volt no-undef] 'done' is not defined." % path, out)
+        self.assertEqual(out.count('[volt no-undef]'), 1, out)     # on GitHub an annotation names it once more
 
     def test_exceptions_listed(self):
         path, old, _, marked, _ = CASES['python']

@@ -29,7 +29,8 @@ The guides, as CONTRIBUTING.md ("Style guides, and the tools that hold the code 
     JavaScript           ESLint's recommended rules, in the layout each part already has (ESLINT_DIR
                          names the npm prefix ESLint is installed under)
     YAML                 yamllint's default rules
-    Volt                 no free tool reads Volt: its layout - four spaces, no tab, no trailing space
+    Volt                 no free tool reads Volt: its layout - four spaces, no tab, no trailing space -
+                         and the scripts in it by ESLint's recommended rules, Volt's own part left blank
 
 TWO LEVELS, and why. The tree was written before any of these ran on it, and the house rule is that old
 code is not rewritten to a style (CONTRIBUTING.md, "House style"): a driver rewritten for its layout is
@@ -122,6 +123,7 @@ TRANSITIONAL = {
     'js': {'@stylistic/max-len': 14, '@stylistic/indent': 6, 'no-useless-assignment': 4, 'no-empty': 3,
            'no-unused-vars': 1, 'preserve-caught-error': 1, 'no-irregular-whitespace': 1, 'no-useless-escape': 1},
     'yaml': {'line-length': 52, 'comments': 5, 'comments-indentation': 1},
+    'volt': {'no-unused-vars': 4, 'no-useless-escape': 2},     # of 2026-12-27, when the pages' scripts were first read
 }
 
 # A file a tool cannot read at all, with why. The syntax job's `sh -n` still reads it.
@@ -203,8 +205,8 @@ def c_holds_a_message(path, n):
 # --- the tools: each gives [(path, line, rule, message)] for the files it is given -----------------
 
 
-def run(cmd, ok=(0, 1)):
-    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+def run(cmd, ok=(0, 1), cwd=None):
+    p = subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True)
     if p.returncode not in ok:
         sys.exit('%s stopped with %d: %s' % (cmd[0], p.returncode, (p.stderr or p.stdout).strip()[:500]))
     return p
@@ -298,22 +300,27 @@ export default [
 '''
 
 
-def js_findings(files, full):
+def eslint(name, config, files, base):
+    """ESLint's findings on the files, under a configuration written beside its modules"""
     if not ESLINT_DIR or not os.path.isdir(os.path.join(ESLINT_DIR, 'node_modules', 'eslint')):
         sys.exit('ESLint not found: set ESLINT_DIR to the npm prefix checks.yml installs it under')
-    config = os.path.join(ESLINT_DIR, 'eslint.config.mjs')
-    with open(config, 'w', encoding='utf-8') as fh:
-        fh.write(ESLINT_CONFIG)
-    p = run([os.path.join(ESLINT_DIR, 'node_modules', '.bin', 'eslint'), '--no-config-lookup', '-c', config,
-             '-f', 'json'] + files)
+    path = os.path.join(ESLINT_DIR, name)
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write(config)
+    p = run([os.path.join(ESLINT_DIR, 'node_modules', '.bin', 'eslint'), '--no-config-lookup', '-c', path,
+             '-f', 'json'] + files, cwd=base)
     report = json.loads(p.stdout)
     if len(report) != len(files):
         sys.exit('ESLint read %d of the %d files it was given' % (len(report), len(files)))
     found = []
     for rep in report:
-        path = os.path.relpath(rep['filePath'], ROOT).replace(os.sep, '/')
+        path = os.path.relpath(rep['filePath'], base).replace(os.sep, '/')
         found += [(path, m.get('line', 0), m.get('ruleId') or 'parse', m['message']) for m in rep['messages']]
     return found
+
+
+def js_findings(files, full):
+    return eslint('eslint.config.mjs', ESLINT_CONFIG, files, ROOT)
 
 
 YAML_CONFIG = ('{extends: default, rules: {document-start: disable, truthy: {check-keys: false}, '
@@ -336,8 +343,59 @@ def yaml_findings(files, full):
     return found
 
 
+# A page's own script begins with these names there: jQuery, what OPNsense's opnsense.js, opnsense_ui.js and
+# opnsense_status.js define, and the libraries its layout loads. A page that uses one more of them adds it
+# here; any other name a script does not declare is a fault, which in a browser stops the script where it is
+# reached: XGS: Boot Records listed no boot for one, in five releases (#1494).
+PAGE_CONFIG = '''
+import js from "@eslint/js";
+import globals from "globals";
+const page = ["$", "jQuery", "ajaxGet", "ajaxCall", "mapDataToFormUI", "saveFormToEndpoint", "stdDialogConfirm",
+              "stdDialogInform", "updateSystemStatus", "BootstrapDialog", "Chart"];
+export default [
+  {files: ["**/*.js"],
+   languageOptions: {ecmaVersion: "latest", sourceType: "script",
+     globals: {...globals.browser, ...Object.fromEntries(page.map((name) => [name, "readonly"]))}},
+   rules: {...js.configs.recommended.rules, "no-unused-vars": ["error", {caughtErrors: "none"}]}},
+];
+'''
+SCRIPT = re.compile(r'<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script\b[^>]*>', re.S | re.I)
+VOLT_TAG = re.compile(r'\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}', re.S)
+
+
+def page_script(text):
+    """A page's own scripts as one, for they share their names, each line where it is in the page. What is
+    not script is blank, and so is Volt's part of it; an expression leaves a 0, a value in the script as
+    in a string."""
+    def blank(s):
+        return re.sub(r'[^\n]', ' ', s)
+
+    out, at = [], 0
+    for m in SCRIPT.finditer(text):
+        out.append(blank(text[at:m.start(1)]))
+        out.append(VOLT_TAG.sub(lambda t: ('0' if t.group().startswith('{{') else ' ') + blank(t.group()[1:]), m.group(1)))
+        at = m.end(1)
+    return ''.join(out)
+
+
+def page_findings(files):
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp, scripts = os.path.realpath(tmp), []
+        for f in files:
+            with open(os.path.join(ROOT, f), encoding='utf-8', errors='replace') as fh:
+                script = page_script(fh.read())
+            if script.strip():
+                path = os.path.join(tmp, f + '.js')
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, 'w', encoding='utf-8') as fh:
+                    fh.write(script)
+                scripts.append(f + '.js')
+        return [(path[:-3], n, rule, msg) for path, n, rule, msg in
+                eslint('pages.config.mjs', PAGE_CONFIG, scripts, tmp)] if scripts else []
+
+
 def volt_findings(files, full):
-    found = []
+    found = page_findings(files)
     for f in files:
         with open(os.path.join(ROOT, f), encoding='utf-8', errors='replace') as fh:
             text = fh.read()
