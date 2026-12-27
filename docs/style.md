@@ -55,6 +55,12 @@ renders YAML, not YAML, and is not read as YAML.
   `on:` allowed, 52 of those the spaces in `[ main ]`.
 - **Volt**: no tab, no trailing space, every file ending in a newline.
 
+Since 2026-12-27 the scripts in the pages are read too, by ESLint's recommended rules, with Volt's own part
+of them left blank: until then the job gave ESLint the `.js` files alone, and a page that asked a name
+nobody declares was published (#1494). In the twelve pages it found that one, and six findings of two
+rules that stand: a variable that is set and never read (4) and an escape that is not needed (2), held on
+changed lines only from that day.
+
 ## What the whole tree is held to, and what only a changed line
 
 With the differences CONTRIBUTING.md lists, each tool's findings on 2026-12-11:

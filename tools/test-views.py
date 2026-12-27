@@ -23,12 +23,20 @@ view declares a function twice now; a name declared again is reported with its l
 wrote - a commit's subject, a failure's message - and set as HTML a '<' in them would be markup. They
 are set with .text() and never with .html().
 
+#1494: XGS: Boot Records took the hyphen out of the language OPNsense hands a page, and what was left,
+'enUS', is no language to a browser: the page stopped at its first date. The two lines that make the
+tag are run here, by node, for every language OPNsense has. (The names a page's script asks and nobody
+declares are check-style.py's.)
+
     python3 tools/test-views.py
 """
 import collections
 import glob
+import json
 import os
 import re
+import shutil
+import subprocess
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,6 +46,23 @@ VIEWS = os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'views', 'OPNsense',
 def read(path):
     with open(path, encoding='utf-8') as f:
         return f.read()
+
+
+# The languages of OPNsense 26.7 (system.inc, get_locale_list), as ControllerBase.php hands them to a page.
+LANGUAGES = ('en-US ar-SA zh-CN zh-TW cs-CZ fr-FR de-DE el-GR it-IT ja-JP ko-KR no-NO fa-IR pl-PL pt-BR pt-PT '
+             'ru-RU es-ES tr-TR uk-UA vi-VN').split()
+
+
+def language_tags(text, languages):
+    """The tag a view makes for its dates of each language, and one date written with it: {language: [tag, date]}."""
+    lines = re.search(r"^ *const LC = '\{\{ langcode\|safe \}\}'.*?^ *const TAG = .*?;$", text, re.S | re.M).group(0)
+    script = ('const out = {};\nfor (const l of %s) {\n%s\n'
+              'out[l] = [String(TAG), new Date(0).toLocaleString(TAG, {timeZone: "UTC", dateStyle: "medium"})];\n}\n'
+              'console.log(JSON.stringify(out));\n') % (json.dumps(languages), lines.replace("'{{ langcode|safe }}'", 'l'))
+    p = subprocess.run(['node', '-e', script], capture_output=True, text=True, encoding='utf-8')
+    if p.returncode:
+        raise AssertionError(p.stderr.strip()[-600:])
+    return json.loads(p.stdout)
 
 
 def declared_twice(text):
@@ -65,6 +90,17 @@ class Views(unittest.TestCase):
             with self.subTest(view=os.path.basename(path)):
                 self.assertEqual(declared_twice(read(path)), {},
                                  'the later declaration is the one every call reaches (#621)')
+
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
+    def test_the_boot_records_dates_in_every_language(self):
+        text = read(os.path.join(VIEWS, 'boot.volt'))
+        tags = language_tags(text, LANGUAGES + ['', 'en_US', 'q'])
+        for language in LANGUAGES:
+            with self.subTest(language=language):
+                self.assertEqual(tags[language][0], 'ar' if language == 'ar-SA' else language)
+        # none, one written the other way, and one no browser knows: a date all the same
+        self.assertEqual([tags[''][0], tags['en_US'][0], tags['q'][0]], ['en-GB', 'en-US', 'undefined'])
+        self.assertTrue(all(date for _, date in tags.values()), tags)
 
     def test_the_update_s_log_and_state_are_set_as_text(self):
         text = read(os.path.join(VIEWS, 'updates.volt'))

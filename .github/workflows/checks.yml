@@ -491,7 +491,8 @@ jobs:
 
       # XGS: Updates and its sibling pages read as text: no view declares a function twice - a second
       # when() made every date 'Invalid Date' (#621) - and the update's log and state set as text,
-      # never as HTML (#521). tools/test-views.py.
+      # never as HTML (#521). And the dates of XGS: Boot Records, run by node as the page runs them in
+      # each of OPNsense's languages (#1494). tools/test-views.py.
       - name: The pages' scripts
         run: python3 tools/test-views.py
 

@@ -219,7 +219,7 @@ each rule was chosen.
 | PHP | [PSR-12](https://www.php-fig.org/psr/psr-12/), as OPNsense's core holds its own (core's `ruleset.xml`) | PHP_CodeSniffer | names OPNsense's framework sets - a migration class `M1_2_0`, an authenticator's `_authenticate()` - and a script under `scripts/` or `tools/selfcheck/` that declares its functions and runs, as core's do |
 | JavaScript | [ESLint's recommended rules](https://eslint.org/docs/latest/rules/) | ESLint, and @stylistic for the layout | four spaces and `'` in the widgets and the relay, two spaces and `"` on the site, each as it was written; an unused `catch (e)` |
 | YAML | [yamllint's default rules](https://yamllint.readthedocs.io/en/stable/rules.html) | yamllint | `[ main ]` with its spaces, `on:`, no `---`; the configd templates are Jinja, not YAML |
-| Volt | none is published, and no free tool reads Volt | the check's own lines | - : four spaces, no tab, no trailing space, a newline at the end |
+| Volt | none is published, and no free tool reads Volt | the check's own lines; ESLint's recommended rules for the scripts in it | - : four spaces, no tab, no trailing space, a newline at the end; Volt's own part of a script is left blank |
 
 **Two levels.** Old code is not rewritten to a style, for the reason House style gives - and a driver
 re-laid for its layout is a driver to build and run on an appliance again, with its citations in docs/

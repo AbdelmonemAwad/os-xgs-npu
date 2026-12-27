@@ -78,9 +78,12 @@
 /* XGS: Boot Records (docs/boot-screen.md). The boot screen keeps each boot's stages and lines
            here: a boot that failed, or did not finish, stays until it is deleted; the ones that passed
            are let go by the settings below. Downloads are cleaned on this appliance as the problem
-           reports are. Dates follow the language OPNsense draws the page in. */
-        const LC = '{{ langcode|safe }}'.replace(/[^A-Za-z_]/g, '');
-        const TAG = /^ar/i.test(LC) ? 'ar' : (LC.replace('_', '-') || 'en-GB');
+           reports are. Dates follow the language OPNsense draws the page in: its tag comes with a
+           hyphen (en-US), and one the browser does not take leaves the dates in the browser's own. */
+        const LC = '{{ langcode|safe }}'.replace(/[^A-Za-z_-]/g, '').replace('_', '-');
+        const TAG = (function (tag) {
+            try { return Intl.getCanonicalLocales(tag)[0]; } catch (e) { return undefined; }
+        })(/^ar/i.test(LC) ? 'ar' : (LC || 'en-GB'));
         const WORDS = {
             thisBoot: "{{ lang._('This boot') }}",
             screen: "{{ lang._('Boot screen') }}",
@@ -295,7 +298,8 @@
             if (failed) {
                 $f.append($('<div class="xb-big"/>').append(verdict(failed)))
                     .append(kv(w('at'), t(when(parseId(failed.id)))))
-                    .append(kv(w('stage'), t((failed.failed || []).length ? failed.failed.join(', ') : w('unfinished'))));
+                    .append(kv(w('stage'), t((failed.failed || []).map((name, i) =>
+                        stageName({key: (failed.failed_keys || [])[i], name: name})).join(', ') || w('unfinished'))));
                 $('#failShow').show().off('click').click(() => { pickRecord(failed.id); setTab('stages'); });
             } else {
                 $f.append($('<p class="xb-muted"/>').text(w('noFail')));
@@ -311,6 +315,7 @@
                 return;
             }
             records.forEach(function (r, i) {
+                const done = r.result !== 'running';   /* a boot still under way has no whole record to download */
                 // only a boot that passed is let go with the others: a failed or unfinished one is kept
                 const $keep = $('<input type="checkbox"/>').prop('checked', r.keep).prop('disabled', r.result !== 'pass')
                     .on('change', function () { post('keep', {id: r.id, on: this.checked ? 'on' : 'off'}, () => load()); });

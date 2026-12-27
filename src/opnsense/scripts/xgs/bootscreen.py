@@ -1479,9 +1479,10 @@ def brief(rid):
     if not doc:
         meta = json.loads(read(os.path.join(path, 'meta.json')) or '{}')
         doc = dict(meta, result='running')
-    failed = [s['name'] for s in doc.get('stages', []) if s.get('state') == 'fail']
+    failed = [s for s in doc.get('stages', []) if s.get('state') == 'fail']
     return {'id': rid, 'result': doc.get('result'), 'mode': doc.get('mode'), 'boottime': doc.get('boottime'),
-            'total': doc.get('total'), 'keep': bool(doc.get('keep')), 'failed': failed,
+            'total': doc.get('total'), 'keep': bool(doc.get('keep')), 'failed': [s['name'] for s in failed],
+            'failed_keys': [s.get('key') for s in failed],
             'version': doc.get('version'), 'model': doc.get('model'), 'size': size_of(path),
             'family': family_label(doc),
             'passed': sum(1 for s in doc.get('stages', []) if s.get('state') == 'pass')}
