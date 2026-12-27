@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-23 -->
+<!-- reviewed: 2026-12-26 -->
 <!-- board: Fast path heartbeat | XGS 3300 | stopped: seen in 30 s -->
 # The heartbeat with the fast path. Measured, 2026-10-22
 
@@ -162,6 +162,13 @@ poll's millisecond; one beat at a time, the next not sent while one waits.
 The watcher, the report and the Overview read it as they read the XGS 3300's: the problem reporter
 made its `fast-path-stopped` report on the XGS 136 from the first of these runs (reporting set to
 manual for the tests, the report dismissed).
+
+**Since 2026-12-26 a silence on this family is counted from what was asked.** Until then it was the time
+since the last answer, and that is the host's own time too: with the driver's poll held up for 54 s by a
+full processor, a fast path that had answered every beat was taken as gone
+([what held it](../findings/the-poll-waited-behind-the-receive-thread-on-the-armada.md),
+[1481](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1481)). A fast path that really stops is late,
+stopped and gone at the seconds above, as before.
 
 ## What is done when it stops
 

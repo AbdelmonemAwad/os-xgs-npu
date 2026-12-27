@@ -63,6 +63,8 @@
 #include <sys/smp.h>
 #include <sys/sbuf.h>
 #include <sys/priority.h>
+#include <sys/proc.h>
+#include <sys/sched.h>		/* sched_prio, for npugiu_rx_task */
 #include <sys/sysctl.h>
 #include <sys/systm.h>
 #include <sys/taskqueue.h>
@@ -802,6 +804,7 @@ struct npugiu_softc {
 	struct taskqueue	*rx_tq;		/* the doorbell's receive pass runs here */
 	struct task		 rx_task;
 	uint64_t		 rx_irqs[NPUGIU_NUM_QS];	/* doorbells rung, per queue */
+	int			 rx_yield_at;	/* the tick it last stood aside in (npugiu_rx_yield) */
 	uint64_t		 rx_task_runs;	/* passes the doorbells asked for */
 	uint64_t		 rx_task_frames;	/* frames those passes took */
 	/*
@@ -865,6 +868,7 @@ struct npugiu_softc {
 	int			 hb_out;		/* that beat not yet taken by the fast path */
 	sbintime_t		 hb_next;	/* when the next beat is due */
 	sbintime_t		 hb_sent_at;
+	sbintime_t		 hb_asked_at;	/* what is not answered yet; 0 for nothing (npugiu_hb_judge) */
 	sbintime_t		 hb_answer_at;	/* 0 for none yet */
 	sbintime_t		 hb_since;	/* when the heartbeat began, for the first answer */
 	uint64_t		 hb_sent, hb_answered, hb_unmatched, hb_unsent;
@@ -3524,13 +3528,24 @@ npugiu_hb_taken(struct npugiu_softc *sc)
 	return ((shadow + len - cons) % len <= (shadow + len - sc->hb_want) % len);
 }
 
+/*
+ * How long the fast path has been silent, and what that makes it: the time since its last answer, but
+ * from no more than a period before what it has not answered yet was asked. Until 2026-12-26 it was the
+ * time since the last answer alone, and that is this host's own time too: with the poll itself held up,
+ * every beat answered and none asked meanwhile, the next poll took the fast path as stopped for a silence
+ * nobody had broken. On the XGS 136 that day, after 54 s of it, a coprocessor that worked was taken as
+ * gone: no front port for the five minutes its recovery took.
+ */
 static void
-npugiu_hb_judge(struct npugiu_softc *sc, sbintime_t now)
+npugiu_hb_judge(struct npugiu_softc *sc, sbintime_t now, uint32_t period_ms)
 {
+	sbintime_t from, asked;
 	uint64_t ms;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
-	ms = (uint64_t)sbttoms(now - (sc->hb_answer_at != 0 ? sc->hb_answer_at : sc->hb_since));
+	from = sc->hb_answer_at != 0 ? sc->hb_answer_at : sc->hb_since;
+	asked = sc->hb_asked_at - (sbintime_t)period_ms * SBT_1MS;
+	ms = (uint64_t)sbttoms(now - (from > asked ? from : asked));
 	if (ms >= sc->hb_dead_ms) {
 		if (sc->hb_state != NPUGIU_HB_DEAD) {
 			sc->hb_state = NPUGIU_HB_DEAD;
@@ -3566,6 +3581,7 @@ npugiu_hb_answer(struct npugiu_softc *sc, sbintime_t now)
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 	sc->hb_out = 0;
+	sc->hb_asked_at = 0;
 	us = (uint64_t)sbttous(now - sc->hb_sent_at);
 	sc->hb_rtt_us = us;
 	if (us > sc->hb_rtt_max_us)
@@ -3587,8 +3603,9 @@ npugiu_hb_answer(struct npugiu_softc *sc, sbintime_t now)
 
 /*
  * From the poll, under mtx: the outstanding beat looked at every pass, so the time it took is the
- * poll's to the nearest pass; then, when a beat is due, the silence judged and the next one sent -
- * unless the last is still waiting to be taken.
+ * poll's to the nearest pass; then, when a beat is due, the next one sent - unless the last is still
+ * waiting to be taken - and the silence judged. One that could not be sent, queue 0 being full, was
+ * asked all the same: a fast path that has stopped fills it with what this host sends.
  */
 static void
 npugiu_hb_tick(struct npugiu_softc *sc)
@@ -3613,19 +3630,24 @@ npugiu_hb_tick(struct npugiu_softc *sc)
 		sc->hb_state = NPUGIU_HB_WAITING;
 		sc->hb_since = now;
 		sc->hb_answer_at = 0;
+		sc->hb_asked_at = 0;
 	}
-	npugiu_hb_judge(sc, now);
-	if (sc->hb_out) {
+	if (sc->hb_out)
 		sc->hb_unsent++;		/* the last one is still there */
-		return;
+	else {
+		sc->hb_seq++;
+		if (npugiu_hb_send(sc) == 0) {
+			sc->hb_out = 1;
+			sc->hb_sent++;
+			sc->hb_sent_at = now;
+			sc->hb_asked_at = now;
+		} else {
+			sc->hb_unsent++;
+			if (sc->hb_asked_at == 0)
+				sc->hb_asked_at = now;
+		}
 	}
-	sc->hb_seq++;
-	if (npugiu_hb_send(sc) == 0) {
-		sc->hb_out = 1;
-		sc->hb_sent++;
-		sc->hb_sent_at = now;
-	} else
-		sc->hb_unsent++;
+	npugiu_hb_judge(sc, now, ms);
 }
 
 static int
@@ -3702,6 +3724,35 @@ npugiu_tick(void *arg)
 }
 
 /*
+ * THE KERNEL'S CLOCK WAITS BEHIND THE RECEIVE THREAD, SO THE THREAD STANDS ASIDE ONCE A TICK.
+ *
+ * The threads that run the kernel's timers are PI_SOFTCLOCK, one step under this thread's PI_NET. An
+ * interrupt's own thread that uses a whole slice is put back a step by the scheduler (sched_clock() in
+ * sys/kern/sched_ule.c); this is a task's, which it leaves where it is. So with frames enough to keep it
+ * going this thread kept its CPU, and a clock thread that could run nowhere else waited for as long: one
+ * preempted inside the network's epoch, which holds a thread to its CPU - the poll's own delivery is -
+ * or one bound to that CPU, as OPNsense's kernel binds all but the first.
+ *
+ * Measured on the XGS 136, 2026-12-26, a new connection every 90 us through the host: 23 to 54 s at a
+ * time with no poll. The inspector's frames stood still meanwhile, for the poll alone reads them, and the
+ * heartbeat's next beat was not sent (npugiu_hb_judge). So has the driver done since it had this thread,
+ * 2026-10-20 (#616).
+ *
+ * Outside every lock and every epoch, and back to its own priority before the next pass.
+ */
+static void
+npugiu_rx_yield(struct npugiu_softc *sc)
+{
+	if (ticks == sc->rx_yield_at)
+		return;
+	sc->rx_yield_at = ticks;
+	kern_yield(PI_SOFTCLOCK);
+	thread_lock(curthread);
+	sched_prio(curthread, PI_NET);
+	thread_unlock(curthread);
+}
+
+/*
  * The doorbell's pass (npugiu_rx_msix): one look at every ring, as the tick's, and its frames handed
  * up. A pass that used its whole budget left frames behind and no doorbell may come for them, so
  * it asks for another at once rather than leave them to the clock.
@@ -3728,6 +3779,7 @@ npugiu_rx_task(void *arg, int pending __unused)
 		npugiu_nm_kick(sc, kick);
 	if (done >= sc->rx_budget && sc->rx_tq != NULL)
 		taskqueue_enqueue(sc->rx_tq, &sc->rx_task);
+	npugiu_rx_yield(sc);
 }
 
 /*

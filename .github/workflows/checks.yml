@@ -371,6 +371,13 @@ jobs:
       - name: What the inspector is given, and what stays with the host
         run: python3 tools/test-inspector.py
 
+      # The ARMADA driver's poll held up: the receive thread stands aside for the kernel's clock threads
+      # once a tick, and a silence of the fast path is counted from what it was asked, so a poll that did
+      # not run for a minute takes nothing as stopped or gone - and a fast path that really stops is said
+      # late, stopped and gone when it always was. tools/test-poll-held.py.
+      - name: The ARMADA driver's poll held up is not its fast path stopped
+        run: python3 tools/test-poll-held.py
+
       # The XGS 3300's link poll: octep_dp_link_poll and what it calls cut out of octep_dp.c, compiled with
       # stand-ins, every warning fatal, and run tick by tick - a port a connection in hardware leaves by is
       # read beside the rotation and its 5 s or 10 s loss seen at once, it stays read until its return is
