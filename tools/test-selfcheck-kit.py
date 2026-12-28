@@ -279,6 +279,35 @@ try:
     block = read(tree, 'install/uninstall.sh')
     ok("pkill -f '/usr/local/opnsense/scripts/[s]ample/selfcheck'" in block[block.index('selfcheck: begin'):block.index('selfcheck: end')],
        "uninstall.sh's generated block stops it")
+
+    # what pkg keeps as <name>.pkgsave of the plugin's own files in cron.d and rc.syshook.d, where it would be run
+    own = ['etc/cron.d/sample', 'etc/rc.syshook.d/early/05-sample']
+    made = ['etc/cron.d/sample-selfcheck', 'etc/rc.syshook.d/start/50-sample-selfcheck', 'etc/rc.syshook.d/update/50-sample-selfcheck']
+    scripts = ('install/install.sh', 'install/uninstall.sh', 'pkg/post-install.sh')
+
+    def taken(path):
+        text = read(tree, path)
+        lines = text[text.index('selfcheck: begin'):text.index('selfcheck: end')].replace('\\\n', ' ').split('\n')
+        return sorted(n[len('/usr/local/'):-len('.pkgsave')] for line in lines if line.startswith('rm -f ') for n in line.split() if n.endswith('.pkgsave'))
+    ok([taken(p) for p in scripts] == [made] * 3, "the three scripts take away pkg's copies of the self-check's own cron and hook files")
+    for name in own:
+        write(tree, 'src/' + name, '#!/bin/sh\n')
+    ok(gen('--check', tree).returncode == 1, 'a cron line and a hook of the plugin added: --check asks for the scripts again')
+    gen(tree)
+    ok([taken(p) for p in scripts] == [sorted(own + made)] * 3, 'and once written they take the copies of those too')
+    fire = os.path.join(WORK, 'firewall')
+    there = [n + end for n in own + made for end in ('', '.pkgsave')] + ['etc/cron.d/other.pkgsave', 'etc/rc.syshook.d/early/05-other.pkgsave']
+    for name in there:
+        write(fire, name, 'x')
+    text = read(tree, 'pkg/post-install.sh').replace('/usr/local/', fire.replace(os.sep, '/') + '/')
+    r = subprocess.run(['sh', '-c', text], capture_output=True, encoding='utf-8')
+    left = sorted(os.path.relpath(os.path.join(d, f), fire).replace(os.sep, '/') for d, _dirs, names in os.walk(fire) for f in names)
+    ok(r.returncode == 0 and left == sorted(own + made + ['etc/cron.d/other.pkgsave', 'etc/rc.syshook.d/early/05-other.pkgsave']),
+       "run as pkg runs it: the plugin's files stay, its copies go, another's stay")
+    for name in own:
+        os.remove(os.path.join(tree, 'src', name))
+    gen(tree)
+    ok([taken(p) for p in scripts] == [made] * 3, 'and back')
     settings = read(tree, 'selfcheck.json')
     write(tree, 'selfcheck.json', json.dumps(dict(SETTINGS, state_dir='/var/db/sample'), indent=1))
     r = gen(tree)
