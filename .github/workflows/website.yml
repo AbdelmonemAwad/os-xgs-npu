@@ -24,6 +24,7 @@ on:
   pull_request:
     paths: &paths
       - .github/ISSUE_TEMPLATE/appliance.yml
+      - family.json
       - tools/readme-art.py
       - docs/**
       - website/**
@@ -80,6 +81,11 @@ jobs:
       # check's verdict on its model's page (#686, #812: since 2026-12-07).
       - name: The problem reports on the models' pages (website/test-problem-reports.py)
         run: .venv/bin/python website/test-problem-reports.py
+
+      # The anniversary's banner: on its week's days alone, in every language, and at the top of every
+      # repository's README the usual one on every other day.
+      - name: The anniversary's week (website/test-anniversary.py)
+        run: .venv/bin/python website/test-anniversary.py
 
       # The badges' copies, kept from build to build: when img.shields.io does not answer, the last
       # good copy is used with a note instead of failing the build (#1147). A key of its own each run,

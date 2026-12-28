@@ -34,6 +34,23 @@
 
 {% block tabs %}
   {{ super() }}
+  {#- The project's anniversary, over everything else for its week (anniversary.py, which says when). #}
+  {%- set party = config.extra.anniversary.get(page.meta.lang or "en") if config.extra.anniversary else none %}
+  {%- if party and t.anniversary %}
+  <section class="nf-party" dir="{{ t.meta.dir }}" lang="{{ page.meta.lang or "en" }}" aria-label="{{ t.anniversary.title }}">
+    <div class="nf-party__inner md-grid">
+      <div class="nf-party__text">
+        <p class="nf-eyebrow">{{ t.anniversary.span }}</p>
+        <p class="nf-party__title">{{ t.anniversary.title }}</p>
+        <p>{{ t.anniversary.began }}</p>
+        <p>{{ t.anniversary.thanks }}</p>
+        <p class="nf-party__end"><span class="nf-party__wish">{{ t.anniversary.wish }}</span> <a href="{{ href(t.anniversary.link) }}">{{ t.anniversary.link_text }}</a></p>
+      </div>
+      {{ party.sky | safe }}
+      {{ party.front | safe }}
+    </div>
+  </section>
+  {%- endif %}
   <section class="nf-hero" dir="{{ t.meta.dir }}" lang="{{ page.meta.lang or "en" }}">
     <div class="nf-hero__inner md-grid">
       <div class="nf-hero__text">

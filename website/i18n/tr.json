@@ -23,6 +23,15 @@
     "photo_caption": "Test tezgâhı: bir XGS 136 ve iki XGS 3300, her biri tüm ön portlarıyla OPNsense çalıştırıyor.",
     "drawing_caption": "Burada çalıştırılan iki cihaz, tezgâhta durdukları gibi çizildi: bir XGS 3300'ün üzerinde bir XGS 136. Arayüzünü görmek için bir portun üzerine gelin; tıklamak onu modelinin sayfasında açar."
   },
+  "anniversary": {
+    "span": "Aralık 2024'ten Aralık 2026'ya",
+    "title": "os-xgs-npu iki yaşında",
+    "began": "Geldiği gün sökülen tek bir Sophos XGS 136 ile başladı; Eylül 2026'dan beri herkese açık.",
+    "thanks": "Deneyen, bildiren ve katkıda bulunan herkese teşekkürler.",
+    "wish": "Mutlu yıllar 2027",
+    "link_text": "Hikâyeyi okuyun (İngilizce)",
+    "link": "/story/"
+  },
   "alert": {
     "bar": "Her cihaz için iki güvenlik güncellemesi: sürümleri imzalı olan os-xgs-npu 0.1.0-alpha.15 veya üstü ve OPNsense 26.7.8 veya üstü (PHP2Shell).",
     "title": "Bir kez güncelleyin - projenin sürümleri artık imzalı.",

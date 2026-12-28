@@ -23,6 +23,15 @@
     "photo_caption": "Der Prüfstand: eine XGS 136 und zwei XGS 3300, jede mit OPNsense und allen Front-Ports.",
     "drawing_caption": "Die beiden hier betriebenen Geräte, gezeichnet, wie sie auf dem Prüfstand stehen: eine XGS 136 auf einer XGS 3300. Zeigen Sie auf einen Port für seine Schnittstelle; ein Klick öffnet ihn auf der Seite seines Modells."
   },
+  "anniversary": {
+    "span": "Dezember 2024 bis Dezember 2026",
+    "title": "os-xgs-npu wird zwei",
+    "began": "Es begann mit einem einzigen Sophos XGS 136, am Tag seiner Ankunft zerlegt, und ist seit September 2026 öffentlich.",
+    "thanks": "Danke an alle, die getestet, gemeldet und beigetragen haben.",
+    "wish": "Frohes neues Jahr 2027",
+    "link_text": "Die Geschichte lesen (Englisch)",
+    "link": "/story/"
+  },
   "alert": {
     "bar": "Zwei Sicherheitsupdates für jedes Gerät: os-xgs-npu 0.1.0-alpha.15 oder neuer, dessen Releases signiert sind, und OPNsense 26.7.8 oder neuer (PHP2Shell).",
     "title": "Einmal aktualisieren - die Releases des Projekts sind jetzt signiert.",
