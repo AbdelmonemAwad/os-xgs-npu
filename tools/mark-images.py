@@ -23,7 +23,8 @@ alone, so this can run after every new photograph, and the check finds one that 
     python3 tools/mark-images.py [dir|file ...]          mark what is not marked yet (needs Pillow)
     python3 tools/mark-images.py --owner NAME --account LOGIN dir|file ...
                                                          photographs someone else took: the taker's own
-                                                         notice, their name and GitHub account
+                                                         notice, their name and GitHub account; with
+                                                         --cc0, ones they gave away under CC0 1.0
     python3 tools/mark-images.py --check [dir|file ...]  name every image not marked; exit 1 if any
                                                          (reads the files' bytes only, no Pillow)
 
@@ -39,6 +40,12 @@ account in the strip and in the file, under the same licence -
 ASCII, for the notice goes into the JPEG's EXIF too, which holds ASCII alone. What --owner is given is
 there and holds a PNG or a JPEG, or it is refused: a name mistyped, a *.jpg the shell left as it is, or
 a folder of a phone's .heic would otherwise be left unmarked with nothing said.
+
+ONE GIVEN AWAY KEEPS THAT. A taker may give a photograph away altogether, under CC0 1.0. Its strip and
+its file then name the taker and that licence, and claim no copyright: --cc0, beside --owner and
+--account -
+
+    Sam Taker, 2026  ·  github.com/samtaker  ·  CC0 1.0
 """
 import argparse
 import datetime
@@ -52,19 +59,22 @@ EXT = ('.png', '.jpg', '.jpeg')
 OWNER = 'Abdelmonem Awad'
 ACCOUNT = 'AbdelmonemAwad'
 LICENCE = '. Licensed CC BY 4.0: https://creativecommons.org/licenses/by/4.0/'
+GIVEN = '. Given away under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/'
 NAME = r"[A-Za-z0-9](?:[A-Za-z0-9 ._'-]{0,48}[A-Za-z0-9.])?"
 LOGIN = r'[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}'
 # any owner's notice as notice() writes it - ASCII, as EXIF wants it - which the check looks for in
 # either kind of file
-ANY_NOTICE = re.compile(('Copyright 20[0-9]{2} ' + NAME + re.escape(LICENCE)).encode('ascii'))
+ANY_NOTICE = re.compile(('(?:Copyright 20[0-9]{2} ' + NAME + re.escape(LICENCE) +
+                         '|Taken in 20[0-9]{2} by ' + NAME + re.escape(GIVEN) + ')').encode('ascii'))
 
 
-def visible(owner, account, year):
-    return f'\u00a9 {year} {owner}  \u00b7  github.com/{account}  \u00b7  CC BY 4.0'
+def visible(owner, account, year, given=False):
+    who = f'{owner}, {year}' if given else f'\u00a9 {year} {owner}'
+    return f'{who}  \u00b7  github.com/{account}  \u00b7  ' + ('CC0 1.0' if given else 'CC BY 4.0')
 
 
-def notice(owner, year):
-    return f'Copyright {year} {owner}{LICENCE}'
+def notice(owner, year, given=False):
+    return f'Taken in {year} by {owner}{GIVEN}' if given else f'Copyright {year} {owner}{LICENCE}'
 
 
 BAND = (21, 23, 28)
@@ -99,11 +109,11 @@ def font(size):
     return ImageFont.load_default(size)
 
 
-def mark(path, owner, account, year):
+def mark(path, owner, account, year, given=False):
     from PIL import Image, ImageDraw, ImageOps
     from PIL.PngImagePlugin import PngInfo
 
-    shown, written = visible(owner, account, year), notice(owner, year)
+    shown, written = visible(owner, account, year, given), notice(owner, year, given)
 
     src = Image.open(path)
     # MPO is Pillow's name for a JPEG with a second picture in it, as a phone writes one for the bright
@@ -147,12 +157,15 @@ def options(argv):
     ap.add_argument('--check', action='store_true', help='name every image not marked; exit 1 if any')
     ap.add_argument('--owner', metavar='NAME', help='who took the photographs, when it is not the project')
     ap.add_argument('--account', metavar='LOGIN', help='their GitHub account')
+    ap.add_argument('--cc0', action='store_true', help='their taker gave them away under CC0 1.0')
     ap.add_argument('--year', type=int, help='the year the pictures were taken in, when it is not this one')
     a = ap.parse_args(argv)
     if (a.owner is None) != (a.account is None):
         ap.error("--owner and --account go together: the taker's name and GitHub account")
-    if a.check and (a.owner is not None or a.year is not None):
+    if a.check and (a.owner is not None or a.year is not None or a.cc0):
         ap.error('--check marks nothing: it takes any owner\'s notice, of any year')
+    if a.cc0 and a.owner is None:
+        ap.error('--cc0 is the taker\'s own word: with --owner and --account')
     if a.year is not None and not 2000 <= a.year <= this_year:
         ap.error(f'--year: from 2000 to {this_year}')
     if a.owner is not None:
@@ -178,8 +191,9 @@ def main(argv):
             print('not marked:', os.path.relpath(p, ROOT).replace(os.sep, '/'))
         print(f'{len(todo)} image(s) not marked' if todo else 'every image is marked')
         return 1 if todo else 0
+    whose = (a.owner or OWNER, a.account or ACCOUNT, a.year) + ((True,) if a.cc0 else ())
     for p in todo:
-        mark(p, a.owner or OWNER, a.account or ACCOUNT, a.year)
+        mark(p, *whose)
         print('marked', os.path.relpath(p, ROOT).replace(os.sep, '/'))
     print(f'{len(todo)} image(s) marked')
     return 0

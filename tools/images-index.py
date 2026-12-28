@@ -160,7 +160,8 @@ def render(old):
          'to a new image, and the checks fail on one without them. A photograph an appliance\'s owner took',
          'and gives the project stays its taker\'s: it carries the taker\'s own notice, under the same licence',
          '(`tools/mark-images.py --owner NAME --account LOGIN`,',
-         '[#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)).', '',
+         '[#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)) - or, where its taker gave it away,',
+         'the taker\'s name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).', '',
          '| folder | what it holds | images |', '|---|---|---|']
     for top in ('screens', 'hardware', 'measurements', 'readme'):
         n = sum(1 for p in imgs if rel(p).startswith(top + '/'))

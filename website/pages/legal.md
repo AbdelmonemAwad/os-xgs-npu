@@ -42,7 +42,8 @@ and the English page differ, the English page is the one that holds.
   and each plugin's under its own repository's.
 - **The photographs and screenshots:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) -
   use them freely, naming the author and linking to the project. Each carries that notice in a
-  strip below the picture.
+  strip below the picture. One an appliance's owner took names its taker there, and one its taker gave
+  away says [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - **The type:** IBM Plex, under the [SIL Open Font License 1.1](assets/fonts/LICENSE.IBMPlex.txt).
 - **The site's framework:** [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/), under
   the MIT licence; the site's templates made from its own carry its notice

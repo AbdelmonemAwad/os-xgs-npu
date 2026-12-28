@@ -10,7 +10,7 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""tools/mark-images.py: the project's notice, and a photograph's taker's own (#1178).
+"""tools/mark-images.py: the project's notice, and a photograph's taker's own (#1178, #1523).
 
 A photograph an appliance's owner took and gives the project carries the taker's notice, not the
 project's: --owner and --account name the taker. Checked here, in a temporary folder: --check takes the
@@ -21,7 +21,8 @@ the run with nothing marked; and the year is this one, or --year's. With Pillow,
 PNG and a JPEG marked with a taker's notice carry it in the file - the PNG's Copyright and Author, the
 JPEG's EXIF Copyright and Artist, and nothing of the camera's - and in a strip below the picture, the
 picture above it unchanged; a phone's JPEG with a second picture in it stays a JPEG, turned upright; one
-marked already is left alone. And tools/images-index.py: what a new model's folder is called.
+marked already is left alone. One its taker gave away under CC0 1.0 (--cc0) says that, in the strip and
+in the file, and claims no copyright. And tools/images-index.py: what a new model's folder is called.
 
     python3 tools/test-mark-images.py
 """
@@ -116,7 +117,8 @@ class MarkImages(unittest.TestCase):
                 (('--owner', 'Sam Taker', '--account', '@samtaker', p), 'without the @'),
                 (('--owner', 'Sam Taker', '--account=-samtaker', p), 'a GitHub account'),
                 (SAM, 'never the whole of'), ((*SAM, '--check', p), 'marks nothing'),
-                (('--check', '--year', '2026', p), 'marks nothing'),
+                (('--check', '--year', '2026', p), 'marks nothing'), (('--check', '--cc0', p), 'marks nothing'),
+                (('--cc0', p), 'own word'),
                 (('--ovner', 'Sam Taker', '--account', 'samtaker', p), 'unrecognized'), (('--chek', p), 'unrecognized'),
                 ((*SAM, '--year', str(YEAR + 1), p), '--year'), ((*SAM, '--year', '1999', p), '--year'),
                 ((*SAM, self.path('*.jpg')), 'no PNG or JPEG there'), ((*SAM, p, self.path('gone.jpg')), 'gone.jpg'),
@@ -170,6 +172,40 @@ class MarkImages(unittest.TestCase):
         rc, out, _ = self.main(png)
         self.assertEqual((rc, self.data(png)), (0, before), 'marked already: left alone, by either notice')
         self.assertEqual(out.strip().splitlines()[-1], '0 image(s) marked')
+
+    def test_one_given_away(self):
+        written = ('Taken in 2025 by Sam Taker. Given away under CC0 1.0: '
+                   'https://creativecommons.org/publicdomain/zero/1.0/')
+        self.assertEqual(self.m.notice('Sam Taker', 2025, True), written)
+        self.assertEqual(self.m.visible('Sam Taker', 'samtaker', 2025, True),
+                         'Sam Taker, 2025  \u00b7  github.com/samtaker  \u00b7  CC0 1.0')
+        given = self.path('given.jpg', b'\xff\xd8\xff' + written.encode('ascii') + b'\x00')
+        half = self.path('half.jpg', b'\xff\xd8\xffTaken in 2025 by Sam Taker\x00')
+        self.assertEqual([self.m.marked(p) for p in (given, half)], [True, False])
+        self.assertEqual(self.main('--check', given)[0], 0)
+        asked = []
+        self.m.mark = lambda *a: asked.append(a[1:])
+        rc, _, err = self.main(*SAM, '--cc0', '--year', '2025', half)
+        self.assertEqual((rc, asked), (0, [('Sam Taker', 'samtaker', 2025, True)]), err)
+
+    @unittest.skipUnless(PILLOW, 'no Pillow here')
+    def test_one_given_away_marked(self):
+        from PIL import Image
+        written = 'Taken in 2025 by Sam Taker. Given away under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/'
+        png, jpg = self.path('board.png'), self.path('board.jpg')
+        Image.new('RGB', (640, 360), GREEN).save(png, 'PNG')
+        Image.new('RGB', (640, 360), GREEN).save(jpg, 'JPEG', quality=95)
+        rc, _, err = self.main(*SAM, '--cc0', '--year', '2025', png, jpg)
+        self.assertEqual(rc, 0, err)
+        with Image.open(png) as im:
+            self.assertEqual((im.text.get('Copyright'), im.text.get('Author')), (written, 'Sam Taker'))
+            self.strip(im, 640, 360)
+        with Image.open(jpg) as im:
+            self.assertEqual((im.getexif().get(0x8298), im.getexif().get(0x013B)), (written, 'Sam Taker'))
+            self.strip(im, 640, 360)
+        for p in (png, jpg):
+            self.assertNotIn(b'CC BY', self.data(p), p)
+            self.assertTrue(self.m.marked(p))
 
     def strip(self, im, w, h):
         """The picture as it was, h high, and under it a strip with letters on it."""

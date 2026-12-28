@@ -87,7 +87,8 @@ taken on the terms of any contribution, [below](#copyright-and-what-a-contributi
        python3 tools/mark-images.py --owner "Your Name" --account your-github-login docs/images/hardware/xgs116
 
    The name is in ASCII, and your GitHub login will do for it. `--year` gives the year they were taken
-   in, when it is not this one.
+   in, when it is not this one. If you would rather give them away altogether, `--cc0` writes CC0 1.0 in
+   place of CC BY 4.0, and claims no copyright.
 4. `python3 tools/images-index.py`, which lists them in [the image index](docs/images/README.md). A model
    with a page under `docs/hardware/` has each named on that page first: the index says what a picture
    shows in its page's words.

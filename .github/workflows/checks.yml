@@ -1341,7 +1341,8 @@ jobs:
 
       # mark-images.py's own notice and a photograph's taker's (#1178): what --check takes for marked,
       # what marks nothing, whose notice and of which year, and, with Pillow, a taker's PNG and JPEG
-      # marked, and a phone's JPEG with a second picture in it. tools/test-mark-images.py.
+      # marked, one given away under CC0 1.0 too, and a phone's JPEG with a second picture in it.
+      # tools/test-mark-images.py.
       - name: A photograph's taker's notice
         run: |
           python3 -m pip install --quiet pillow
