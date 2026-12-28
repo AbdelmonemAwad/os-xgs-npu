@@ -102,6 +102,12 @@ restarted, two associations on its coprocessor again and the management link up.
 
 ## What these do not show
 
+- A coprocessor that comes back with its fast path and without its network agent, every front port down.
+  One case is known, an owner's XGS 136 on 2026-12-06
+  ([1297](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1297)): nothing was seen of the agent before
+  that host itself stopped. Since 2026-12-27 the recovery waits for the agent, and resets the coprocessor
+  once more without it ([appliance-defaults.md](../octep/appliance-defaults.md)); tried on an XGS 136 on
+  2026-12-28 ([a recovery without the agent](coprocessor-agent-2026-12-28.md#a-recovery-without-the-agent)).
 - A coprocessor whose watchdog feeder alone stops on an XGS 3300, its fast path still answering: the
   heartbeat stays alive, the driver does not take the coprocessor as gone, and its watchdog resets it
   60 s later under a driver still reading it - the freeze #768 began with. Nothing on the host sees it

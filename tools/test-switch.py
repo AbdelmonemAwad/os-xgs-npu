@@ -25,7 +25,9 @@ what it has to put back.
   - FRONT-PORT NAMES: an unknown name, a bare number, and a port on the coprocessor's own MAC are
     refused before the coprocessor is asked anything;
   - PORT 0'S PAUSE: a limit leaves it as found, and says that with it on a full limited port slows the
-    coprocessor's traffic to the other ports.
+    coprocessor's traffic to the other ports;
+  - THE SHARED BUS: on the XGS 87 to 138 a run that asks the chip says first, once, what that can do to
+    the network agent's port states (#1240); a run that asks nothing, and the XGS 3300, say nothing.
 
 npu-run.sh is a stand-in that runs the command with /bin/sh; mvsw is a stand-in that keeps each register
 in a file and acts as the chip's PIRL, policy-pointer and VLAN-table engines do; models.py is the real
@@ -133,6 +135,7 @@ exec /bin/sh -c "$2"
 '''
 
 SERIAL = {'3300': 'X AMDA0202-0004 Y', '136': 'X AMDA0201-0003 Y'}
+NOTE = 'may now report a linked port down, or an empty one up'
 
 
 def chip_defaults(d):
@@ -480,6 +483,11 @@ class Chip(unittest.TestCase):
         self.assertIn('did not answer', self.err)
         self.assertEqual(self.state_lines(), [])
 
+    def test_a_run_that_asks_the_chip_says_what_it_can_do_to_the_ports(self):
+        # not here: no port of the XGS 3300 was seen to change with the host's reads
+        self.assertEqual(self.run_sw('show'), 0, self.err)
+        self.assertEqual(self.err, '')
+
 
 class Chip136(Chip):
     """The XGS 136: its cages are switch ports 9 and 10, its Port9 to Port12 on the coprocessor's MACs."""
@@ -495,6 +503,47 @@ class Chip136(Chip):
         for args in (['limit', 'set', 'Port13', '100'], ['limit', 'set', 'Port10', '100'], ['show', '9']):
             self.assertEqual(self.run_sw(*args), 64, args)
             self.assertEqual(self.npu_calls(), 0, args)
+            self.assertNotIn(NOTE, self.err, args)
+
+    def test_a_run_that_asks_the_chip_says_what_it_can_do_to_the_ports(self):
+        # once a run, on stderr: what show prints stays what it was, and reapply asks in subshells
+        self.assertEqual(self.run_sw('show'), 0, self.err)
+        self.assertEqual(self.err.count(NOTE), 1, self.err)
+        self.assertNotIn(NOTE, self.out)
+        self.assertEqual(self.run_sw('limit', 'set', 'Port3', '100'), 0, self.err)
+        self.assertGreater(self.npu_calls(), 1)
+        self.assertEqual(self.err.count(NOTE), 1, self.err)
+        self.assertEqual(self.run_sw('mirror', 'on', 'Port5', 'Port6', 'out'), 0, self.err)
+        for f in os.listdir(self.sw):
+            if re.match(r'(r|pol|pirl|vtu|stu)\.', f):
+                os.remove(os.path.join(self.sw, f))
+        chip_defaults(self.sw)
+        self.assertEqual(self.run_sw('reapply'), 0, self.err)
+        self.assertGreater(self.npu_calls(), 2)
+        self.assertEqual(self.err.count(NOTE), 1, self.err)
+        self.assertEqual(os.listdir(os.path.join(self.dir, 'run')), [])
+
+    def test_the_system_log_has_it_too(self):
+        # for whoever finds a port down later: this script with a stand-in for logger
+        with open(SWITCH, encoding='utf-8') as f:
+            text = f.read()
+        self.assertIn('/usr/bin/logger', text)
+        copy, logger, said = (os.path.join(self.dir, name) for name in ('switch.sh', 'logger', 'syslog'))
+        self.script(copy, text.replace('/usr/bin/logger', logger))
+        self.script(logger, '#!/bin/sh\necho "$*" >> "%s"\n' % said)
+        p = subprocess.run(['/bin/sh', copy, 'show'], env=self.env, capture_output=True, text=True, timeout=600)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        with open(said, encoding='utf-8') as f:
+            lines = [line for line in f if NOTE in line]
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith('-t xgs-switch -p daemon.notice switch.sh asks the switch by hand; '), lines)
+
+    def test_a_run_that_asks_nothing_says_nothing(self):
+        for args in (['mirror', 'off'], ['limit', 'off', 'Port3'], ['reapply'], ['limit', 'set', 'Port3', '600'],
+                     ['vlan', 'add', '300', 'Port3']):
+            self.run_sw(*args)
+            self.assertEqual(self.npu_calls(), 0, args)
+            self.assertNotIn(NOTE, self.err, args)
 
 
 if __name__ == '__main__':

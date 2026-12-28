@@ -57,11 +57,12 @@ class Coprocessor(unittest.TestCase):
     def nth(self, name):
         return '$(grep -c "^%s " "%s")' % (name, self.calls)
 
-    def run_script(self, ping_from=None, busy=0, cmd='coprocessor'):
+    def run_script(self, ping_from=None, busy=0, cmd='coprocessor', board='201 armada'):
         """ping answers from its ping_from-th call (None: never); npu-run.sh refuses (75) its first
         `busy` calls."""
         ping = 'exit 1' if ping_from is None else '[ %s -ge %d ] && exit 0; exit 1' % (self.nth('ping'), ping_from)
-        stubs = {'/usr/local/opnsense/scripts/xgs/board.sh': self.stub('board', 'echo "201 armada"'),
+        stubs = {'/usr/local/opnsense/scripts/xgs/board.sh': self.stub('board', 'echo "%s"' % board),
+                 '/sbin/sysctl': self.stub('sysctl', 'echo 1'),
                  '/usr/bin/logger': self.stub('logger', 'exit 0'),
                  '/sbin/ifconfig': self.stub('ifconfig', 'exit 0'),
                  '/sbin/ping': self.stub('ping', ping)}
@@ -123,6 +124,36 @@ class Coprocessor(unittest.TestCase):
         self.assertEqual(len(self.tells(calls)), 300 // 30 + 1)
         self.assertLessEqual(sum(int(c.split()[1]) for c in calls if c.startswith('sleep ')), 300)
         self.assertIn('does not answer at 169.254.254.2 after about 300 s', done.stdout)
+
+    @staticmethod
+    def set_up(calls):
+        """Each `ifconfig mvmgmt0 up`, by the number of tells before it."""
+        return [len([t for t in calls[:i] if t.startswith('npu-run ')])
+                for i, c in enumerate(calls) if c == 'ifconfig mvmgmt0 up']
+
+    def test_a_link_still_silent_once_told_has_this_host_s_end_set_up_again(self):
+        """#1022: the XGS 136's coprocessor had its end set up and waited for this host, whose own end was set
+        up before the tell alone. Set up again after each tell that went through and was not answered - as
+        often as the address is told and no more, and never taken down."""
+        done, calls = self.run_script(ping_from=None)
+        self.assertEqual(self.set_up(calls), list(range(300 // 30 + 2)))
+        self.assertEqual([c for c in calls if c.startswith('ifconfig ') and c.endswith(' down')], [])
+        # the third ping is the one that follows it
+        done, calls = self.run_script(ping_from=3)
+        self.assertIn('the coprocessor answers at 169.254.254.2', done.stdout)
+
+    def test_a_link_that_answers_or_was_not_told_has_it_set_up_once(self):
+        for asked in (dict(ping_from=1), dict(ping_from=2), dict(ping_from=4, busy=3)):
+            with self.subTest(**asked):
+                open(self.calls, 'w').close()
+                done, calls = self.run_script(**asked)
+                self.assertIn('answers at', done.stdout)
+                self.assertEqual(self.set_up(calls), [0])
+
+    def test_the_xgs_3300_s_end_is_started_by_its_driver_alone(self):
+        done, calls = self.run_script(ping_from=None, board='202 octeontx')
+        self.assertEqual(len(self.tells(calls)), 300 // 30 + 1)
+        self.assertEqual([c for c in calls if c.startswith('ifconfig ') and c.endswith(' up')], [])
 
     def test_the_key_waits_for_the_console_behind_a_look(self):
         """trust runs when the link's ssh is refused, and every look of feeder.py goes over the console

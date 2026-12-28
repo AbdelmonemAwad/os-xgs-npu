@@ -311,6 +311,10 @@ coprocessor)
 		if tell_once "ip addr replace ${NPU_ADDR}/${PREFIX_LEN} dev mvmgmt0; ip link set mvmgmt0 up" 5 "${TELL_WAIT}"; then
 			sleep 3
 			/sbin/ping -c 2 -t 3 -q "${NPU_ADDR}" > /dev/null 2>&1 && break
+			# Told, its end set up, and still silent: on the ARMADA this host's end is set up
+			# again as well, which has the driver answer an end that waits for it
+			# (npumgmt_init_locked) and writes nothing to a link that is up (#1022).
+			[ "${FAMILY}" = octeontx ] || /sbin/ifconfig "${LINK}" up 2>/dev/null || true
 			sleep 12
 		else
 			sleep 15

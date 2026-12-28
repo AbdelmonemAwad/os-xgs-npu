@@ -1060,6 +1060,89 @@ class SilentLink(unittest.TestCase):
         self.assertEqual(len([line for line in self.said if 'given its address again' in line]), 1)
 
 
+class SilentLinkOfTheXgs136(unittest.TestCase):
+    """The ARMADA's management link down alone (#1022). npuep has no quiesce switch, so its silence is decided
+    at EARLY with the console asked nothing by the watch itself, and was never given its address again: on
+    the XGS 136 the coprocessor's end stayed down until a restart. A look that had its answer over the
+    console in that silence has it given again now, by the same rules as on octep's family."""
+
+    NAMES = SilentLink.NAMES
+    tearDown = SilentLink.tearDown
+    ask_console, tell = SilentLink.ask_console, SilentLink.tell
+    retell, release = SilentLink.retell, SilentLink.release
+    run_until, silent_since = SilentLink.run_until, SilentLink.silent_since
+
+    def setUp(self):
+        SilentLink.setUp(self)
+        self.addCleanup(setattr, feeder, 'LATCH', feeder.LATCH)
+        feeder.LATCH = {'name': 'dev.npuep.0.gone'}
+        self.values = {'dev.npuep.0.gone': '0'}
+
+    def test_a_link_found_down_alone_is_given_its_address_again_once(self):
+        link = self.run_until(self.silent_since(200), [210, 212])
+        self.assertFalse(feeder.holding(link, 213))		# the looks go on
+        feeder.LOOKED['proof'] = 222.0				# one had its answer over the console
+        link = self.run_until(link, [230, 244])
+        self.assertEqual((self.retold, self.said), (0, []))
+        link = self.run_until(link, [246, 248, 300, 900, 4000])
+        self.assertEqual((self.asked, self.told, self.retold), (0, 0, 1))
+        self.assertEqual(self.said, [
+            'the coprocessor\'s end of its management link is given its address again (mgmt-link.sh '
+            'coprocessor): silent for 46 s while its console answers'])
+        # and its coming back is said
+        self.link = True
+        self.run_until(link, [4002])
+        self.assertEqual(self.said[1:], ['the coprocessor answers on its management link again'])
+
+    def test_not_without_an_answer_over_its_console_in_the_silence(self):
+        """No look had one - its Linux may have stopped, and its own watchdog resets it; one from before the
+        silence says nothing of it; one answered over the link's ssh says that the link is not down."""
+        for proof, ssh in ((None, None), (190.0, None), (222.0, 222.0)):
+            with self.subTest(proof=proof, ssh=ssh):
+                feeder.LOOKED.update(proof=None, ssh=None)
+                link = self.run_until(self.silent_since(200), [210])
+                feeder.LOOKED.update(proof=proof, ssh=ssh)
+                self.run_until(link, [246, 300, 900])
+                self.assertEqual((self.retold, self.said), (0, []))
+                self.link = True
+
+    def test_at_most_once_in_ten_minutes(self):
+        link = self.run_until(self.silent_since(200), [210])
+        feeder.LOOKED['proof'] = 222.0
+        link = self.run_until(link, [245])
+        self.assertEqual(self.retold, 1)
+        for start, retold in ((300, 1), (900, 2)):
+            self.link = True
+            link = self.run_until(link, range(start, start + 121, 2))
+            self.link = False
+            link = self.run_until(link, [start + 130])
+            feeder.LOOKED['proof'] = start + 142.0
+            link = self.run_until(link, [start + 165, start + 167])
+            self.assertEqual(self.retold, retold)
+
+    def test_not_while_a_recovery_runs_or_npuep_has_let_go(self):
+        link = self.run_until(self.silent_since(200), [210])
+        feeder.LOOKED['proof'] = 222.0
+        self.recovery = True
+        link = self.run_until(link, [245, 247])
+        self.recovery = False
+        self.values['dev.npuep.0.gone'] = '1'
+        link = self.run_until(link, [249])
+        self.assertEqual(self.retold, 0)
+        self.values['dev.npuep.0.gone'] = '0'
+        self.run_until(link, [251])
+        self.assertEqual(self.retold, 1)
+
+    def test_a_link_not_yet_steady_is_left_to_the_boot_s_own_telling(self):
+        """After a boot or a recovery mgmt-link.sh coprocessor tells the address for five minutes itself."""
+        link = self.run_until({'ok': None, 'acted': False}, range(100, 141, 2))
+        self.link = False
+        link = self.run_until(link, [150])
+        feeder.LOOKED['proof'] = 160.0
+        self.run_until(link, [186, 300])
+        self.assertEqual((self.retold, self.said), (0, []))
+
+
 class SilentUserland(unittest.TestCase):
     """A look that finds the coprocessor's console without a Linux prompt to two carriage returns, its
     link's ssh not answering either, while the link answers its echoes (watch_userland): the review's F6

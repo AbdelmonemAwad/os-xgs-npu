@@ -244,4 +244,8 @@ What the console gives on this appliance, all of it read-only:
   ten returns another transaction's data** here - the coprocessor's own network agent polls the
   same MDIO bus, and the multi-chip access is a command write followed by a data read - so a
   register is read three times and the majority taken, and nothing here writes on the strength
-  of a single read.
+  of a single read. **And such reads can take a linked port down**: the agent can take an answer
+  meant for the tool for a port's state, and has reported a linked port down for more than four
+  minutes and an empty cage up ([what to do about it](../../contrib/mvsw/README.md#on-the-xgs-136-as-well)),
+  so nothing here runs the tool on this family by itself, and by hand it is for an appliance that
+  carries no traffic.

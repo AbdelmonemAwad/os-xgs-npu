@@ -12,8 +12,9 @@
 #
 # THE COPROCESSOR TAKEN UP AGAIN IN PLACE (#768), with the host running: what fastpath.py does
 # first when the driver has taken its coprocessor as gone, or the fast path has stopped answering
-# its heartbeat. Lines on stdout for the log; exit 0 once the fast path answers again, 1 when it
-# could not be done - fastpath.py then restarts the appliance.
+# its heartbeat. Lines on stdout for the log; exit 0 once the fast path answers again - on the ARMADA
+# with the network agent, which its front ports need as much - and 1 when it could not be done:
+# fastpath.py then restarts the appliance.
 #
 #   recover.sh
 #
@@ -26,7 +27,8 @@
 # outbound IPsec association has been given the driver's ESP transform: it then stays loaded until the
 # appliance restarts (#1230), its
 # device cannot be taken up again without a load (docs/npuep/porting-notes.md), and so nothing is
-# reset and fastpath.py restarts the appliance.
+# reset and fastpath.py restarts the appliance. A coprocessor that comes back without its network agent
+# is reset once more (#1297, agent_or_again below).
 #
 # OCTEON TX (XGS 2xxx, 3xxx, 4xxx): the host has no reset for this coprocessor that it survives,
 # but the coprocessor's own does no harm once the driver reads nothing (dev.octep.0.gone, which
@@ -182,9 +184,60 @@ npuep_interposed() {
 	[ "${v:-0}" -gt 0 ] 2>/dev/null
 }
 
+# THE NETWORK AGENT, on the ARMADA (#1297): the coprocessor's program that brings the front ports up and
+# tells the driver their links. It is started once, as the coprocessor boots and before the fast path, and
+# nothing there starts it again (read on vendor version 21). The driver looks for the window it publishes,
+# has found it three to four seconds after it began to look, and has its nodes under dev.npuep.0.nwa only
+# since then. After one reset of an owner's XGS 136, on 2026-12-06, nothing of it was seen: the heartbeat
+# answered, and no front port came up in the minute and more before that host itself stopped, which is not
+# explained by this. Until 2026-12-27 nothing here asked for the agent, and such a recovery was counted done.
+#
+# So its window is waited for, AGENT_WAIT seconds from the ports' return, and without it the coprocessor is
+# reset once more in the same recovery. Once: a fault that comes back at each of its boots would have it
+# reset without end. And only
+#   - with the heartbeat alive: the agent was started before what answers it, and the coprocessor's Linux
+#     runs and feeds its watchdog - one that its watchdog resets part-way through the driver's unload
+#     freezes the host (armada_up, below);
+#   - within AGAIN_WITHIN seconds of this recovery's start: a round takes two minutes and OPNsense's reload
+#     after it five at most, and fastpath.py ends a recovery at RECOVER_SECONDS, fifteen.
+# The driver reads the coprocessor again by then, so it is unloaded first and the reset comes after it, as
+# in contrib/npuep/reload.sh, and for its reason (#964).
+#
+# A line that ends with "no front port works" is what fastpath.py restarts the appliance for although the
+# heartbeat answers (NO_PORTS there).
+AGENT_WAIT=60
+AGAIN_WITHIN=360
+AGAIN=
+agent_there() {
+	i=0
+	until sysctl -n dev.npuep.0.nwa.ready > /dev/null 2>&1; do
+		[ "${i}" -lt "${AGENT_WAIT}" ] || return 1
+		i=$((i + 1))
+		sleep 1
+	done
+}
+agent_or_again() {
+	agent_there && return 0
+	if [ "$(sysctl -n dev.npuep.0.heartbeat.state 2>/dev/null)" != alive ]; then
+		say "the network agent has not come in ${AGENT_WAIT} s, and the fast path does not answer yet either; going on"
+		return 0
+	fi
+	if [ "$(since)" -gt "${AGAIN_WITHIN}" ]; then
+		say "the fast path answers, the network agent has not come in ${AGENT_WAIT} s, and after $(since) s it is too late in this recovery for a second reset; no front port works"
+		exit 1
+	fi
+	say "the fast path answers, but the network agent has not come in ${AGENT_WAIT} s and no front port has a link without it: the driver unloaded and the coprocessor reset once more"
+	kldunload "${ko##*/}" || { say "the driver did not unload (the kernel's log says why); no front port works"; exit 1; }
+	AGAIN=1
+	armada_up
+	agent_there || { say "the network agent did not come after the second reset either; no front port works"; exit 1; }
+	say "the network agent is there after the second reset ($(since) s)"
+}
+
 say "taking the coprocessor up again in place (${FAMILY}, ${DRV}.ko)"
 
-if [ "${FAMILY}" = armada ]; then
+# The ARMADA's round, from its reset to its front ports: run once, or twice (agent_or_again).
+armada_up() {
 	# The endpoint by the id its driver probes for, 11ab:7080, in either form pciconf has printed it;
 	# until 2026-11-06 the newer form matched on the vendor alone, the first Marvell device listed (A14).
 	SEL=$(pciconf -l 2>/dev/null | awk '/chip=0x708011ab|vendor=0x11ab[ \t]+device=0x7080/ {s = $1; sub(/^[^@]*@/, "", s); sub(/:$/, "", s); print s; exit}')
@@ -200,7 +253,8 @@ if [ "${FAMILY}" = armada ]; then
 	# load brought no port up in 150 s (19:09; the appliance restarted cleanly). No timeout on the
 	# unload: killing kldunload stops nothing in the kernel, and only made this script give up while
 	# the detach went on.
-	gone_or_refuse
+	# The second time there is no driver to wait for: agent_or_again has unloaded it.
+	[ -n "${AGAIN}" ] || gone_or_refuse
 	# The driver is unloaded by the file it came from, and loaded again from the file built for the
 	# running kernel - chosen as 07-npuep chooses it: npuep.ko when its stamp names this kernel,
 	# npuep.ko.prev when that one's does. A kernel update the follower has rebuilt for, before the
@@ -292,6 +346,11 @@ if [ "${FAMILY}" = armada ]; then
 		exit 1
 	fi
 	say "the ports are back after $(since) s"
+}
+
+if [ "${FAMILY}" = armada ]; then
+	armada_up
+	agent_or_again
 	[ -x "${HOOK}" ] && "${HOOK}" settings > /dev/null 2>&1
 	configctl interface bridge configure > /dev/null 2>&1 || true
 else
@@ -359,7 +418,9 @@ else
 		devctl attach "${SEL}" || { say "its device did not attach again at ${SEL}; not taken up in place"; exit 1; }
 		say "the driver stays loaded (its unload refused: IPsec associations point into it, or its device was busy); its device detached, asked ${n} time(s), and attached again"
 	fi
-	${LIB}/octep/bringup.sh > /dev/null 2>&1 || { say "the driver's bring-up did not finish"; exit 1; }
+	# It binds the front ports last, once the network agent has answered: one that does not finish leaves
+	# none of them, and the heartbeat, off until there is one, says nothing of it.
+	${LIB}/octep/bringup.sh > /dev/null 2>&1 || { say "the driver's bring-up did not finish; no front port works"; exit 1; }
 fi
 
 say "driver up ($(since) s); OPNsense reloads its interfaces"
@@ -464,6 +525,11 @@ fi
 [ "${reloadlog}" = /dev/null ] || rm -f "${reloadlog}"
 [ "${rc}" -eq 0 ] || exit 1
 if hb_alive 120; then
+	# a network agent that was not there above, before the fast path answered, is asked for again
+	if [ "${FAMILY}" = armada ] && ! agent_there; then
+		say "the fast path answers again, but the network agent has not come; no front port works"
+		exit 1
+	fi
 	say "the fast path answers again: taken up in place in $(since) s${reload_warning}"
 	# The Intrusion Detection first, once the interfaces are reloaded and the fast path answers: in
 	# Netmap mode on a front port it stays on the rings of the ports this recovery destroyed - 30,000

@@ -57,7 +57,13 @@ plan said one thing and the appliance said another.
    ([1010](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1010)). Each telling waits up to 30 s
    for the console behind another reader, and on the XGS 3300 the start hook's `switch-jumbo.sh` waits
    for the link while the address is being given instead of taking the console first
-   ([1018](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1018)).
+   ([1018](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1018)). A link that goes silent later is
+   told again as well: `feeder.py` has it done once it has been silent for 45 s after two minutes of
+   answers while the coprocessor's console still answers, at most once in ten minutes and not during a
+   recovery, and says so in the system log - on the XGS 3300 since 2026-11-04, on the XGS 136's family
+   since 2026-12-27, where a link lost after the boot stayed down until somebody set the interface down
+   and up on the host, or restarted the appliance
+   ([1022](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1022)).
 5. **Trusts the host.** `mgmt-link.sh trust` makes the host's key for this link,
    `/root/npu/id_ed25519_npu`, and appends its public half to the coprocessor's
    `/root/.ssh/authorized_keys` - one line, guarded by the key itself, a line of an earlier install

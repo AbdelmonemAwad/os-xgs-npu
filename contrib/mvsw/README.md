@@ -87,6 +87,23 @@ write on the strength of a single read on that box. Shipping it over the console
 characters a line, not 1,000 (those arrived with a garbled byte), and mind that `fold` leaves the
 last line without a newline, which `read` then skips.
 
+**On that family, do not run it on an appliance in use: it can take a linked port down.** The mix goes
+the other way too, and there three reads do not help: the network agent takes an answer meant for this
+tool for the state of a port, and keeps it until that port's link changes. Reads alone are enough, and
+it is rare: 300 of them in 26 seconds took one port down for two seconds, and two runs before that
+none ([2026-10-24](../../docs/measurements/switch-frame-limit-2026-10-24.md)). In a test that read and
+wrote the switch by hand on 2026-11-30 the agent reported Port8 down for 4 min 27 s while it was
+linked and frames kept arriving on it, and later F2's empty cage up for 3 min 10 s, during a pass that
+only read ([#1240](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1240)). On 2026-12-28 one read in
+sixteen by this tool came back wrong, 182 of 3,000, and none of 3,000 by the coprocessor's own register
+tool, which takes its turn on the bus
+([measured](../../docs/measurements/coprocessor-agent-2026-12-28.md#the-switchs-bus)). OPNsense goes by what
+the agent reports, and takes such a port for one without a cable. After such a run compare every
+port's `ifconfig` with its cable: `ifconfig <port> media autoselect` - or the medium the port is set
+to - put Port8 right that day, and a restart of the appliance puts all of them right. Nothing that
+os-xgs-npu or its plugins run by themselves uses this tool on the XGS 87 to 138; `switch.sh` and
+`switch_qos.py show`, which are run by hand, say this before they ask the switch.
+
 ## What it knows about the switch
 
 Every number came from the vendor's own sources in the GPL drop, not from a datasheet:

@@ -257,8 +257,11 @@ jobs:
       - name: The bring-up's handshake and its ports
         run: python3 tools/test-bringup.py
 
-      # What is done when the fast path stops answering its heartbeat: nothing by default, a restart
-      # after the minutes the setting names, never more than three a day. tools/test-fastpath.py.
+      # What is done when the fast path stops answering its heartbeat: the coprocessor taken up again in
+      # place and, if that fails, the appliance restarted, by default; a restart after the minutes the
+      # setting names; or nothing. Never more than three restarts a day. And a recovery that leaves no
+      # front port working restarted for, the heartbeat alive or not, within the same three (#1297).
+      # tools/test-fastpath.py.
       - name: The fast path's watcher
         run: python3 tools/test-fastpath.py
 
@@ -270,8 +273,9 @@ jobs:
       # recover.sh on both families with stand-ins for the driver, the coprocessor and OPNsense: a reload
       # of the interfaces that did not finish is a recovery not done, where it was counted done on the
       # heartbeat alone; and on the XGS 3300 a detach the driver refuses for a moment is asked again, six
-      # times, where its first refusal restarted the appliance (the review of 2026-11-06, O8 and O9).
-      # tools/test-recover.py.
+      # times, where its first refusal restarted the appliance (the review of 2026-11-06, O8 and O9). And
+      # on the XGS 136 its network agent's window waited for, the coprocessor reset once more without it,
+      # once, the driver unloaded first (#1297). tools/test-recover.py.
       - name: The recovery in place, to its end
         run: python3 tools/test-recover.py
 
@@ -279,7 +283,8 @@ jobs:
       # value that never reads the same three times stopping the command before any write, off writing
       # the kept value back and comparing it, the ingress rate limiter (PIRL) and the VLAN table (both
       # held) read and never written, and a front-port name it does not know refused before the
-      # coprocessor is asked. And show giving a limit whose eDec is not the vendor's 1 by UMSD's scale.
+      # coprocessor is asked. And show giving a limit whose eDec is not the vendor's 1 by UMSD's scale. And
+      # on the XGS 87 to 138 what asking the chip can do to the agent's port states said first (#1240).
       # tools/test-switch.py.
       - name: The switch tool's reads, writes and put-backs
         run: python3 tools/test-switch.py
@@ -295,7 +300,8 @@ jobs:
       # does not read back putting the run back, a run cut at each step finished from what was found, a
       # put-back that fails never setting again, a load the agent mixed flushed at once and a run during
       # which the vendor's entries changed not kept, clear putting all back as found, reapply after a
-      # coprocessor boot, writes on the XGS 3300 alone and on the XGS 136 no TCAM operation at all.
+      # coprocessor boot, writes on the XGS 3300 alone and on the XGS 136 no TCAM operation at all, its
+      # reads by hand said for what they can do to the agent's port states (#1240).
       # tools/test-switch-qos.py.
       - name: The switch's queues, set and put back
         run: python3 tools/test-switch-qos.py
@@ -426,6 +432,12 @@ jobs:
       - name: The ARMADA driver's attach and detach
         run: python3 tools/test-npuep-attach.py
 
+      # The ARMADA family's management link when the coprocessor's end is taken down and set up again: its
+      # stop answered at once, its open answered with the rings published again, and nothing written over a
+      # link that is up (#1022) - against a model of that end. tools/test-mgmt-opened-again.py.
+      - name: The ARMADA's management link set up again
+        run: python3 tools/test-mgmt-opened-again.py
+
       # A frame leaves an XGS 3300's port with the checksum it came with: the coprocessor is asked for one
       # only where the stack left it to the hardware (#1471). tools/test-checksum-asked.py.
       - name: A checksum asked for only where the stack left it
@@ -544,7 +556,8 @@ jobs:
       # it again, with the coprocessor's answers made up (#768). And npu-run.sh's console session in a
       # copy with stand-ins: the console's logger let back in on every way out of it, the session
       # ended once its command has answered (the review of 2026-11-06, D2), and a UART that is not the
-      # console's port not detached and attached again for an interrupt that does not come (#601).
+      # console's port not detached and attached again for an interrupt that does not come (#601). And the
+      # XGS 136's link found down alone given its address again, by what a look finds (#1022).
       - name: The coprocessor's watchdog feeder
         run: python3 tools/test-feeder.py
 
@@ -563,7 +576,8 @@ jobs:
       # the XGS 3300, or on an answer it cannot read (the review's A4). And mgmt-link.sh ping, an
       # address or name and a count checked before anything reaches the coprocessor (svc-1-10). And
       # mgmt-link.sh status naming a bridge the link is in, and mgmt-link.php's own PHP giving the link
-      # no key the configuration still names elsewhere (an XGS 87's bundle had it in a bridge).
+      # no key the configuration still names elsewhere (an XGS 87's bundle had it in a bridge). And the
+      # ARMADA's own end set up again after a tell nothing answered, never taken down (#1022).
       - name: The management link's address
         run: |
           command -v php > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends php-cli > /dev/null; }
@@ -839,6 +853,7 @@ jobs:
 
       # switch-jumbo.sh against a stand-in switch: an error line of the switch tool is no value - until
       # 2026-11-06 it stopped the script, unlogged, and left an earlier boot's "confirmed" as the state.
+      # And on the XGS 87 to 138 nothing asked of the switch before the network agent is there (#1240).
       # tools/test-switch-jumbo.py.
       - name: The switch ports' frame limit
         run: python3 tools/test-switch-jumbo.py

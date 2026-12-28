@@ -162,7 +162,7 @@ valid.
 
 ```
 PCINET_LINK_IS_DOWN      0x00
-PCINET_NETIF_OPEN        0x80    host, on interface up
+PCINET_NETIF_OPEN        0x80    either side, on interface up
 PCINET_NETIF_STOP        0x81    either side, on interface down
 PCINET_LINK_HOST_UP      0x82    host, once the addresses are published
 PCINET_LINK_ESTABLISHED  0x83    target, in reply
@@ -183,6 +183,30 @@ Teardown is the highest-risk code in this driver, and for a reason that is worth
 if the host goes away without completing the `NETIF_STOP` to `LINK_IS_DOWN` exchange, **the
 target keeps writing into the buffers it was handed, forever.** They must be withdrawn before
 they are freed, and a reset of the coprocessor is the only thing that makes that certain.
+
+## When the coprocessor's own end is taken down and set up again
+
+`ip link set mvmgmt0 down` on the coprocessor writes `PCINET_NETIF_STOP` and waits, some four seconds
+at most and with its network's lock held, for `PCINET_LINK_IS_DOWN`. Set up again, it writes
+`PCINET_NETIF_OPEN` once, over whatever stands in the word, and waits for the host to publish the rings.
+(Read from the coprocessor's side of this link on vendor version 21.)
+
+npuep answered neither until 2026-12-27. It took `PCINET_NETIF_OPEN` for its own state on the way up, so
+the coprocessor's end stayed without carrier until somebody took `mvmgmt0` down and up on the host, or
+restarted the appliance. On an XGS 136 on 2026-11-04 the down and up did not help either
+([1022](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1022)); on 2026-12-28, with v0.2.0-alpha.5, it
+did, 14 seconds and five minutes after the open. Now:
+
+- the driver's 10 ms tick answers the stop with `PCINET_LINK_IS_DOWN`, and the open by publishing the
+  rings again while `mvmgmt0` is up on the host;
+- `ifconfig mvmgmt0 up` publishes them again wherever `PCINET_NETIF_OPEN` still stands in the word;
+- they are never published over `PCINET_LINK_HOST_UP` or `PCINET_LINK_ESTABLISHED`: the coprocessor
+  starts its receive at `HOST_UP`, and starting it twice is a fault in its kernel;
+- `ifconfig mvmgmt0 down` on the host writes nothing, as before, so a link that is up stays up.
+
+`tools/test-mgmt-opened-again.py` runs the driver's functions against a model of the coprocessor's end.
+Tried on an XGS 136 on 2026-12-28:
+[the management link](../measurements/coprocessor-agent-2026-12-28.md#the-management-link).
 
 ## Still open
 

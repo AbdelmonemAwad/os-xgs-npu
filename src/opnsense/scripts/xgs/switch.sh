@@ -83,6 +83,12 @@
 # pointer or command, as the chip has it; "show" writes nothing else. The command engines are shared
 # with the network agent and unlocked (the register cookbook's risk 1); each sequence here is short.
 #
+# AND WHAT THE AGENT TAKES FROM US. The mix goes the other way too: on the XGS 136 the agent, which
+# follows the ports' links on that bus, has taken an answer of ours for a port's state - Port8 reported
+# down for 4 min 27 s while linked and receiving, F2's empty cage up for 3 min 10 s (#639, #706, #1240).
+# The three reads here do not help the agent. So on that family every run that asks the chip, "show"
+# among them, says so first, to whoever runs it and in the system log.
+#
 # PUT BACK. Each "on"/"set" keeps what it found, in the state file, BEFORE it writes - a command cut
 # short still leaves what to put back. "off" reads the register again first, writes the kept value
 # back, reads it a last time and compares; on a difference it says so, keeps the line and exits 1. A
@@ -169,8 +175,23 @@ trap 'rm -f "${TMP}".*' EXIT
 #   q port ptr                      a policy register 0x0e pointer: (ptr << 8) | data
 PRE="M=${NPU_MVSW};"' r(){ $M 0 2 read $1 $2;}; w(){ $M 0 2 write $1 $2 $3 >/dev/null;}; h(){ case $1 in 0x[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) return 0;; esac; return 1;}; b(){ _i=0; while [ $_i -lt 50 ]; do _v=$(r $1 $2); h "$_v" && [ $((_v & 0x8000)) -eq 0 ] && return 0; _i=$((_i+1)); done; return 1;}; t(){ _n=0; while [ $_n -lt 4 ]; do _a=$("$@"); _c=$("$@"); _d=$("$@"); h "$_a" && [ "$_a" = "$_c" ] && [ "$_c" = "$_d" ] && { echo $_a; return 0;}; _n=$((_n+1)); done; echo bad; return 1;}; p(){ b 0x1c 0x09 || { echo busy; return;}; w 0x1c 0x09 $(printf 0x%04x $((0x8000 | ($1 << 8) | ($2 << 5) | $3))); b 0x1c 0x09 || { echo busy; return;}; r 0x1c 0x0a;}; q(){ w $1 0x0e $(printf 0x%04x $(($2 << 8))); r $1 0x0e;};'
 
+# Before the chip is first asked on the XGS 87 to 138, what that can do to the ports there (AND WHAT THE
+# AGENT TAKES FROM US, above). Once a run, kept in a file: reapply asks in subshells.
+bus_note() {
+	[ -e "${TMP}.noted" ] && return 0
+	: > "${TMP}.noted"
+	case "$("${PY}" "${LIB}/xgs/models.py" 2>/dev/null)" in
+	*" armada "*) ;;
+	*) return 0 ;;
+	esac
+	_t="note: on this model the coprocessor's network agent follows the front ports' links on the bus this asks the switch on, and may now report a linked port down, or an empty one up, for minutes. A port that says 'no carrier' with its cable in: ifconfig <port> media autoselect (or the medium it is set to) has put it right, a restart does"
+	echo "${_t}" >&2
+	/usr/bin/logger -t xgs-switch -p daemon.notice "switch.sh asks the switch by hand; ${_t}" 2>/dev/null
+	return 0
+}
 # ask <seconds> <commands>: run on the coprocessor, its key=value lines kept in RES
 ask() {
+	bus_note
 	/bin/sh "${NPU}" "$1" "${PRE} $2" < /dev/null > "${TMP}.raw" 2> "${TMP}.err"
 	_rc=$?
 	tr -d '\r' < "${TMP}.raw" > "${RES}"

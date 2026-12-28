@@ -695,6 +695,8 @@ npumgmt_start(if_t ifp)
 	MGMT_UNLOCK(sc);
 }
 
+static void	npumgmt_publish(struct npumgmt_softc *sc);
+
 /*
  * The link state machine and the receive poll, in one 10 ms callout.
  *
@@ -707,8 +709,18 @@ npumgmt_start(if_t ifp)
  *   host  NETIF_OPEN       on interface up
  *   host  publish rx_q_phys and tx_q_phys, THEN LINK_HOST_UP
  *   trgt  LINK_ESTABLISHED in reply - at which point it is using our memory
- *   host  NETIF_STOP       on interface down
+ *   host  NETIF_STOP       at detach (npumgmt_withdraw)
  *   trgt  LINK_IS_DOWN     in reply - and only now may the memory be freed
+ *
+ * And when the coprocessor's own end is taken down and set up again (#1022):
+ *
+ *   trgt  NETIF_STOP       its end down; it waits seconds for the answer, its network locked
+ *   host  LINK_IS_DOWN     in reply
+ *   trgt  NETIF_OPEN       its end up again, written over whatever stands there
+ *   host  publish, THEN LINK_HOST_UP, while the interface is up
+ *
+ * This host's interface taken down writes nothing, and the link stays as it is: after a stop
+ * asked for from here, the coprocessor's Linux would hang when its own end is taken down.
  */
 static void
 npumgmt_tick(void *arg)
@@ -749,17 +761,31 @@ npumgmt_tick(void *arg)
 			if_link_state_change(ifp, LINK_STATE_DOWN);
 
 			/*
-			 * Only a far side that says the link is down takes the publication
-			 * back. NETIF_OPEN and HOST_UP are this host's OWN states on the way
-			 * to established - clearing on those undoes the publish that set them
-			 * one tick earlier, and the link then never comes up at all. That is
-			 * not hypothetical: it is what the first version of this check did,
-			 * and it cost a build-and-load cycle to see.
+			 * Only a word of the far side's takes the publication back: the link
+			 * down, its end stopped, or its end opened again over our HOST_UP.
+			 * HOST_UP is this host's OWN state on the way to established -
+			 * clearing on it undoes the publish that set it one tick earlier, and
+			 * the link then never comes up at all. That is not hypothetical: it is
+			 * what the first version of this check did, and it cost a
+			 * build-and-load cycle to see. npumgmt_publish writes NETIF_OPEN too,
+			 * but HOST_UP over it under this same lock: one read here is not ours.
 			 */
-			if (link == PCINET_LINK_IS_DOWN || link == PCINET_NETIF_STOP) {
+			if (link == PCINET_LINK_IS_DOWN || link == PCINET_NETIF_STOP ||
+			    link == PCINET_NETIF_OPEN) {
 				sc->published = 0;
 				if_setdrvflagbits(ifp, 0, IFF_DRV_RUNNING);
 			}
+
+			/*
+			 * And it is answered. An end that opened waits for HOST_UP and asks
+			 * once: unanswered, it stays without carrier, and nothing here asks
+			 * again (#1022). Asked with this interface down, it is answered
+			 * when the interface comes up (npumgmt_init_locked).
+			 */
+			if (link == PCINET_NETIF_STOP)
+				cfg_wr4(sc, CFG_LINK_STATUS, PCINET_LINK_IS_DOWN);
+			else if (link == PCINET_NETIF_OPEN && (if_getflags(ifp) & IFF_UP) != 0)
+				npumgmt_publish(sc);
 		}
 	}
 
@@ -955,8 +981,12 @@ npumgmt_init_locked(struct npumgmt_softc *sc)
 	 * survives a host reboot. A stale one made the driver believe it had already published
 	 * rings it had never published, so the coprocessor kept writing to a previous host's
 	 * addresses and nothing here ever noticed.
+	 *
+	 * NETIF_OPEN standing in the word is the far side still waiting, whatever was published
+	 * before. Never published over HOST_UP or LINK_ESTABLISHED: the far side starts its
+	 * receive at HOST_UP, and starting it twice is a fault in its kernel.
 	 */
-	if (sc->published)
+	if (sc->published && cfg_rd4(sc, CFG_LINK_STATUS) != PCINET_NETIF_OPEN)
 		return;
 
 	npumgmt_publish(sc);

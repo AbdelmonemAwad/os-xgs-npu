@@ -33,6 +33,10 @@ And, since #1366, vendor version 21's way of saying it: its build, then its requ
 22's and 23's print WAITING. Until 2026-12-19 only WAITING counted, and on vendor version 21 the
 recovery never saw a new boot.
 
+And, since #1297, the XGS 136's network agent, which gives its front ports their links: waited for after
+the driver's load, and without it the coprocessor reset once more, once. Until 2026-12-27 it was not asked
+for, and a coprocessor that came back without it was a recovery done, every port down.
+
     python3 tools/test-recover.py
 
 Regression tests for: #966, #1231, #1370
@@ -114,6 +118,7 @@ class Appliance(unittest.TestCase):
             self.stub('python3')		# the reset bridge's pulse, mcp2210.py
             self.script(os.path.join(self.bin, 'ifconfig'), '[ "$1" = npup1 ]')
             self.stub(os.path.join('..', '07-npuep'))
+            self.node('dev.npuep.0.nwa.ready', '1')		# the coprocessor's network agent, there (#1297)
         for name in ('kldload', 'configctl', 'daemon'):
             self.stub(name)
         # what a reload ended at its limit is looked at with (#984): no process and no open file, unless a
@@ -185,6 +190,11 @@ class Appliance(unittest.TestCase):
         path = self.script(os.path.join(d, 'recover.sh'), text.split('\n', 1)[1])
         return subprocess.run(['/bin/sh', path], capture_output=True, text=True, errors='replace',
                               timeout=120, env=self.env)
+
+    def order(self, *names):
+        """The calls of these commands, in the order they came, by name."""
+        with open(os.path.join(self.dir, 'calls'), encoding='utf-8') as f:
+            return [name for name in (line.split(' ', 1)[0] for line in f) if name in names]
 
 
 class Reload(object):
@@ -459,6 +469,16 @@ class Octeon(Reload, Appliance):
                       'in place', done.stdout)
         self.assertEqual(self.calls('rc.reload_all'), [])
 
+    # #1297: bringup.sh waits for this family's network agent itself and binds the front ports after it. One
+    # that does not finish leaves none of them, and the line says so in the words fastpath.py looks for.
+    def test_a_bring_up_that_does_not_finish_says_no_front_port_works(self):
+        self.stub(os.path.join('..', 'scripts', 'octep', 'bringup.sh'), 'exit 1')
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertTrue(done.stdout.splitlines()[-1].endswith(
+            " the driver's bring-up did not finish; no front port works"), done.stdout)
+        self.assertEqual(self.calls('rc.reload_all') + self.calls('daemon'), [])
+
     def test_a_module_that_unloads_needs_no_detach(self):
         self.stub('kldunload')
         done = self.recover()
@@ -608,6 +628,212 @@ class Armada(Reload, Appliance):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(self.calls('kldunload'), ['kldunload npuep.ko'])
         self.assertEqual(self.loaded(), ['kldload /boot/modules/npuep.ko'])
+
+
+class NetworkAgent(Appliance):
+    """#1297: the XGS 136's coprocessor back with its fast path and without its network agent, which gives
+    every front port its link. The driver here has its sysctls from kldload to kldunload, and each load's
+    as rounds says: whether the agent's window is found and after how many seconds, when the ports are up
+    after it (nwa.ready 0, then 1), and what the heartbeat is meanwhile. The clock is the stand-ins': a
+    second for each second slept, and those a load takes."""
+
+    FAMILY = 'armada'
+    LAST = 'no front port works'
+
+    def setUp(self):
+        super().setUp()
+        d = self.dir
+        os.makedirs(os.path.join(d, 'rounds'))
+        self.write('clock', '1000')
+        self.write('loads', '0')
+        self.write('loaded', 'npuep.ko')		# the file the driver was loaded from; empty: not loaded
+        # the nodes a load brings, and what comes some seconds after it: <the clock's second> <node> <value>
+        self.write('due', None)
+        self.script(os.path.join(self.bin, 'date'),
+                    'case "$*" in +%%s) cat "%s/clock" ;; *) exec /bin/date "$@" ;; esac' % d)
+        later = ('while read -r at node value; do [ "$at" -gt "$(cat "%s/clock")" ] || echo "$value" > "%s/sysctl/$node"; '
+                 'done < "%s/due"' % (d, d, d))
+        self.stub('sleep', 'echo $(($(cat "%s/clock") + $1)) > "%s/clock"\n%s' % (d, d, later))
+        self.stub('kldload', '''n=$(($(cat "%(d)s/loads") + 1)); echo $n > "%(d)s/loads"
+. "%(d)s/rounds/$n"
+now=$(($(cat "%(d)s/clock") + takes)); echo $now > "%(d)s/clock"
+echo "${1##*/}" > "%(d)s/loaded"
+echo 0 > "%(d)s/sysctl/dev.npuep.0.gone"
+echo 40000 > "%(d)s/sysctl/dev.npuep.0.giu.ready_ms"
+echo "$heartbeat" > "%(d)s/sysctl/dev.npuep.0.heartbeat.state"
+: > "%(d)s/due"
+[ -z "$agent" ] || echo "$((now + agent)) dev.npuep.0.nwa.ready 0" >> "%(d)s/due"
+[ -z "$agent" ] || [ -z "$up" ] || echo "$((now + agent + up)) dev.npuep.0.nwa.ready 1" >> "%(d)s/due"
+[ -z "$alive" ] || echo "$((now + alive)) dev.npuep.0.heartbeat.state alive" >> "%(d)s/due"''' % {'d': d})
+        self.stub('kldunload', '''. "%(d)s/rounds/$(cat "%(d)s/loads")"
+[ -z "$stays" ] || { echo "kldunload: can't unload file: Device busy" >&2; exit 1; }
+[ "$1" = "$(cat "%(d)s/loaded")" ] || { echo "kldunload: can't find file $1" >&2; exit 1; }
+: > "%(d)s/loaded"; rm -f "%(d)s"/sysctl/dev.npuep.0.*''' % {'d': d})
+        self.stub('kldstat', '''on=$(cat "%s/loaded")
+case "$*" in
+*"-m pci/npuep"*) [ -n "$on" ] ;;
+*"-n "*) for f; do :; done; [ "$f" = "$on" ] ;;
+esac''' % d)
+        # the reset bridge: what was loaded as the pulse was asked for
+        self.stub('python3', 'case "$*" in *pulse*) echo "with [$(cat "%s/loaded")] gone $(sysctl -n '
+                             'dev.npuep.0.gone)" >> "%s/resets" ;; esac' % (d, d))
+        self.write('resets', None)
+        # the boot hook's settings: whether the agent was there when they were applied
+        self.stub(os.path.join('..', '07-npuep'), 'echo "$1 agent $(sysctl -n dev.npuep.0.nwa.ready)" >> "%s/hook"' % d)
+        self.write('hook', None)
+        self.round(0)
+        for name in ('dev.npuep.0.nwa.ready', 'dev.npuep.0.heartbeat.state'):
+            os.remove(os.path.join(d, 'sysctl', name))		# the driver the recovery began with: gone, and dead
+        self.node('dev.npuep.0.heartbeat.state', 'dead')
+
+    def round(self, n, agent='', heartbeat='alive', alive='', takes=40, up=5, stays=''):
+        """What the driver's nth load finds: the agent's window after so many seconds ('' - never) and the
+        ports up so many after it, the heartbeat and after how many seconds it is alive, how long the load
+        takes; and whether that driver refuses its unload (stays)."""
+        self.write(os.path.join('rounds', str(n)), '\n'.join('%s="%s"' % pair for pair in (
+            ('agent', agent), ('heartbeat', heartbeat), ('alive', alive), ('takes', takes), ('up', up),
+            ('stays', stays))))
+
+    def again(self):
+        """Everything as setUp left it, for another recovery in the same test."""
+        for name in ('calls', 'resets', 'hook', 'due'):
+            self.write(name, None)
+        self.write('loads', '0')
+        self.write('clock', '1000')
+        self.write('loaded', 'npuep.ko')
+        for name in os.listdir(os.path.join(self.dir, 'sysctl')):
+            if name.startswith('dev.npuep.0.nwa.'):
+                os.remove(os.path.join(self.dir, 'sysctl', name))
+        self.node('dev.npuep.0.gone', '1')
+        self.node('dev.npuep.0.heartbeat.state', 'dead')
+
+    def lines(self, name):
+        with open(os.path.join(self.dir, name), encoding='utf-8') as f:
+            return f.read().splitlines()
+
+    def test_an_agent_that_comes_is_waited_for_and_nothing_else_is_done(self):
+        self.round(1, agent=4)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.lines('resets'), ['with [npuep.ko] gone 1'])
+        self.assertEqual(self.order('python3', 'kldunload', 'kldload', '07-npuep', 'rc.reload_all'),
+                         ['python3', 'kldunload', 'kldload', '07-npuep', 'rc.reload_all'])
+        # there before the settings, which ask it for the ports' addresses, and nothing said of it
+        self.assertEqual(self.lines('hook'), ['settings agent 0'])
+        self.assertNotIn('network agent', done.stdout)
+        self.assertIn('the ports are back after 40 s', done.stdout)
+        self.assertIn('taken up in place in 44 s', done.stdout)
+
+    def test_an_agent_slow_with_its_ports_is_there(self):
+        """Its window is what is waited for: one that is still bringing the ports up is not reset under."""
+        for up in (200, ''):
+            with self.subTest(up=up):
+                self.again()
+                self.round(1, agent=4, up=up)
+                done = self.recover()
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual(len(self.lines('resets')), 1)
+                self.assertIn('taken up in place in 44 s', done.stdout)
+
+    def test_without_it_the_coprocessor_is_reset_once_more(self):
+        self.round(1)
+        self.round(2, agent=4)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        # the second time the driver is out of the kernel before the reset: it reads its coprocessor by then,
+        # and a reset under it would stop the host (#964)
+        self.assertEqual(self.lines('resets'), ['with [npuep.ko] gone 1', 'with [] gone '])
+        self.assertEqual(self.order('python3', 'kldunload', 'kldload', '07-npuep', 'rc.reload_all'),
+                         ['python3', 'kldunload', 'kldload', 'kldunload', 'python3', 'kldload', '07-npuep',
+                          'rc.reload_all'])
+        self.assertEqual(self.lines('hook'), ['settings agent 0'])
+        said = [line.split(' ', 1)[1] for line in done.stdout.splitlines()]
+        self.assertIn('the fast path answers, but the network agent has not come in 60 s and no front port has a '
+                      'link without it: the driver unloaded and the coprocessor reset once more', said)
+        self.assertIn('the network agent is there after the second reset (144 s)', said)
+        self.assertIn('the fast path answers again: taken up in place in 144 s', said)
+
+    def test_it_is_reset_once_more_and_no_more(self):
+        self.round(1)
+        self.round(2)
+        self.round(3, agent=4)
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(len(self.lines('resets')), 2)
+        self.assertEqual(len(self.calls('kldload')), 2)
+        self.assertTrue(done.stdout.splitlines()[-1].endswith(
+            ' the network agent did not come after the second reset either; ' + self.LAST), done.stdout)
+        self.assertNotIn('taken up in place in', done.stdout)
+        # over there: OPNsense's reload and what follows a recovery are not begun for an appliance to restart
+        self.assertEqual(self.lines('hook') + self.calls('rc.reload_all') + self.calls('daemon'), [])
+
+    def test_a_fast_path_that_does_not_answer_is_not_unloaded_under(self):
+        """Its Linux may have stopped, and its watchdog reset it part-way through the driver's unload."""
+        self.round(1, heartbeat='waiting', alive=70, agent=75)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(len(self.lines('resets')), 1)
+        self.assertEqual(len(self.calls('kldunload')), 1)
+        self.assertIn('the network agent has not come in 60 s, and the fast path does not answer yet either; going on',
+                      done.stdout)
+        self.assertIn('taken up in place in', done.stdout)
+
+    def test_a_fast_path_that_answers_later_and_no_agent_is_not_done(self):
+        self.round(1, heartbeat='waiting', alive=70)
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(len(self.lines('resets')), 1)
+        self.assertTrue(done.stdout.splitlines()[-1].endswith(
+            ' the fast path answers again, but the network agent has not come; ' + self.LAST), done.stdout)
+        self.assertNotIn('taken up in place in', done.stdout)
+        self.assertEqual(self.calls('daemon'), [])
+
+    def test_neither_is_what_it_was(self):
+        """The heartbeat dead: fastpath.py restarts the appliance for that, as before."""
+        self.round(1, heartbeat='dead')
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(len(self.lines('resets')), 1)
+        self.assertTrue(done.stdout.splitlines()[-1].endswith(
+            ' the fast path did not answer within 120 s of the driver coming up'), done.stdout)
+
+    def test_no_second_reset_late_in_a_recovery(self):
+        """A coprocessor whose first round took five minutes: a second would run into fastpath.py's cap."""
+        self.round(1, takes=301)
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(len(self.lines('resets')), 1)
+        self.assertEqual(len(self.calls('kldunload')), 1)
+        self.assertTrue(done.stdout.splitlines()[-1].endswith(
+            ' after 361 s it is too late in this recovery for a second reset; ' + self.LAST), done.stdout)
+        # and the last second in time
+        self.again()
+        self.round(1, takes=300)
+        self.round(2, agent=4)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(len(self.lines('resets')), 2)
+
+    def test_a_driver_that_stays_loaded_is_not_reset_under(self):
+        """It has taken an IPsec association since the first round (#1230): its unload is refused."""
+        self.round(1, stays='1')
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(len(self.lines('resets')), 1)
+        self.assertEqual(len(self.calls('kldload')), 1)
+        self.assertTrue(done.stdout.splitlines()[-1].endswith(
+            " the driver did not unload (the kernel's log says why); " + self.LAST), done.stdout)
+
+    def test_the_second_round_takes_the_file_the_first_one_loaded(self):
+        self.write(os.path.join('modules', 'npuep.ko.kernel'), KERNEL_NEXT)
+        self.write(os.path.join('modules', 'npuep.ko.prev'), 'a module')
+        self.write(os.path.join('modules', 'npuep.ko.prev.kernel'), KERNEL_NOW)
+        self.round(1)
+        self.round(2, agent=4)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.calls('kldunload'), ['kldunload npuep.ko', 'kldunload npuep.ko.prev'])
+        self.assertEqual([os.path.basename(c) for c in self.calls('kldload')], ['npuep.ko.prev'] * 2)
 
 
 IDS_PORTS = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'ids-ports.sh')

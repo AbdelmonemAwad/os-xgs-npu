@@ -99,6 +99,7 @@ if [ "$1" = -n ]; then
 		printf '  low ring:  posted 0 done 0 (this driver has posted 0)\n' ;;
 	dev.npuep.0.rpc_channel.command) cat "$D/answer" 2>/dev/null || echo 'nothing sent yet' ;;
 	dev.npuep.0.nwa.macs_from_agent) echo 14 ;;
+	dev.npuep.0.nwa.ready) echo 1 ;;
 	dev.npuep.0.gone) echo 1 ;;
 	dev.npuep.0.heartbeat.state) echo alive ;;
 	dev.npuep.0.ipsec.interposed|dev.npuep.0.ipsec.accepted_encrypt|dev.npuep.0.iftable|\

@@ -31,7 +31,8 @@ WHAT IS DONE is xgs.general.fastpath_restart.
      (recover.sh: the family's own way, measured on both before it was written) - and if that
      fails, the appliance restarted. Until then the OCTEON TX host froze as its coprocessor reset
      and its hardware watchdog restarted it four minutes later; the ARMADA one stayed up with no
-     port working. The stop's report is found before the recovery and sent behind it.
+     port working. The stop's report is found before the recovery and sent behind it. A recovery
+     that brought the fast path back and no front port with it has failed too (NO_PORTS, #1297).
   0: it is said and nothing more - the driver's lines in the system log, and a problem report
      (reporter.py, kind fast-path-stopped).
   2, 5 or 10: once the fast path has been taken as stopped and gone that many minutes without an
@@ -83,6 +84,11 @@ REPORTER = '/usr/local/opnsense/scripts/xgs/reporter.py'
 REBOOT = '/usr/local/etc/rc.reboot'
 RECOVER = os.environ.get('XGS_FASTPATH_RECOVER', '/usr/local/opnsense/scripts/xgs/recover.sh')
 RECOVER_LOCK = '/var/run/xgs-recover.lock'	# recover.sh's own, held while it runs
+# The last words of a line of recover.sh's that says the front ports are down though the fast path may
+# answer: the coprocessor's network agent, which gives them their links, did not come (#1297). The
+# heartbeat, all that decide() has, says then that nothing is wrong, and until 2026-12-27 such an
+# appliance was neither restarted nor said to have been left without its ports.
+NO_PORTS = 'no front port works'
 # This script's own, held for a whole check: the recovery and the restart that may follow it are
 # one decision. Until it was (2026-10-26, the first trial on the XGS 136), a check that found the
 # recovery over - failed, its lock let go - started a second one while the first was restarting.
@@ -198,12 +204,12 @@ def save_state(kept):
     os.replace(tmp, STATE)
 
 
-def restart_or_refuse(silent, restarts, now, why):
+def restart_or_refuse(silent, restarts, now, why, state=None):
     recent = [t for t in restarts if now - t < DAY]
     if len(recent) >= RESTARTS_PER_DAY:
-        return 'refuse', ('the fast path has not answered for %d s, and the appliance was already '
-                          'restarted for it %d times in 24 hours - left up for somebody to look at'
-                          % (silent // 1000, len(recent)))
+        return 'refuse', ('%s, and the appliance was already restarted for it %d times in 24 hours - left '
+                          'up for somebody to look at'
+                          % (state or 'the fast path has not answered for %d s' % (silent // 1000), len(recent)))
     return 'restart', why
 
 
@@ -478,6 +484,14 @@ def check():
     save_state(kept)
     action, reason = decide(hb or {'state': 'dead', 'gone': True}, minutes, kept.get('restarts', []),
                             int(time.time()), kept.get('recoveries', []), True)
+    said = [line for line in lines if line.endswith(NO_PORTS)]
+    if action == 'none' and said:
+        # recover.sh's reason with it: the appliance is restarted behind this line, and on an XGS 136 the
+        # one with the reason did not reach the log before that (2026-12-28).
+        why = said[-1][:-len(NO_PORTS)].partition(' ')[2].rstrip('; ')
+        state = 'taking the coprocessor up again in place left no front port working' + (': ' + why if why else '')
+        action, reason = restart_or_refuse(0, kept.get('restarts', []), int(time.time()),
+                                           state + ' - restarting the appliance', state)
     if action == 'restart':
         restart(kept, int(time.time()), reason, boot)
     elif action == 'refuse' and kept.get('refused_boot') != boot:
