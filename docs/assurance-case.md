@@ -367,9 +367,10 @@ consent, a daily count of the appliance.
 - **What is sent is shown first.** View shows the text exactly as it will be sent.
 - **It is cleaned twice.** On the appliance, before a report is even stored: IPv4 and IPv6 addresses
   (but loopback, unspecified and link-local ones that are not made from a MAC address), MAC addresses,
-  e-mail addresses, serial numbers and UUIDs, the host and domain names, keys, key fingerprints and long
-  runs of hex digits. The appliance is named by a hash of its board's serial and
-  UUID that cannot be turned back into either. The relay takes the addresses out once more before
+  e-mail addresses, serial numbers and UUIDs, the host and domain names, keys (a business edition's
+  subscription among them), key fingerprints and long runs of hex digits. The appliance is named by a
+  hash of its board's serial and UUID that cannot be turned back into either. The relay takes the
+  addresses, and such a key in an address or behind the word "subscription", out once more before
   anything is written to GitHub (`scrub()` in [relay/worker.js](../relay/worker.js),
   [relay/README.md](../relay/README.md)).
 - **The relay alone holds a key**, a GitHub App's that can only read and write issues, so no key is on

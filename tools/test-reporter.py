@@ -474,6 +474,65 @@ class ReporterTest(unittest.TestCase):
         garbled = scrub('ssh-ed25519 AAAC3NzaC1lZDI1NTE5AAAAI%s xgs-npu\n' % ('Q' * 43))
         self.assertEqual(garbled, 'ssh-ed25519 <key withheld> xgs-npu\n')
 
+    # the key of a business edition's subscription, made up here
+    SUBSCRIPTION = '1a2b3c4d-abcd-4321-wxyz-1234567890ab'
+
+    def subscribed(self, value):
+        """This appliance's configuration with `value` as OPNsense's page saved it, and its cleaner."""
+        self.write('/conf/config.xml', (CONFIG % 'automatic').replace(
+            '<system>', '<system><firmware><mirror>https://opnsense-update.deciso.com</mirror>'
+                        '<type>business</type><subscription>%s</subscription></firmware>' % value, 1))
+        return self.reporter.Scrubber()
+
+    def test_scrubber_takes_out_the_key_of_a_subscription(self):
+        # pkg and fetch quote the mirror's whole address when they fail, and the key is a folder of it
+        key = self.SUBSCRIPTION
+        scrub = self.subscribed(key)
+        text = scrub('pkg: https://opnsense-update.deciso.com/%s/FreeBSD:15:amd64/26.10/latest/meta.txz: Forbidden\n'
+                     'fetch: https://opnsense-update.deciso.com/%s: Not Found\n'
+                     'subscription %s, %s.' % (key, key.upper(), key, key.upper()))
+        self.assertNotIn(key, text.lower())
+        self.assertIn('https://opnsense-update.deciso.com/<key withheld>/FreeBSD:15:amd64/26.10/latest/meta.txz', text)
+        self.assertIn('fetch: https://opnsense-update.deciso.com/<key withheld>: Not Found', text)
+        self.assertIn('subscription <key withheld>, <key withheld>.', text)
+        # the appliance's own goes without any such sign, too
+        self.assertEqual(scrub('%s, %s' % (key, key.upper())), '<withheld>, <withheld>')
+
+    def test_a_subscription_s_key_in_an_address_goes_though_the_configuration_cannot_be_read(self):
+        # a configuration being saved is empty for a moment, and the key may be another appliance's
+        self.write('/conf/config.xml', '')
+        text = self.reporter.Scrubber()('https://mirror.example.net/pkg/%s/FreeBSD:15:amd64/ Forbidden'
+                                        % self.SUBSCRIPTION)
+        self.assertEqual(text, 'https://mirror.example.net/pkg/<key withheld>/FreeBSD:15:amd64/ Forbidden')
+
+    def test_a_key_the_configuration_does_not_hold_goes_at_an_address_s_end_and_behind_its_word(self):
+        # taken out of the configuration or replaced there, while a log still has the one before it
+        key, held = self.SUBSCRIPTION, 'https://opnsense-update.deciso.com/<key withheld>'
+        for scrub in (self.subscribed(''), self.subscribed('9z8y7x6w-abcd-4321-wxyz-1234567890ab')):
+            for tail in (': Not Found', ' not found', '', '", then', "', then", ', then', '?x=1', '\nthe next line'):
+                self.assertEqual(scrub('fetch: https://opnsense-update.deciso.com/%s%s' % (key, tail)),
+                                 'fetch: %s%s' % (held, tail))
+            self.assertEqual(scrub('HTTP://10.0.0.40:8080/%s' % key.upper()), 'HTTP://<ipv4>:8080/<key withheld>')
+            for before in ('subscription ', 'Subscription: ', '<subscription>', '"subscription": "', 'SUBSCRIPTION=',
+                           'the subscription is not valid any more: '):
+                self.assertEqual(scrub(before + key), before + '<key withheld>')
+                self.assertEqual(scrub(before + key.upper()), before + '<key withheld>')
+            self.assertEqual(scrub('subscription %s replaced by %s\n[%s] done' % (key, key.upper(), key)),
+                             'subscription <key withheld> replaced by <key withheld>\n[%s] done' % key)
+
+    def test_scrubber_keeps_what_only_has_the_form_of_a_subscription_s_key(self):
+        # configd's request ids, a picture attached to a report, a partition by its id; and the words that
+        # OPNsense takes in place of a key: "local", and its page's placeholder
+        request = '53dc0d0a-b726-4241-915a-0e80ff17dd99'
+        said = ('[%s] Script action failed; https://github.com/user-attachments/assets/%s /dev/gptid/%s; '
+                'the local mirror, FILL-IN-YOUR-LICENSE-HERE' % (request, request, request))
+        # a request's id stands before what the request says
+        asked = ('configd.py 512 - [meta sequenceId="7"] [%s] request the state of the subscription\n%s'
+                 % (request, said))
+        for value in (self.SUBSCRIPTION, 'local', 'FILL-IN-YOUR-LICENSE-HERE', ''):
+            self.assertEqual(self.subscribed(value)(said), said, value)
+            self.assertEqual(self.subscribed(value)(asked), asked, value)
+
     def test_scrubber_takes_the_machine_s_names_whole(self):
         # The host here is gatekeeper.example.org. Its name inside another word stays (a host named
         # "home" ate "homepage" until 2026-11-06); the name itself, with a label before it or a
