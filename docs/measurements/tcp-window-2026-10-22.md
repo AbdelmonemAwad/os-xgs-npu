@@ -129,9 +129,14 @@ The fast path gives a connection back to the host by its own rule - ten segments
 same acknowledgement, end and window (`USFP_MAX_RETRANS` in the vendor's `conn_table.h`), which a
 loss recovery's duplicate acknowledgements are - and the driver revives it in place with the command
 it made it with (`FLOW_CREATE_FP`). That copy is the state the fast path works from, so **a revived
-connection goes back unchecked** (`tcp_revive` 0, the default), as every revival did before, and its
-take-back leaves pf sloppy. Under four streams at 10 Gbit/s that is about 150 revivals in 20
-seconds; a connection the fast path never gives back stays checked to its end.
+connection goes back unchecked** (`tcp_revive` 0, the default until 2026-12-28), as every revival did
+before, and its take-back leaves pf sloppy. Under four streams at 10 Gbit/s that is about 150 revivals in
+20 seconds; a connection the fast path never gives back stays checked to its end.
+
+Since 2026-12-28 it goes back with its numbers, the check still off (`tcp_revive` 3, the default): the fast
+path drops nothing by them and moves them on, and pf judges the connection's FIN and RST by them and takes
+them at a take-back
+([how](closing-check-2026-10-24.md#a-connection-given-back-and-revived)).
 
 Two ways of sending a revival back checked were built and measured on the XGS 3300, and both dropped
 ordinary segments, so both are instruments and neither is the default:
@@ -150,7 +155,7 @@ Every run of four streams down on the XGS 3300, 20 seconds each, by how a reviva
 
 | a revival sent back | runs | ordinary segments dropped by the check, each run |
 |---|---|---|
-| unchecked (`tcp_revive` 0, the default) | 7 | 0 in every one |
+| unchecked (`tcp_revive` 0, the default then) | 7 | 0 in every one |
 | with the fast path's own window (`tcp_revive` 1) | 4 | 0, 0, 14, 151 |
 | from the host's latest segments, no room | 1 | 233 |
 | the same, room of twice the window or 4 MiB | 3 | 5, 310, 43 |
@@ -167,7 +172,8 @@ host. That is where this stops, open in [679](https://github.com/AbdelmonemAwad/
 ## What it does not mean
 
 - **A connection after its first give-back is not checked**, as above - and on a busy link that is
-  most of a long connection's life; a take-back of it leaves pf sloppy.
+  most of a long connection's life; ~~a take-back of it leaves pf sloppy~~ a take-back of it left pf
+  sloppy until 2026-12-28, and gives pf its numbers since.
 - **A FIN or RST is not checked in hardware**: the fast path hands it to the host
   (`TO_KN_TCP_FIN_SYN_RST`) and gives the connection back, and pf, sloppy for it, takes it - ~~so a
   blind reset is judged by nobody, as before~~. **Since 2026-10-24 pf judges it:** each driver holds

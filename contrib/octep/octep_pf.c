@@ -849,6 +849,61 @@ octep_pf_settled(const struct octep_pf_tuple *t)
 }
 
 /*
+ * Is the connection of this state over: has pf seen both its ends close, or a reset? What comes on its
+ * four numbers after that is the last of it, or the SYN of a new connection on a port used again, which
+ * the driver has before pf does: the XGS 136 driver's npuep_pf_over, which says what follows. No
+ * direction is attached to one (octep_conn_outlived). One end's close alone is not the end.
+ */
+int
+octep_pf_over(const struct octep_pf_state *st)
+{
+
+	/* the states of a UDP connection's peers never read so high */
+	return (st->src_state >= TCPS_CLOSING && st->dst_state >= TCPS_CLOSING);
+}
+
+/*
+ * Is a state pf holds on this tuple younger than age_ms - made after the flow table's entry for it?
+ *
+ * The flow table finds a connection by its four numbers alone (octep_conn_find), and a client that
+ * reuses a port while the table still holds the last connection on it gives those numbers to a new
+ * one. A connection is made only from a state pf already has, settled, so the entry's own states are
+ * always older than it, and a younger one is another connection's: the XGS 136 driver's
+ * npuep_pf_state_newer, which says what the fast path's numbers did to such a connection's FIN.
+ *
+ * pf stamps a state's creation in milliseconds of uptime (pf_get_uptime); the entry's stamp is in
+ * ticks. OCTEP_PF_NEWER_SLACK_MS covers both roundings, two ticks and a millisecond, and is on the
+ * entry's side: in doubt, the state is taken for its own. A state pf is removing is not asked
+ * (octep_pf_get).
+ */
+#define	OCTEP_PF_NEWER_SLACK_MS	(2 * 1000 / hz + 1)
+
+int
+octep_pf_state_newer(const struct octep_pf_tuple *t, uint64_t age_ms)
+{
+	struct pf_state_key_cmp key;
+	struct pf_kstate *s;
+	const u_int dirs[2] = { PF_IN, PF_OUT };
+	uint64_t now;
+	int d, order, newer = 0;
+
+	if (!octep_pf_present() || age_ms <= (uint64_t)OCTEP_PF_NEWER_SLACK_MS)
+		return (0);
+	now = pf_get_uptime();
+	for (d = 0; d < 2 && !newer; d++) {
+		for (order = 0; order < octep_pf_combs(t) && !newer; order++) {
+			octep_pf_key(&key, t, order);
+			s = octep_pf_get(&key, dirs[d], NULL);
+			if (s == NULL)
+				continue;
+			newer = now - s->creation + OCTEP_PF_NEWER_SLACK_MS < age_ms;
+			PF_STATE_UNLOCK(s);
+		}
+	}
+	return (newer);
+}
+
+/*
  * Restamp every state pf keeps for this tuple, as a packet of the connection would have.
  *
  * pf_state_expires() is the stamp plus the timeout of the state's class, and the purge thread
@@ -1169,6 +1224,7 @@ octep_pf_end(const struct pf_state_key *k, int i, const struct octep_pf_tuple *t
 #define	OCTEP_PF_HANDBACK_ROOM	(4u << 20)
 #define	OCTEP_PF_HANDBACK_ROOM_MAX (1u << 28)
 #define	OCTEP_PF_HANDBACK_SPAN	(1u << 30)
+#define	OCTEP_PF_FIN_DATA		(1u << 16)	/* more than one frame carries */
 /*
  * The room a pfsync peer's copy is given past the right edge the fast path last saw, when the numbers
  * are written for it (octep_pf_numbers): what a sender may move between two keep-alive passes, five
@@ -1190,6 +1246,10 @@ octep_pf_end(const struct pf_state_key *k, int i, const struct octep_pf_tuple *t
  * sequence numbers are the fast path's alone, never compared with pf's: pf's stopped when the
  * connection went to hardware, and after four gigabytes the comparison of two sequence numbers
  * says nothing about which is the later - the first version kept pf's seqhi when it looked ahead.
+ * But for a side whose FIN pf has taken, whose own number stays if it is less than OCTEP_PF_FIN_DATA
+ * ahead: the fast path counts nothing of a closing frame, a FIN often carries the side's last data,
+ * and the next closing frame is judged by numbers given again (octep_dp_closing_task) - a reset sent
+ * after such a FIN has the number after its data, and pf takes a reset at no other.
  *
  * Not exactly from there, and the difference is the frames between. The fast path stops forwarding
  * the connection a moment before it answers the reclaim, and the frames of that moment reach pf
@@ -1199,6 +1259,12 @@ octep_pf_end(const struct pf_state_key *k, int i, const struct octep_pf_tuple *t
  * So seqhi is given room: twice the other side's largest window or OCTEP_PF_HANDBACK_ROOM, which
  * is a gap of a few milliseconds at line rate. Once one of the sender's segments has passed, seqlo
  * has caught up and the acknowledgements pass too; the room is used up as the window moves on.
+ *
+ * And given once. The next make takes pf's seqhi to the fast path, the room with it, and the fast
+ * path's td_maxend comes back with what of it was not used up: what lies further past td_end than the
+ * other side's largest window, which no sender was ever offered. Left in, every take-back added
+ * another room, and a frame of a stranger's is enough to have a connection taken back: pf's window
+ * grew by four megabytes for each, until one was inside it.
  *
  * Nothing is written when the answer does not look like a window: a direction whose td_end and
  * td_maxend are both zero, or a gigabyte or more apart, or whose td_maxwin is a gigabyte or more -
@@ -1272,8 +1338,11 @@ octep_pf_write_numbers(const struct octep_pf_tuple *tup, const uint8_t *seq, con
 						room = OCTEP_PF_HANDBACK_ROOM;
 					if (for_peer)
 						room = OCTEP_PF_PEER_ROOM;
-					p[k]->seqlo = end[k];
-					p[k]->seqhi = maxend[k] + room;
+					if (p[k]->state < TCPS_CLOSING ||
+					    p[k]->seqlo - end[k] >= OCTEP_PF_FIN_DATA)
+						p[k]->seqlo = end[k];
+					p[k]->seqhi = end[k] + room +
+					    imin(maxend[k] - end[k], maxwin[k ^ 1]);
 					w = (scale[k] < 15) ?
 					    (uint32_t)(((uint64_t)maxwin[k] + (1u << scale[k]) - 1) >>
 					    scale[k]) : 0;
@@ -1320,8 +1389,8 @@ octep_pf_numbers(const struct octep_pf_tuple *tup, const uint8_t *seq, const uin
 /*
  * At the make, with pfsync to a peer: each TCP state of the connection given OCTEP_PF_PEER_ROOM past
  * its right edges, and pfsync told. The numbers are pf's own, live until this moment; from here pf
- * sees none of the connection's frames, and the fast path keeps numbers to give it only while its
- * window is checked there - not for a connection made or revived unchecked. So a peer's copy that
+ * sees none of the connection's frames, and the fast path keeps numbers to give it only of one made
+ * with its window checked, or revived with its numbers since. So a peer's copy that
  * gets nothing later still passes, on a takeover, what the connection sends within a gigabyte of
  * the make. The state here is sloppy and the room checks nothing. A peer whose seqlo is still 0 -
  * the reply's first segment not seen yet - is left alone, as is a state that modulates sequence

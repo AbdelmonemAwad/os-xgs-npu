@@ -229,7 +229,8 @@ A fault found once is given a check that would have caught it, where it can be c
   the soak of 2026-12-02 06:05 UTC on the second XGS 3300, `209,406,932 frames received, 508
   receive-ring stalls (2.43 per million frames, one in 412,218 frames)` - so that a release can be read
   against the soaks before it. The check reads that part and refuses one it cannot read or whose
-  figures do not agree; it judges no rate yet, as the stalls' cause is not known (issue 1380).
+  figures do not agree; it judges no rate yet: most stalls came from a line on the console until
+  2026-12-28 (issue 1380), and what causes the few that are left is not known.
 
 ## The plugins
 

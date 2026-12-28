@@ -255,7 +255,7 @@ struct npuep_flow_cand {
 	int port, when, hold_until;
 	struct npuep_tcp_seg seg;
 };
-struct npuflow_conn { struct npuep_pf_tuple tuple[2]; int making, when; };
+struct npuflow_conn { struct npuep_pf_tuple tuple[2]; int making, when, tcp_on; };
 struct taskqueue;
 struct task { int unused; };
 struct sx { int held; };
@@ -263,7 +263,7 @@ struct sx { int held; };
 struct npuflow_softc {
 	struct npuflow_conn *conn;
 	struct npuep_flow_cand cand[NPUFLOW_CAND_MAX];
-	int autom, detaching, period, fast_last;
+	int autom, detaching, period, fast_last, tcp_revive;
 	uint64_t seen_again, replaced, pushed, fast_runs;
 	struct sx sx;
 	struct taskqueue *tq;
@@ -297,6 +297,14 @@ npuflow_conn_find(struct npuflow_softc *sc, const struct npuep_pf_tuple *t)
 	(void)sc;
 	CHECK(locked, "the table searched without the flow lock");
 	return (in_table >= 0 && t->sport == (uint16_t)in_table ? 0 : -1);
+}
+static void
+npuflow_tcp_note(struct npuflow_conn *c, const struct npuep_pf_tuple *t, const struct npuep_tcp_seg *s)
+{
+	(void)c;
+	(void)t;
+	(void)s;
+	CHECK(0, "what crosses the host noted for a connection with no numbers");	/* tcp_on is 0 here */
 }
 static int
 npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, void *sb)

@@ -51,8 +51,9 @@ XGS 3300 would have written
     209,406,932 frames received, 508 receive-ring stalls (2.43 per million frames, one in 412,218 frames)
 
 and "receive-ring stalls not read" stands where a count was not read, or went back in the soak
-(rx_done counts from the ring's coming up). Under the cycled load that XGS 3300 counts one stall in
-about 400,000 frames, 45 times the rate once measured, and the stall's cause is not known (issue 1380):
+(rx_done counts from the ring's coming up). Under the cycled load that XGS 3300 counted one stall in
+about 400,000 frames, 45 times the rate once measured, most of them made by a line on the console until
+2026-12-28 (issue 1380); what causes the few that are left is not known:
 the rate is seen, not judged, so that a release can be read against the soaks before it, until one is
 chosen to fail above. Where the part is there it must be in that form and its figures must agree with
 each other, or the line does not hold; an OCTEON TX line without it passes, and the check says the part

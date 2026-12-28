@@ -314,6 +314,12 @@ class Users:
                 summary['error'] = 'the driver refused the table: ' + (done.stderr.strip() or done.stdout.strip())
             _, text = driver()
             held, counts = read_table(text)
+            # the driver lists what the coprocessor has taken: after a recovery in place that is nothing
+            # until commands can be sent, and what is missing is written again at the next look
+            missing = len(set(tokens) - held)
+            if missing and 'error' not in summary:
+                summary['error'] = ('%d of %d addresses not taken by the coprocessor yet; asked for again '
+                                    'every two seconds' % (missing, len(tokens)))
         self.count(counts)
         self.publish(zones, overlay, summary, hw)
         return summary

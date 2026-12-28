@@ -25,6 +25,8 @@ messages arrive late and memory runs out, in an order drawn from a seed, also in
 let the lock go; at the end each connection must have been given what it carried, to the byte. With dp.conn_rest
 0 the same orders show the fault. The rest is asked step by step.
 
+Regression tests for: #1516
+
     python3 tools/test-slot-tail.py
 """
 import os
@@ -76,7 +78,7 @@ def struct_of(name, fields):
 FROM_DP = ('octep_hw_diff', 'octep_hw_behind', 'octep_dp_cmsg_rx', 'octep_conn_bucket', 'octep_conn_link',
            'octep_conn_unlink', 'octep_conn_free_fill', 'octep_conn_rest_put', 'octep_conn_rested',
            'octep_conn_rest_end', 'octep_conn_rest_early', 'octep_tcp_scales', 'octep_conn_alloc',
-           'octep_dp_flows_forget', 'octep_conn_free', 'octep_conn_tail', 'octep_conn_takeout',
+           'octep_dp_flows_forget', 'octep_conn_free', 'octep_conn_tail', 'octep_conn_takeout', 'octep_conn_age_ms',
            'octep_dp_handback_run', 'octep_dp_forgot_give', 'octep_conn_rest_run', 'octep_dp_table_free')
 
 KERNEL = r'''
@@ -437,6 +439,16 @@ static uint16_t
 octep_lu_of(const struct octep_softc *sc __unused, const struct octep_pf_tuple *t, uint8_t *side)
 { *side = 0; return ((uint16_t)(whose(t) + 1)); }
 static void octep_nhop_put(struct octep_softc *sc __unused, uint32_t i __unused) { }
+/* The window's numbers as the reclaim answers them; and pf has the connection established, and no newer one. */
+static int
+octep_tcp_numbers(struct octep_softc *sc __unused, struct octep_conn *c __unused,
+    const struct octep_pf_tuple *t __unused, const struct octep_tcp_seg *s __unused, uint8_t *seq __unused)
+{ return (1); }
+static int octep_pf_state_newer(const struct octep_pf_tuple *t __unused, uint64_t age __unused) { return (0); }
+static int octep_pf_settled(const struct octep_pf_tuple *t __unused) { return (1); }
+/* Whose the state on a connection's numbers is, once pf has had its end: the next one's, where a step says so. */
+static int others_now;
+static int octep_conn_pf_own(const struct octep_pf_tuple *t __unused, int over) { return (!over || !others_now); }
 static uint32_t octep_flow_cand_slot(const struct octep_pf_tuple *t __unused) { return (0); }
 static void octep_cand_hold(struct octep_softc *sc __unused, uint32_t s __unused) { }
 static int octep_flow_cand_word_try(struct octep_flow_cand_slot *cs __unused) { return (1); }
@@ -1140,6 +1152,38 @@ nobody_left(void)
 	CHECK(SC.dp_conn_resting == 0 && SC.dp_hw_tail_late == 1, "the slot is back");
 }
 
+/* pf has had its end (over in the entry), and the state on its numbers is its own still, or the next one's by then. */
+static void
+the_next_has_them(void)
+{
+	int k, own;
+
+	for (own = 0; own < 2; own++) {
+		start(22, 50);
+		far_refuse = 1;
+		make(0);
+		of(0)->over = 1;
+		others_now = !own;
+		carry(0, 0, 10);
+		far_round(0);
+		arrive();
+		carry(0, 0, 7);
+		CHECK(out(0, OCTEP_TAKEOUT_GIVEN, 0) == 0 && SC.dp_conn_resting == 1, "the slot rests");
+		has(0, own ? 10 : 0, 0, "what the messages had said, to its own state alone");
+		for (k = 0; k < 4; k++)
+			second();
+		has(0, own ? 17 : 0, 0, "and the rest of it at the end of the rest");
+		/* the same place in the queue to pf, for one that goes on */
+		make(2);
+		carry(2, 0, 5);
+		CHECK(out(2, 1, 0) == 0 && SC.dp_conn_resting == 1, "another rests");
+		for (k = 0; k < 4; k++)
+			second();
+		has(2, 5, 0, "its own counts are given");
+		others_now = 0;
+	}
+}
+
 /* The knob set to 0 while some rest: they are back at the next poll, and a table forgotten meanwhile is whole. */
 static void
 the_knob(void)
@@ -1251,6 +1295,7 @@ main(int argc, char **argv)
 	none_free();
 	no_room();
 	nobody_left();
+	the_next_has_them();
 	the_knob();
 	the_line();
 	the_fault();

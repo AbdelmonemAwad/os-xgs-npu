@@ -73,6 +73,7 @@
 #include <sys/socket.h>
 #include <sys/sockio.h>
 #include <sys/hash.h>
+#include <sys/syslog.h>
 
 #include <net/if.h>
 #include <net/if_var.h>
@@ -110,6 +111,15 @@
 #include "octep.h"
 
 #define	OCTEP_DP_IDLE_TRIES	1000		/* x 10 us */
+
+/*
+ * How often the datapath says something of a single connection, each of its lines by itself: into the
+ * system log, by log(), and never by device_printf. A line for the console is written a character at a
+ * time with the processor's interrupts off - 37 ms for one of 130 at the 38,400 baud of these
+ * appliances - and these are said with the softc lock held, which every receive ring waits for. Said
+ * once a second, as the first was until 2026-12-28, that was a stall of all of them once a second (#1380).
+ */
+static const struct timeval octep_dp_say_every = { .tv_sec = 60 };
 
 static int octep_dp_msix_setup(struct octep_softc *sc);
 static uint32_t octep_dp_service_all(struct octep_softc *sc, int watchdog);
@@ -954,6 +964,9 @@ static int	octep_netmap_cut_held(struct octep_softc *sc, const struct octep_conn
 static int	octep_sysctl_dp_vlan_lif_table(SYSCTL_HANDLER_ARGS);
 static int	octep_copies_on(struct octep_softc *sc);
 static void	octep_dp_closing_task(void *, int);
+static int	octep_closing_kind(const struct octep_softc *, const struct octep_pf_tuple *, uint8_t);
+static int	octep_conn_pf_own(const struct octep_pf_tuple *, int);
+static uint8_t	octep_dp_tcp_flags(const uint8_t *, uint32_t);
 #define	OCTEP_CLOSING_QLEN	256	/* FINs and RSTs held for pf: octep_dp_closing_hold */
 
 int
@@ -1398,6 +1411,7 @@ octep_dp_stop(struct octep_softc *sc)
 	taskqueue_drain(taskqueue_thread, &sc->dp_closing_task);
 	mtx_lock(&sc->mtx);
 	mbufq_drain(&sc->dp_closing_q);
+	bzero(sc->dp_closing_at, sizeof(sc->dp_closing_at));
 	mtx_unlock(&sc->mtx);
 	octep_dp_msix_teardown(sc);
 	/*
@@ -3821,6 +3835,7 @@ octep_conn_rest_end(struct octep_softc *sc)
 		hb = &sc->dp_hb[sc->dp_hb_n++];
 		hb->idx = c->idx;
 		hb->win = 0;
+		hb->over = c->over;
 		for (d = 0; d < 2; d++) {
 			hb->tuple[d] = c->tuple[d];
 			hb->pk[d] = c->hw_pkts[d] - c->hw_pf_pkts[d];
@@ -3977,6 +3992,7 @@ octep_tcp_from_pf(uint8_t *b, const struct octep_pf_state *st)
  */
 #define	OCTEP_TH_FIN	0x01
 #define	OCTEP_TH_SYN	0x02
+#define	OCTEP_TH_RST	0x04
 #define	OCTEP_TH_ACK	0x10
 #define	OCTEP_TCP_SEG_ROOM	(16u << 20)
 #define	OCTEP_TCP_SEG_ROOM_MAX	(1u << 28)
@@ -4158,6 +4174,10 @@ octep_conn_alloc(struct octep_softc *sc, const struct octep_pf_state *st,
 		c->tcp_on = (tcp != NULL);
 		c->tcp_able = (uint8_t)(tcp != NULL || tcp_able);
 		c->tcp_wait = 0;
+		c->tcp_noted = 0;
+		c->cl_n = 0;
+		c->over = 0;
+		c->made = ticks;
 		if (tcp != NULL)
 			memcpy(c->tcp, tcp, OCTEP_CONN_TCP_LEN);
 		else
@@ -4220,7 +4240,7 @@ octep_cand_hold(struct octep_softc *sc, uint32_t s)
 	atomic_set_64(&sc->dp_fast_make_held[s >> 6], 1ull << (s & 63));
 }
 /* The softc's comment on the table says what a slot weighs. */
-/* A whole number of cache lines: six since the tuple carries IPv6 addresses (2026-10-18). */
+/* A whole number of cache lines: nine. */
 CTASSERT(sizeof(struct octep_flow_cand_slot) % CACHE_LINE_SIZE == 0);
 
 /*
@@ -4434,6 +4454,214 @@ octep_tcp_segs(struct octep_softc *sc, const struct octep_pf_tuple *tup, const u
 }
 
 /*
+ * WHAT CROSSED THE HOST (dp.tcp_revive 3): the XGS 136 driver's npuflow_tcp_note and
+ * npuflow_tcp_numbers (contrib/npuep/npuflow.c), which say what the notes are for, when they still
+ * stand and how a stranger's are told apart. What differs is where they are taken. The receive
+ * path holds no lock here and knows no connection, so what a frame says is noted in its candidate
+ * (octep_flow_cand_put) and moved from there to its connection's entry: by the drain, which meets
+ * it within a second, and by octep_tcp_numbers itself. Not left there, because a candidate's place
+ * goes to another tuple as soon as the slot needs it.
+ *
+ * Whether a note taken at when still stands: 0 it does, 1 cannot be told, 2 the fast path has gone
+ * on since, or a revival has taken it along, or there is none.
+ */
+static int
+octep_tcp_noted(const struct octep_conn *c, int when)
+{
+	sbintime_t after;
+
+	if (when == 0 || (u_int)(ticks - (when & ~3)) > (u_int)(ticks - (c->rv_tick & ~3)))
+		return (2);
+	after = ((sbintime_t)c->hw_moved << 32) - getsbinuptime() +
+	    (sbintime_t)(u_int)(ticks - (when & ~3)) * tick_sbt;
+	return (after > 4 * SBT_1S ? 2 : after > SBT_1S ? 1 : 0);
+}
+
+/* The further of a note and a frame's own number: npuflow_tcp_further. */
+#define	OCTEP_TCP_NOTE_BACK	(1u << 26)
+static uint32_t
+octep_tcp_further(uint32_t note, uint32_t now)
+{
+
+	return (note == 0 || note - now >= OCTEP_TCP_NOTE_BACK ? now : note);
+}
+
+/* A candidate's note of direction d moved to its connection's entry. Softc lock held. */
+static void
+octep_tcp_note(struct octep_conn *c, int d, uint32_t end, uint32_t ack, int when)
+{
+	uint8_t *n;
+
+	if (octep_tcp_noted(c, when) != 0)
+		return;
+	if (octep_tcp_noted(c, c->tcp_noted) != 0) {
+		memset(c->tcp + OCTEP_TCP_NOTE(0), 0, 2 * 8);
+		c->tcp_noted = 0;
+	}
+	if (c->tcp_noted == 0 || (int)(when - (c->tcp_noted & ~1)) >= 0)
+		c->tcp_noted = when | d;
+	n = c->tcp + OCTEP_TCP_NOTE(d);
+	le32enc(n, octep_tcp_further(le32dec(n), end));
+	if (ack != 0)
+		le32enc(n + 4, octep_tcp_further(le32dec(n + 4), ack));
+}
+
+/*
+ * What a tuple's candidate has noted: when, 0 for nothing. The slot's word as octep_flow_cand_ident
+ * takes it. Never called from the receive path.
+ */
+static int
+octep_flow_cand_top(struct octep_softc *sc, const struct octep_pf_tuple *t, uint32_t *end,
+    uint32_t *ack)
+{
+	struct octep_flow_cand_slot *cs;
+	int i, w, when = 0;
+
+	cs = &sc->dp_cand[octep_flow_cand_slot(t)];
+	for (i = 1; !octep_flow_cand_word_try(cs); i++) {
+		if (i >= OCTEP_CAND_TRIES)
+			return (0);
+		cpu_spinwait();
+	}
+	for (w = 0; w < OCTEP_FLOW_CAND_WAYS && when == 0; w++) {
+		if (cs->way[w].stamp == 0 || !octep_tuple_same(&cs->way[w].tuple, t))
+			continue;
+		when = cs->way[w].top_when;
+		*end = cs->way[w].top;
+		*ack = cs->way[w].top_ack;
+	}
+	octep_flow_cand_word_drop(cs);
+	return (when);
+}
+
+/*
+ * The numbers pf is to judge a connection by: seq as the fast path answered it, completed with what
+ * crossed the host since, and with what a stranger's segments did to either left out. 1 when they can
+ * be relied on, -1 when it cannot be told whether what crossed the host or the fast path's own number is
+ * ahead, 0 for a followed connection's (OCTEP_TCP_FOLLOWED) while the fast path has not been seen to move
+ * such a one's on (dp.tcp_follows) or with another dp.tcp_revive; seq holds the best that can be said in
+ * each case. With a closing frame s of the tuple t in hand, that frame is what they are to judge.
+ * npuflow_tcp_numbers has the reasons. Softc lock held.
+ */
+#define	OCTEP_TCP_NOTE_FAR	(1 << 29)
+#define	OCTEP_TCP_ROOM		(4 << 20)
+/* Whether v is no more than OCTEP_TCP_ROOM behind from, and no more than span past it. */
+static int
+octep_tcp_fits(uint32_t v, uint32_t from, uint32_t span)
+{
+
+	return (v - from + OCTEP_TCP_ROOM <= span + OCTEP_TCP_ROOM);
+}
+
+static int
+octep_tcp_numbers(struct octep_softc *sc, struct octep_conn *c, const struct octep_pf_tuple *t,
+    const struct octep_tcp_seg *s, uint8_t *seq)
+{
+	uint8_t *p, *o;
+	uint32_t sent[2], end[2], low[2], top[2], span[2], note[2] = { 0, 0 }, said[2] = { 0, 0 }, w;
+	int32_t by;
+	int d, old, far, mine, past[2], ours[2], sure[2], when, ok = 1;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	for (d = 0; d < 2 && c->tcp_on == OCTEP_TCP_FOLLOWED; d++) {
+		p = seq + OCTEP_TCP_SEEN(d);
+		if ((int32_t)(le32dec(p) - le32dec(c->tcp + OCTEP_TCP_SEEN(d))) > 0)
+			sc->dp_tcp_follows = 1;
+	}
+	if (sc->dp_tcp_revive != 3) {
+		if (c->tcp_on != OCTEP_TCP_FOLLOWED)
+			return (1);
+		sc->dp_tcp_unsure++;
+		return (0);
+	}
+	for (d = 0; d < 2; d++) {
+		when = octep_flow_cand_top(sc, &c->tuple[d], &note[d], &said[d]);
+		octep_tcp_note(c, d, note[d], said[d], when);
+		note[d] = said[d] = 0;
+	}
+	old = octep_tcp_noted(c, c->tcp_noted);
+	far = old == 0 ? OCTEP_TCP_NOTE_FAR : OCTEP_TCP_ROOM;
+	/* as the fast path has them: the data's end, one below what is acknowledged of it, how far it may go */
+	for (d = 0; d < 2; d++) {
+		p = seq + OCTEP_TCP_SEEN(d);
+		sent[d] = le32dec(p);
+		low[d] = top[d] = le32dec(seq + OCTEP_TCP_SEEN(d ^ 1) + 12) - 1;
+		span[d] = (uint32_t)imax((int)(le32dec(p + 4) - low[d]), 0) + OCTEP_TCP_ROOM;
+		past[d] = sent[d] - low[d] > span[d] && low[d] - sent[d] > 1u << 30;
+		le32enc(p + 8, MIN(le32dec(p + 8), 65535u << c->tcp_scale[d]));
+		if (old != 2) {
+			note[d] = le32dec(c->tcp + OCTEP_TCP_NOTE(d));
+			said[d] = le32dec(c->tcp + OCTEP_TCP_NOTE(d) + 4);
+		}
+	}
+	/* a note is the connection's own */
+	for (d = 0; d < 2; d++)
+		ours[d] = note[d] != 0 && (octep_tcp_fits(note[d], low[d], span[d]) ||
+		    (!past[d] && octep_tcp_fits(note[d], sent[d], OCTEP_TCP_ROOM)) ||
+		    (note[d ^ 1] != 0 && octep_tcp_fits(note[d], said[d ^ 1], span[d]) &&
+		    octep_tcp_fits(note[d ^ 1], said[d], span[d ^ 1])));
+	for (d = 0; d < 2; d++) {
+		p = seq + OCTEP_TCP_SEEN(d);
+		o = seq + OCTEP_TCP_SEEN(d ^ 1);
+		end[d] = sent[d];
+		sure[d] = note[d] == 0 || ours[d];
+		by = (int32_t)(said[d ^ 1] - 1 - low[d]);
+		if (ours[d ^ 1] && by > 0 && by <= far)
+			top[d] = said[d ^ 1] - 1;
+		if (past[d] && sent[d] - top[d] > span[d]) {
+			/* not believed, nor the window it opened; the edge is where it was sent, or offered since */
+			sure[d] = 0;
+			end[d] = top[d] + 1;
+			w = le32dec(p + 4) == le32dec(c->tcp + OCTEP_TCP_SEEN(d) + 4) ? 0 :
+			    span[d] - OCTEP_TCP_ROOM;
+			w = MAX(w, le32dec(c->tcp + OCTEP_TCP_SEEN(d ^ 1) + 8));
+			le32enc(o + 8, MIN(le32dec(o + 8), w));
+		}
+		by = (int32_t)(note[d] - end[d]);
+		if (ours[d] && by > 0 && by <= far)
+			end[d] = note[d];
+		else if (ours[d] && (by > far || (old == 0 && by < -far))) {
+			sure[d] = 0;
+			if (by > 0 || d == (c->tcp_noted & 1))
+				ok = -1;
+		}
+		by = (int32_t)(top[d] - end[d]);
+		if (by > 0) {
+			if (sure[d] && by > OCTEP_TCP_ROOM)
+				top[d] = low[d];
+			else {
+				sure[d] = 0;
+				end[d] = top[d] + 1;
+			}
+		}
+	}
+	if (s != NULL && s->valid) {
+		mine = octep_tuple_same(&c->tuple[0], t) ? 0 : 1;
+		if (s->seq - top[mine] <= span[mine] ||
+		    (ours[mine ^ 1] && s->seq - said[mine ^ 1] + 1 <= span[mine])) {
+			if (!sure[mine])
+				end[mine] = s->seq;
+			if ((s->flags & OCTEP_TH_ACK) != 0 && !sure[mine ^ 1])
+				end[mine ^ 1] = s->ack;
+		}
+		ok = 1;
+	}
+	for (d = 0; d < 2; d++) {
+		p = seq + OCTEP_TCP_SEEN(d);
+		by = imax((int32_t)(end[d] - sent[d]), (int32_t)(top[d] - low[d]));
+		le32enc(p, end[d]);
+		if (by > 0)		/* and what the other side lets it send, by as much */
+			le32enc(p + 4, le32dec(p + 4) + (uint32_t)by);
+		le32enc(seq + OCTEP_TCP_SEEN(d ^ 1) + 12, top[d] + 1);
+	}
+	if (c->tcp_on == OCTEP_TCP_FOLLOWED && !sc->dp_tcp_follows)
+		ok = imin(ok, 0);
+	if (ok <= 0)
+		sc->dp_tcp_unsure++;
+	return (ok);
+}
+
+/*
  * Offer a punted frame as a candidate for acceleration.
  *
  * Called from the receive path, which holds no softc lock and may be running on several rings at
@@ -4578,6 +4806,27 @@ octep_flow_cand_put(struct octep_softc *sc, const struct octep_pf_tuple *t, uint
 		e->seg = *seg;
 	else
 		e->seg.valid = 0;
+	/*
+	 * How far its data and its acknowledgements have gone, for octep_tcp_numbers. Not a FIN's, a
+	 * SYN's or a RST's, which those numbers are to judge; and from the start again for another
+	 * tuple, or after a second without a frame, in which the fast path may have gone on, or for
+	 * the next connection of these four numbers, whose frames begin right behind its SYN. A SYN
+	 * with no frame behind it was a stranger's, and what stood before it still does.
+	 */
+	if (!same)
+		e->top_when = 0;
+	if (e->seg.valid && (e->seg.flags & OCTEP_TH_SYN) != 0)
+		e->top_syn = e->seg.seq | 1;
+	else if (e->seg.valid && (e->seg.flags & (OCTEP_TH_FIN | OCTEP_TH_RST)) == 0) {
+		if (e->top_when == 0 || (u_int)(ticks - (e->top_when & ~3)) > (u_int)hz ||
+		    (e->top_syn != 0 && e->seg.seq - e->top_syn < OCTEP_TCP_ROOM))
+			e->top = e->top_ack = 0;
+		e->top_syn = 0;
+		e->top = octep_tcp_further(e->top, e->seg.seq + e->seg.len);
+		if ((e->seg.flags & OCTEP_TH_ACK) != 0)
+			e->top_ack = octep_tcp_further(e->top_ack, e->seg.ack);
+		e->top_when = (ticks & ~3) | 2;
+	}
 	e->when = ticks;
 	/* Never zero again once written: zero is how an empty place is known. */
 	if (++e->stamp == 0) {
@@ -4627,6 +4876,14 @@ octep_flow_cand_put(struct octep_softc *sc, const struct octep_pf_tuple *t, uint
 uint8_t
 octep_dp_tcp_closing(const uint8_t *ip, uint32_t len)
 {
+
+	return ((octep_dp_tcp_flags(ip, len) & 0x05) != 0);	/* FIN 0x01, RST 0x04 */
+}
+
+/* An IPv4 packet's TCP flags, 0 for one that is not TCP or too short to say. */
+static uint8_t
+octep_dp_tcp_flags(const uint8_t *ip, uint32_t len)
+{
 	uint32_t ihl;
 
 	if (len < 20 || (ip[0] >> 4) != 4 || ip[9] != IPPROTO_TCP)
@@ -4634,7 +4891,7 @@ octep_dp_tcp_closing(const uint8_t *ip, uint32_t len)
 	ihl = (uint32_t)(ip[0] & 0x0f) * 4;
 	if (ihl < 20 || len < ihl + 14)
 		return (0);
-	return ((ip[ihl + 13] & 0x05) != 0);	/* FIN 0x01, RST 0x04 */
+	return (ip[ihl + 13]);
 }
 
 /*
@@ -4970,6 +5227,12 @@ octep_conn_tail(struct octep_softc *sc, struct octep_conn *c)
  * connection whose pf states have gone: there is nobody to give the window to, and it is reclaimed
  * as it always was, one command.
  *
+ * Except with dp.tcp_revive 3. What crossed the host was noted then, so the numbers of those three
+ * are completed with it (octep_tcp_numbers), and pf takes them if it has the connection established
+ * both ways, asked once the lock is dropped: judged while the host has it, and made again with its
+ * window checked. A blind reset gives a connection back, and left sloppy here the next one ended
+ * it.
+ *
  * Returns ETIMEDOUT when the far side stopped answering, so a sweep pass can stop rather than hold
  * the softc lock for one timeout per entry. Called with the softc lock held.
  */
@@ -4983,10 +5246,10 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 	uint8_t seq[OCTEP_TCP_SEQ_LEN];
 	uint64_t gp[2] = { 0, 0 }, gb[2] = { 0, 0 };
 	uint32_t f, cst, crev;
-	int d, err, want, win, give, read, rest;
+	int d, err, want, win, give, given, read, rest;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
-	win = 0;
+	win = given = 0;
 	read = 0;
 	for (d = 0; d < 2; d++) {
 		if (c->mf[d].state != OCTEP_MF_PROGRAMMED)
@@ -5006,11 +5269,11 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 		 * had frames reach the host past the numbers the reclaim will answer with.
 		 */
 		why = NULL;
-		want = (c->tcp_on && sc->dp_tcp_window != 0 && reclaim != OCTEP_TAKEOUT_GONE);
+		want = (c->tcp_on && !c->over && sc->dp_tcp_window != 0 && reclaim != OCTEP_TAKEOUT_GONE);
 		if (reclaim == OCTEP_TAKEOUT_GONE)
 			;	/* pf has let it go: nothing to give, nothing to count */
 		else if (c->tcp_on && !want)
-			why = "dp.tcp_window is 0";
+			why = c->over ? "pf had had its end" : "dp.tcp_window is 0";
 		else if (want && reclaim == OCTEP_TAKEOUT_GIVEN)
 			why = "the fast path had given it back already";
 		else if (want && c->closing)
@@ -5023,6 +5286,10 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 			}
 			if (err != 0 || cst != OCTEP_CONN_VALID || crev != c->conn_rev)
 				why = "the fast path had given it back already";
+		}
+		if (want && why != NULL && sc->dp_tcp_revive == 3) {
+			given = 1;
+			why = NULL;
 		}
 		err = octep_rpc_conn_reclaim(sc, c, (want && why == NULL) ? seq : NULL);
 		if (err == ETIMEDOUT) {
@@ -5040,8 +5307,11 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 		if (c->tcp_on && reclaim != OCTEP_TAKEOUT_GONE) {
 			if (why == NULL && err != 0)
 				why = "the reclaim was not answered with its numbers";
-			if (why == NULL && OCTEP_TCP_FIN_STATE(seq[OCTEP_TCP_OFF_FIN]) != 0)
+			if (why == NULL && !given && OCTEP_TCP_FIN_STATE(seq[OCTEP_TCP_OFF_FIN]) != 0)
 				why = "the fast path had seen it closing";
+			if (why == NULL && octep_tcp_numbers(sc, c, NULL, NULL, seq) <= 0 &&
+			    (given || c->tcp_on == OCTEP_TCP_FOLLOWED))
+				why = "its numbers cannot be relied on (dp.tcp_unsure)";
 			if (why == NULL && sc->dp_hb_n >= OCTEP_HB_MAX) {
 				why = "the queue to pf was full";
 				sc->dp_tcp_lost++;
@@ -5085,6 +5355,9 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 		hb->tuple[0] = c->tuple[0];
 		hb->tuple[1] = c->tuple[1];
 		hb->win = (uint8_t)win;
+		hb->given = (uint8_t)given;
+		hb->over = c->over;
+		hb->made = c->made;
 		if (win) {
 			memcpy(hb->seq, seq, OCTEP_TCP_SEQ_LEN);
 			f = le32dec(c->tcp + OCTEP_TCP_OFF_FLAGS);
@@ -5105,6 +5378,27 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 }
 
 /*
+ * Whether what pf holds on a connection's four numbers is its own still. Once pf has had its end (over in the
+ * entry), that is while it has ended there too: a state that goes on is the next connection's, and gets none
+ * of this one's counts. No lock held, the vnet set.
+ */
+static int
+octep_conn_pf_own(const struct octep_pf_tuple *t, int over)
+{
+	struct octep_pf_state st;
+
+	return (!over || (octep_pf_state_read(t, &st) && octep_pf_over(&st)));
+}
+
+/* How long ago a connection was made (its made), in milliseconds: octep_pf_state_newer. */
+static uint64_t
+octep_conn_age_ms(int made)
+{
+
+	return ((uint64_t)(u_int)(ticks - made) * 1000 / hz);
+}
+
+/*
  * Give pf the windows of the connections just taken back, and their last counts: the queue
  * octep_conn_takeout fills, emptied one entry at a time with the lock dropped around each, because
  * pf's states are never touched with the softc lock held - the transmit path takes it, and pf may
@@ -5112,12 +5406,16 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
  * dropped, so the frames that reach pf while it is still sloppy are as few as can be; every caller
  * of a takeout calls it, and the sweep calls it each second for anything left. A state that does
  * not take the numbers stays sloppy and is counted with the kept ones; counts no state takes are
- * not counted as given.
+ * not counted as given. The numbers of a connection given back already are for one pf has
+ * established both ways, as old as its entry or older: one that is ending ends as it did, and a
+ * newer one on its four numbers has its own.
  */
 void
 octep_dp_handback_run(struct octep_softc *sc)
 {
-	struct octep_handback one;
+	struct octep_handback one, **at;
+	const char *why;
+	uint64_t age;
 	int n, ns;
 
 	mtx_assert(&sc->mtx, MA_NOTOWNED);
@@ -5130,6 +5428,8 @@ octep_dp_handback_run(struct octep_softc *sc)
 			return;
 		}
 		one = sc->dp_hb[--sc->dp_hb_n];
+		one.next = sc->dp_hb_now;
+		sc->dp_hb_now = &one;
 		mtx_unlock(&sc->mtx);
 		/*
 		 * pf's tables are per vnet, and some callers - the sysctls, the IPsec offload task -
@@ -5137,11 +5437,24 @@ octep_dp_handback_run(struct octep_softc *sc)
 		 */
 		CURVNET_SET_QUIET(vnet0);
 		ns = 0;
-		if (one.pk[0] != 0 || one.pk[1] != 0 || one.by[0] != 0 || one.by[1] != 0)
+		if ((one.pk[0] != 0 || one.pk[1] != 0 || one.by[0] != 0 || one.by[1] != 0) &&
+		    octep_conn_pf_own(&one.tuple[0], one.over))
 			ns = octep_pf_count(one.tuple, one.pk, one.by);
-		n = one.win ? octep_pf_handback(one.tuple, one.seq, one.scale) : 0;
+		why = NULL;
+		if (one.win && one.given) {
+			age = octep_conn_age_ms(one.made);
+			if (octep_pf_state_newer(&one.tuple[0], age) ||
+			    octep_pf_state_newer(&one.tuple[1], age))
+				why = "a newer connection holds its four numbers: its port was reused";
+			else if (!octep_pf_settled(&one.tuple[0]) || !octep_pf_settled(&one.tuple[1]))
+				why = "the fast path had given it back, and it is ending";
+		}
+		n = one.win && why == NULL ? octep_pf_handback(one.tuple, one.seq, one.scale) : 0;
 		CURVNET_RESTORE();
 		mtx_lock(&sc->mtx);
+		for (at = &sc->dp_hb_now; *at != &one; at = &(*at)->next)
+			;
+		*at = one.next;
 		if (ns > 0) {
 			sc->dp_hw_pf_conns++;
 			sc->dp_hw_pf_states += (uint64_t)ns;
@@ -5152,13 +5465,75 @@ octep_dp_handback_run(struct octep_softc *sc)
 				sc->dp_tcp_handback++;
 			else
 				sc->dp_tcp_kept++;
-			snprintf(sc->dp_tcp_last, sizeof(sc->dp_tcp_last), n > 0 ?
-			    "connection %u: handed back, %d pf state(s) took the fast path's numbers\n" :
-			    "connection %u: no pf state took the fast path's numbers - gone, or the answer "
-			    "did not look like a window\n", one.idx, n);
+			if (n > 0 && one.given)
+				sc->dp_tcp_given++;
+			if (why != NULL)
+				snprintf(sc->dp_tcp_last, sizeof(sc->dp_tcp_last),
+				    "connection %u: left sloppy in pf - %s\n", one.idx, why);
+			else
+				snprintf(sc->dp_tcp_last, sizeof(sc->dp_tcp_last), n > 0 ?
+				    "connection %u: handed back, %d pf state(s) took the fast path's "
+				    "numbers\n" :
+				    "connection %u: no pf state took the fast path's numbers - gone, or the "
+				    "answer did not look like a window\n", one.idx, n);
 		}
 		mtx_unlock(&sc->mtx);
 	}
+}
+
+/*
+ * A frame of the tuple t came for an entry made at made: is the entry an earlier connection's? A client
+ * that uses a port again gives the four numbers to a new connection while the table still holds the
+ * last one (octep_pf_state_newer). Attached to that entry, the new one's pf states went sloppy, the
+ * entry went out at the next frame, and the new connection was made with its window checked by
+ * nobody. So the entry goes now, as one whose pf states have gone, and a later frame makes the new
+ * connection from states pf still follows.
+ *
+ * And one whose own connection is over takes no direction more: the frame is the last of it, or the next
+ * connection's, whose SYN pf may not have had yet. One idle for longer than its microflows live closes over
+ * the host, and the fast path, which sees nothing of that, keeps its entry valid: attached to it, the new
+ * connection's frames would go by the old one's entry in hardware, and by its window. how is what the caller
+ * knows of that: OCTEP_TAKEOUT_GIVEN, pf's state on the numbers is its own and has ended (octep_pf_over), and
+ * takes what it counted; OCTEP_TAKEOUT_GONE, the closing task saw pf have its end (over in the entry), and pf
+ * holds the next one's state already, be it within the clocks' slack of the entry; 0, neither.
+ *
+ * 0 when the entry is the frame's own, else an errno for octep_dp_flow_make to answer with. No lock
+ * held, the vnet set.
+ */
+static int
+octep_conn_outlived(struct octep_softc *sc, const struct octep_pf_tuple *t, int made, int how)
+{
+	struct octep_conn *c;
+	int err = 0;
+
+	if (t->proto != IPPROTO_TCP || (how == 0 && !octep_pf_state_newer(t, octep_conn_age_ms(made))))
+		return (0);
+	mtx_lock(&sc->mtx);
+	c = octep_conn_find(sc, t, NULL);
+	if (c != NULL && c->made == made) {
+		sc->dp_over_out += how != 0;
+		err = octep_conn_takeout(sc, c, how != 0 ? how : OCTEP_TAKEOUT_GONE);
+	}
+	mtx_unlock(&sc->mtx);
+	octep_dp_handback_run(sc);
+	return (err == ETIMEDOUT ? err : EAGAIN);
+}
+
+/* Is a connection just taken back, its window still on its way to pf? Softc lock held. */
+static int
+octep_handback_due(struct octep_softc *sc, const struct octep_pf_tuple *t)
+{
+	const struct octep_handback *hb;
+	uint32_t i;
+
+	for (i = 0; i < sc->dp_hb_n; i++)
+		if (octep_tuple_same(&sc->dp_hb[i].tuple[0], t) ||
+		    octep_tuple_same(&sc->dp_hb[i].tuple[1], t))
+			return (1);
+	for (hb = sc->dp_hb_now; hb != NULL; hb = hb->next)
+		if (octep_tuple_same(&hb->tuple[0], t) || octep_tuple_same(&hb->tuple[1], t))
+			return (1);
+	return (0);
 }
 
 /*
@@ -5606,6 +5981,7 @@ octep_hold_hit(struct octep_softc *sc, const struct octep_pf_tuple *t)
  *
  * Returns 0 when the connection stands, EJUSTRETURN when it was taken out and its entry is free,
  * EBUSY when it was given back and its revival waits for a segment of each direction (see below),
+ * or, with dp.tcp_revive 3, when a FIN or a RST of it waits for pf to judge it by these numbers,
  * and ETIMEDOUT when the far side did not answer - the read, or one of the commands that take the
  * connection out, and in that case the entry is still in the table, marked for the audit. The
  * caller must not go on to another command after ETIMEDOUT: each waits two seconds with this
@@ -5620,7 +5996,9 @@ octep_hold_hit(struct octep_softc *sc, const struct octep_pf_tuple *t)
  * instead of five, and nothing to wait for. It is done only for a connection given back by the
  * retransmission rule - the entry's own counter says so, and no frame of the connection has been
  * seen carrying FIN or RST - with both of its directions in hardware. A connection that is
- * ending, or half of one, goes out as before.
+ * ending, or half of one, goes out as before; and so does one cut by its verdict (dp.flow_verdict),
+ * whose sender goes on sending the same segment: the command puts a connection back with the verdict
+ * that forwards, and pf, which no longer has its state, is not asked here.
  *
  * What reviving does not do is save the microflows. From the first frame that found the connection
  * given back, each of them is on a terminal timer of about five seconds that no command lengthens;
@@ -5641,9 +6019,11 @@ octep_conn_probe(struct octep_softc *sc, struct octep_conn *c)
 	struct octep_pf_tuple held[2];
 	uint8_t seq[OCTEP_TCP_SEQ_LEN];
 	uint32_t state = 0, rev = 0, retrans = 0;
-	int d, err, rerr, hold = 0, nmo;
+	int d, err, rerr, hold = 0, nmo, now = ticks;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
+	if (c->cl_n != 0 && sc->dp_tcp_revive == 3)
+		return (EBUSY);
 	err = octep_rpc_conn_read(sc, c->idx, &state, &rev, &retrans);
 	if (err == ETIMEDOUT) {
 		sc->dp_probe_timeout++;
@@ -5680,7 +6060,7 @@ octep_conn_probe(struct octep_softc *sc, struct octep_conn *c)
 	}
 	/* A connection whose live user is no longer listed is not revived: its client has gone. */
 	if (err == 0 && state == OCTEP_CONN_RECLAIM_PENDING && rev == c->conn_rev && !nmo &&
-	    sc->dp_revive != 0 && retrans >= OCTEP_CONN_MAX_RETRANS && !c->closing &&
+	    sc->dp_revive != 0 && retrans >= OCTEP_CONN_MAX_RETRANS && !c->closing && !c->over && !c->dropped &&
 	    (c->luid == 0 || octep_lu_listed(sc, c->luid)) &&
 	    !c->doomed && c->mf[0].state == OCTEP_MF_PROGRAMMED &&
 	    c->mf[1].state == OCTEP_MF_PROGRAMMED &&
@@ -5688,12 +6068,19 @@ octep_conn_probe(struct octep_softc *sc, struct octep_conn *c)
 	    (u_int)(ticks - c->rv_first) < (u_int)(OCTEP_REVIVE_STREAK * hz) &&
 	    c->rv_streak >= OCTEP_REVIVE_STREAK))) {
 		/*
-		 * A connection whose window was checked goes back unchecked (dp.tcp_revive 0, the
-		 * default), and its take-back leaves pf sloppy, as every revival did before issue
-		 * #679. The copy FLOW_CREATE_FP makes is the state the fast path works from -
-		 * measured: a revival with the check off let segments 64 MiB outside the window
-		 * through - so the revival decides whether the check goes on, and no window it can
-		 * send has been measured free of false drops yet. Two instruments:
+		 * A connection whose window was checked goes back unchecked. The copy
+		 * FLOW_CREATE_FP makes is the state the fast path works from - measured: a revival
+		 * with the check off let segments 64 MiB outside the window through - so the revival
+		 * decides whether the check goes on, and no window it can send has been measured free
+		 * of false drops yet.
+		 *
+		 * But with its numbers (dp.tcp_revive 3, the default): those the fast path stopped at,
+		 * completed with what crossed the host since (octep_tcp_numbers). With the check off
+		 * it moves them on with every segment and drops none by them, so once it has been seen
+		 * to (dp.tcp_follows) pf can judge the connection's FIN or reset by them
+		 * (octep_dp_closing_task) and take it back by them. With dp.tcp_revive 0, or its
+		 * numbers not had, it goes back with none, as every revival did before: its FIN and
+		 * its reset are judged by nobody, and a blind reset ends it. Two instruments:
 		 *
 		 * dp.tcp_revive 2 sends a window made from the latest segment the host saw in each
 		 * direction (octep_tcp_segs), waiting up to OCTEP_TCP_SEG_WAIT for them and answering
@@ -5746,11 +6133,29 @@ octep_conn_probe(struct octep_softc *sc, struct octep_conn *c)
 			rerr = octep_rpc_conn_reclaim(sc, c, seq);
 			if (rerr == ETIMEDOUT)
 				return (ETIMEDOUT);
-			if (rerr == 0)
+			if (rerr == 0) {
 				octep_tcp_rearm(c->tcp, seq);
-			else {
+				c->tcp_on = 1;
+				c->tcp_noted = 0;
+			} else {
 				c->tcp_on = 0;
 				memset(c->tcp, 0, OCTEP_CONN_TCP_LEN);
+			}
+		} else if (c->tcp_on && sc->dp_tcp_revive == 3) {
+			rerr = octep_rpc_conn_tcp_state(sc, c->idx, c->conn_rev, seq);
+			if (rerr == ETIMEDOUT)
+				return (ETIMEDOUT);
+			if (rerr == 0 && octep_tcp_numbers(sc, c, NULL, NULL, seq) >= 0) {
+				memcpy(c->tcp, seq, OCTEP_TCP_NOTE(0));
+				le32enc(c->tcp + OCTEP_TCP_OFF_FLAGS,
+				    (le32dec(c->tcp + OCTEP_TCP_OFF_FLAGS) & ~OCTEP_TCP_SEQ_CHK_ON) |
+				    OCTEP_TCP_LIBERAL_ORIG | OCTEP_TCP_LIBERAL_REPLY);
+				c->tcp_on = OCTEP_TCP_FOLLOWED;
+				sc->dp_tcp_followed++;
+			} else {
+				c->tcp_on = 0;
+				memset(c->tcp, 0, OCTEP_CONN_TCP_LEN);
+				sc->dp_tcp_revived++;
 			}
 		} else if (c->tcp_on) {
 			c->tcp_on = 0;
@@ -5766,7 +6171,7 @@ octep_conn_probe(struct octep_softc *sc, struct octep_conn *c)
 			c->rv_wait = ((u_int)(ticks - c->rv_tick) < (u_int)hz) ?
 			    imin(imax(c->rv_wait * 2, OCTEP_REVIVE_WAIT_MIN),
 			    OCTEP_REVIVE_WAIT_MAX) : OCTEP_REVIVE_WAIT_MIN;
-			c->rv_tick = ticks;
+			c->rv_tick = now;
 			if ((u_int)(ticks - c->rv_first) >= (u_int)(OCTEP_REVIVE_STREAK * hz)) {
 				c->rv_first = ticks;
 				c->rv_streak = 0;
@@ -5790,12 +6195,14 @@ octep_conn_probe(struct octep_softc *sc, struct octep_conn *c)
 		sc->dp_probe_rev_mismatch++;
 	else
 		sc->dp_probe_state_other++;
+	/* Given back after its FIN or RST: the ordinary end of a connection, counted and not said. */
 	if (err == 0 && state == OCTEP_CONN_RECLAIM_PENDING && c->closing)
 		sc->dp_flow_closing++;
-	if (ppsratecheck(&sc->dp_probe_last, &sc->dp_probe_curpps, 1))
-		device_printf(sc->dev, "dp: connection %u rev %u taken out by the probe: read %d, "
-		    "far side state %u rev %u, %u identical in a row%s\n", c->idx, c->conn_rev, err,
-		    state, rev, retrans, c->closing ? ", FIN or RST seen" : "");
+	else if (ratecheck(&sc->dp_probe_last, &octep_dp_say_every))
+		log(LOG_NOTICE, "%s: dp: connection %u rev %u taken out by the probe: read %d, "
+		    "far side state %u rev %u, %u identical in a row%s\n",
+		    device_get_nameunit(sc->dev), c->idx, c->conn_rev, err, state, rev, retrans,
+		    c->closing ? ", FIN or RST seen" : "");
 	if (err == 0 && state == OCTEP_CONN_RECLAIM_PENDING && c->ipsec != 0 &&
 	    c->mf[1 - c->enc_dir].state != OCTEP_MF_PROGRAMMED)
 		octep_ipsec_backoff_put(sc, &c->tuple[c->enc_dir]);
@@ -6145,6 +6552,18 @@ octep_lu_parse(const char *in, struct octep_live_user *u, int *np)
 	return (0);
 }
 
+/* The entries of one user taken out of a table sorted by user; how many are left in it. */
+static int
+octep_lu_drop(struct octep_live_user *l, int n, uint16_t luid)
+{
+	int i, left;
+
+	for (i = left = 0; i < n; i++)
+		if (l[i].luid != luid)
+			l[left++] = l[i];
+	return (left);
+}
+
 /* Is this entry - the same address with the same user - in that list? */
 static int
 octep_lu_in(const struct octep_live_user *e, const struct octep_live_user *l, int n)
@@ -6165,6 +6584,13 @@ octep_lu_in(const struct octep_live_user *e, const struct octep_live_user *l, in
  * revives them; each user that came is added, and a connection already in hardware with an end at
  * its address and no user yet is given it in place - the Captive Portal's login and this table are a
  * poll apart. Written again unchanged, it does nothing. Reading shows the table and the counts.
+ *
+ * What stands in it is what the fast path has. A connection made with a user the fast path has not got
+ * is given back at its next frame, and made again, once a second. Until 2026-12-28 that is what a
+ * recovery in place left behind: cp_users.py wrote the table two seconds after the new driver had
+ * attached and ninety before commands could be sent, the user was not added, its entry stood, and
+ * nobody added it later. So the table is refused, ENXIO, until commands can be sent, and a user that was
+ * not taken is not kept: cp_users.py finds it missing two seconds later, and writes it again.
  */
 static int
 octep_sysctl_dp_live_users(SYSCTL_HANDLER_ARGS)
@@ -6175,7 +6601,7 @@ octep_sysctl_dp_live_users(SYSCTL_HANDLER_ARGS)
 	struct sbuf *sb;
 	uint64_t cnt[6];
 	char *in;
-	int error, n, nold, i, k, ci;
+	int error, err, n, nold, i, k, ci;
 	uint16_t lu;
 	uint8_t side;
 
@@ -6225,6 +6651,11 @@ octep_sysctl_dp_live_users(SYSCTL_HANDLER_ARGS)
 	if (error == 0) {
 		qsort(nu, n, sizeof(*nu), octep_lu_cmp);
 		mtx_lock(&sc->mtx);
+		if (sc->gone || !sc->rpc_ready) {
+			mtx_unlock(&sc->mtx);
+			error = ENXIO;
+			goto out;
+		}
 		nold = sc->dp_nlu;
 		memcpy(old, sc->dp_lu, sizeof(*old) * nold);
 		/* a user that stays keeps what was counted for it */
@@ -6270,17 +6701,24 @@ octep_sysctl_dp_live_users(SYSCTL_HANDLER_ARGS)
 		}
 		/*
 		 * The addresses that came: a user new to the table added once, and the connections in
-		 * hardware with an end at the address given their user.
+		 * hardware with an end at the address given their user. A user that was not taken is out of
+		 * the table again, and after a command without an answer no further one is asked for: each
+		 * would hold the lock for as long as the one before.
 		 */
+		err = 0;
 		for (i = 0; i < n; i++) {
 			if (octep_lu_in(&nu[i], old, nold))
 				continue;
 			lu = nu[i].luid;
 			if ((i == 0 || nu[i - 1].luid != lu) && octep_lu_find(old, nold, lu) == NULL) {
-				if (octep_rpc_live_uid(sc, 1, lu) == 0 && sc->rpc_last_rc == 0)
+				if (err != ETIMEDOUT)
+					err = octep_rpc_live_uid(sc, 1, lu);
+				if (err == 0 && sc->rpc_last_rc == 0)
 					sc->dp_lu_added++;
-				else
+				else {
 					sc->dp_lu_failed++;
+					sc->dp_nlu = octep_lu_drop(sc->dp_lu, sc->dp_nlu, lu);
+				}
 			}
 			for (k = 0; k < (int)sc->dp_conn_nlive; k++) {
 				c = &sc->dp_conn[sc->dp_conn_live[k]];
@@ -6302,6 +6740,7 @@ octep_sysctl_dp_live_users(SYSCTL_HANDLER_ARGS)
 		mtx_unlock(&sc->mtx);
 		octep_dp_handback_run(sc);
 	}
+out:
 	free(in, M_TEMP);
 	free(old, M_TEMP);
 	free(nu, M_TEMP);
@@ -6368,13 +6807,35 @@ octep_sysctl_dp_flow_release(SYSCTL_HANDLER_ARGS)
 }
 
 /*
+ * Do the frames of this connection ask its verdict on the coprocessor, each direction of it that is
+ * programmed there? Those of a tunnel do not, nor those of a direction programmed while XGS: Settings
+ * "Cut in hardware" was off; and with the setting off now, whose switch offload.sh turns with it, none
+ * does. A verdict changes nothing for one that does not ask: written as DROP all the same, and the
+ * connection kept as dropped after pf had let it go, it went on being forwarded for as long as its
+ * sender sent (measured 2026-12-28, docs/measurements/cut-kept-2026-12-28.md). Called with sc->mtx held.
+ */
+static int
+octep_conn_asks(const struct octep_softc *sc, const struct octep_conn *c)
+{
+	int d;
+
+	if (sc->dp_mflow_action != OCTEP_MFLOW_ACTION_IPS)
+		return (0);
+	for (d = 0; d < 2; d++)
+		if (c->mf[d].state == OCTEP_MF_PROGRAMMED && !c->mf[d].asks)
+			return (0);
+	return (1);
+}
+
+/*
  * dp.flow_verdict: write "<index> <verdict>" to change a connection's verdict in place on the
  * coprocessor - 1 DROP, 2 CUT_THRU (discovery 3). scripts/xgs/hwdrop.py writes DROP for every
  * connection a block list or a TLS fingerprint cuts, before their pf states are killed; it acts
  * only on a connection made with the microflow action IPS and the fast path's IPS switch on, which
- * is what XGS: Settings "Cut in hardware" makes (dp.mflow_action, offload.sh). pf's state is left
- * alone here, and a dropped connection is kept after pf lets it go while its frames keep coming
- * (octep_flow_sweep). 0, SEND_TO_IPS, hands its frames to the inspector's virtual function, taken
+ * is what XGS: Settings "Cut in hardware" makes (dp.mflow_action, offload.sh), and one that is not
+ * is refused here (octep_conn_asks): the pf kill cuts it, as it did before there were verdicts. pf's
+ * state is left alone here, and a dropped connection is kept after pf lets it go while its frames
+ * keep coming (octep_flow_sweep). 0, SEND_TO_IPS, hands its frames to the inspector's virtual function, taken
  * since 2026-10-23 (XGS: Settings "inspect, then hardware"); before that it was refused, with no
  * inspector behind it. Reading shows what the last write did.
  *
@@ -6423,6 +6884,13 @@ octep_sysctl_dp_flow_verdict(SYSCTL_HANDLER_ARGS)
 		snprintf(sc->dp_verdict_result, sizeof(sc->dp_verdict_result),
 		    "connection %lu is rev %u now, not %lu: the index has gone to another connection; "
 		    "nothing changed\n", idx, sc->dp_conn[idx].conn_rev, asked);
+		mtx_unlock(&sc->mtx);
+		return (0);
+	}
+	if (!octep_conn_asks(sc, &sc->dp_conn[idx])) {
+		snprintf(sc->dp_verdict_result, sizeof(sc->dp_verdict_result),
+		    "connection %lu asks for no verdict; nothing changed, and it goes with its pf state\n",
+		    idx);
 		mtx_unlock(&sc->mtx);
 		return (0);
 	}
@@ -6667,7 +7135,7 @@ octep_flow_sweep(struct octep_softc *sc)
 	uint16_t conn_rev;
 	uint8_t cipsec, cenc, dropped;
 	time_t drop_alive;
-	int i, gone, pf_dir, reval, wrong, r, chk;
+	int i, gone, over, pf_dir, reval, wrong, r, chk;
 
 	if (!octep_pf_present())
 		return;
@@ -6710,14 +7178,17 @@ octep_flow_sweep(struct octep_softc *sc)
 		cenc = sc->dp_conn[i].enc_dir;
 		pf_dir = sc->dp_conn[i].pf_dir;
 		conn_rev = sc->dp_conn[i].conn_rev;
-		dropped = sc->dp_conn[i].dropped;
+		dropped = sc->dp_conn[i].dropped && octep_conn_asks(sc, &sc->dp_conn[i]);
 		drop_alive = sc->dp_conn[i].drop_alive;
+		over = sc->dp_conn[i].over;
 		mtx_unlock(&sc->mtx);
 
-		gone = !octep_pf_state_exists(&t, pf_dir, NULL);
+		/* gone too where its four numbers are the next connection's by now */
+		gone = !octep_pf_state_exists(&t, pf_dir, NULL) || !octep_conn_pf_own(&tup[0], over);
 		/*
 		 * A connection dropped by its verdict outlives its pf state while its frames keep coming:
 		 * they die on the coprocessor, and taken out they would reach this host for pf to drop.
+		 * Only while they ask for the verdict: kept otherwise, they would be forwarded.
 		 */
 		if (gone && dropped && (int)(time_uptime - drop_alive) < OCTEP_DROP_HOLD) {
 			sc->dp_drop_held++;
@@ -7764,7 +8235,7 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 	uint32_t rslot, rrev, oslot, orev, mask, idx, nha[2];
 	uint16_t rtag, otag, rsa, rsa_rev, osa, osa_rev;
 	uint8_t rclosing, tcpblk[OCTEP_CONN_TCP_LEN];
-	int err, d, fd, rd, rin_dif, oin_dif, have_rev, attach, hint, marked;
+	int err, d, fd, rd, rin_dif, oin_dif, have_rev, attach, hint, marked, made = 0, over = 0;
 	int ipsec, ipsec_half, dec, tunmiss, kept, perr, tcp_on, tcp_able, tos_marked;
 	int bridged, fb, longer, nmd[4], nmh = 0, nmk;
 	uint16_t dscp[2], rvlan = 0, ovlan = 0, nmv[4];
@@ -7836,13 +8307,14 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 	d = st.original ? OCTEP_CONN_DIR_ORIGINAL : OCTEP_CONN_DIR_REPLY;
 	if (!octep_tuple_eq(&tup[d], &t)) {
 		/*
-		 * Said once per second at most, with both tuples, because the counter alone names
+		 * Said once a minute at most, with both tuples, because the counter alone names
 		 * nothing: the first soak showed one of these in two hours and nothing to read.
 		 */
-		if (ppsratecheck(&sc->dp_mismatch_last, &sc->dp_mismatch_curpps, 1))
-			device_printf(sc->dev, "dp: tuple mismatch on the %s direction: frame "
+		if (ratecheck(&sc->dp_mismatch_last, &octep_dp_say_every))
+			log(LOG_NOTICE, "%s: dp: tuple mismatch on the %s direction: frame "
 			    "0x%08x:%u -> 0x%08x:%u, pf implied 0x%08x:%u -> 0x%08x:%u (%s%s%s, pf "
-			    "list %d, order %d)\n", d == 0 ? "original" : "reply",
+			    "list %d, order %d)\n", device_get_nameunit(sc->dev),
+			    d == 0 ? "original" : "reply",
 			    t.sip, ntohs(t.sport), t.dip, ntohs(t.dport),
 			    tup[d].sip, ntohs(tup[d].sport), tup[d].dip, ntohs(tup[d].dport),
 			    st.nat_snat ? "snat" : "", st.nat_snat && st.nat_dnat ? "+" : "",
@@ -8011,9 +8483,21 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 		d = fd;
 		hint = c->mf[1 - d].in_dif;
 		bridged = c->bridged;
+		made = c->made;
+		over = c->over;
 	} else
 		hint = -1;
 	mtx_unlock(&sc->mtx);
+	err = attach ? octep_conn_outlived(sc, &t, made, octep_pf_over(&st) ? OCTEP_TAKEOUT_GIVEN :
+	    over ? OCTEP_TAKEOUT_GONE : 0) : 0;
+	if (err != 0) {
+		if (err == ETIMEDOUT && stop != NULL)
+			*stop = 1;
+		sbuf_cat(sb, err == ETIMEDOUT ? "the far side is not answering\n" : "an earlier connection "
+		    "of these four numbers was still in the table; it has been taken out, and a later frame "
+		    "makes this one\n");
+		return (err);
+	}
 
 	/*
 	 * A NEW TCP connection is not taken from pf before pf has seen its handshake through. Once
@@ -8053,7 +8537,7 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 	 * sloppy. A state a rule made sloppy keeps the check off in hardware too - that is the
 	 * owner's choice for the connection. One this driver marked sloppy when the connection was in
 	 * hardware before, and that came back without the fast path's numbers - left behind by a
-	 * revision bump, or given back by the fast path rather than taken - has numbers that stopped
+	 * revision bump, or given back and its numbers not relied on - has numbers that stopped
 	 * there, and is made as before, unchecked, and counted; with dp.tcp_revive 2, the instrument
 	 * octep_conn_probe describes, its window is made instead from the latest segment the host saw
 	 * in each direction (octep_tcp_from_segs). And a connection pf rewrites in every packet is not
@@ -8985,9 +9469,9 @@ octep_dp_flow_drain(struct octep_softc *sc, int kicked)
 	uint8_t closing, asked, mac[12], nm_dif, nm_in;
 	uint16_t vlan, nm_vlan, nm_in_vlan;
 	uint64_t cmds;
-	uint32_t hb;
+	uint32_t hb, top, top_ack;
 	u_int left;
-	int i, cd, in_dif, tried, stop, again, perr, due, silent;
+	int i, cd, in_dif, tried, stop, again, perr, due, silent, top_when;
 	int newmake, newtries, nomore, merr;
 
 	tried = 0;
@@ -9026,6 +9510,9 @@ octep_dp_flow_drain(struct octep_softc *sc, int kicked)
 		nm_vlan = e->nm_vlan;
 		nm_in = e->nm_in;
 		nm_in_vlan = e->nm_in_vlan;
+		top = e->top;
+		top_ack = e->top_ack;
+		top_when = e->top_when;
 		if (!kicked) {
 			e->seen = stamp;
 			e->closing = 0;
@@ -9140,6 +9627,8 @@ octep_dp_flow_drain(struct octep_softc *sc, int kicked)
 			}
 			octep_flow_cand_word_drop(cs);
 		}
+		if (c != NULL && c->tcp_on && sc->dp_tcp_revive == 3)
+			octep_tcp_note(c, cd, top, top_ack, top_when);
 		if (c != NULL && closing)
 			c->closing = 1;
 		if (c == NULL && closing) {
@@ -9148,6 +9637,17 @@ octep_dp_flow_drain(struct octep_softc *sc, int kicked)
 			 * poll built the connection again from its FIN, for the fast path to give
 			 * back at the next frame and the probe to take out a second later.
 			 */
+			mtx_unlock(&sc->mtx);
+			continue;
+		}
+		/*
+		 * Nor does it put another direction of its own connection into hardware, nor does any frame
+		 * while one that closes is with pf (cl_n), which may be the end of it. What comes next on these
+		 * four numbers may be the next connection already, a reset and its SYN in one breath, and that
+		 * one's frames would go by this one's entry, and be dropped by its window.
+		 */
+		if (c != NULL && (closing || c->cl_n != 0) && !(c->mf[cd].state == OCTEP_MF_PROGRAMMED &&
+		    c->mf[cd].slot == slot && c->mf[cd].rev == rev)) {
 			mtx_unlock(&sc->mtx);
 			continue;
 		}
@@ -9369,7 +9869,7 @@ octep_flow_keepalive(struct octep_softc *sc)
 	uint32_t i, k, valid, rev, stamp;
 	uint16_t crev;
 	uint8_t seq[OCTEP_TCP_SEQ_LEN], scale[2];
-	int d, reads, alive, err, silent, give, ns, peer, nums;
+	int d, reads, alive, err, silent, give, ns, over, peer, nums;
 
 	if (sc->dp_keepalive == 0 || !octep_pf_present())
 		return;
@@ -9431,6 +9931,9 @@ octep_flow_keepalive(struct octep_softc *sc)
 		 * hands them to pfsync.
 		 */
 		nums = 0;
+		over = c->over;
+		if (over)		/* pf has had its end: its states are not kept, and take its counts alone */
+			alive = 0;
 		if (alive && peer && !c->tcp_on && c->tuple[0].proto == IPPROTO_TCP)
 			sc->dp_ka_numbers_unchecked++;	/* made or revived unchecked: none kept there */
 		if (alive && peer && c->tcp_on && !silent) {
@@ -9438,7 +9941,10 @@ octep_flow_keepalive(struct octep_softc *sc)
 			err = octep_rpc_conn_tcp_state(sc, i, (uint16_t)c->conn_rev, seq);
 			sc->rpc_quiet = 0;
 			reads++;
-			if (err == 0) {
+			if (err == 0 && octep_tcp_numbers(sc, c, NULL, NULL, seq) <= 0 &&
+			    c->tcp_on == OCTEP_TCP_FOLLOWED)
+				sc->dp_ka_numbers_unchecked++;
+			else if (err == 0) {
 				scale[0] = c->tcp_scale[0];
 				scale[1] = c->tcp_scale[1];
 				nums = 1;
@@ -9489,7 +9995,7 @@ octep_flow_keepalive(struct octep_softc *sc)
 		else if (!silent)
 			sc->dp_ka_idle++;
 		if (give) {
-			ns = octep_pf_count(tup, gp, gb);
+			ns = octep_conn_pf_own(&tup[0], over) ? octep_pf_count(tup, gp, gb) : 0;
 			mtx_lock(&sc->mtx);
 			if (ns > 0) {
 				sc->dp_hw_pf_conns++;
@@ -10980,14 +11486,33 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "pf's numbers when it is made, and pf takes the fast path's numbers back when the "
 	    "connection is taken back, its sloppy mark cleared. 0: sent with the check off and left "
 	    "sloppy in pf, as before (issue #679)");
-	sc->dp_tcp_revive = 0;
+	sc->dp_tcp_revive = 3;
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_revive",
 	    CTLFLAG_RW, &sc->dp_tcp_revive, 0,
-	    "how a revival treats a connection whose window is checked: 0 (the default) sends it "
-	    "back unchecked, as every revival did before; 2 sends it back with a window made from "
+	    "how a revival treats a connection whose window is checked: 3 (the default) sends it back "
+	    "with its window's numbers and the check off, so that the fast path drops nothing by them "
+	    "and moves them on, and pf judges its FIN and its reset by them and takes them at a "
+	    "take-back, also of a connection given back; 0 sends it back with none, as every revival "
+	    "did before, its FIN and its reset judged by nobody; 2 sends it back with a window made from "
 	    "the latest segment the host saw each way, and makes a connection whose pf numbers have "
 	    "stopped with one too; 1 reclaims it for the fast path's window and sends that back. 1 "
 	    "and 2 are instruments: both measured to drop ordinary segments (issue #679)");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_followed",
+	    CTLFLAG_RD, &sc->dp_tcp_followed, 0,
+	    "revivals sent with the connection's numbers and the check off (tcp_revive 3)");
+	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_follows",
+	    CTLFLAG_RD, &sc->dp_tcp_follows, 0,
+	    "1 once the fast path has been seen to move the numbers of a connection revived with the "
+	    "check off; until then none of theirs is used");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_given",
+	    CTLFLAG_RD, &sc->dp_tcp_given, 0,
+	    "of dp.tcp_handback, connections the fast path had given back already, their numbers "
+	    "completed with what crossed the host since");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_unsure",
+	    CTLFLAG_RD, &sc->dp_tcp_unsure, 0,
+	    "times a connection's numbers were not to be relied on: whether they or what crossed the "
+	    "host was ahead could not be told, or dp.tcp_follows was 0. Not used then for a connection "
+	    "revived with the check off, or given back");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_from_segs",
 	    CTLFLAG_RD, &sc->dp_tcp_from_segs, 0,
 	    "connections made or revived with a window made from the latest segment the host saw "
@@ -11000,8 +11525,10 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "the last window made from the host's latest segments, or why one could not be");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_revived",
 	    CTLFLAG_RD, &sc->dp_tcp_revived, 0,
-	    "connections made with the check and revived without it: dp.tcp_revive 0, or with 2 "
-	    "no segment of one of its directions to make the window from");
+	    "connections made with the check and revived without it and without numbers: "
+	    "dp.tcp_revive 0, or 3 and the fast path did not answer with them or which of them were the "
+	    "latest could not be told, or 2 and no segment of one of its directions to make the window "
+	    "from");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_checked",
 	    CTLFLAG_RD, &sc->dp_tcp_checked, 0,
 	    "TCP connections made with their window checked in hardware");
@@ -11078,9 +11605,9 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "times the fast path did not answer with a connection's TCP numbers");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ka_numbers_unchecked",
 	    CTLFLAG_RD, &sc->dp_ka_numbers_unchecked, 0,
-	    "times a moving TCP connection had no numbers to give pfsync: made or revived with its "
-	    "window unchecked in hardware (dp.tcp_revive 0 revives so), its peer's copy left as pf "
-	    "had it");
+	    "times a moving TCP connection had no numbers to give pfsync: made or revived without them "
+	    "(dp.tcp_revive 0 revives so), or those of one revived with the check off not to be relied "
+	    "on; its peer's copy left as pf had it");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_unsettled",
 	    CTLFLAG_RD, &sc->dp_flow_unsettled, 0,
 	    "attempts to make a connection that were put off because pf's states for it were not "
@@ -11226,8 +11753,8 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "write \"<index> <verdict> [<rev>]\" to change a connection's verdict on the coprocessor: 0 "
 	    "hands its frames to the inspector's virtual function, 1 drops them there, 2 forwards them "
 	    "again - only for a connection made with mflow_action 2 and the fast path's IPS switch "
-	    "on; with the rev dp.flow_table prints beside the index, an index given to another "
-	    "connection since is refused. Reading shows what the last write did");
+	    "on, any other is refused; with the rev dp.flow_table prints beside the index, an index "
+	    "given to another connection since is refused. Reading shows what the last write did");
 	SYSCTL_ADD_PROC(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "live_uid",
 	    CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_MPSAFE, sc, 0, octep_sysctl_dp_live_uid, "A",
 	    "an instrument (discovery 5): write \"add <user>\" or \"del <user>\" to set or clear a "
@@ -11271,7 +11798,8 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	sc->dp_closing_check = 1;
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_check",
 	    CTLFLAG_RW, &sc->dp_closing_check, 0,
-	    "1 (the default): a FIN or a RST of a connection in hardware whose window is checked is "
+	    "1 (the default): a FIN or a RST of a connection in hardware whose window is checked, or "
+	    "that was revived with its numbers (dp.tcp_revive 3), is "
 	    "held until pf has the fast path's numbers, and pf judges it - a blind reset is refused "
 	    "as pf refuses it for a connection it follows (issue #679). 0: handed up at once, to a "
 	    "sloppy state that takes it at its word");
@@ -11280,8 +11808,31 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "FINs and RSTs pf judged with the fast path's numbers");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_passed",
 	    CTLFLAG_RD, &sc->dp_closing_passed, 0,
-	    "FINs and RSTs of such a connection handed up without them - the queue full, or the "
-	    "numbers not had");
+	    "FINs and RSTs of such a connection handed up without them - the queue full, the numbers "
+	    "not had, or those of a connection revived with the check off while dp.tcp_follows is 0");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_refused",
+	    CTLFLAG_RD, &sc->dp_closing_refused, 0,
+	    "of dp.closing_checked, those pf refused: a stranger's, if the numbers are right");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_followed",
+	    CTLFLAG_RD, &sc->dp_closing_followed, 0,
+	    "of dp.closing_checked, those of a connection revived with its numbers and the check off "
+	    "(dp.tcp_revive 3)");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_waited",
+	    CTLFLAG_RD, &sc->dp_closing_waited, 0,
+	    "FINs and RSTs of no connection in the table that waited while the numbers of one just "
+	    "taken out were given to pf (dp.tcp_revive 3)");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_syn",
+	    CTLFLAG_RD, &sc->dp_closing_syn, 0,
+	    "SYNs that waited behind a FIN or a RST held for pf on the same four numbers: the next connection "
+	    "on a port its client uses again at once");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "over_out",
+	    CTLFLAG_RD, &sc->dp_over_out, 0,
+	    "connections taken out at a frame on their four numbers that came after pf had seen both their "
+	    "ends close, or a reset: no direction attached to them for the next one");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_other",
+	    CTLFLAG_RD, &sc->dp_closing_other, 0,
+	    "FINs and RSTs on the four numbers of a connection in the table but of a newer connection, "
+	    "handed up for pf to judge by their own state");
 	sc->dp_vlan_flows = 1;
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "vlan_flows",
 	    CTLFLAG_RW, &sc->dp_vlan_flows, 0,
@@ -12241,7 +12792,7 @@ octep_dp_rx_tuple(struct octep_softc *sc, uint16_t tag, uint32_t slot, uint32_t 
 			memcpy(&t.sport, ip + 40, 2);
 			memcpy(&t.dport, ip + 42, 2);
 			if (t.proto == IPPROTO_TCP && flen >= l2 + 40 + 14)
-				closing = (ip[40 + 13] & 0x05) != 0;	/* FIN or RST */
+				closing = octep_closing_kind(sc, &t, ip[40 + 13]);
 			if (slot != 0) {
 				struct octep_tcp_seg seg;
 
@@ -12315,7 +12866,8 @@ octep_dp_rx_tuple(struct octep_softc *sc, uint16_t tag, uint32_t slot, uint32_t 
 	 * capture. A frame whose metadata names no flow - which is every frame while the offload gate
 	 * is shut - is not a candidate, because the slot is what a flow is programmed by.
 	 */
-	closing = t.proto == IPPROTO_TCP ? octep_dp_tcp_closing(ip, flen - l2) : 0;
+	closing = t.proto == IPPROTO_TCP ?
+	    octep_closing_kind(sc, &t, octep_dp_tcp_flags(ip, flen - l2)) : 0;
 	if (slot != 0) {
 		struct octep_tcp_seg seg;
 
@@ -12995,54 +13547,160 @@ octep_ips_if_destroy(struct octep_softc *sc)
  * answering data still on its way. One that cannot wait - the queue full, the numbers not had - goes
  * up as before, counted. Called from the receive pass, which takes the lock for the coprocessor's
  * messages too.
+ *
+ * And, with dp.tcp_revive 3, of a connection revived with its numbers and the check off
+ * (OCTEP_TCP_FOLLOWED), once the fast path has been seen to move such a one's on (dp.tcp_follows):
+ * octep_tcp_numbers completes either's with what crossed the host, frame by frame, as a connection
+ * ends in the same moment as its last data. Such a one's frame that names no microflow is not held.
+ * The fast path's table of them is full then, and the connection's other frames crossed the host
+ * unnamed and unnoted too.
+ *
+ * And of one the table has just let go while its numbers are on their way to pf
+ * (octep_handback_due): the take-out answers a give-back, and what a blind reset's sender does next
+ * is send another. It goes up once pf has them. For the same reason the connection of a held frame
+ * is neither revived nor taken out by the let-go pass before the frame is judged (cl_n).
+ *
+ * AND A SYN BEHIND ONE. A client that resets a connection and opens the next from the same port sends both
+ * within microseconds. The reset waited here and the SYN went by it: pf had the old connection standing
+ * still, answered the SYN with a challenge and dropped it, and the new connection began when the client
+ * repeated it a second later (2026-12-28: 45 of 60 on the second XGS 3300 and none of 60 with
+ * dp.closing_check 0; 41 of 60 on the XGS 136). So a SYN whose four numbers have a frame held waits behind it
+ * in the same queue, and goes up unjudged once pf has had that. dp_closing_at counts what is held by the
+ * numbers' hash: another connection's in the same place costs a SYN the wait and no more. Not in the queue's
+ * last half, which the frames to be judged need more. Its candidate reads closing as the reset's does
+ * (octep_closing_kind), so that nothing is attached to the old connection by it.
  */
 #define	OCTEP_CLOSING_CACHE	8
+#define	OCTEP_CLOSING_SYN	2		/* octep_closing_kind's answer for such a SYN */
+#define	OCTEP_CLOSING_NOCONN	UINT32_MAX	/* and in place of a connection's index, in its mbuf */
+
+static __inline uint32_t
+octep_closing_slot(const struct octep_pf_tuple *t)
+{
+
+	return (octep_conn_hash32(t) >> 16 & (OCTEP_CLOSING_AT - 1));
+}
+
+/*
+ * What a TCP frame is to the closing check, by its flags: 1 a FIN or a RST, OCTEP_CLOSING_SYN a SYN that has
+ * one held in front of it, 0 neither. Reads the count with nothing held: the receive pass that asks is the one
+ * that held the frame, a connection's two directions coming on one ring, and the hold looks again.
+ */
+static int
+octep_closing_kind(const struct octep_softc *sc, const struct octep_pf_tuple *t, uint8_t flags)
+{
+
+	if ((flags & (OCTEP_TH_FIN | OCTEP_TH_RST)) != 0)
+		return (1);
+	return ((flags & (OCTEP_TH_SYN | OCTEP_TH_ACK)) == OCTEP_TH_SYN &&
+	    sc->dp_closing_at[octep_closing_slot(t)] != 0 ? OCTEP_CLOSING_SYN : 0);
+}
 
 static int
-octep_dp_closing_hold(struct octep_softc *sc, struct mbuf *m, const struct octep_pf_tuple *t)
+octep_dp_closing_hold(struct octep_softc *sc, struct mbuf *m, const struct octep_pf_tuple *t, int kind,
+    int named)
 {
 	struct octep_conn *c;
+	uint16_t *at = &sc->dp_closing_at[octep_closing_slot(t)];
 	int held = 0;
 
-	if (sc->dp_closing_check == 0 || sc->dp_conn == NULL)
+	if (sc->dp_conn == NULL || (sc->dp_closing_check == 0 && kind != OCTEP_CLOSING_SYN))
 		return (0);
 	mtx_lock(&sc->mtx);
 	c = sc->dp_closing_off ? NULL : octep_conn_find(sc, t, NULL);
-	if (c != NULL && c->tcp_on) {
+	if (kind == OCTEP_CLOSING_SYN) {
+		if (*at != 0 && !sc->dp_closing_off &&
+		    mbufq_len(&sc->dp_closing_q) < OCTEP_CLOSING_QLEN / 2) {
+			m->m_pkthdr.PH_loc.thirtytwo[0] = OCTEP_CLOSING_NOCONN;
+			m->m_pkthdr.PH_loc.thirtytwo[1] = 0;
+			(void)mbufq_enqueue(&sc->dp_closing_q, m);
+			sc->dp_closing_syn++;
+			held = 1;
+		}
+	} else if (c != NULL ? c->tcp_on == 1 || (c->tcp_on != 0 && named) :
+	    !sc->dp_closing_off && sc->dp_tcp_revive == 3 && octep_handback_due(sc, t)) {
 		if (mbufq_full(&sc->dp_closing_q))
 			sc->dp_closing_passed++;
 		else {
-			m->m_pkthdr.PH_loc.thirtytwo[0] = c->idx;
-			m->m_pkthdr.PH_loc.thirtytwo[1] = c->conn_rev;
+			/* 0 is no connection's index */
+			m->m_pkthdr.PH_loc.thirtytwo[0] = c != NULL ? c->idx : 0;
+			m->m_pkthdr.PH_loc.thirtytwo[1] = c != NULL ? c->conn_rev : 0;
+			if (c != NULL)
+				c->cl_n++;
 			(void)mbufq_enqueue(&sc->dp_closing_q, m);
 			held = 1;
 		}
 	}
-	mtx_unlock(&sc->mtx);
-	if (held)
+	if (held) {	/* with the lock: one held before dp_closing_off is judged, and counted off cl_n */
+		(*at)++;
 		taskqueue_enqueue(taskqueue_thread, &sc->dp_closing_task);
+	}
+	mtx_unlock(&sc->mtx);
 	return (held);
 }
 
 struct octep_closing_nums {
 	uint32_t		idx, rev;
-	int			ok;		/* the numbers were had */
+	int			on;		/* the numbers were had: the connection's tcp_on, or 0 */
+	int			other;		/* a pf state on its numbers is younger than the entry */
 	struct octep_pf_tuple	tup[2];
 	uint8_t			scale[2];
 	uint8_t			seq[OCTEP_TCP_SEQ_LEN];
 };
+
+/* The connection a frame was held for, while the table still holds it. Softc lock held. */
+static struct octep_conn *
+octep_closing_conn(struct octep_softc *sc, uint32_t idx, uint32_t rev)
+{
+	struct octep_conn *c;
+
+	if (sc->dp_conn == NULL || idx == 0 || idx >= sc->dp_conn_cap)
+		return (NULL);
+	c = &sc->dp_conn[idx];
+	return (c->used && c->conn_rev == rev ? c : NULL);
+}
+
+/* A held frame's four numbers, and its segment's: the receive pass read both before it held it. */
+static void
+octep_closing_read(const struct mbuf *m, struct octep_pf_tuple *t, struct octep_tcp_seg *s)
+{
+	const uint8_t *ip = mtod(m, const uint8_t *) + ETHER_HDR_LEN;
+	uint32_t len;
+
+	bzero(t, sizeof(*t));
+	if (be16dec(ip - 2) == ETHERTYPE_VLAN)
+		ip += ETHER_VLAN_ENCAP_LEN;
+	len = (uint32_t)m->m_len - (uint32_t)(ip - mtod(m, const uint8_t *));
+	if (be16dec(ip - 2) == ETHERTYPE_IPV6) {	/* TCP right behind the fixed header */
+		t->af = AF_INET6;
+		t->proto = ip[6];
+		memcpy(t->sip6, ip + 8, 16);
+		memcpy(t->dip6, ip + 24, 16);
+		t->sip = octep_fold6(t->sip6);
+		t->dip = octep_fold6(t->dip6);
+		memcpy(&t->sport, ip + 40, 2);
+		memcpy(&t->dport, ip + 42, 2);
+	} else
+		(void)octep_dp_tuple_from_ip(ip, len, t);
+	octep_dp_tcp_seg(ip, len, s);
+}
 
 static void
 octep_dp_closing_task(void *arg, int pending __unused)
 {
 	struct octep_softc *sc = arg;
 	struct octep_closing_nums nums[OCTEP_CLOSING_CACHE], *k;
+	struct octep_pf_state st;
+	struct octep_pf_tuple t;
+	struct octep_tcp_seg s;
 	struct epoch_tracker et;
 	struct octep_conn *c;
 	struct mbufq batch;
 	struct mbuf *m;
+	uint8_t seq[OCTEP_TCP_SEQ_LEN];
 	uint32_t idx, rev;
-	int i, nn, w;
+	uint64_t age;
+	int i, nn, on, w, due, over;
 
 	for (;;) {
 		mbufq_init(&batch, INT_MAX);
@@ -13057,6 +13715,32 @@ octep_dp_closing_task(void *arg, int pending __unused)
 			rev = m->m_pkthdr.PH_loc.thirtytwo[1];
 			m->m_pkthdr.PH_loc.thirtytwo[0] = 0;
 			m->m_pkthdr.PH_loc.thirtytwo[1] = 0;
+			octep_closing_read(m, &t, &s);
+			if (idx == OCTEP_CLOSING_NOCONN) {	/* a SYN: pf has had what it waited behind */
+				NET_EPOCH_ENTER(et);
+				if_input(m->m_pkthdr.rcvif, m);
+				NET_EPOCH_EXIT(et);
+				mtx_lock(&sc->mtx);
+				sc->dp_closing_at[octep_closing_slot(&t)]--;
+				mtx_unlock(&sc->mtx);
+				continue;
+			}
+			if (sc->dp_tcp_revive == 3) {
+				mtx_lock(&sc->mtx);
+				/*
+				 * Taken out since: by the entry its connection has instead, where it was made
+				 * again - pf's states are loose again with the make, and the frame would go up
+				 * unjudged. Where it has none pf judges it.
+				 */
+				if (octep_closing_conn(sc, idx, rev) == NULL) {
+					c = octep_conn_find(sc, &t, NULL);
+					if (c != NULL)
+						c->cl_n++;
+					idx = c != NULL ? c->idx : 0;
+					rev = c != NULL ? c->conn_rev : 0;
+				}
+				mtx_unlock(&sc->mtx);
+			}
 			for (i = 0; i < nn && (nums[i].idx != idx || nums[i].rev != rev); i++)
 				;
 			if (i < nn)
@@ -13065,39 +13749,108 @@ octep_dp_closing_task(void *arg, int pending __unused)
 				k = &nums[nn < OCTEP_CLOSING_CACHE ? nn++ : OCTEP_CLOSING_CACHE - 1];
 				k->idx = idx;
 				k->rev = rev;
-				k->ok = 0;
+				k->on = 0;
+				k->other = 0;
+				age = 0;
 				mtx_lock(&sc->mtx);
-				c = (sc->dp_conn != NULL && idx < sc->dp_conn_cap) ? &sc->dp_conn[idx] : NULL;
-				if (c != NULL && c->used && c->conn_rev == rev && c->tcp_on) {
+				c = octep_closing_conn(sc, idx, rev);
+				/* nor of a connection pf has had the end of: see below, and octep_conn_outlived */
+				if (c != NULL && c->over)
+					k->other = 1;
+				else if (c != NULL && c->tcp_on) {
 					k->tup[0] = c->tuple[0];
 					k->tup[1] = c->tuple[1];
 					k->scale[0] = c->tcp_scale[0];
 					k->scale[1] = c->tcp_scale[1];
-					k->ok = octep_rpc_conn_tcp_state(sc, idx, (uint16_t)rev,
-					    k->seq) == 0;
+					age = octep_conn_age_ms(c->made);
+					if (octep_rpc_conn_tcp_state(sc, idx, (uint16_t)rev,
+					    k->seq) == 0)
+						k->on = c->tcp_on;
 				}
 				mtx_unlock(&sc->mtx);
+				/*
+				 * Not this entry's connection: a pf state younger than the entry holds its
+				 * four numbers, a new connection on a port the client reused. The fast
+				 * path's numbers are the old one's, and pf would drop the new one's FIN by
+				 * them: npuflow_closing_task has the measurement. Up as it came, for pf to
+				 * judge by the new connection's own state.
+				 */
+				if (k->on != 0) {
+					CURVNET_SET_QUIET(vnet0);
+					k->other = octep_pf_state_newer(&k->tup[0], age) ||
+					    octep_pf_state_newer(&k->tup[1], age);
+					CURVNET_RESTORE();
+				}
 			}
+			on = k->other ? 0 : k->on;
 			w = 0;
-			if (k->ok) {
+			if (on != 0) {
+				memcpy(seq, k->seq, sizeof(seq));
+				mtx_lock(&sc->mtx);
+				c = octep_closing_conn(sc, idx, rev);
+				/* taken out since: with dp.tcp_revive 3 pf has its numbers from that */
+				if (c == NULL ? sc->dp_tcp_revive == 3 || on == OCTEP_TCP_FOLLOWED :
+				    octep_tcp_numbers(sc, c, &t, &s, seq) <= 0 &&
+				    on == OCTEP_TCP_FOLLOWED)
+					on = 0;
+				mtx_unlock(&sc->mtx);
+			}
+			if (on != 0) {
 				CURVNET_SET_QUIET(vnet0);
-				w = octep_pf_handback(k->tup, k->seq, k->scale);
+				w = octep_pf_handback(k->tup, seq, k->scale);
 				CURVNET_RESTORE();
 			}
+			if (w > 0 && on == OCTEP_TCP_FOLLOWED)
+				sc->dp_closing_followed++;
 			if (w > 0)
 				sc->dp_closing_checked++;
+			else if (k->other)
+				sc->dp_closing_other++;
+			else if (idx == 0)
+				sc->dp_closing_waited++;
 			else
 				sc->dp_closing_passed++;
+			/* taken out by another thread at this moment: not before pf has its numbers */
+			for (due = w == 0 && sc->dp_tcp_revive == 3; due;) {
+				octep_dp_handback_run(sc);
+				mtx_lock(&sc->mtx);
+				due = octep_handback_due(sc, &t);
+				mtx_unlock(&sc->mtx);
+				if (due)
+					pause("octepcl", 1);
+			}
 			/* up, as the receive pass hands a frame: pf judges it, by the numbers when w > 0 */
 			NET_EPOCH_ENTER(et);
 			if_input(m->m_pkthdr.rcvif, m);
 			NET_EPOCH_EXIT(et);
+			/* not one taken out meanwhile: with dp.tcp_revive 3 pf goes on by what it got from that */
+			if (w > 0 && sc->dp_tcp_revive == 3) {
+				mtx_lock(&sc->mtx);
+				w = octep_closing_conn(sc, idx, rev) != NULL;
+				mtx_unlock(&sc->mtx);
+			}
 			if (w > 0) {
 				CURVNET_SET_QUIET(vnet0);
+				/* pf did not take it: one it takes leaves the connection closing */
+				if (octep_pf_settled(&t))
+					sc->dp_closing_refused++;
 				(void)octep_pf_mark_sloppy(&k->tup[0]);
 				(void)octep_pf_mark_sloppy(&k->tup[1]);
 				CURVNET_RESTORE();
 			}
+			/* pf has had both ends close, or a reset: what comes now is not of this connection */
+			CURVNET_SET_QUIET(vnet0);
+			over = idx != 0 && octep_pf_state_read(&t, &st) && octep_pf_over(&st);
+			CURVNET_RESTORE();
+			mtx_lock(&sc->mtx);
+			c = octep_closing_conn(sc, idx, rev);
+			if (c != NULL && over)
+				c->over = 1;
+			if (c != NULL && c->cl_n != 0)
+				c->cl_n--;
+			/* only now, pf's mark put back: a SYN that went by before would have it on its own state */
+			sc->dp_closing_at[octep_closing_slot(&t)]--;
+			mtx_unlock(&sc->mtx);
 		}
 	}
 }
@@ -13563,11 +14316,11 @@ octep_dp_oq_pass(struct octep_softc *sc, struct octep_dma *bufs, uint32_t ring, 
 			octep_ipsec_rx(sc, dif, m, saw, ident);
 			goto repoison;
 		}
-		if (closing && octep_dp_closing_hold(sc, m, &ct)) {
+		if (closing && octep_dp_closing_hold(sc, m, &ct, closing, (ident & 0x01ffffffu) != 0)) {
 			/*
 			 * A FIN or a RST of a connection in hardware whose window the fast path checks:
 			 * held, and handed up by octep_dp_closing_task once pf has the fast path's numbers
-			 * to judge it by (issue #679).
+			 * to judge it by (issue #679). Or a SYN right behind such a one.
 			 */
 		} else if (mt == NULL)
 			mh = mt = m;

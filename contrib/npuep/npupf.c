@@ -848,6 +848,26 @@ npuep_pf_settled(const struct npuep_pf_tuple *t)
 }
 
 /*
+ * Is the connection of this state over: has pf seen both its ends close, or a reset?
+ *
+ * What comes on its four numbers after that is the last of it, or the SYN of a new connection on a port
+ * used again, and the driver has that SYN before pf does - the receive path notes a frame and hands it up
+ * with the others of its pass, while the thread it woke looks here. So what pf holds then is the old
+ * connection's still, with nothing younger for npuep_pf_state_newer to find, and pf puts the new one's
+ * in its place a moment later. Nothing of the old one is to be kept for what comes: not revived
+ * (npuflow_revive), as the OCTEON TX driver attaches no direction to one (octep_conn_outlived).
+ *
+ * One end's close alone is not the end: the other may have a download left to send.
+ */
+int
+npuep_pf_over(const struct npuep_pf_state *st)
+{
+
+	/* the states of a UDP connection's peers never read so high */
+	return (st->src_state >= TCPS_CLOSING && st->dst_state >= TCPS_CLOSING);
+}
+
+/*
  * Is a state pf holds on this tuple younger than age_ms - made after the flow table's entry for it?
  *
  * The flow table finds a connection by its four numbers alone (npuflow_conn_find), and a client
@@ -1208,6 +1228,7 @@ npuep_pf_end(const struct pf_state_key *k, int i, const struct npuep_pf_tuple *t
 #define	NPUEP_PF_HANDBACK_ROOM	(4u << 20)
 #define	NPUEP_PF_HANDBACK_ROOM_MAX (1u << 28)
 #define	NPUEP_PF_HANDBACK_SPAN	(1u << 30)
+#define	NPUEP_PF_FIN_DATA		(1u << 16)	/* more than one frame carries */
 /*
  * The room a pfsync peer's copy is given past the right edge the fast path last saw, when the numbers
  * are written for it (npuep_pf_numbers): a gigabyte, what a sender moves in five seconds at about
@@ -1227,6 +1248,10 @@ npuep_pf_end(const struct pf_state_key *k, int i, const struct npuep_pf_tuple *t
  * sequence numbers are the fast path's alone, never compared with pf's: pf's stopped when the
  * connection went to hardware, and after four gigabytes the comparison of two sequence numbers
  * says nothing about which is the later - the first version kept pf's seqhi when it looked ahead.
+ * But for a side whose FIN pf has taken, whose own number stays if it is less than NPUEP_PF_FIN_DATA
+ * ahead: the fast path counts nothing of a closing frame, a FIN often carries the side's last data,
+ * and the next closing frame is judged by numbers given again (npuflow_closing_task) - a reset sent
+ * after such a FIN has the number after its data, and pf takes a reset at no other.
  *
  * Not exactly from there, and the difference is the frames between. The fast path stops forwarding
  * the connection a moment before it answers the reclaim, and the frames of that moment reach pf
@@ -1236,6 +1261,12 @@ npuep_pf_end(const struct pf_state_key *k, int i, const struct npuep_pf_tuple *t
  * So seqhi is given room: twice the other side's largest window or NPUEP_PF_HANDBACK_ROOM, which
  * is a gap of a few milliseconds at line rate. Once one of the sender's segments has passed, seqlo
  * has caught up and the acknowledgements pass too; the room is used up as the window moves on.
+ *
+ * And given once. The next make takes pf's seqhi to the fast path, the room with it, and the fast
+ * path's td_maxend comes back with what of it was not used up: what lies further past td_end than the
+ * other side's largest window, which no sender was ever offered. Left in, every take-back added
+ * another room, and a frame of a stranger's is enough to have a connection taken back: pf's window
+ * grew by four megabytes for each, until one was inside it.
  *
  * Nothing is written when the answer does not look like a window: a direction whose td_end and
  * td_maxend are both zero, or a gigabyte or more apart, or whose td_maxwin is a gigabyte or more -
@@ -1309,8 +1340,11 @@ npuep_pf_write_numbers(const struct npuep_pf_tuple *tup, const uint8_t *seq, con
 						room = NPUEP_PF_HANDBACK_ROOM;
 					if (for_peer)
 						room = NPUEP_PF_PEER_ROOM;
-					p[k]->seqlo = end[k];
-					p[k]->seqhi = maxend[k] + room;
+					if (p[k]->state < TCPS_CLOSING ||
+					    p[k]->seqlo - end[k] >= NPUEP_PF_FIN_DATA)
+						p[k]->seqlo = end[k];
+					p[k]->seqhi = end[k] + room +
+					    imin(maxend[k] - end[k], maxwin[k ^ 1]);
 					w = (scale[k] < 15) ?
 					    (uint32_t)(((uint64_t)maxwin[k] + (1u << scale[k]) - 1) >>
 					    scale[k]) : 0;
@@ -1355,8 +1389,8 @@ npuep_pf_numbers(const struct npuep_pf_tuple *tup, const uint8_t *seq, const uin
 /*
  * At the make, with pfsync to a peer: each TCP state of the connection given NPUEP_PF_PEER_ROOM past
  * its right edges, and pfsync told. The numbers are pf's own, live until this moment; from here pf
- * sees none of the connection's frames, and the fast path keeps numbers to give it only while its
- * window is checked there - not for a connection made or revived unchecked. So a peer's copy that
+ * sees none of the connection's frames, and the fast path keeps numbers to give it only of one made
+ * with its window checked, or revived with its numbers since. So a peer's copy that
  * gets nothing later still passes, on a takeover, what the connection sends within a gigabyte of
  * the make. The state here is sloppy and the room checks nothing. A peer whose seqlo is still 0 -
  * the reply's first segment not seen yet - is left alone, as is a state that modulates sequence
