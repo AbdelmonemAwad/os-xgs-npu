@@ -22,11 +22,11 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | folder | what it holds | images |
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
-| [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
+| [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
 | [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 984 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1180 images in all.
+1182 images in all.
 
 ## The web interface
 
@@ -101,7 +101,7 @@ in [docs/guide/the-pages.md](../guide/the-pages.md), English first and Arabic un
 </tr>
 </table>
 
-### hardware/xgs136/ - The XGS 136: the board, its parts, and the USB adapter that kept it reachable (22)
+### hardware/xgs136/ - The XGS 136: the board, its parts, and the USB adapter that kept it reachable (24)
 
 <table>
 <tr>
@@ -111,30 +111,32 @@ in [docs/guide/the-pages.md](../guide/the-pages.md), English first and Arabic un
 <td width="25%" valign="top"><a href="hardware/xgs136/bios.jpg"><img src="hardware/xgs136/bios.jpg" alt="The BIOS flash and the serial label" width="100%"></a><br><sub>The BIOS flash and the serial label</sub></td>
 </tr>
 <tr>
+<td width="25%" valign="top"><a href="hardware/xgs136/bios1-mx25u6432f.jpg"><img src="hardware/xgs136/bios1-mx25u6432f.jpg" alt="BIOS1, the host's SPI flash, photographed by FazlyMR" width="100%"></a><br><sub>BIOS1, the host's SPI flash, photographed by FazlyMR</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/board-map.svg"><img src="hardware/xgs136/board-map.svg" alt="The XGS 136, part by part" width="100%"></a><br><sub>The XGS 136, part by part</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/bottom.jpg"><img src="hardware/xgs136/bottom.jpg" alt="The XGS 136 from below" width="100%"></a><br><sub>The XGS 136 from below</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/channels.svg"><img src="hardware/xgs136/channels.svg" alt="What reaches the XGS 136's coprocessor, and from where" width="100%"></a><br><sub>What reaches the XGS 136's coprocessor, and from where</sub></td>
-<td width="25%" valign="top"><a href="hardware/xgs136/cn8-jp11.jpg"><img src="hardware/xgs136/cn8-jp11.jpg" alt="CN8, JP11 and a flash" width="100%"></a><br><sub>CN8, JP11 and a flash</sub></td>
 </tr>
 <tr>
+<td width="25%" valign="top"><a href="hardware/xgs136/cn8-jp11.jpg"><img src="hardware/xgs136/cn8-jp11.jpg" alt="CN8, JP11 and a flash" width="100%"></a><br><sub>CN8, JP11 and a flash</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/cn9130.jpg"><img src="hardware/xgs136/cn9130.jpg" alt="The CN9130" width="100%"></a><br><sub>The CN9130</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/ddr4-jp12.jpg"><img src="hardware/xgs136/ddr4-jp12.jpg" alt="DDR4 and JP12" width="100%"></a><br><sub>DDR4 and JP12</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/emmc.jpg"><img src="hardware/xgs136/emmc.jpg" alt="The eMMC" width="100%"></a><br><sub>The eMMC</sub></td>
-<td width="25%" valign="top"><a href="hardware/xgs136/j1-leds.jpg"><img src="hardware/xgs136/j1-leds.jpg" alt="J1, J2 and the LEDs" width="100%"></a><br><sub>J1, J2 and the LEDs</sub></td>
 </tr>
 <tr>
+<td width="25%" valign="top"><a href="hardware/xgs136/j1-leds.jpg"><img src="hardware/xgs136/j1-leds.jpg" alt="J1, J2 and the LEDs" width="100%"></a><br><sub>J1, J2 and the LEDs</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/label.jpg"><img src="hardware/xgs136/label.jpg" alt="The assembly label" width="100%"></a><br><sub>The assembly label</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/nct6779d.jpg"><img src="hardware/xgs136/nct6779d.jpg" alt="The Nuvoton NCT6779D" width="100%"></a><br><sub>The Nuvoton NCT6779D</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/pd69104.jpg"><img src="hardware/xgs136/pd69104.jpg" alt="The PoE controller" width="100%"></a><br><sub>The PoE controller</sub></td>
-<td width="25%" valign="top"><a href="hardware/xgs136/port-chain.svg"><img src="hardware/xgs136/port-chain.svg" alt="The XGS 136's fourteen front ports, end to end" width="100%"></a><br><sub>The XGS 136's fourteen front ports, end to end</sub></td>
 </tr>
 <tr>
+<td width="25%" valign="top"><a href="hardware/xgs136/port-chain.svg"><img src="hardware/xgs136/port-chain.svg" alt="The XGS 136's fourteen front ports, end to end" width="100%"></a><br><sub>The XGS 136's fourteen front ports, end to end</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/ryzen.jpg"><img src="hardware/xgs136/ryzen.jpg" alt="The host CPU" width="100%"></a><br><sub>The host CPU</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/top-annotated.jpg"><img src="hardware/xgs136/top-annotated.jpg" alt="The XGS 136 from above, with its parts numbered" width="100%"></a><br><sub>The XGS 136 from above, with its parts numbered</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/top.jpg"><img src="hardware/xgs136/top.jpg" alt="The XGS 136 from above" width="100%"></a><br><sub>The XGS 136 from above</sub></td>
-<td width="25%" valign="top"><a href="hardware/xgs136/trs213.jpg"><img src="hardware/xgs136/trs213.jpg" alt="The RS-232 transceiver" width="100%"></a><br><sub>The RS-232 transceiver</sub></td>
 </tr>
 <tr>
+<td width="25%" valign="top"><a href="hardware/xgs136/trs213.jpg"><img src="hardware/xgs136/trs213.jpg" alt="The RS-232 transceiver" width="100%"></a><br><sub>The RS-232 transceiver</sub></td>
+<td width="25%" valign="top"><a href="hardware/xgs136/u12-mx25l3233f.jpg"><img src="hardware/xgs136/u12-mx25l3233f.jpg" alt="U12, the coprocessor's SPI flash, photographed by FazlyMR" width="100%"></a><br><sub>U12, the coprocessor's SPI flash, photographed by FazlyMR</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/usb-adapter-label.jpg"><img src="hardware/xgs136/usb-adapter-label.jpg" alt="Its label: WL-NWU330GCA, Rev.a, the serial number pixelated" width="100%"></a><br><sub>Its label: WL-NWU330GCA, Rev.a, the serial number pixelated</sub></td>
 <td width="25%" valign="top"><a href="hardware/xgs136/usb-adapter-top.jpg"><img src="hardware/xgs136/usb-adapter-top.jpg" alt="The WAVLINK WL-NWU330GCA USB to 2.5G Ethernet adapter" width="100%"></a><br><sub>The WAVLINK WL-NWU330GCA USB to 2.5G Ethernet adapter</sub></td>
 </tr>
