@@ -18,7 +18,8 @@
  *   offload            the coprocessor, through offload.sh (it forgets the gate at every boot)
  *   flow_auto          the running driver: dev.octep.0.dp.auto or dev.npuep.0.flow.auto
  *   cut_in_hardware    the running driver's dp.mflow_action or flow.mflow_action (and at boot), and
- *                      the fast path's IPS switch, which offload.sh writes with the gate
+ *                      the fast path's IPS switch, which offload.sh writes with the gate; changed, the
+ *                      connections in hardware are let go of and made again (xgs_cut_writes)
  *   capture_copies     the fast path's copies for a packet capture, bit 4 of the word offload.sh
  *                      writes with the gate (and at boot)
  *   inspect_then_hardware  the marker /var/db/os-xgs-npu/inspector-vf (the inspector's function, at
@@ -181,6 +182,27 @@ function xgs_ids_rings(string $field): array
     return ['rings' => (string)min($n, 8), 'flowid' => '1'];
 }
 
+/*
+ * "Cut in hardware": what is written to the running driver, in its order, each a sysctl and its value.
+ * $was is the action connections are made with now, null where the driver has none. First the action
+ * wanted: IPS (2), so that a cut can drop one on the coprocessor by its verdict, or FWD (1). And where
+ * that is another than before, the firewall revision raised: the driver lets go of every connection it
+ * has in hardware, as before each load of the rules, and they are made again as the setting now says.
+ * Until 2026-12-28 they stayed as they were made. One made while the setting was off asks for no
+ * verdict, so a cut did not stop it; and one that had been cut ran again, both ways, as soon as the
+ * setting was off, since the fast path then asks nobody (#1509, measured).
+ */
+function xgs_cut_writes(string $family, ?string $was, bool $on): array
+{
+    if ($was === null) {
+        return [];
+    }
+    [$action, $bump] = $family === 'octeontx' ? ['dev.octep.0.dp.mflow_action', 'dev.octep.0.rpc.fw_rev_bump'] :
+        ['dev.npuep.0.flow.mflow_action', 'dev.npuep.0.flow.fw_rev_bump'];
+    $want = $on ? '2' : '1';
+    return $was === $want ? [[$action, $want]] : [[$action, $want], [$bump, '1']];
+}
+
 // The tests include this file for the functions above alone.
 if (getenv('XGS_APPLY_FUNCTIONS_ONLY') === '1') {
     return;
@@ -247,19 +269,27 @@ if (sysctl_get($auto_oid) === null) {
 }
 
 /*
- * Cut in hardware: the action plain connections are made with from now on - IPS, so that a cut can
- * drop one on the coprocessor by its verdict, or FWD as before 2026-10-23. offload.sh, above, has
- * written the fast path's IPS switch with the gate. Connections already in hardware keep theirs.
+ * Cut in hardware: the action plain connections are made with from now on, and those in hardware made
+ * again where it changed (xgs_cut_writes, above). offload.sh, above, has written the fast path's IPS
+ * switch with the gate.
  */
 $act_oid = $family === 'octeontx' ? 'dev.octep.0.dp.mflow_action' : 'dev.npuep.0.flow.mflow_action';
-$cut_hw = $get('cut_in_hardware', '1') === '0' ? '0' : '1';
-if (sysctl_get($act_oid) === null) {
+$cut_on = $get('cut_in_hardware', '1') !== '0';
+$cut_writes = xgs_cut_writes($family, sysctl_get($act_oid), $cut_on);
+$cut_refused = null;
+foreach ($cut_writes as [$oid, $value]) {
+    if ($cut_refused === null && !sysctl_set($oid, $value)) {
+        $cut_refused = $oid;
+    }
+}
+if ($cut_writes === []) {
     $steps[] = 'cut in hardware: this driver cannot yet, applied when it can';
-} elseif (sysctl_set($act_oid, $cut_hw === '1' ? '2' : '1')) {
-    $steps[] = 'cut in hardware ' . ($cut_hw === '1' ? 'on' : 'off') . ', for connections made from now on';
+} elseif ($cut_refused === null) {
+    $steps[] = 'cut in hardware ' . ($cut_on ? 'on' : 'off') . (count($cut_writes) > 1 ?
+        ', and the connections in hardware made again' : '');
 } else {
     $ok = false;
-    $steps[] = 'cut in hardware: the driver refused ' . $act_oid;
+    $steps[] = 'cut in hardware: the driver refused ' . $cut_refused;
 }
 
 /*

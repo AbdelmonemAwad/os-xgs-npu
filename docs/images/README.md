@@ -22,10 +22,10 @@ and gives the project stays its taker's: it carries the taker's own notice, unde
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 958 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 963 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1154 images in all.
+1159 images in all.
 
 ## The web interface
 
@@ -471,6 +471,15 @@ The page: [cp-hardware-2026-10-24.md](../measurements/cp-hardware-2026-10-24.md)
 | [09-136-radius.png](measurements/cp-hardware-2026-10-24/09-136-radius.png) | XGS 136: RADIUS accounting; the interim and stop messages carry 7.5 and 8.9 GB to the client, the driver's count 8.9 GB | [cp-hardware-2026-10-24.md](../measurements/cp-hardware-2026-10-24.md) |
 | [10-136-guard.png](measurements/cp-hardware-2026-10-24/10-136-guard.png) | XGS 136: the guard; an unknown version of the portal's file sends the zone to the host, the release's file brings it back | [cp-hardware-2026-10-24.md](../measurements/cp-hardware-2026-10-24.md) |
 
+### measurements/cut-kept-2026-12-28/ (2)
+
+The page: [cut-kept-2026-12-28.md](../measurements/cut-kept-2026-12-28.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [3300-changed.png](measurements/cut-kept-2026-12-28/3300-changed.png) | The XGS 3300 with the script as it is now: all three connections stop in the second of the cut, whether the setting was turned on three seconds before it or off five seconds after it | [cut-kept-2026-12-28.md](../measurements/cut-kept-2026-12-28.md) |
+| [3300.png](measurements/cut-kept-2026-12-28/3300.png) | The XGS 3300 with the script of v0.2.0-alpha.5: a connection without a tunnel stops in the second of the cut; one through a tunnel, and one made while the setting was off, go on with 50 datagrams a second; one that was cut goes on five seconds later, when the setting is turned off | [cut-kept-2026-12-28.md](../measurements/cut-kept-2026-12-28.md) |
+
 ### measurements/deaf-ring-wakes-2026-10-27/ (2)
 
 The page: [deaf-ring-wakes-2026-10-27.md](../measurements/deaf-ring-wakes-2026-10-27.md).
@@ -592,6 +601,16 @@ The page: [frontports-2026-10-25.md](../measurements/frontports-2026-10-25.md).
 | [03-sfos21-xgs136-a-frame-for-the-other-port.png](measurements/frontports-2026-10-25/03-sfos21-xgs136-a-frame-for-the-other-port.png) | The XGS 136, vendor version 21: the same into its Port7 - the switch took in 10 at port 7 and sent out none at port 8, none arrived, and the host saw the ten on Port7 | [frontports-2026-10-25.md](../measurements/frontports-2026-10-25.md) |
 | [04-sfos21-xgs136-routed-a-rule-the-states-killed.png](measurements/frontports-2026-10-25/04-sfos21-xgs136-routed-a-rule-the-states-killed.png) | The XGS 136: the same between its Port7 and Port8 - the stream at 912 Mbit/s in hardware; with the rule, on at 899 and 893 while new pings and the connect were refused; the states killed: 0, out of hardware; the rule removed: through again | [frontports-2026-10-25.md](../measurements/frontports-2026-10-25.md) |
 | [05-three-boards-the-tcam.png](measurements/frontports-2026-10-25/05-three-boards-the-tcam.png) | Each board's TCAM as its firmware leaves it: on for ports 1 to 10 and off for port 0 on all three; 254 of 256 entries in use on both XGS 3300s, vendor version 22 and 23, and on the XGS 136 a walk of the entries that did not end | [frontports-2026-10-25.md](../measurements/frontports-2026-10-25.md) |
+
+### measurements/gate-again-2026-12-27/ (3)
+
+The page: [gate-again-2026-12-27.md](../measurements/gate-again-2026-12-27.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [136.png](measurements/gate-again-2026-12-27/136.png) | The XGS 136 with the driver of v0.2.0-alpha.5: with their entries kept both downloads are carried by nobody four seconds after the gate is open again and are given up; let go of, both go on in hardware | [gate-again-2026-12-27.md](../measurements/gate-again-2026-12-27.md) |
+| [3300-new.png](measurements/gate-again-2026-12-27/3300-new.png) | The XGS 3300 with the driver of v0.2.0-alpha.5 and the script as it is now: both downloads are in hardware again four seconds after the gate is open, the long one after 1.1 seconds without a byte | [gate-again-2026-12-27.md](../measurements/gate-again-2026-12-27.md) |
+| [3300.png](measurements/gate-again-2026-12-27/3300.png) | The XGS 3300 with the driver of v0.2.0-alpha.5: with its entry kept the download of 2,000,000 bytes at a time is carried by nobody and given up after 21.6 seconds, and the long one goes on; let go of, both go on in hardware | [gate-again-2026-12-27.md](../measurements/gate-again-2026-12-27.md) |
 
 ### measurements/giu-goodbye-2026-10-25/ (1)
 

@@ -19,10 +19,14 @@ G5). And the inspector's depth a save sets while "Inspect, then hardware" is on:
 Suricata's stream.reassembly.depth, so Suricata reaches its own depth and bypasses a connection before
 the driver puts it in hardware (issue 1148). And "Inspection threads per port" (ids_threads): the netmap
 rings it gives each port - Suricata takes a thread a ring - and the drivers' flow id, on with more than one
-ring, from 1 to 8, nothing for one or empty. Reading the file through PHP also says the whole of
-apply.php parses.
+ring, from 1 to 8, nothing for one or empty. And "Cut in hardware": the action connections are made with,
+and, where a save changed it, the connections in hardware let go of (#1509): one that stayed as it was made
+was not stopped by a cut, and one that had been cut ran again. Reading the file through PHP also says the
+whole of apply.php parses.
 
-    python3 tools/test-apply.py"""
+    python3 tools/test-apply.py
+
+Regression tests for: #1509"""
 import json
 import os
 import shutil
@@ -35,7 +39,9 @@ HARNESS = r'''
 putenv('XGS_APPLY_FUNCTIONS_ONLY=1');
 include $argv[1];
 $c = json_decode($argv[2], true);
-if (array_key_exists('ids_threads', $c)) {
+if (array_key_exists('cut_was', $c)) {
+    echo json_encode(xgs_cut_writes($c['family'], $c['cut_was'], $c['on']));
+} elseif (array_key_exists('ids_threads', $c)) {
     echo json_encode(xgs_ids_rings($c['ids_threads']));
 } elseif (array_key_exists('depth', $c)) {
     echo json_encode(xgs_ips_depth($c['now'], $c['depth']));
@@ -75,6 +81,10 @@ def raised(now, depth):
 
 def rings(field):
     return php({'ids_threads': field})
+
+
+def cut(family, was, on):
+    return php({'family': family, 'cut_was': was, 'on': on})
 
 
 def removed(rows, unset=()):
@@ -133,6 +143,17 @@ check('8, the most', rings('8'), {'rings': '8', 'flowid': '1'})
 check('12, more than the page allows: 8', rings('12'), {'rings': '8', 'flowid': '1'})
 check('not a number: the same as empty', rings('four'), ONE)
 check('a negative number: the same as empty', rings('-3'), ONE)
+
+# "Cut in hardware": the action, then the revision, and in that order: raised first, the connections would
+# be made again with the action of before.
+for family, action, bump in (('octeontx', 'dev.octep.0.dp.mflow_action', 'dev.octep.0.rpc.fw_rev_bump'),
+                             ('armada', 'dev.npuep.0.flow.mflow_action', 'dev.npuep.0.flow.fw_rev_bump')):
+    check(family + ', turned off: the action, then every connection let go of', cut(family, '2', False),
+          [[action, '1'], [bump, '1']])
+    check(family + ', turned on: the same', cut(family, '1', True), [[action, '2'], [bump, '1']])
+    check(family + ', a save that changes nothing: they stay', [cut(family, '2', True), cut(family, '1', False)],
+          [[[action, '2']], [[action, '1']]])
+    check(family + ', a driver without the setting: nothing', cut(family, None, True), [])
 
 # The inspector's depth against Suricata's, as --dump-config prints it.
 check("OPNsense's 1mb, the driver's 1 MiB: raised a quarter", raised('1048576', '1mb'), '1310720')
