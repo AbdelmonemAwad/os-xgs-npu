@@ -29,3 +29,7 @@ Contributors
   merged 2026-12-21; and the boot screen's running stage left behind at every redraw in a console
   narrower than 76 columns, in src/opnsense/scripts/xgs/bootscreen.py with tools/test-bootscreen.py
   (#1467, merged 2026-12-26), for issue #1466.
+- FazlyMR (https://github.com/FazlyMR): the two SPI flash chips of an XGS 136, read out and
+  photographed: their table in docs/hardware/xgs136.md and the photographs u12-mx25l3233f.jpg and
+  bios1-mx25u6432f.jpg in docs/images/hardware/xgs136/ (#1523), posted in discussion #1520. The
+  photographs are given away under CC0 1.0, as each one says.

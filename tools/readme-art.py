@@ -585,6 +585,9 @@ PEOPLE = [
          tags=('Code', 'Tests'), changes=(1322, 1355, 1384, 1388, 1396, 1410, 1467)),
     dict(login='Redders03', uid=17726896, name='Redders03', role='Contributor', since='Dec 2026',
          changes=(), **NOT_YET),
+    dict(login='FazlyMR', uid=69378798, name='FazlyMR', role='Contributor', since='Dec 2026',
+         line='XGS\u00a0136\'s two SPI flash chips, read out and photographed',
+         tags=('Readings', 'Photos', 'Docs'), changes=(1523,)),
 ]
 WORDS = ('No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten')
 # The card's own colours: the page behind the cards and the cards themselves; the rest is THEMES'.
