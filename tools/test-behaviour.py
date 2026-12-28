@@ -349,6 +349,26 @@ class Runner(unittest.TestCase):
         self.assertEqual((rc, t['status'], t['why']), (1, 'FAIL', 'leftover'), out)
         self.assertIn('left changed on the box: daemons +lighttpd -ping', t['detail'])
 
+    def test_a_table_pf_makes_by_itself_is_not_left(self):
+        # a filter reload before the test: the older rules' own table goes when their last state has ended
+        with open(os.path.join(self.box, 'runtime', 'pfctl -sT'), 'w') as f:
+            f.write('__automatic_3ca27cae_0\n__automatic_d31aa27f_0\nbogons\nvirusprot\n')
+
+        def tables(*names):
+            return ('printf "%%s\\n" %s > "$BOX_ROOT/runtime/pfctl -sT"\necho "measured: 1:1"' % ' '.join(names))
+
+        gone = tables('__automatic_3ca27cae_0', '__automatic_77c1f00d_0', 'bogons', 'virusprot')
+        self.add_test('q-reloaded', test_file('q-reloaded', test=gone))
+        rc, out = self.run_it('--only', 'q-reloaded')
+        t = self.split(out)[1]['tests'][0]
+        self.assertEqual((rc, t['status'], t['why']), (0, 'PASS', None), out)
+        # a table of anybody else's that is gone, and one the test made, are left all the same
+        self.add_test('r-table', test_file('r-table', test=tables('__automatic_3ca27cae_0', 'bogons', 'trial')))
+        rc, out = self.run_it('--only', 'r-table')
+        t = self.split(out)[1]['tests'][0]
+        self.assertEqual((rc, t['status'], t['why']), (1, 'FAIL', 'leftover'), out)
+        self.assertIn('left changed on the box: pf-tables +trial -virusprot', t['detail'])
+
     def test_only_and_exit_codes(self):
         self.assertEqual(self.run_it('--only', 'a-pass')[0], 0)
         self.assertEqual(self.run_it('--only', 'c-skip')[0], 3)
