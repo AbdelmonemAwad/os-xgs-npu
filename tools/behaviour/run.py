@@ -144,6 +144,9 @@ echo "daemons-settled: $(ps -A -o ppid= -o etimes= -o comm= 2>/dev/null |
 RUNTIME = ('pf-rules', 'pf-nat', 'pf-anchors', 'pf-tables', 'ipfw', 'dummynet', 'modules', 'interfaces',
            'jails', 'daemons')
 SETS = ('pf-anchors', 'pf-tables', 'dummynet', 'modules', 'interfaces', 'jails', 'daemons')
+# pfctl makes a table for each rule with a list of addresses, by a new name at every load of the rules. The one
+# of the rules before goes when the last state of its rule has ended: at any moment after a filter reload.
+PF_OWN_TABLE = '__automatic_'
 
 # config.xml and a tar of its backups, kept before state in a directory only root reads.
 KEEP_IT = r'''
@@ -356,6 +359,8 @@ def left(before, after):
             if key == 'daemons' and before.get('daemons-settled') is not None:
                 # gone counts only for a daemon that had run a minute before the test (issue 1377)
                 gone &= set(before['daemons-settled'].split())
+            if key == 'pf-tables':
+                added, gone = ({w for w in words if not w.startswith(PF_OWN_TABLE)} for words in (added, gone))
             if not added and not gone:
                 continue
             out[key] = '%s %s' % (key, ' '.join(['+' + w for w in sorted(added)] +

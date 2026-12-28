@@ -66,7 +66,9 @@ What makes a good one:
   interfaces, the jails, and the daemons - the processes whose parent is init. A daemon gone by the
   end counts only if it had run a minute when the box was read before: a short-lived process another
   job started has init as its parent too once its own parent has ended
-  ([1377](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1377)). A test after which any
+  ([1377](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1377)). The tables pf makes by itself, for a rule
+  with a list of addresses (`__automatic_...`), do not count: after a filter reload the older ones go
+  whenever the last connection of their rule has ended. A test after which any
   of these is not as it was fails, even when the behaviour held: `config` for `config.xml`,
   `leftover` for the rest, with what changed. The runner also keeps its own copy of `config.xml` and
   a tar of `/conf/backup` before `state`, in `/root/behaviour-keep` (`--keep`), and puts back what the
