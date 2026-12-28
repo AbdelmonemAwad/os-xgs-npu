@@ -31,6 +31,8 @@ Of two functions too large for that, parts are cut out by their text: the three 
 octep_dp_flow_make, and SIOCSIFMTU in octep_dp_if_ioctl. That they stand where they have to is read from
 the source. And offload.sh, which writes the setting's word, says so when it was held back.
 
+Regression tests for: #1493
+
     python3 tools/test-copies-gate.py
 """
 import json
@@ -108,7 +110,7 @@ FROM_DP = ('octep_copies_on', 'octep_copies_shut', 'octep_ips_port_mtu', 'octep_
            'octep_copies_may', 'octep_copies_mark', 'octep_copies_give', 'octep_dp_copies_clear',
            'octep_copies_next', 'octep_copies_settle', 'octep_copies_rest', 'octep_cand_kept',
            'octep_dp_capture_auto', 'octep_sysctl_dp_copies_shut', 'octep_dp_vlan_lifs',
-           'octep_sysctl_dp_flow_verdict')
+           'octep_conn_asks', 'octep_sysctl_dp_flow_verdict')
 FROM_RPC = ('octep_rpc_base', 'octep_rpc_rd', 'octep_rpc_wr', 'octep_rpc_rd8', 'octep_rpc_wr8',
             'octep_rpc_put_mflow', 'octep_rpc_post', 'octep_sysctl_rpc_post', 'octep_rpc_lif_set',
             'octep_rpc_lif_mtu', 'octep_rpc_post_write', 'octep_rpc_fw_cfg_auto', 'octep_rpc_conn_verdict',
@@ -749,8 +751,10 @@ make(struct octep_softc *sc, int kind, int d, int have_rev, int again, int by_ha
 		q.as.ipsec = ipsec;
 		err = far_post(sc, &q);
 		for (i = 0; i < 2; i++)
-			if ((mask & (1 << i)) != 0)
+			if ((mask & (1 << i)) != 0) {
 				c->mf[i].state = err == 0 || err == ETIMEDOUT ? OCTEP_MF_PROGRAMMED : OCTEP_MF_NONE;
+				c->mf[i].asks = !ipsec;		/* octep_rpc_flow_create, octep_rpc_mflow_set */
+			}
 		if (err == ETIMEDOUT) {
 			now += 2000000;
 			timeouts++;
@@ -898,6 +902,7 @@ start(int gate, uint32_t word)
 	SC.rpc_cmd.paddr = 0x1000;
 	SC.dp_conn = CONN;
 	SC.dp_conn_cap = CONNS;
+	SC.dp_mflow_action = OCTEP_MFLOW_ACTION_IPS;
 	SC.dp_conn_live = LIVE;
 	SC.dp_nif = PORTS;
 	SC.dp_vlan_flows = 1;
@@ -994,7 +999,8 @@ t_sweep(void)
 			far_stop(&far_conn[k], 0);	/* a direction the fast path let go of, and said so */
 			CONN[k].mf[0].state = OCTEP_MF_NONE;
 		} else if (CONN[k].used && !far_silent) {
-			far_conn[k].drop = 0;		/* given back, and revived with the verdict that forwards */
+			if (CONN[k].dropped)		/* given back, and a cut one is not put back in place */
+				(void)octep_conn_takeout(&SC, &CONN[k], 1);
 			LOOK();
 		}
 		mtx_unlock(&SC.mtx);
@@ -1465,8 +1471,8 @@ what_stays(void)
 }
 
 /*
- * One dropped by its verdict goes like any other. A tunnel's goes on forwarding whatever its verdict says,
- * and the next word from dp.flow_verdict, or a revival, lets any other forward again.
+ * One dropped by its verdict goes like any other: the next word from dp.flow_verdict lets it forward again.
+ * A tunnel's asks for no verdict, and is given none.
  */
 static void
 dropped_too(void)
@@ -1477,7 +1483,7 @@ dropped_too(void)
 	verdict(conn_of(0)->idx, OCTEP_CONN_VERDICT_DROP);
 	verdict(conn_of(1)->idx, OCTEP_CONN_VERDICT_DROP);
 	verdict(conn_of(4)->idx, OCTEP_CONN_VERDICT_DROP);
-	CHECK(SC.dp_flow_dropped == 3 && conn_of(4)->dropped && far_conn[conn_of(1)->idx].drop, "three dropped");
+	CHECK(SC.dp_flow_dropped == 2 && !conn_of(4)->dropped && far_conn[conn_of(1)->idx].drop, "two dropped");
 	capture_on(1, 1);
 	poll();
 	CHECK(in_hardware() == 0x4e && far_word == 0x17 && SC.dp_copies_given == 3, "one dropped by its verdict stayed");

@@ -2546,6 +2546,8 @@ npugiu_rx_queue(struct npugiu_softc *sc, int q, int budget, struct mbuf **head,
 					npuflow_tcp_seg(src + NPUGIU_HDR_LEN + l2, len - l2, &seg);
 					closing = npuflow_tcp_closing(src + NPUGIU_HDR_LEN + l2,
 					    len - l2, et == ETHERTYPE_IPV6);
+					if (!closing)
+						closing = npuflow_closing_behind(&t, &seg);
 					if (closing)
 						ct = t;
 					npuflow_cand_push(npugiu_port_of_tag(sc, port), port,
@@ -2562,13 +2564,13 @@ npugiu_rx_queue(struct npugiu_softc *sc, int q, int budget, struct mbuf **head,
 		 * receive ring, no mbuf, and counted below as any frame of the port is. Not a frame
 		 * the engine decrypted - npuipsec_rx terminates those, and a reader would be handed an
 		 * ESP header over plaintext - and not, yet, a FIN or a RST of a connection the flow
-		 * code holds back for pf (issue #679): such a frame takes the mbuf path, and only if
-		 * npuflow_closing_hold does not keep it does it come to the ring after all, below.
-		 * The tag 254 control messages and frames on no port have no port here, and the
-		 * inspector's function returned above; all three keep their paths. The ring is the
-		 * one of the queue the frame came on, the coprocessor's choice by the connection: a
-		 * connection, both its directions, stays in one ring. A ring nobody has open leaves
-		 * its frames to the stack, as a hardware ring left out of netmap mode does.
+		 * code holds back for pf (issue #679), nor a SYN behind one: such a frame takes the
+		 * mbuf path, and only if npuflow_closing_hold does not keep it does it come to the
+		 * ring after all, below. The tag 254 control messages and frames on no port have no
+		 * port here, and the inspector's function returned above; all three keep their paths.
+		 * The ring is the one of the queue the frame came on, the coprocessor's choice by the
+		 * connection: a connection, both its directions, stays in one ring. A ring nobody has
+		 * open leaves its frames to the stack, as a hardware ring left out of netmap mode does.
 		 */
 		n = npugiu_port_of_tag(sc, port);
 		nmp = NULL;
@@ -2675,11 +2677,11 @@ npugiu_rx_queue(struct npugiu_softc *sc, int q, int budget, struct mbuf **head,
 			else
 				(*itail)->m_nextpkt = m;
 			*itail = m;
-		} else if (closing && m->m_pkthdr.rcvif != NULL && npuflow_closing_hold(m, &ct)) {
+		} else if (closing && m->m_pkthdr.rcvif != NULL && npuflow_closing_hold(m, &ct, closing)) {
 			/*
 			 * A FIN or a RST of a connection in hardware whose window the fast path checks:
 			 * held, and handed up by npuflow_closing_task once pf has the fast path's numbers
-			 * to judge it by (issue #679).
+			 * to judge it by (issue #679). Or a SYN right behind such a one.
 			 */
 		} else if (nmp != NULL) {
 			/* Not held: to the port's netmap ring after all, from the buffer still ours. */

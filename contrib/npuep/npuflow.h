@@ -118,12 +118,14 @@ struct npuep_pf_tcp {
 /*
  * A connection entry's TCP block, struct usfp_tcp_info - the same sixty bytes at the same offsets
  * on this family as on the OCTEON TX, which octep.h describes at OCTEP_CONN_OFF_TCP. Offset 24 of
- * a FLOW_CREATE_FP request.
+ * a FLOW_CREATE_FP request. NPUFLOW_TCP_NOTE is only in the copy the driver keeps of it, where the
+ * fast path has its retransmission count: what the host saw of a direction (npuflow_tcp_note).
  */
 #define	NPUFLOW_CONN_OFF_TCP		24
 #define	NPUFLOW_CONN_TCP_LEN		60
 #define	NPUFLOW_TCP_SEQ_LEN		48
 #define	NPUFLOW_TCP_SEEN(d)		((d) * 16)
+#define	NPUFLOW_TCP_NOTE(d)		(32 + (d) * 8)	/* its data's end +0, its acknowledgement +4 */
 #define	NPUFLOW_TCP_OFF_RETRANS		44
 #define	NPUFLOW_TCP_OFF_FIN		45
 #define	  NPUFLOW_TCP_FIN_STATE(b)	(((b) >> 5) & 0x7)
@@ -248,6 +250,7 @@ int	npuep_pf_state_read(const struct npuep_pf_tuple *t, struct npuep_pf_state *o
 void	npuep_pf_state_more(const struct npuep_pf_tuple *t, struct npuep_pf_state *st);
 int	npuep_pf_tag_id(const char *name, uint16_t *id);
 int	npuep_pf_settled(const struct npuep_pf_tuple *t);
+int	npuep_pf_over(const struct npuep_pf_state *st);
 int	npuep_pf_state_newer(const struct npuep_pf_tuple *t, uint64_t age_ms);
 int	npuep_pf_touch(const struct npuep_pf_tuple *t);
 int	npuep_pf_mark_sloppy(const struct npuep_pf_tuple *t);
@@ -287,7 +290,9 @@ void	npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 	    const uint8_t *mac, uint16_t vlan, int over);
 int	npuflow_tcp_closing(const uint8_t *ip, uint32_t len, int v6);
 struct mbuf;
-int	npuflow_closing_hold(struct mbuf *m, const struct npuep_pf_tuple *t);
+#define	NPUFLOW_CLOSING_SYN	2	/* npuflow_closing_behind's answer: a SYN that waits behind a held frame */
+int	npuflow_closing_behind(const struct npuep_pf_tuple *t, const struct npuep_tcp_seg *s);
+int	npuflow_closing_hold(struct mbuf *m, const struct npuep_pf_tuple *t, int kind);
 void	npuflow_undo_nat(uint8_t *f, uint32_t flen, int port, uint32_t id);
 void	npuflow_tcp_seg(const uint8_t *ip, uint32_t len, struct npuep_tcp_seg *s);
 void	npuflow_cmsg_rx(const uint8_t *f, uint32_t flen);

@@ -1757,7 +1757,7 @@ struct octep_nhop {
  * Sixty-four slots until 2026-10-17: 256 places for every connection the whole box was waiting
  * to make, and with 1,024 connections arriving dp.cand_lost passed fourteen million. Now as many
  * places as a second of making needs - 4,096 slots of four, both tuples of 8,192 connections,
- * the 8,000 a second of OCTEP_FAST_MAKE_PER_SEC - one megabyte of the softc.
+ * the 8,000 a second of OCTEP_FAST_MAKE_PER_SEC - two and a quarter megabytes of the softc.
  */
 #define	OCTEP_FLOW_CAND_SLOTS	4096
 #define	OCTEP_FLOW_CAND_WAYS	4
@@ -1829,6 +1829,14 @@ struct octep_flow_cand {
 	uint32_t		 seen;		/* the stamp the reader last acted on */
 	struct octep_pf_tuple	 tuple;
 	struct octep_tcp_seg	 seg;		/* the frame's TCP header, for the window */
+	/*
+	 * How far the tuple's data went and what it acknowledged, in the frames the host saw of it, and
+	 * when the last of them came, in ticks, 0 for none: never a FIN's, a SYN's or a RST's, which
+	 * overwrite seg and which these are to judge (octep_tcp_note, issue #679). top_syn is the
+	 * number of a SYN no other frame has followed yet, its lowest bit set, 0 for none.
+	 */
+	uint32_t		 top, top_ack, top_syn;
+	int			 top_when;
 	uint32_t		 slot;
 	uint32_t		 rev;
 	int			 in_dif;
@@ -1988,6 +1996,13 @@ struct octep_conn_mf {
 	 * tag off - where a routed one otherwise leaves the frame's VLAN header as it came.
 	 */
 	uint8_t			 vlan_rw;
+	/*
+	 * This direction's microflow was given the action that has the fast path ask the connection's
+	 * verdict for every frame: dp.mflow_action 2, XGS: Settings "Cut in hardware", when it was
+	 * programmed. A tunnel's is not, nor one programmed while the setting was off - a verdict
+	 * changes nothing for it (octep_conn_asks).
+	 */
+	uint8_t			 asks;
 };
 
 /*
@@ -2002,7 +2017,9 @@ struct octep_conn_mf {
  *
  * The first 48 bytes are struct usfp_tcp_seq, and CONN_RECLAIM_FP answers with exactly them: the
  * fast path's numbers when it lets a connection go. Then the FIN tracking, and a word of flags
- * with the two window scales in its top bytes.
+ * with the two window scales in its top bytes. The last sixteen of the 48 are the fast path's count
+ * of repeated segments; in the copy the driver keeps of the block they hold what the host saw of
+ * each direction instead (OCTEP_TCP_NOTE, octep_tcp_note), which is not sent.
  *
  * The two liberal bits are the fast path's own way into a check from numbers that may be behind:
  * while either is set, a segment outside the window but within a gigabyte of it is let through
@@ -2017,6 +2034,7 @@ struct octep_conn_mf {
 #define	OCTEP_CONN_TCP_LEN		60
 #define	OCTEP_TCP_SEQ_LEN		48
 #define	OCTEP_TCP_SEEN(d)		((d) * 16)	/* td_end +0, td_maxend +4, td_maxwin +8, td_maxack +12 */
+#define	OCTEP_TCP_NOTE(d)		(32 + (d) * 8)	/* its data's end +0, its acknowledgement +4 */
 #define	OCTEP_TCP_OFF_RETRANS		44
 #define	OCTEP_TCP_OFF_FIN		45	/* last_dir bit 0, fin_orig_dir bit 4, fin_state bits 5-7 */
 #define	  OCTEP_TCP_FIN_STATE(b)	(((b) >> 5) & 0x7)
@@ -2026,6 +2044,7 @@ struct octep_conn_mf {
 #define	  OCTEP_TCP_LIBERAL_REPLY	0x00000004u
 #define	  OCTEP_TCP_SCALE_REPLY_SHIFT	16
 #define	  OCTEP_TCP_SCALE_ORIG_SHIFT	24
+#define	OCTEP_TCP_FOLLOWED		2	/* octep_conn's tcp_on: revived with its numbers, not checked */
 
 /*
  * A take-back whose window, or counts, go to pf once the softc lock is dropped: pf's states are
@@ -2061,6 +2080,10 @@ struct octep_handback {
 	uint8_t			 seq[OCTEP_TCP_SEQ_LEN];
 	uint8_t			 scale[2];
 	uint8_t			 win;		/* 1: seq and scale are the window for pf */
+	uint8_t			 given;		/* 1: it had been given back, so pf is asked first */
+	uint8_t			 over;		/* the connection's */
+	int			 made;		/* then, the connection's */
+	struct octep_handback	*next;		/* dp_hb_now's */
 	uint64_t		 pk[2], by[2];	/* counts pf was not yet given; all 0: none */
 };
 
@@ -2167,7 +2190,8 @@ struct octep_conn {
 	uint8_t			 doomed;
 	/*
 	 * Its verdict is DROP on the coprocessor (discovery 3, XGS: Settings "Cut in hardware"): its
-	 * frames die there. It is kept after pf has let its state go for as long as frames keep coming
+	 * frames die there, as long as they ask for the verdict (octep_conn_asks).
+	 * It is kept after pf has let its state go for as long as frames keep coming
 	 * - drop_alive is when the keep-alive last saw a microflow's stamp move - so they go on dying
 	 * there instead of reaching this host, where pf would drop them; once they stop it is taken out
 	 * like any other connection pf no longer holds.
@@ -2244,6 +2268,12 @@ struct octep_conn {
 	 * be checked - TCP, dp.tcp_window on, no rule's sloppy and nothing pf rewrites - so that each
 	 * revival tries for a window again, whatever the one before managed. tcp_wait is when a revival
 	 * began to wait for a segment of each direction (octep_conn_probe), 0 when none is waiting.
+	 *
+	 * tcp_on is OCTEP_TCP_FOLLOWED for one revived with its numbers and the check off (dp.tcp_revive
+	 * 3): the fast path moves them on with every segment and drops none by them, and pf judges its
+	 * FIN and its reset by them. tcp_noted, further down, is when what crossed the host was last
+	 * noted in tcp (octep_tcp_note), in ticks, 0 for never; its lowest bit is that frame's direction
+	 * and the next is set.
 	 */
 	uint8_t			 tcp_on;
 	uint8_t			 tcp_able;
@@ -2277,10 +2307,15 @@ struct octep_conn {
 	uint8_t			 hw_rest;
 #define	OCTEP_REST_GIVE		1
 #define	OCTEP_REST_NOBODY	2
+	/* its FINs and RSTs waiting in dp_closing_q: octep_conn_probe leaves it be until they are judged */
+	uint16_t		 cl_n;
+	int			 made;		/* when, in ticks: octep_pf_state_newer */
 	uint64_t		 hw_pkts[2];
 	uint64_t		 hw_bytes[2];
 	time_t			 hw_moved;
 	uint8_t			 hw_seen;
+	uint8_t			 over;		/* pf has had its end: octep_dp_closing_task */
+	int			 tcp_noted;
 	/* how much of that has been added to pf's states for it: see octep_flow_keepalive */
 	uint64_t		 hw_pf_pkts[2];
 	uint64_t		 hw_pf_bytes[2];
@@ -2626,6 +2661,8 @@ void	octep_pf_state_more(const struct octep_pf_tuple *, struct octep_pf_state *)
 int	octep_pf_tag_id(const char *, uint16_t *);
 int	octep_pf_mark_sloppy(const struct octep_pf_tuple *);
 int	octep_pf_settled(const struct octep_pf_tuple *);
+int	octep_pf_over(const struct octep_pf_state *);
+int	octep_pf_state_newer(const struct octep_pf_tuple *, uint64_t);
 int	octep_pf_touch(const struct octep_pf_tuple *);
 int	octep_pf_count(const struct octep_pf_tuple *, const uint64_t *, const uint64_t *);
 int	octep_pf_tcp_scan(const struct octep_pf_tuple *, struct octep_pf_tcp *);
@@ -3711,7 +3748,13 @@ struct octep_softc {
 	struct mbufq		 dp_closing_q;
 	uint32_t		 dp_closing_check;	/* dp.closing_check */
 	int			 dp_closing_off;		/* the receive path is stopping: none held */
-	uint64_t		 dp_closing_checked, dp_closing_passed;
+	uint64_t		 dp_closing_checked, dp_closing_passed, dp_closing_followed;
+	uint64_t		 dp_closing_other, dp_closing_waited, dp_closing_refused;
+	/* how many are held, by their four numbers' hash, and the SYNs that waited behind one of them */
+#define	OCTEP_CLOSING_AT	4096
+	uint16_t		 dp_closing_at[OCTEP_CLOSING_AT];
+	uint64_t		 dp_closing_syn;
+	uint64_t		 dp_over_out;	/* taken out, pf having seen both ends close: octep_conn_outlived */
 	/* 1: the keep-alive adds each connection's counts to its pf states (octep_pf_count); 0 off */
 	uint32_t		 dp_hw_to_pf;
 	uint64_t		 dp_hw_pf_conns;
@@ -3874,11 +3917,9 @@ struct octep_softc {
 	uint64_t		 dp_probe_rev_mismatch;
 	uint64_t		 dp_probe_state_other;
 	uint64_t		 dp_reclaim_refused;
-	struct timeval		 dp_probe_last;		/* ppsratecheck state for the take-out line */
-	int			 dp_probe_curpps;
+	struct timeval		 dp_probe_last;		/* ratecheck state for the take-out line */
 	uint64_t		 dp_flow_tuple_mismatch; /* frames whose tuple was not the one pf implied */
-	struct timeval		 dp_mismatch_last;	/* ppsratecheck state for the line that names one */
-	int			 dp_mismatch_curpps;
+	struct timeval		 dp_mismatch_last;	/* ratecheck state for the line that names one */
 	uint64_t		 dp_flow_rc_refused;	/* programming the far side answered with an error */
 	uint64_t		 dp_nhop_shared;	/* next hops found already programmed */
 	uint64_t		 dp_nhop_full;		/* times the next-hop table had no room */
@@ -3926,10 +3967,19 @@ struct octep_softc {
 	 * left sloppy - the fast path had given the connection back already, or it was closing, or
 	 * its numbers did not look like a window; tcp_lost: take-backs dropped for a full queue,
 	 * left sloppy.
+	 *
+	 * And with dp.tcp_revive 3: tcp_followed, revivals sent with the connection's numbers and the
+	 * check off; tcp_follows, 1 once the fast path was seen to move such a connection's numbers on;
+	 * tcp_given, of tcp_handback, connections the fast path had given back already; tcp_unsure,
+	 * times a connection's numbers were not to be relied on (octep_tcp_numbers).
 	 */
 	uint32_t		 dp_tcp_window;
 	uint32_t		 dp_tcp_revive;	/* dp.tcp_revive, see octep_conn_probe */
 	uint64_t		 dp_tcp_revived;	/* checked connections revived without the check */
+	uint32_t		 dp_tcp_follows;
+	uint64_t		 dp_tcp_followed;
+	uint64_t		 dp_tcp_given;
+	uint64_t		 dp_tcp_unsure;
 	uint64_t		 dp_tcp_from_segs;	/* windows made from the host's latest segments */
 	uint64_t		 dp_tcp_seg_waits;	/* revivals that waited for a segment each way */
 	uint64_t		 dp_tcp_checked;
@@ -3941,6 +3991,7 @@ struct octep_softc {
 	/* take-backs waiting for the lock to be dropped, for octep_dp_handback_run */
 	struct octep_handback	 dp_hb[OCTEP_HB_MAX];
 	uint32_t		 dp_hb_n;
+	struct octep_handback	*dp_hb_now;	/* taken from it and on their way to pf: octep_handback_due */
 	/* dp.tcp_last: what the last take-back of a checked connection did with its window, and why */
 	char			 dp_tcp_last[160];
 	/* dp.tcp_segs_last: the last window made from segments, or why one could not be */
@@ -4036,7 +4087,7 @@ struct octep_softc {
 	uint64_t		 dp_ka_numbers;		/* connections whose numbers pf's states took */
 	uint64_t		 dp_ka_numbers_none;	/* numbers read, and no state took them */
 	uint64_t		 dp_ka_numbers_failed;	/* the fast path did not answer with them */
-	uint64_t		 dp_ka_numbers_unchecked;	/* moving, and its window not checked there */
+	uint64_t		 dp_ka_numbers_unchecked;	/* moving, and no numbers of it to give */
 	uint64_t		 dp_pf_peer_room;	/* states given a pfsync peer's room at the make */
 	uint64_t		 dp_flow_unsettled;	/* not made yet: pf's states not on their long timer */
 	uint64_t		 dp_auto_full;		/* times the table had no room */
@@ -4059,8 +4110,7 @@ struct octep_softc {
 	/*
 	 * Each slot on cache lines of its own, and the counters above it rather than after it:
 	 * eight rings write these from eight cores, and two slots sharing a line would make them
-	 * contend for no reason. 256 bytes times 64 slots is 16 KB on a softc that already holds
-	 * kilobytes of ring state.
+	 * contend for no reason. 576 bytes times 4,096 slots is two and a quarter megabytes.
 	 */
 	struct octep_flow_cand_slot	 dp_cand[OCTEP_FLOW_CAND_SLOTS];
 	/*
@@ -4840,8 +4890,8 @@ struct octep_nhop;
  */
 int	octep_rpc_nhop_program(struct octep_softc *sc, uint32_t idx, uint8_t rev,
 	    const struct octep_nhop *nh);
-int	octep_rpc_flow_create(struct octep_softc *sc, const struct octep_conn *c, uint32_t mask);
-int	octep_rpc_mflow_set(struct octep_softc *sc, const struct octep_conn *c, int dir,
+int	octep_rpc_flow_create(struct octep_softc *sc, struct octep_conn *c, uint32_t mask);
+int	octep_rpc_mflow_set(struct octep_softc *sc, struct octep_conn *c, int dir,
 	    uint32_t state);
 int	octep_rpc_conn_reclaim(struct octep_softc *sc, const struct octep_conn *c,
 	    uint8_t *seq);

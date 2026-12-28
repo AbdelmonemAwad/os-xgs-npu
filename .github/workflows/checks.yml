@@ -473,12 +473,32 @@ jobs:
       - name: Copies for a packet capture, and a frame to be cut
         run: python3 tools/test-copies-gate.py
 
+      # In both drivers a connection pf has let go of is kept as cut only where the coprocessor stops its
+      # frames: not a tunnel's, not one made while "Cut in hardware" was off, and none once it is off
+      # (#1509). And what a driver says again and again while traffic runs goes to the log, never to the
+      # console: a line there holds the lock every receive ring waits for (#1380). tools/test-cut-kept.py.
+      - name: A cut connection, and what is said of an ended one
+        run: python3 tools/test-cut-kept.py
+
+      # In both drivers the Captive Portal's clients are listed only as the coprocessor has taken them, and
+      # what is missing is asked for again: written before commands could be sent, as after a recovery in
+      # place, the list stood and its clients' connections never stayed in hardware (#1510).
+      # tools/test-live-users.py.
+      - name: The Captive Portal's clients on the coprocessor
+        run: python3 tools/test-live-users.py
+
       # On the XGS 2100 to 3300 no connection, no live user and no state of pf is given what another
       # connection carried in the same slot of the coprocessor's table, however the one before it ended -
       # a reclaim refused or not asked for, the rules loaded again, a vendor version whose answer has not
       # been read - and each is given its own to the byte (#1234). tools/test-slot-tail.py.
       - name: The last counts of a connection taken out of hardware
         run: python3 tools/test-slot-tail.py
+
+      # A FIN or a reset of a connection in hardware ends it only if pf takes it by the connection's own
+      # numbers, on both families, and one given back and revived too: every ordinary end goes through,
+      # and no stranger's does, whatever they sent before it (#679). tools/test-closing-check.py.
+      - name: A FIN or a reset of a connection in hardware
+        run: python3 tools/test-closing-check.py
 
       # The wait for the GIU's DEV_READY: thirty seconds by the clock, the look after the limit taken,
       # a long wait said (#1290), and past it within the bring-up window while the coprocessor is still

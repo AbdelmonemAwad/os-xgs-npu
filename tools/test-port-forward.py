@@ -329,8 +329,11 @@ struct octep_softc {
 #define	COUNT_TAGGED(sc) (sc)->dp_flow_tagged
 #define	COUNT_EXCLUDED(sc) (sc)->dp_flow_excluded
 /* a mismatch is counted here and printed nowhere; no IPsec policy covers anything */
-#define	ppsratecheck(last, cur, max)	((void)(last), (void)(cur), 0)
-#define	device_printf(dev, ...)	((void)(dev), printf(__VA_ARGS__))
+#define	ratecheck(last, every)	((void)(last), (void)(every), 0)
+#define	device_get_nameunit(dev)	((void)(dev), "octep0")
+#define	LOG_NOTICE	5
+#define	log(pri, ...)	((void)(pri), printf(__VA_ARGS__))
+static const struct timeval octep_dp_say_every __attribute__((unused)) = { .tv_sec = 60 };
 #define	octep_ipsec_flow_resolve(sc, tup, fi, live, any) ((void)(tup), (void)(fi), (void)(any), 0)
 @FUNCTIONS@
 static void

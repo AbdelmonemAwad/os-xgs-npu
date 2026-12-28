@@ -22,10 +22,10 @@ and gives the project stays its taker's: it carries the taker's own notice, unde
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 973 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 984 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1169 images in all.
+1180 images in all.
 
 ## The web interface
 
@@ -335,7 +335,7 @@ The page: [cipher-2026-10-25.md](../measurements/cipher-2026-10-25.md).
 | [05-chacha-sfos23-engine.png](measurements/cipher-2026-10-25/05-chacha-sfos23-engine.png) | The first XGS 3300's engine: no ping answered; its CRYPTO_DROP_SADB_PRE_ERR up by 50 | [cipher-2026-10-25.md](../measurements/cipher-2026-10-25.md) |
 | [06-chacha-sfos21-engine.png](measurements/cipher-2026-10-25/06-chacha-sfos21-engine.png) | The XGS 136's engine: no ping answered; its CRYPTO_DROP_SADB_PRE_ERR up by 40 | [cipher-2026-10-25.md](../measurements/cipher-2026-10-25.md) |
 
-### measurements/closing-check-2026-10-24/ (5)
+### measurements/closing-check-2026-10-24/ (9)
 
 The page: [closing-check-2026-10-24.md](../measurements/closing-check-2026-10-24.md).
 
@@ -346,6 +346,19 @@ The page: [closing-check-2026-10-24.md](../measurements/closing-check-2026-10-24
 | [03-136-twenty-connections-ending.png](measurements/closing-check-2026-10-24/03-136-twenty-connections-ending.png) | Twenty connections ending at once each way through the XGS 136: 897 and 39 FINs and RSTs judged with the fast path's numbers, none handed up without them, state-mismatch +0 | [closing-check-2026-10-24.md](../measurements/closing-check-2026-10-24.md) |
 | [04-3300-blind-reset-check-off.png](measurements/closing-check-2026-10-24/04-3300-blind-reset-check-off.png) | XGS 3300, the check off: the blind RST taken, the states gone after the idle time, the line never arrives | [closing-check-2026-10-24.md](../measurements/closing-check-2026-10-24.md) |
 | [05-3300-blind-reset-check-on.png](measurements/closing-check-2026-10-24/05-3300-blind-reset-check-on.png) | XGS 3300, the check on: the RST refused, the states ESTABLISHED, the line arrives | [closing-check-2026-10-24.md](../measurements/closing-check-2026-10-24.md) |
+| [06-3300-connection-given-back.png](measurements/closing-check-2026-10-24/06-3300-connection-given-back.png) | The XGS 3300 with the changed driver: with tcp_revive 0 pf refuses one closing of three, no state or a half closed one is left and the connection is out of hardware; with tcp_revive 3 it refuses all three, the states are ESTABLISHED, the connection is back in hardware and its next line is answered | [closing-check-2026-10-24.md](../measurements/closing-check-2026-10-24.md) |
+| [07-136-connection-given-back.png](measurements/closing-check-2026-10-24/07-136-connection-given-back.png) | The XGS 136 with the changed driver: the same four rows, one closing of three refused with tcp_revive 0 and the next line lost or the connection out of hardware, all three refused with tcp_revive 3 and the connection back in hardware | [closing-check-2026-10-24.md](../measurements/closing-check-2026-10-24.md) |
+| [08-reset-and-syn-release.png](measurements/closing-check-2026-10-24/08-reset-and-syn-release.png) | Eight rows with the drivers of v0.2.0-alpha.5: with the closing check on, 57, 56 and 14 of 60 on the XGS 3300 and 46 and 45 of 60 on the XGS 136 are slow; with it off none is | [closing-check-2026-10-24.md](../measurements/closing-check-2026-10-24.md) |
+| [09-reset-and-syn-with-the-change.png](measurements/closing-check-2026-10-24/09-reset-and-syn-with-the-change.png) | The same eight rows with the changed drivers: none of 60 is slow in any | [closing-check-2026-10-24.md](../measurements/closing-check-2026-10-24.md) |
+
+### measurements/console-line-2026-12-28/ (2)
+
+The page: [console-line-2026-12-28.md](../measurements/console-line-2026-12-28.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [3300-changed.png](measurements/console-line-2026-12-28/3300-changed.png) | The XGS 3300 under the same load with the changed driver and the console as delivered: no line printed, no processor still for more than 1.1 milliseconds, 3, 2 and 4 stalls in 30 seconds | [console-line-2026-12-28.md](../measurements/console-line-2026-12-28.md) |
+| [3300.png](measurements/console-line-2026-12-28/3300.png) | The XGS 3300 under load, 30 seconds a row: with the console as delivered one line a second takes 37 milliseconds, a processor stands still for 128 and the rings stall 19 and 14 times; with the console muted the line takes none and they stall 4 times | [console-line-2026-12-28.md](../measurements/console-line-2026-12-28.md) |
 
 ### measurements/console-logger-2026-10-25/ (7)
 
@@ -490,13 +503,17 @@ The page: [cp-hardware-2026-10-24.md](../measurements/cp-hardware-2026-10-24.md)
 | [09-136-radius.png](measurements/cp-hardware-2026-10-24/09-136-radius.png) | XGS 136: RADIUS accounting; the interim and stop messages carry 7.5 and 8.9 GB to the client, the driver's count 8.9 GB | [cp-hardware-2026-10-24.md](../measurements/cp-hardware-2026-10-24.md) |
 | [10-136-guard.png](measurements/cp-hardware-2026-10-24/10-136-guard.png) | XGS 136: the guard; an unknown version of the portal's file sends the zone to the host, the release's file brings it back | [cp-hardware-2026-10-24.md](../measurements/cp-hardware-2026-10-24.md) |
 
-### measurements/cut-kept-2026-12-28/ (2)
+### measurements/cut-kept-2026-12-28/ (6)
 
 The page: [cut-kept-2026-12-28.md](../measurements/cut-kept-2026-12-28.md).
 
 | image | what it shows | used on |
 |---|---|---|
+| [136-changed.png](measurements/cut-kept-2026-12-28/136-changed.png) | The XGS 136 with the script as it is now: all three connections stop in the second of the cut, whether the setting was turned on three seconds before it or off five seconds after it | [cut-kept-2026-12-28.md](../measurements/cut-kept-2026-12-28.md) |
+| [136-driver.png](measurements/cut-kept-2026-12-28/136-driver.png) | The XGS 136 with the changed driver as well: the three connections stop in the second of the cut | [cut-kept-2026-12-28.md](../measurements/cut-kept-2026-12-28.md) |
+| [136.png](measurements/cut-kept-2026-12-28/136.png) | The XGS 136 with the script of v0.2.0-alpha.5: a connection made while the setting was on stops in the second of the cut; one made while it was off goes on with about 50 datagrams a second; one that was cut goes on five seconds later, when the setting is turned off | [cut-kept-2026-12-28.md](../measurements/cut-kept-2026-12-28.md) |
 | [3300-changed.png](measurements/cut-kept-2026-12-28/3300-changed.png) | The XGS 3300 with the script as it is now: all three connections stop in the second of the cut, whether the setting was turned on three seconds before it or off five seconds after it | [cut-kept-2026-12-28.md](../measurements/cut-kept-2026-12-28.md) |
+| [3300-driver.png](measurements/cut-kept-2026-12-28/3300-driver.png) | The XGS 3300 with the changed driver as well: the three connections without a tunnel stop in the second of the cut, and the two through the IPsec tunnel, with the setting on and with it off, in the second after it | [cut-kept-2026-12-28.md](../measurements/cut-kept-2026-12-28.md) |
 | [3300.png](measurements/cut-kept-2026-12-28/3300.png) | The XGS 3300 with the script of v0.2.0-alpha.5: a connection without a tunnel stops in the second of the cut; one through a tunnel, and one made while the setting was off, go on with 50 datagrams a second; one that was cut goes on five seconds later, when the setting is turned off | [cut-kept-2026-12-28.md](../measurements/cut-kept-2026-12-28.md) |
 
 ### measurements/deaf-ring-wakes-2026-10-27/ (2)
@@ -1250,6 +1267,14 @@ The page: [port-qos-2026-10-24.md](../measurements/port-qos-2026-10-24.md).
 | [02-3300-priority-bit.png](measurements/port-qos-2026-10-24/02-3300-priority-bit.png) | Two connections sharing Port8: the priority bit on the one to 5001 at second 14, read back from the fast path's entry, and the two at 304-310 and 690-697 Mbit/s before and after | [port-qos-2026-10-24.md](../measurements/port-qos-2026-10-24.md) |
 | [03-3300-qos-commands.png](measurements/port-qos-2026-10-24/03-3300-qos-commands.png) | The seven QoS commands, each answered rc 0x8006, not dispatched | [port-qos-2026-10-24.md](../measurements/port-qos-2026-10-24.md) |
 | [04-3300-coprocessor-rate-limit-log.png](measurements/port-qos-2026-10-24/04-3300-coprocessor-rate-limit-log.png) | The coprocessor's own log: the fast path started with -r 0, each queue's limit refused at boot with "bigger than link speed= 0", and no rate set since | [port-qos-2026-10-24.md](../measurements/port-qos-2026-10-24.md) |
+
+### measurements/portal-recovery-2026-12-28/ (1)
+
+The page: [portal-recovery-2026-12-28.md](../measurements/portal-recovery-2026-12-28.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [3300.png](measurements/portal-recovery-2026-12-28/3300.png) | The XGS 3300: a Captive Portal client's download is in hardware at eight looks of eight before the coprocessor is stopped on purpose, straight after the fast path is taken up in place in 193 seconds, and half a minute later | [portal-recovery-2026-12-28.md](../measurements/portal-recovery-2026-12-28.md) |
 
 ### measurements/ports-own-addresses-2026-10-24/ (4)
 

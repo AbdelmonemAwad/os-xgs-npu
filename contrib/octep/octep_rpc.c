@@ -2287,10 +2287,10 @@ octep_rpc_stage_mflow(struct octep_softc *sc, const struct octep_conn *c, int di
  * changes when the second direction arrives later by octep_rpc_mflow_set.
  */
 int
-octep_rpc_flow_create(struct octep_softc *sc, const struct octep_conn *c, uint32_t mask)
+octep_rpc_flow_create(struct octep_softc *sc, struct octep_conn *c, uint32_t mask)
 {
 	uint32_t s_cmd, s_sa[4];
-	int err;
+	int d, err;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 	s_cmd = sc->rpc_cmd_num;
@@ -2331,9 +2331,15 @@ octep_rpc_flow_create(struct octep_softc *sc, const struct octep_conn *c, uint32
 	sc->rpc_conn_tcp_on = c->tcp_on;
 	if (c->tcp_on)
 		memcpy(sc->rpc_conn_tcp, c->tcp, OCTEP_CONN_TCP_LEN);
+	if (c->tcp_on == OCTEP_TCP_FOLLOWED)	/* the driver's own notes: octep_tcp_note */
+		memset(sc->rpc_conn_tcp + OCTEP_TCP_NOTE(0), 0, 2 * 8);
 
 	/* mflow_o is the original direction, from mf[0]; mflow_r the reply, from mf[1]. */
 	octep_rpc_stage_mflow(sc, c, OCTEP_CONN_DIR_ORIGINAL, OCTEP_MFLOW_STATE_ACTIVE);
+	/* one action for both, and only those the mask names are programmed: a revival changes none */
+	for (d = 0; d < 2; d++)
+		if (mask & (1u << d))
+			c->mf[d].asks = (sc->rpc_mflow_action == OCTEP_MFLOW_ACTION_IPS);
 	sc->rpc_mflow_valid = (mask & OCTEP_FLOW_MFLOW_VALID_ORIG) ? 1 : 0;
 	sc->rpc_mflow2_id = c->mf[1].slot;
 	sc->rpc_mflow2_rev = c->mf[1].rev;
@@ -2364,7 +2370,7 @@ octep_rpc_flow_create(struct octep_softc *sc, const struct octep_conn *c, uint32
  * operation block over the microflow's and checks the identity's six-bit revision, nothing more.
  */
 int
-octep_rpc_mflow_set(struct octep_softc *sc, const struct octep_conn *c, int dir, uint32_t state)
+octep_rpc_mflow_set(struct octep_softc *sc, struct octep_conn *c, int dir, uint32_t state)
 {
 	uint32_t s_cmd, s_sa[2];
 	int err;
@@ -2376,6 +2382,7 @@ octep_rpc_mflow_set(struct octep_softc *sc, const struct octep_conn *c, int dir,
 	s_sa[1] = sc->rpc_mflow_sa_rev;
 
 	octep_rpc_stage_mflow(sc, c, dir, state);
+	c->mf[dir].asks = (sc->rpc_mflow_action == OCTEP_MFLOW_ACTION_IPS);
 	sc->rpc_cmd_num = OCTEP_RPC_CMD_MFLOW_PROGRAM;
 	err = octep_rpc_post_write(sc);
 

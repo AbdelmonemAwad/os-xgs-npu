@@ -142,7 +142,10 @@ window check into hardware. The global switch for it is already on (`OCTEP_FW_CF
 **~~source~~ measured, and used since the same day.** A take-back now gives pf the fast path's numbers
 and clears the sloppy mark, and pf checks the connection again on the host - when the fast path still
 held the connection up to the take-back; one it had given back already, its frames reaching the host
-past those numbers, stays sloppy ([measured](../measurements/tcp-window-2026-10-22.md)). As it was
+past those numbers, ~~stays sloppy~~ stayed sloppy until 2026-12-28, and since then its numbers are
+completed with what reached the host and given to pf too
+([measured](../measurements/tcp-window-2026-10-22.md),
+[how](../measurements/closing-check-2026-10-24.md#a-connection-given-back-and-revived)). As it was
 written that morning:
 
 **source.** When a connection is taken back (`CONN_RECLAIM_FP`, which os-xgs-npu sends), the answer
@@ -217,7 +220,7 @@ number - set by `CONN_MODIFY_FP`, whose handler is present. It is the hook for p
 fast path takes the words and holds them, read back exactly, but two connections sharing a congested
 port kept their shares with the bit on one; what it would decide is not reachable with this firmware
 ([measured](../measurements/port-qos-2026-10-24.md)). The instrument is octep's alone, `dp.conn_qos`
-(`contrib/octep/octep_dp.c:11239`); npuep has the words' layout (`contrib/npuep/npuep.h:299-301`)
+(`contrib/octep/octep_dp.c:11766`); npuep has the words' layout (`contrib/npuep/npuep.h:299-301`)
 and nothing that writes them.
 
 ### The QoS commands
@@ -356,7 +359,7 @@ are settled ([gcm-12-and-transport-are-not-ours](gcm-12-and-transport-are-not-ou
 HMAC - SHA-1, SHA-256, SHA-384 or SHA-512 - and no other cipher (`contrib/octep/octep_ipsec.c:499-540`;
 `contrib/npuep/npuipsec.c:217-243`). SHA-512 was measured before on both families
 ([the XGS 3300, 2026-10-12](a-block-cipher-at-two-thirds.md); [the XGS 136, 2026-10-14](a-block-cipher-on-the-armada.md)).
-ChaCha20 is left only as a value of octep's raw RPC probe, `rpc.sa_cipher` (`contrib/octep/octep_rpc.c:3509`).
+ChaCha20 is left only as a value of octep's raw RPC probe, `rpc.sa_cipher` (`contrib/octep/octep_rpc.c:3516`).
 
 ### Public-key operations
 
@@ -464,7 +467,7 @@ broadcasts and counted sent, and none reached the host's interfaces or rings, th
 interfaces, the other board or the PC: where they go was not found. And a port with it on loses the
 traffic of a tunnel that arrives there - decrypted, through Dragonfly, then nothing - while plain
 traffic passes. So it stays off, as the vendor's own software leaves it; the XGS 136's vendor version 21 has none.
-Only a lab sysctl of octep's sets the bit, `rpc.lif_df` (`contrib/octep/octep_rpc.c:3369`), sent with
+Only a lab sysctl of octep's sets the bit, `rpc.lif_df` (`contrib/octep/octep_rpc.c:3376`), sent with
 a `LIF_ADD_UPDATE` that `rpc.allow_write` must let through; the plugin never sets it.
 
 ![The XGS 3300's coprocessor log: Dragonfly starting with nDPI and its rules, its settings directory, its flow settings, and the transmit rate limit set for each front port](../images/measurements/discoveries-2026-10-22/02-xgs3300-coprocessor-log.png)

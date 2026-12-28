@@ -49,7 +49,9 @@ the appliance that carries the connection.
   updates a second with them.
 - **The numbers come from the fast path only while it checks the connection's window** (`dp.tcp_window`, on by
   default): a connection made unchecked, or revived unchecked after the fast path gave it back
-  (`dp.tcp_revive` 0, the default), has none there. For it the room given at the make is what a peer has:
+  (`dp.tcp_revive` 0, the default until 2026-12-28; one is revived with its numbers since,
+  [how](closing-check-2026-10-24.md#a-connection-given-back-and-revived)), has none there. For it the room
+  given at the make is what a peer has:
   segments within a gigabyte of the make pass. `dp.ka_numbers_unchecked` counts the passes that met such a
   connection still moving. In these runs the test machine's USB adapters stalled now and then, the fast path gave
   connections back on the retransmissions, and they came back unchecked: three times in the last five runs.
@@ -76,7 +78,8 @@ columns that matter), not a run done again for the camera.
 - **Not a failover.** No CARP ran, and nothing took over: a peer's copy was put to the test by single segments.
   A hook on a CARP change of master is the next part of this work.
 - **A connection that moves more than a gigabyte past its last numbers** - one made or revived unchecked, a
-  gigabyte after its make - is still refused by a strict copy. Not measured.
+  gigabyte after its make - is still refused by a strict copy. Not measured. (Since 2026-12-28 a revived one has
+  its numbers read and given too.)
 - **A segment acknowledging data past the copy's numbers**, an ACK of a download, fails pf's acknowledgement
   check until a data segment of the other way has passed and moved the copy on; not measured on a takeover.
 - **The cost with many connections**: one more read of the coprocessor for each moving TCP connection at each
