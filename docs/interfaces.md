@@ -275,7 +275,7 @@ the page their value comes from.
 
 ### `dev.octep.0`, the OCTEON TX driver
 
-634 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
+635 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
 
 | `dev.octep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -784,6 +784,7 @@ the page their value comes from.
 | `rpc.hi_posted` | u64 | read | the high ring's posted counter, as this host keeps it |
 | `rpc.hi_posts` | u64 | read | commands posted on the high-priority ring |
 | `rpc.hi_ready` | uint | read | 1 when the high-priority ring is configured |
+| `rpc.hi_timeouts` | u64 | read | times the high ring did not empty in fifteen milliseconds: a removal is refused then, and done later |
 | `rpc.last` | string | read | what the last command returned |
 | `rpc.last_wire` | int | read | the number the last command went on the wire as; -1 not sent |
 | `rpc.lif_admin_dis` | uint | read-write | administratively down |

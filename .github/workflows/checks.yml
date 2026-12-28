@@ -514,10 +514,11 @@ jobs:
       - name: The high ring's slots
         run: python3 tools/test-rpc-post.py
 
-      # octep_rpc_hi_drain and octep_rpc_hi_wait on the OCTEON TX, cut out of octep_rpc.c and compiled with
-      # stand-ins, every warning fatal: a drain whose ring empties returns 0 and is not counted, one that
+      # The wait for the high ring on the OCTEON TX, cut out of octep_rpc.c and octep_dp.c and compiled with
+      # stand-ins, every warning fatal: a wait whose ring empties returns 0 and is not counted, one that
       # does not within fifteen milliseconds returns EAGAIN and is counted once, a removal that cannot wait
-      # is retried and then refused, and any other write waits once and goes on (#1506). tools/test-hi-drain.py.
+      # is refused at once and is one without an answer to those who asked for it, and any other write waits
+      # once and goes on (#1506). tools/test-hi-drain.py.
       - name: The high ring's drain on the OCTEON TX
         run: python3 tools/test-hi-drain.py
 

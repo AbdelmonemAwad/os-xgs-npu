@@ -10,17 +10,19 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""octep_rpc_hi_drain and octep_rpc_hi_wait on the OCTEON TX family (#1506).
+"""A connection's removal never overtakes its making on the OCTEON TX family (#1506).
 
-octep_rpc_hi_drain in contrib/octep/octep_rpc.c is cut out and compiled with stand-ins, every warning
-fatal. The far side's done counter is what the case sets. A drain whose ring empties returns 0 and is
-not counted as a timeout; one whose ring does not empty within fifteen milliseconds returns EAGAIN and
-is counted once.
+A connection is made by commands on the high ring and taken out by commands on the low one, so a write on
+the low ring first waits for the high one to empty: octep_rpc_hi_drain, fifteen milliseconds at most. A
+microflow's removal whose wait ran out is refused with EAGAIN and not posted; any other write goes on, as it
+always did. And octep_conn_takeout says of a refused removal what it says of one without an answer,
+ETIMEDOUT, with the connection marked for the audit: its callers stop at that answer alone, and take any
+other for a connection that is out.
 
-octep_rpc_hi_wait is cut out the same way. A removal that cannot wait is retried, then refused with
-EAGAIN after OCTEP_RPC_HI_RETRIES more tries; a write that is not a removal waits once and goes on.
+octep_rpc_hi_drain, the refusal in octep_rpc_post and the first loop of octep_conn_takeout are cut out of
+the driver and compiled with stand-ins, every warning fatal.
 
-OCTEP_RPC_C names another octep_rpc.c to cut from.
+Regression tests for: #1508
 
     python3 tools/test-hi-drain.py
 """
@@ -32,9 +34,12 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OCTEP_RPC = os.environ.get('OCTEP_RPC_C') or os.path.join(ROOT, 'contrib', 'octep', 'octep_rpc.c')
+OCTEP_RPC = os.path.join(ROOT, 'contrib', 'octep', 'octep_rpc.c')
+OCTEP_DP = os.path.join(ROOT, 'contrib', 'octep', 'octep_dp.c')
+OCTEP_H = os.path.join(ROOT, 'contrib', 'octep', 'octep.h')
 CC = shutil.which('cc') or shutil.which('gcc') or shutil.which('clang')
-EAGAIN = 35
+EAGAIN = 35		# FreeBSD's own numbers, as the harness has them
+ETIMEDOUT = 60
 
 
 def read(path):
@@ -54,6 +59,7 @@ HARNESS = r'''
 #include <stdlib.h>
 
 #define EAGAIN 35
+#define ETIMEDOUT 60
 #define MA_OWNED 0
 #define mtx_assert(m, w) ((void)(m), (void)(w))
 #define OCTEP_RPC_STATE_RINGS 0
@@ -65,6 +71,8 @@ struct octep_softc {
 	uint64_t rpc_hi_done;
 	uint64_t rpc_hi_drains;
 	uint64_t rpc_hi_timeouts;
+	uint32_t rpc_cmd_num, rpc_last_cmd, rpc_mflow_state;
+	int rpc_last_error;
 };
 
 /* what the far side has taken from the high ring, as its done counter reads */
@@ -100,7 +108,7 @@ main(int argc, char **argv)
 	(void)removal;
 	@CALL@
 	printf("rc %d timeouts %llu drains %llu\n", rc, (unsigned long long)sc.rpc_hi_timeouts,
-	    (unsigned long long)sc.rpc_hi_drains);
+		(unsigned long long)sc.rpc_hi_drains);
 	return (0);
 }
 '''
@@ -146,7 +154,7 @@ class HiDrain(unittest.TestCase):
         if func.startswith('static int'):
             call = 'rc = octep_rpc_hi_drain(&sc);'
         else:
-            call = 'octep_rpc_hi_drain(&sc);\n\trc = -1;'	# void: no return value to read
+            call = 'octep_rpc_hi_drain(&sc);\n\trc = -1;'  # void: no return value to read
         cls.tmp, cls.exe = build(func, call, 'drain')
 
     @classmethod
@@ -172,43 +180,132 @@ class HiDrain(unittest.TestCase):
         self.assertEqual(r['drains'], 1)
 
 
-class HiWait(unittest.TestCase):
+POST = r'''
+/* The command of the case: 1 a removal, 2 a microflow programmed, 3 another write, 0 a read. */
+static int
+octep_rpc_cmd_is_read(uint32_t cmd)
+{
+
+	return (cmd == 0);
+}
+
+static int
+post(struct octep_softc *sc, int what)
+{
+
+	sc->rpc_cmd_num = what == 0 ? 0 : what == 3 ? OCTEP_RPC_CMD_MFLOW_PROGRAM + 1 : OCTEP_RPC_CMD_MFLOW_PROGRAM;
+	sc->rpc_mflow_state = what == 1 ? OCTEP_MFLOW_STATE_INACTIVE : OCTEP_MFLOW_STATE_ACTIVE;
+@REFUSAL@
+	return (0);
+}
+'''
+
+TAKEOUT = r'''
+struct octep_conn {
+	struct { uint8_t state; } mf[2];
+	uint8_t doomed;
+};
+static int answers, asked;
+static int
+octep_rpc_mflow_set(struct octep_softc *sc, struct octep_conn *c, int d, uint32_t state)
+{
+
+	(void)sc;
+	(void)c;
+	(void)d;
+	asked++;
+	return (state == OCTEP_MFLOW_STATE_INACTIVE ? answers : -1);
+}
+
+static int
+takeout(struct octep_softc *sc, struct octep_conn *c)
+{
+	int d, err;
+
+@LOOP@
+	return (0);
+}
+
+/* rc, and as one number: directions asked for, marked for the audit, directions still programmed. */
+static int
+with(struct octep_softc *sc, int answer)
+{
+	struct octep_conn c = { .mf = { { OCTEP_MF_PROGRAMMED }, { OCTEP_MF_PROGRAMMED } } };
+	int rc;
+
+	answers = answer;
+	rc = takeout(sc, &c);
+	sc->rpc_hi_drains = (uint64_t)(asked * 100 + c.doomed * 10 + (c.mf[0].state == OCTEP_MF_PROGRAMMED) +
+		(c.mf[1].state == OCTEP_MF_PROGRAMMED));
+	return (rc);
+}
+'''
+
+
+def cut(path, pattern, what):
+    found = re.findall(pattern, read(path), re.S | re.M)
+    if len(found) != 1:
+        raise AssertionError('%s: found %d times in %s' % (what, len(found), path))
+    return found[0]
+
+
+def constants(*names):
+    return ''.join(re.sub(r'/\*.*', '', cut(OCTEP_H, r'^#define\s+%s\s[^\n]*\n' % n, n)).rstrip() + '\n' for n in names)
+
+
+class Cut(unittest.TestCase):
+    """A part of the driver, built once for the class."""
 
     @classmethod
     def setUpClass(cls):
         if CC is None:
             raise unittest.SkipTest('no C compiler here')
-        text = read(OCTEP_RPC)
-        drain = function(text, 'octep_rpc_hi_drain')
-        wait = function(text, 'octep_rpc_hi_wait')
-        if drain is None or wait is None:
-            raise AssertionError('octep_rpc_hi_drain or octep_rpc_hi_wait is not in %s' % OCTEP_RPC)
-        define = re.search(r'^#define OCTEP_RPC_HI_RETRIES.*\n', text, re.M)
-        if define is None:
-            raise AssertionError('OCTEP_RPC_HI_RETRIES is not in %s' % OCTEP_RPC)
-        cls.tmp, cls.exe = build(define.group(0) + drain + '\n' + wait,
-                                 'rc = octep_rpc_hi_wait(&sc, removal);', 'wait')
+        cls.tmp, cls.exe = build(*cls.parts())
 
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, True)
 
+
+class ThePost(Cut):
+
+    @staticmethod
+    def parts():
+        refusal = cut(OCTEP_RPC, r'^\tif \(sc->rpc_hi_posted != sc->rpc_hi_done &&.*?^\t\}\n', 'the refusal')
+        return (constants('OCTEP_RPC_CMD_MFLOW_PROGRAM', 'OCTEP_MFLOW_STATE_INACTIVE', 'OCTEP_MFLOW_STATE_ACTIVE')
+                + function(read(OCTEP_RPC), 'octep_rpc_hi_drain') + POST.replace('@REFUSAL@\n', refusal),
+                'rc = post(&sc, removal);', 'post')
+
     def test_a_removal_on_an_empty_ring_goes_on(self):
-        r = run(self.exe, 5, 5, 1)
-        self.assertEqual(r['rc'], 0)
-        self.assertEqual(r['timeouts'], 0)
+        self.assertEqual(run(self.exe, 5, 5, 1), {'rc': 0, 'timeouts': 0, 'drains': 1})
 
-    def test_a_removal_that_cannot_wait_is_refused_after_retries(self):
-        r = run(self.exe, 5, 3, 1)
-        self.assertEqual(r['rc'], EAGAIN)
-        self.assertEqual(r['drains'], 4)		# the first try and three retries
-        self.assertEqual(r['timeouts'], 4)
+    def test_a_removal_that_cannot_wait_is_refused_at_once(self):
+        """One wait of fifteen milliseconds under the lock, not several."""
+        self.assertEqual(run(self.exe, 5, 3, 1), {'rc': EAGAIN, 'timeouts': 1, 'drains': 1})
 
-    def test_a_write_that_cannot_wait_goes_on_once(self):
-        r = run(self.exe, 5, 3, 0)
-        self.assertEqual(r['rc'], 0)
-        self.assertEqual(r['drains'], 1)
-        self.assertEqual(r['timeouts'], 1)
+    def test_any_other_write_goes_on(self):
+        for what in (2, 3):
+            self.assertEqual(run(self.exe, 5, 3, what), {'rc': 0, 'timeouts': 1, 'drains': 1})
+
+    def test_a_read_does_not_wait(self):
+        self.assertEqual(run(self.exe, 5, 3, 0), {'rc': 0, 'timeouts': 0, 'drains': 0})
+
+
+class TheTakeout(Cut):
+
+    @staticmethod
+    def parts():
+        loop = cut(OCTEP_DP, r'^octep_conn_takeout\(.*?(^\tfor \(d = 0; d < 2; d\+\+\) \{\n.*?^\t\}\n)', 'the first loop')
+        return (constants('OCTEP_MFLOW_STATE_INACTIVE', 'OCTEP_MF_NONE', 'OCTEP_MF_PROGRAMMED')
+                + TAKEOUT.replace('@LOOP@\n', loop), 'rc = with(&sc, removal);', 'takeout')
+
+    def test_what_its_callers_are_told(self):
+        """Refused or not answered: the same word, the second direction not asked for, and both still there."""
+        for answer in (EAGAIN, ETIMEDOUT):
+            self.assertEqual(run(self.exe, 0, 0, answer), {'rc': ETIMEDOUT, 'timeouts': 0, 'drains': 112})
+
+    def test_a_connection_that_is_out(self):
+        self.assertEqual(run(self.exe, 0, 0, 0), {'rc': 0, 'timeouts': 0, 'drains': 200})
 
 
 if __name__ == '__main__':

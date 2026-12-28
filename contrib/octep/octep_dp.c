@@ -5778,9 +5778,13 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 		err = octep_rpc_mflow_set(sc, c, d, OCTEP_MFLOW_STATE_INACTIVE);
 		/*
 		 * EAGAIN: the removal was refused because the high ring did not empty (#1506). It was not
-		 * posted, so the direction is still programmed on the far side - the same as a timeout.
+		 * posted, so the direction is still programmed on the far side - the same as a timeout, and
+		 * the callers are told the same: a sweep stops at ETIMEDOUT, and what comes after it takes
+		 * any other answer for a connection that is out.
 		 */
-		if (err == ETIMEDOUT || err == EAGAIN) {
+		if (err == EAGAIN)
+			err = ETIMEDOUT;
+		if (err == ETIMEDOUT) {
 			c->doomed = 1;	/* decided and not done: the audit finishes it */
 			return (err);
 		}
