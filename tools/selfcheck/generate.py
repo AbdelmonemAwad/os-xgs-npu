@@ -37,7 +37,9 @@ WRITTEN BETWEEN MARKERS (a block in a file that is the plugin's own; added where
   src/opnsense/service/conf/actions.d/actions_<scripts>.conf    [selfcheck]
   src/etc/inc/plugins.inc.d/<hook>.inc                <prefix>_selfcheck_off(), where it has a hook and a part
                                                       that is switched off
-  install/install.sh, install/uninstall.sh, pkg/post-install.sh
+  install/install.sh, install/uninstall.sh, pkg/post-install.sh    the self-check started, or stopped and its
+                                                      files taken; and what pkg keeps of the plugin's cron and
+                                                      hook files as <name>.pkgsave (pkgsave())
   README.md                                           ## Self-check, before the licence; the behaviour tests
                                                       are named where the plugin has them (tests/behaviour)
   .github/workflows/checks.yml                        the self-check's jobs, at its end
@@ -158,6 +160,22 @@ def paths(conf):
         'actions': 'src/opnsense/service/conf/actions.d/actions_%s.conf' % s,
         'test': 'tools/test-selfcheck-core.py',
     }
+
+
+# Folders whose files are run for being there: cron's, and OPNsense's hooks.
+RUN_BY_PLACE = ('src/etc/cron.d/', 'src/etc/rc.syshook.d/')
+
+
+def pkgsave(conf, files):
+    """The lines that take away what pkg keeps of the plugin's own files in those folders. A package added where
+    install.sh had installed the plugin finds each file there, and keeps one that differs from its own as
+    <name>.pkgsave - which cron and rc.syshook run beside the new one, and go on running once the plugin is
+    removed."""
+    names = sorted(set(f for f in files if f.startswith(RUN_BY_PLACE)) | {paths(conf)[k] for k in ('start', 'update', 'cron')})
+    return '''# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f %s
+''' % ' \\\n    '.join(installed(conf, n) + '.pkgsave' for n in names)
 
 
 def mapped(conf, section, entry):
@@ -573,7 +591,7 @@ function %(p)s_selfcheck_off($part)
        'record': php_string(record), 'end': END}
 
 
-def install_block(conf):
+def install_block(conf, files=()):
     s = conf['scripts']
     p = paths(conf)
     return block('#', '''# The self-check (selfcheck.py), as after every install or update of the plugin: its hooks made runnable, and
@@ -582,13 +600,13 @@ def install_block(conf):
 chmod 755 /usr/local/opnsense/scripts/%(s)s/selfcheck.py /usr/local/opnsense/scripts/%(s)s/selfcheck_probe.php \\
     %(start)s \\
     %(update)s
-/usr/sbin/daemon -f /usr/local/opnsense/scripts/%(s)s/selfcheck.py --after install --wait > /dev/null 2>&1 || true
-''' % {'s': s, 'start': installed(conf, p['start']), 'update': installed(conf, p['update']),
+%(pkgsave)s/usr/sbin/daemon -f /usr/local/opnsense/scripts/%(s)s/selfcheck.py --after install --wait > /dev/null 2>&1 || true
+''' % {'s': s, 'start': installed(conf, p['start']), 'update': installed(conf, p['update']), 'pkgsave': pkgsave(conf, files),
        'what': 'A part whose assumption broke is switched off, one that was off and\n# holds again switched back on.'
                if switched(conf) else "A part whose assumption broke is named in OPNsense's status; nothing\n# is switched off."})
 
 
-def uninstall_block(conf):
+def uninstall_block(conf, files=()):
     s = conf['scripts']
     p = paths(conf)
     first = s[0]
@@ -600,19 +618,19 @@ rm -f %(start)s \\
     %(update)s \\
     %(cron)s \\
     %(status)s
-''' % {'f': first, 'rest': s[1:], 'start': installed(conf, p['start']), 'update': installed(conf, p['update']),
-       'cron': installed(conf, p['cron']), 'status': installed(conf, p['status'])})
+%(pkgsave)s''' % {'f': first, 'rest': s[1:], 'start': installed(conf, p['start']), 'update': installed(conf, p['update']),
+                  'cron': installed(conf, p['cron']), 'status': installed(conf, p['status']), 'pkgsave': pkgsave(conf, files)})
 
 
-def post_install_block(conf):
+def post_install_block(conf, files=()):
     s = conf['scripts']
-    return block('#', '''# The self-check (selfcheck.py), as after every install or update of the plugin. pkg is still in its
+    return block('#', '''%(pkgsave)s# The self-check (selfcheck.py), as after every install or update of the plugin. pkg is still in its
 # transaction here, so it is started detached and waits (--wait) until pkg and OPNsense's firmware run have
 # ended. install/install.sh runs the same.
 if [ -x /usr/local/opnsense/scripts/%(s)s/selfcheck.py ]; then
 \t/usr/sbin/daemon -f /usr/local/opnsense/scripts/%(s)s/selfcheck.py --after install --wait > /dev/null 2>&1 || true
 fi
-''' % {'s': s})
+''' % {'s': s, 'pkgsave': pkgsave(conf, files)})
 
 
 def readme_block(conf, behaviour=False):
@@ -794,9 +812,9 @@ def outputs(tree):
         edit(hook_file(conf), hook_block(conf), after=anchors.get('hook', r'^ \*/\s*$'))
     elif hook_file(conf) in files and BEGIN in read(os.path.join(tree, hook_file(conf))):
         out[hook_file(conf)] = without_block(read(os.path.join(tree, hook_file(conf))), hook_file(conf))
-    edit('install/install.sh', install_block(conf), before=anchors.get('install', r'^# What this install is, for the self-update'))
-    edit('install/uninstall.sh', uninstall_block(conf), before=anchors.get('uninstall', r'^rm '))
-    edit('pkg/post-install.sh', post_install_block(conf))
+    edit('install/install.sh', install_block(conf, files), before=anchors.get('install', r'^# What this install is, for the self-update'))
+    edit('install/uninstall.sh', uninstall_block(conf, files), before=anchors.get('uninstall', r'^rm '))
+    edit('pkg/post-install.sh', post_install_block(conf, files))
     behaviour = os.path.isdir(os.path.join(tree, 'tests', 'behaviour'))
     edit('README.md', readme_block(conf, behaviour), before=anchors.get('readme', r'^## Licen[cs]e'))
     edit('.github/workflows/checks.yml', checks_block(conf))

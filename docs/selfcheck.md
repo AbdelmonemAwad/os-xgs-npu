@@ -62,6 +62,11 @@ switched off), `install/install.sh`,
 `.gitattributes`, which leaves the settings and the tests out of the archive a release is made from. The
 README's block names the behaviour tests where the plugin has them, a `tests/behaviour` folder, and there alone.
 
+The three scripts' blocks also take away what pkg keeps beside the plugin's files in `cron.d` and `rc.syshook.d`.
+Where a package is added over a plugin that `install/install.sh` had installed, pkg keeps each file that differs
+from its own as `<name>.pkgsave`, and cron and OPNsense's hooks run whatever lies in those folders: the older copy
+ran beside the new one, and went on once the plugin was removed.
+
 pkg takes away what the package it installed had brought, and no more. Where that package is from before the
 self-check and a later release was installed over it, its removal leaves the self-check there, its hooks and its
 line in cron with it. The self-check then finds nothing else of its plugin: it looks at nothing, says nothing, and
