@@ -459,6 +459,27 @@ jobs:
       - name: A frame handed back with its translation on it
         run: python3 tools/test-nat-undone.py
 
+      # What pf's states say of a translated connection, and what is put in hardware for it, in both
+      # drivers: a port forward and a one-to-one translation entered from outside whole, whichever
+      # direction's frame is first, a source translation as before; a connection translated at both ends
+      # and one from IPv6 to IPv4 stay with the host (#1489). tools/test-port-forward.py.
+      - name: A port forward's connection in hardware
+        run: python3 tools/test-port-forward.py
+
+      # On the XGS 2100 to 3300 no connection is in hardware whose frames the fast path may have to cut
+      # into fragments while it copies what it forwards for a packet capture, whatever the order in which
+      # captures, MTUs, connections and a coprocessor that stops answering come (#1493), and the setting's
+      # script says so when its word was held back. tools/test-copies-gate.py.
+      - name: Copies for a packet capture, and a frame to be cut
+        run: python3 tools/test-copies-gate.py
+
+      # On the XGS 2100 to 3300 no connection, no live user and no state of pf is given what another
+      # connection carried in the same slot of the coprocessor's table, however the one before it ended -
+      # a reclaim refused or not asked for, the rules loaded again, a vendor version whose answer has not
+      # been read - and each is given its own to the byte (#1234). tools/test-slot-tail.py.
+      - name: The last counts of a connection taken out of hardware
+        run: python3 tools/test-slot-tail.py
+
       # The wait for the GIU's DEV_READY: thirty seconds by the clock, the look after the limit taken,
       # a long wait said (#1290), and past it within the bring-up window while the coprocessor is still
       # coming up (#1432). tools/test-giu-ready.py.

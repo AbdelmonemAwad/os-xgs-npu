@@ -217,6 +217,7 @@ static void octep_dp_vlan_lifs(struct octep_softc *sc) { (void)sc; }
 static void octep_flow_keepalive(struct octep_softc *sc) { (void)sc; }
 static void octep_flow_sweep(struct octep_softc *sc) { (void)sc; }
 static void octep_dp_flows_ipsec_audit(struct octep_softc *sc) { (void)sc; }
+static void octep_conn_rest_run(struct octep_softc *sc) { unlocked(sc, "the slots at rest looked at locked"); }
 static void octep_dp_handback_run(struct octep_softc *sc) { (void)sc; }
 static int octep_dp_flow_drain(struct octep_softc *sc, int all) { (void)sc; (void)all; return (0); }
 static void octep_ipsec_stats_poll(struct octep_softc *sc) { (void)sc; }

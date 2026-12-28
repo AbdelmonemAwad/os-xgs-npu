@@ -105,6 +105,19 @@ lose segments passes through the host, about 10 % of the CPU in those heavy runs
 nothing to set
 ([#717](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/717)).
 
+**On the XGS 2100 to 3300 some connections leave the hardware while a packet capture runs.** The fast path
+sends the capture a copy of every frame it forwards. When it has to split one of those into fragments its
+program ends, and no front port passes a frame until the coprocessor has restarted: 6 minutes, measured on
+an XGS 3300. So while a capture runs on a front port, or **Copies for packet capture** in XGS: Settings is
+on, a connection from a port of a larger MTU to a port of a smaller one, and any through an IPsec tunnel,
+is carried by the host, at the host's speed. One of them that a block list or a fingerprint has cut in
+hardware comes back as well, and pf drops its packets. After the capture they go into hardware again, each
+once the host has seen packets of both its directions. Up to v0.2.0-alpha.5 they stayed in hardware and
+could stop the ports ([#1493](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1493)); what to do there
+is in [installing.md](installing.md#in-the-web-interface). Through an XGS 136 the same datagrams came whole
+with a capture running, and nothing is kept back there; with **Copies for packet capture** on it was not
+tried.
+
 ## Suricata sees how a connection starts, not all of it
 
 *Both families. Added 2026-10-24.*
@@ -137,6 +150,8 @@ after its first data, so what Suricata sees depends on how it runs:
   to v0.2.0-alpha.5 those ran in hardware uninspected for as long as they lasted
   ([#1470](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1470),
   [measured](../measurements/inspect-2026-10-23.md#while-nothing-reads-oxips0)).
+  On the XGS 2100 to 3300 the connections that leave the hardware for a packet capture, above, are
+  inspected meanwhile only where the Intrusion Detection listens on one of their own ports.
 - **In IDS mode**, which only listens, **or in IPS mode with that setting off**: Suricata sees only
   how a connection starts. Nothing after the hand-over reaches it, and an alert that would come
   later does not come. ~~No page says so yet.~~ Since 2026-10-24 XGS: Overview and XGS: Settings say

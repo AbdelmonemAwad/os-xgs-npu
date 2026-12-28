@@ -16,7 +16,7 @@ written alone, exactly as before. Nothing here comes from an appliance.
 
     python3 tools/test-flows.py
 
-Regression tests for: #1199
+Regression tests for: #1199, #1489
 """
 import contextlib
 import importlib.util
@@ -190,6 +190,34 @@ octep_rows = fl.octep('   5 rev 3  proto 6  sweep asks pf with the orig tuple, l
                       'nhop 2  in oxp1 (tag 0x0001)  punts 0\n')
 check('XGS 3300: each direction\'s next hop', octep_rows[0]['nhop'], [4, 2])
 check('XGS 136: each direction\'s next hop', npuep_rows[0]['nhop'], [2, 1])
+
+
+# Which end pf translates, on both families, and the ends its replies arrive with (#1489): a port forward's
+# inside machine is in no other. The XGS 3300's row gave no translation at all until then.
+def nat3300(words):
+    return fl.octep('   5 rev 3  proto 6%s  sweep asks pf with the orig tuple, list 1\n'
+                    '      orig  0x320200c0:40000 -> 0x057100cb:443  slot 7 rev 1  active    '
+                    'nhop 4  in oxp2 (tag 0x0002)  punts 0\n'
+                    '      reply  0x0900000a:8443 -> 0x320200c0:40000  slot 8 rev 1  active    '
+                    'nhop 2  in oxp1 (tag 0x0001)  punts 0\n' % words)[0]
+
+
+def nat136(words):
+    return fl.npuep('  6 rev 9 %s 12s | orig mflow 5 nhop 2 192.0.2.50:40000 -> 203.0.113.5:443 | '
+                    'reply mflow 6 nhop 1 10.0.0.9:8443 -> 192.0.2.50:40000  active\n' % words)[0]
+
+
+for words3300, words136, want in (('', 'plain', ''), ('  do_snat', 'snat', 'snat'), ('  do_dnat', 'dnat', 'dnat'),
+                                  ('  do_snat  do_dnat', 'snat+dnat', 'snat+dnat'),
+                                  ('  do_dnat  bridged', 'dnat bridged', 'dnat')):
+    check('the translation in the row, each family: %s' % (want or 'none'),
+          (nat3300(words3300)['nat'], nat136(words136)['nat']), (want, want))
+for name, row in (('XGS 3300', nat3300('  do_dnat')), ('XGS 136', nat136('dnat'))):
+    check(name + ': a port forward\'s ends as it is opened',
+          [row[k] for k in ('src', 'sport', 'dst', 'dport')], ['192.0.2.50', 40000, '203.0.113.5', 443])
+    check(name + ': and as it is answered',
+          [row.get(k) for k in ('rsrc', 'rsport', 'rdst', 'rdport')], ['10.0.0.9', 8443, '192.0.2.50', 40000])
+
 fl.run = lambda argv: '? (192.0.2.1) at de:ad:be:ef:00:01 on igc0 expires in 1180 seconds [ethernet]\n' \
     if argv[0] == '/usr/sbin/arp' else ''
 hops = fl.next_hops('  4 rev 1  refs 2  iface 1  to de:ad:be:ef:00:01  from de:ad:be:ef:00:02  mtu 1500\n'

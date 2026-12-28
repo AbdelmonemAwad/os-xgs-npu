@@ -952,6 +952,7 @@ static void	octep_netmap_sweep(struct octep_softc *sc);
 static int	octep_netmap_cut_held(struct octep_softc *sc, const struct octep_conn *c,
 		    struct octep_nm_seen *seen);
 static int	octep_sysctl_dp_vlan_lif_table(SYSCTL_HANDLER_ARGS);
+static int	octep_copies_on(struct octep_softc *sc);
 static void	octep_dp_closing_task(void *, int);
 #define	OCTEP_CLOSING_QLEN	256	/* FINs and RSTs held for pf: octep_dp_closing_hold */
 
@@ -2418,6 +2419,14 @@ octep_dp_mirror(struct octep_softc *sc, const uint8_t *p, const uint8_t *end)
  * records nothing, and a poll asks again once OCTEP_DP_CAPTURE_HOLD seconds have passed, quietly:
  * the poll is the retry, as it is for the ports' receive filters.
  *
+ * WHAT GOES BEFORE IT (dp.copies_gate). The fast path must not be asked for a copy of a frame it cuts
+ * into fragments (#1493), so the connections that may bring it one are given back to the host first
+ * (octep_dp_copies_clear), and the bit is not asked for while one of them is still in hardware. They are
+ * looked for again at each poll while the copies run, whoever asked for them. And where a word with the
+ * bit was sent and not answered, and no capture wants the copies any more, the owner's word is written
+ * once more, alone: the fast path may have taken that one after all, and those connections stay with the
+ * host until the copies are known to be off.
+ *
  * Called by the link poll, which may sleep, with no lock held. The write takes sc->mtx, as the
  * driver's other writes do, and waits for its answer without sleeping, up to OCTEP_RPC_CMD_WAIT_MS.
  * The front ports are read without it, as the poll reads them: dp.if_del stops and drains the poll
@@ -2460,7 +2469,7 @@ octep_dp_capture_auto(struct octep_softc *sc)
 	const char *who;
 	uint32_t i, owner;
 	pid_t pid, wpid;
-	int lone, ported, want, have;
+	int lone, ported, want, have, lost;
 
 	who = NULL;
 	wpid = 0;
@@ -2506,7 +2515,26 @@ octep_dp_capture_auto(struct octep_softc *sc)
 			sc->dp_cap_unneeded++;
 		want = 0;
 	}
+	/*
+	 * While a capture wants them, no connection is made whose frames the fast path may have to cut, and
+	 * those in hardware go before the word does. One that cannot be taken out holds the word back; the
+	 * next poll tries again, or a later one, as after a write that failed.
+	 */
+	sc->dp_copies_want = want;
 	have = (sc->rpc_fw_cfg_auto_held & OCTEP_FW_CFG_FP_PKT_DUMP) != 0;
+	if (octep_copies_on(sc) && sc->rpc_ready && !sc->gone && (sc->dp_copies_failed_at == 0 ||
+	    time_uptime - sc->dp_copies_failed_at >= OCTEP_DP_CAPTURE_HOLD)) {
+		(void)octep_dp_copies_clear(sc, want != 0 && have == 0);
+		have = (sc->rpc_fw_cfg_auto_held & OCTEP_FW_CFG_FP_PKT_DUMP) != 0;
+	}
+	if (want != 0 && have == 0 && sc->dp_copies_gate != 0 && sc->rpc_copies_clear == 0) {
+		sc->dp_copies_held++;
+		want = 0;
+	}
+	/* a word with the bit not answered, and no capture that wants it: see "WHAT GOES BEFORE IT" */
+	lost = sc->dp_copies_want == 0 && have == 0 && sc->dp_copies_gate != 0 &&
+	    sc->rpc_copies_off == 0 &&
+	    (sc->rpc_fw_cfg_held & OCTEP_FW_CFG_COPIES) == OCTEP_FW_CFG_OFFLOAD;
 	/* what every write of the word carries from now on, offload.sh's among them */
 	sc->rpc_fw_cfg_auto = want != 0 ? OCTEP_FW_CFG_FP_PKT_DUMP : 0;
 	/*
@@ -2514,7 +2542,7 @@ octep_dp_capture_auto(struct octep_softc *sc)
 	 * not answer holds sc->mtx, the front ports' transmit lock, for OCTEP_RPC_CMD_WAIT_MS each
 	 * time, and once a second would be most of the time.
 	 */
-	if (want != have && sc->rpc_ready && !sc->gone && (sc->dp_cap_failed_at == 0 ||
+	if ((want != have || lost != 0) && sc->rpc_ready && !sc->gone && (sc->dp_cap_failed_at == 0 ||
 	    time_uptime - sc->dp_cap_failed_at >= OCTEP_DP_CAPTURE_HOLD)) {
 		/* taken only once the far side accepted the word: octep_rpc_post records it then */
 		if (octep_rpc_fw_cfg_auto(sc, sc->dp_cap_failed_at != 0) == 0 &&
@@ -2522,7 +2550,7 @@ octep_dp_capture_auto(struct octep_softc *sc)
 			sc->dp_cap_failed_at = 0;
 			if (want != 0)
 				sc->dp_cap_on++;
-			else
+			else if (have != 0)
 				sc->dp_cap_off++;
 		} else {
 			sc->dp_cap_failed_at = time_uptime;
@@ -2530,6 +2558,19 @@ octep_dp_capture_auto(struct octep_softc *sc)
 		}
 	}
 	mtx_unlock(&sc->mtx);
+}
+
+/* dp.copies_shut: whether copies_gate keeps a connection whose frames may be cut with the host now. */
+static int
+octep_sysctl_dp_copies_shut(SYSCTL_HANDLER_ARGS)
+{
+	struct octep_softc *sc = arg1;
+	int on;
+
+	mtx_lock(&sc->mtx);
+	on = octep_copies_on(sc);
+	mtx_unlock(&sc->mtx);
+	return (sysctl_handle_int(oidp, &on, 0, req));
 }
 
 /*
@@ -2545,7 +2586,8 @@ octep_dp_capture_auto(struct octep_softc *sc)
  * index 2 - the table's first - and two captures two seconds apart grew by 1,045,982,624 bytes and
  * 697,744 packets in the opener's direction: 1,499 bytes a packet, 4.2 Gbit/s, on a stream of
  * full-sized frames. An entry whose rev is not the entry's own is for a connection that has gone:
- * its slot's totals still move (octep_hw_diff), and it is counted and given to nobody. The
+ * its slot's totals still move (octep_hw_diff), and it is counted and given to nobody. One for a
+ * connection that has gone and whose slot rests is that connection's still (octep_conn_rest_put). The
  * interface counts (type 0) are read the same way, burst by burst, into octep_dp_lif_count; every
  * type's last message is kept for dp.cmsg_last.
  */
@@ -2624,22 +2666,36 @@ octep_dp_cmsg_rx(struct octep_softc *sc, const uint8_t *f, uint32_t flen)
 					sc->dp_hw_behind++;
 					continue;
 				}
-				c->hw_raw_ans = 0;
+				if (c->hw_raw_ans != OCTEP_RAW_LATE)
+					c->hw_raw_ans = 0;
 			}
 			moved = 0;
 			for (d = 0; d < 2; d++)
 				moved |= octep_hw_diff(c->hw_raw[d], le32dec(p + 8 * d),
 				    le32dec(p + 8 * d + 4), &pk[d], &by[d]);
-			if (!c->used || c->conn_rev != rev) {
+			if ((!c->used && c->hw_rest == 0) || c->conn_rev != rev) {
 				sc->dp_hw_stale++;
 				continue;
 			}
+			if (c->ipsec && moved)
+				octep_ipsec_flow_count(sc, c, pk, by);
+			/*
+			 * Another connection's may be in it (octep_conn_rest_early): given to nobody, but to the
+			 * association, whose sequence numbers follow its count - too high is safe there, too low
+			 * is not. One under the revision before, above, does not say so much: it may have been
+			 * sent before that connection's last packets.
+			 */
+			if (c->hw_raw_ans == OCTEP_RAW_LATE && moved) {
+				c->hw_raw_ans = 0;
+				sc->dp_hw_tail_nobody++;
+				continue;
+			}
+			if (!c->used && moved)
+				sc->dp_hw_tail_late++;
 			for (d = 0; d < 2; d++) {
 				c->hw_pkts[d] += pk[d];
 				c->hw_bytes[d] += by[d];
 			}
-			if (c->ipsec && moved)
-				octep_ipsec_flow_count(sc, c, pk, by);
 			c->hw_seen = 1;
 			if (moved)
 				c->hw_moved = time_uptime;
@@ -3699,14 +3755,115 @@ octep_conn_free_fill(struct octep_softc *sc)
 }
 
 /*
+ * A SLOT LET GO WITHOUT ITS LAST TOTALS RESTS (#1234, dp.conn_rest).
+ *
+ * What the fast path counts comes as running totals of the table's slot, about once a second. A
+ * reclaim's answer says what came after the last message (octep_conn_tail), but there is none for a
+ * connection the fast path had let go by itself, for a reclaim it refused, and for a table forgotten
+ * at a revision bump; and an answer nobody has read yet on this vendor version is not taken. The
+ * next connection in such a slot was given what was missing, up to a second of another's traffic.
+ *
+ * The fast path sends a slot's totals in the next of its rounds whatever has become of the
+ * connection, under the revision of the last packet it counted there: read in its program, of
+ * vendor version 22. Only where the slot is used again before that round is over do both come in one
+ * message. So the slot is kept out of use for longer than a round, its record as it was: what the
+ * message brings is the connection's, its association's and its live user's, as any message's, and
+ * pf's states get it at the end (octep_conn_rest_run). Where no such message comes, nothing had been
+ * counted since the last one, or it was lost on its way; the slot is used again either way.
+ *
+ * The slots at rest stand in a line, the first let go at its head: live_pos is the next one's index
+ * and ka_time when the rest began. The caller has set hw_rest. Called with the softc lock held.
+ */
+static void
+octep_conn_rest_put(struct octep_softc *sc, struct octep_conn *c)
+{
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	c->ka_time = time_uptime;
+	c->live_pos = 0;
+	if (sc->dp_conn_resting++ == 0)
+		sc->dp_conn_rest_first = c->idx;
+	else
+		sc->dp_conn[sc->dp_conn_rest_last].live_pos = c->idx;
+	sc->dp_conn_rest_last = c->idx;
+}
+
+/* Has the slot at the head of the line rested long enough? */
+static int
+octep_conn_rested(const struct octep_softc *sc)
+{
+
+	return ((uint64_t)(time_uptime - sc->dp_conn[sc->dp_conn_rest_first].ka_time) >= sc->dp_conn_rest);
+}
+
+/* The head of the line among the slots not in use again, and what pf was not given of it queued. */
+static struct octep_conn *
+octep_conn_rest_end(struct octep_softc *sc)
+{
+	struct octep_handback *hb;
+	struct octep_conn *c;
+	int d, give;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	c = &sc->dp_conn[sc->dp_conn_rest_first];
+	sc->dp_conn_rest_first = c->live_pos;
+	sc->dp_conn_resting--;
+	give = 0;
+	for (d = 0; c->hw_rest == OCTEP_REST_GIVE && sc->dp_hw_to_pf == 1 && d < 2; d++)
+		if (c->hw_pkts[d] != c->hw_pf_pkts[d] || c->hw_bytes[d] != c->hw_pf_bytes[d])
+			give = 1;
+	c->hw_rest = 0;
+	if (c->hw_raw_ans == OCTEP_RAW_LATE)
+		c->hw_raw_ans = 0;
+	if (give && sc->dp_hb_n >= OCTEP_HB_MAX)
+		sc->dp_hw_pf_lost++;
+	else if (give) {
+		hb = &sc->dp_hb[sc->dp_hb_n++];
+		hb->idx = c->idx;
+		hb->win = 0;
+		for (d = 0; d < 2; d++) {
+			hb->tuple[d] = c->tuple[d];
+			hb->pk[d] = c->hw_pkts[d] - c->hw_pf_pkts[d];
+			hb->by[d] = c->hw_bytes[d] - c->hw_pf_bytes[d];
+		}
+	}
+	if (sc->dp_conn_nfree < sc->dp_conn_cap)
+		sc->dp_conn_free[sc->dp_conn_nfree++] = c->idx;
+	return (c);
+}
+
+/*
+ * No slot is free and some rest: the head of the line is used now, as each was before any rested,
+ * rather than a connection left with the host. Its last message may come with the new connection's
+ * counts in it, so the first of that one's is given to nobody. 0 when none rests.
+ */
+static int
+octep_conn_rest_early(struct octep_softc *sc)
+{
+	struct octep_conn *c;
+	int early;
+
+	if (sc->dp_conn_resting == 0)
+		return (0);
+	early = !octep_conn_rested(sc);
+	c = octep_conn_rest_end(sc);
+	if (early) {
+		c->hw_raw_ans = OCTEP_RAW_LATE;
+		sc->dp_conn_rest_cut++;
+	}
+	return (1);
+}
+
+/*
  * The two ingress tuples of a connection, from pf's oriented state.
  *
- * pf names the opener and the responder, each as the host sees it and as the wire sees it. A frame
- * from the opener arrives carrying the opener's own address towards the responder's wire address;
- * a frame from the responder arrives carrying the responder's own address towards the opener's
- * wire address. That is what the fast path's two microflows will be keyed on, because frames are
- * punted before translation - and it is derived from pf's naming, not read from any vendor line,
- * so octep_dp_flow_make checks it against the frame in hand and counts a disagreement.
+ * octep_pf_orient names the opener and the responder, each as the opener's frame arrives with it
+ * and as it leaves. A frame from the opener arrives carrying the first two; a frame from the
+ * responder answers one that left, so it arrives carrying the second two, exchanged - a port
+ * forward's inside machine answers by its own address, a source translation's far end to the
+ * address it was called from. That is what the fast path's two microflows will be keyed on, because
+ * frames are punted before translation - and it is derived from pf's naming, not read from any
+ * vendor line, so octep_dp_flow_make checks it against the frame in hand and counts a disagreement.
  */
 static void
 octep_conn_tuples(const struct octep_pf_state *st, const struct octep_pf_tuple *like,
@@ -3716,11 +3873,11 @@ octep_conn_tuples(const struct octep_pf_state *st, const struct octep_pf_tuple *
 	tup[0] = *like;
 	tup[0].sip = st->orig_src;
 	tup[0].sport = st->orig_sport;
-	tup[0].dip = st->nat_dst;
-	tup[0].dport = st->nat_dport;
+	tup[0].dip = st->orig_dst;
+	tup[0].dport = st->orig_dport;
 	tup[1] = *like;
-	tup[1].sip = st->orig_dst;
-	tup[1].sport = st->orig_dport;
+	tup[1].sip = st->nat_dst;
+	tup[1].sport = st->nat_dport;
 	tup[1].dip = st->nat_src;
 	tup[1].dport = st->nat_sport;
 	/*
@@ -3908,6 +4065,21 @@ octep_lu_of(const struct octep_softc *sc, const struct octep_pf_tuple *t, uint8_
 	return (0);
 }
 
+/*
+ * The same for a connection: by its opener's tuple, or by its replies'. A client's own address is in
+ * the replies alone when the connection was opened to it through a port forward.
+ */
+static uint16_t
+octep_lu_of_conn(const struct octep_softc *sc, const struct octep_pf_tuple tup[2], uint8_t *side)
+{
+	uint16_t lu;
+
+	lu = octep_lu_of(sc, &tup[0], side);
+	if (lu == 0 && (lu = octep_lu_of(sc, &tup[1], side)) != 0)
+		*side ^= 1;
+	return (lu);
+}
+
 /* Is this user listed now? A connection made with one that is not is not revived. Lock held. */
 static int
 octep_lu_listed(struct octep_softc *sc, uint16_t luid)
@@ -3925,7 +4097,7 @@ octep_conn_alloc(struct octep_softc *sc, const struct octep_pf_state *st,
 	uint32_t i;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
-	while (sc->dp_conn_nfree > 0) {
+	while (sc->dp_conn_nfree > 0 || octep_conn_rest_early(sc)) {
 		i = sc->dp_conn_free[--sc->dp_conn_nfree];
 		/* Above a bound the board has lowered: never handed out, so dropped from the stack. */
 		if (i < 2 || i >= sc->dp_conn_max)
@@ -3945,7 +4117,7 @@ octep_conn_alloc(struct octep_softc *sc, const struct octep_pf_state *st,
 		c->idx = i;
 		/* Its live user, if either end is a logged-in client (dp.live_users). */
 		c->lu_side = 0;
-		c->luid = octep_lu_of(sc, &tup[0], &c->lu_side);
+		c->luid = octep_lu_of_conn(sc, tup, &c->lu_side);
 		if (c->luid != 0)
 			sc->dp_lu_made++;
 		/* hw_raw is the slot's, and stays: see octep_hw_diff */
@@ -4576,8 +4748,9 @@ octep_dp_tuple_from_ip(const uint8_t *ip, uint32_t len, struct octep_pf_tuple *t
  * outlive the bump, and a reload of the rules or a new WAN lease bumps the revision with every
  * connection in hardware, each up to OCTEP_KA_PERIOD of its traffic behind. An array made for it
  * here, given by octep_dp_forgot_give once the bump has dropped the lock; one that cannot be had
- * now loses them, counted in dp.hw_pf_lost. What moved after a slot's last statistics message
- * stays in the slot: no reclaim answers with it.
+ * now leaves them to the end of the slot's rest, and with no rest loses them, counted in
+ * dp.hw_pf_lost. What moved after a slot's last statistics message comes with the next one, for
+ * which the slot rests: no reclaim answers with it (octep_conn_rest_put).
  *
  * Called with the softc lock held, by the revision bump and by nothing else.
  */
@@ -4588,10 +4761,12 @@ octep_dp_flows_forget(struct octep_softc *sc)
 	struct octep_conn *c;
 	struct octep_forgot *f;
 	uint64_t gp[2], gb[2];
-	int d, give, got, i, k, n, s;
+	int d, give, got, i, k, n, rest, s;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 
+	/* all of them or none: one still at rest from before dp.conn_rest was set to 0 has them all rest */
+	rest = (sc->dp_conn_rest != 0 || sc->dp_conn_resting != 0);
 	for (n = 0, i = 0; sc->dp_hw_to_pf == 1 && i < (int)sc->dp_conn_cap; i++) {
 		c = &sc->dp_conn[i];
 		if (c->used && (c->hw_pkts[0] != c->hw_pf_pkts[0] || c->hw_pkts[1] != c->hw_pf_pkts[1] ||
@@ -4601,9 +4776,9 @@ octep_dp_flows_forget(struct octep_softc *sc)
 	f = NULL;
 	if (n > 0 && sc->dp_forgot == NULL) {
 		f = malloc(sizeof(*f) * (size_t)n, M_DEVBUF, M_NOWAIT);
-		if (f == NULL)
+		if (f == NULL && !rest)
 			sc->dp_hw_pf_lost += (uint64_t)n;
-	} else if (n > 0)
+	} else if (n > 0 && !rest)
 		sc->dp_hw_pf_lost += (uint64_t)n;	/* the last bump's not given yet: not met */
 	for (k = 0, i = 0; i < (int)sc->dp_conn_cap; i++) {
 		c = &sc->dp_conn[i];
@@ -4622,11 +4797,17 @@ octep_dp_flows_forget(struct octep_softc *sc)
 			for (d = 0; d < 2; d++) {
 				f[k].pk[d] = gp[d];
 				f[k].by[d] = gb[d];
+				c->hw_pf_pkts[d] += gp[d];
+				c->hw_pf_bytes[d] += gb[d];
 			}
 			k++;
 		}
 		c->used = 0;
 		sc->dp_flow_forgot++;
+		if (rest) {
+			c->hw_rest = OCTEP_REST_GIVE;
+			octep_conn_rest_put(sc, c);
+		}
 	}
 	if (f != NULL) {
 		sc->dp_forgot = f;
@@ -4637,7 +4818,8 @@ octep_dp_flows_forget(struct octep_softc *sc)
 	memset(sc->dp_conn_hot, 0, sizeof(sc->dp_conn_hot));
 	memset(sc->dp_conn_head, 0, ((size_t)1 << sc->dp_conn_hbits) * sizeof(*sc->dp_conn_head));
 	sc->dp_conn_nlive = 0;
-	octep_conn_free_fill(sc);
+	if (!rest)		/* else each is in the line, and the stack is right as it is */
+		octep_conn_free_fill(sc);
 	for (s = 0; s < OCTEP_FLOW_CAND_SLOTS; s++) {
 		cs = &sc->dp_cand[s];
 		for (got = 0, i = 0; i < OCTEP_CAND_TRIES && !got; i++) {
@@ -4688,7 +4870,9 @@ octep_conn_free(struct octep_softc *sc, struct octep_conn *c)
 		sc->dp_conn[last].live_pos = c->live_pos;
 	}
 	c->used = 0;
-	if (sc->dp_conn_nfree < sc->dp_conn_cap)
+	if (c->hw_rest != 0)
+		octep_conn_rest_put(sc, c);
+	else if (sc->dp_conn_nfree < sc->dp_conn_cap)
 		sc->dp_conn_free[sc->dp_conn_nfree++] = c->idx;
 	if (sc->dp_conn_used > 0)
 		sc->dp_conn_used--;
@@ -4713,45 +4897,56 @@ octep_conn_free(struct octep_softc *sc, struct octep_conn *c)
  * slot does not start with this one's tail. Until 2026-11-18 it did: with the take-back's counts
  * given (issue #1189), one of 20 short connections on the second XGS 3300 was counted 121 % of its
  * payload, 4.5 MB of another connection's on top, and the rest 103 to 105 %. An answer behind the
- * last message is not taken, and counted. Called with the softc lock held, right after the answer.
+ * last message is not taken, and counted. Returns 1 when raw is at the slot's last totals now, 0
+ * when the answer did not say them and the slot has to rest for its last message. Called with the
+ * softc lock held, right after the answer.
  */
-static void
+static int
 octep_conn_tail(struct octep_softc *sc, struct octep_conn *c)
 {
 	const uint8_t *a;
 	uint64_t pk[2], by[2];
-	int d, moved;
+	int d, moved, nobody;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 	/*
 	 * Read on vendor version 22 only, the second XGS 3300's: an answer of the same length from
 	 * another version is not taken as totals until it has been read there too.
 	 */
-	if (sc->rpc_sfos != 22 || sc->rpc_last_len < OCTEP_RECLAIM_ANSWER_LEN)
-		return;
+	if (sc->rpc_sfos != 22 || sc->rpc_last_len < OCTEP_RECLAIM_ANSWER_LEN || sc->dp_hw_tail_answer == 0) {
+		sc->dp_hw_tail_unread++;
+		return (0);
+	}
 	a = sc->rpc_last_reply + OCTEP_RECLAIM_OFF_TOTALS;
 	for (d = 0; d < 2; d++) {
 		if (octep_hw_behind(c->hw_raw[d], le32dec(a + 8 * d), le32dec(a + 8 * d + 4))) {
 			sc->dp_hw_tail_odd++;
-			return;
+			return (0);
 		}
 	}
 	moved = 0;
-	for (d = 0; d < 2; d++) {
+	for (d = 0; d < 2; d++)
 		moved |= octep_hw_diff(c->hw_raw[d], le32dec(a + 8 * d), le32dec(a + 8 * d + 4),
 		    &pk[d], &by[d]);
+	nobody = (c->hw_raw_ans == OCTEP_RAW_LATE);
+	c->hw_raw_ans = 1;
+	if (moved && c->ipsec)
+		octep_ipsec_flow_count(sc, c, pk, by);
+	if (moved && nobody) {
+		sc->dp_hw_tail_nobody++;	/* another connection's may be in it, as in a message */
+		return (1);
+	}
+	for (d = 0; d < 2; d++) {
 		c->hw_pkts[d] += pk[d];
 		c->hw_bytes[d] += by[d];
 	}
-	c->hw_raw_ans = 1;
 	sc->dp_hw_tail++;
 	if (!moved)
-		return;
+		return (1);
 	c->hw_moved = time_uptime;
-	if (c->ipsec)
-		octep_ipsec_flow_count(sc, c, pk, by);
 	if (c->luid != 0)
 		octep_lu_count(sc, c, pk, by);
+	return (1);
 }
 
 /*
@@ -4788,10 +4983,11 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 	uint8_t seq[OCTEP_TCP_SEQ_LEN];
 	uint64_t gp[2] = { 0, 0 }, gb[2] = { 0, 0 };
 	uint32_t f, cst, crev;
-	int d, err, want, win, give;
+	int d, err, want, win, give, read, rest;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 	win = 0;
+	read = 0;
 	for (d = 0; d < 2; d++) {
 		if (c->mf[d].state != OCTEP_MF_PROGRAMMED)
 			continue;
@@ -4838,7 +5034,9 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 		else
 			sc->dp_reclaim_refused++;	/* the far side had already left RECLAIM_PENDING, or holds another rev */
 		if (err == 0)
-			octep_conn_tail(sc, c);		/* even when nobody is left to give it to: the slot's */
+			read = octep_conn_tail(sc, c);	/* even when nobody is left to give it to: the slot's */
+		else if (err == EMSGSIZE)
+			sc->dp_hw_tail_unread++;
 		if (c->tcp_on && reclaim != OCTEP_TAKEOUT_GONE) {
 			if (why == NULL && err != 0)
 				why = "the reclaim was not answered with its numbers";
@@ -4855,16 +5053,18 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 				snprintf(sc->dp_tcp_last, sizeof(sc->dp_tcp_last),
 				    "connection %u: left sloppy in pf - %s\n", c->idx, why);
 		}
-	}
+	} else
+		sc->dp_hw_tail_unasked++;
 	/*
 	 * And what the coprocessor counted for it that pf has not been given: the keep-alive gives it
 	 * at its visits only, OCTEP_KA_PERIOD apart, and the connection is leaving now (issue #1189).
 	 * Given with the window, or alone, once the lock is dropped; not for one whose pf states have
 	 * gone. What the fast path counted after its last statistics message is in it too, from the
-	 * reclaim's answer (octep_conn_tail); a connection taken out with no reclaim answered - one
-	 * the fast path had reclaimed itself, or a reclaim refused - leaves that tail in the slot, for
-	 * the next connection to hold it.
+	 * reclaim's answer (octep_conn_tail); a connection taken out with no answer that says it - one
+	 * the fast path had reclaimed itself, a reclaim refused, an answer not read on this vendor
+	 * version - leaves that tail to its next message, and its slot rests until that has come.
 	 */
+	rest = (read == 0 && sc->dp_conn_rest != 0);
 	give = 0;
 	if (reclaim != OCTEP_TAKEOUT_GONE && sc->dp_hw_to_pf == 1) {
 		for (d = 0; d < 2; d++) {
@@ -4874,7 +5074,8 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 				give = 1;
 		}
 		if (give && !win && sc->dp_hb_n >= OCTEP_HB_MAX) {
-			sc->dp_hw_pf_lost++;
+			if (!rest)		/* else given with the tail, at the end of the rest */
+				sc->dp_hw_pf_lost++;
 			give = 0;
 		}
 	}
@@ -4893,8 +5094,12 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 		for (d = 0; d < 2; d++) {
 			hb->pk[d] = give ? gp[d] : 0;
 			hb->by[d] = give ? gb[d] : 0;
+			c->hw_pf_pkts[d] += hb->pk[d];
+			c->hw_pf_bytes[d] += hb->by[d];
 		}
 	}
+	if (rest)
+		c->hw_rest = reclaim == OCTEP_TAKEOUT_GONE ? OCTEP_REST_NOBODY : OCTEP_REST_GIVE;
 	octep_conn_free(sc, c);
 	return (0);
 }
@@ -5012,6 +5217,29 @@ octep_dp_handback_room(struct octep_softc *sc)
 	octep_dp_handback_run(sc);
 	mtx_lock(&sc->mtx);
 	return (1);
+}
+
+/*
+ * The slots that have rested long enough back into use, their connections' last counts given to pf:
+ * once a second, from the link poll. A few for each hold of the lock, the front ports' transmit
+ * lock, and no more for one poll than OCTEP_CONN_REST_PASS: a revision bump has as many rest as
+ * there were connections. One left for the next poll is used all the same where none else is free.
+ */
+static void
+octep_conn_rest_run(struct octep_softc *sc)
+{
+	int left, n;
+
+	left = OCTEP_CONN_REST_PASS;
+	do {
+		octep_dp_handback_run(sc);
+		mtx_lock(&sc->mtx);
+		for (n = 0; n < OCTEP_CONN_REST_BATCH && sc->dp_conn_resting != 0 && octep_conn_rested(sc) &&
+		    sc->dp_hb_n < OCTEP_HB_MAX; n++)
+			(void)octep_conn_rest_end(sc);
+		mtx_unlock(&sc->mtx);
+		left -= n;
+	} while (n > 0 && left > 0);
 }
 
 /*
@@ -5656,8 +5884,9 @@ octep_flow_held_names(const struct octep_softc *sc, const struct octep_pf_tuple 
 /*
  * The question octep_dp_flow_make asks, before it reserves anything: does the owner keep this
  * connection with the host? n tuples, one (the frame's own, before pf is asked) or two (both
- * directions, once pf has said what they are - the reply direction of a translated connection
- * carries the outside addresses, so an excluded inside host is found on the original one).
+ * directions, once pf has said what they are - one direction of a translated connection carries an
+ * outside address in place of the inside host's, so an excluded inside host is found on the other:
+ * the original one for a source translation, the reply for a port forward).
  */
 static int
 octep_flow_kept(struct octep_softc *sc, const struct octep_pf_tuple *tup, int n)
@@ -6056,7 +6285,7 @@ octep_sysctl_dp_live_users(SYSCTL_HANDLER_ARGS)
 			for (k = 0; k < (int)sc->dp_conn_nlive; k++) {
 				c = &sc->dp_conn[sc->dp_conn_live[k]];
 				if (!c->used || c->doomed || c->luid != 0 ||
-				    octep_lu_of(sc, &c->tuple[0], &side) != lu)
+				    octep_lu_of_conn(sc, c->tuple, &side) != lu)
 					continue;
 				/*
 				 * Its counts so far are not the user's: it may be older than the session
@@ -7131,22 +7360,292 @@ octep_cand_over(struct octep_softc *sc, const struct octep_pf_tuple *t)
 }
 
 /*
+ * NO COPY OF A FRAME THE FAST PATH CUTS (#1493, dp.copies_gate).
+ *
+ * While fw_cfg has FP_PKT_DUMP the fast path sends the host a copy of every frame it forwards. An IPv4
+ * datagram longer than its way out it cuts into fragments, and copying those as well ends its program
+ * with a memory error. Measured on an XGS 3300 on 2026-12-27: of 200 datagrams of 4,000 bytes from a port
+ * at MTU 9000 to one at 1500, their connection in hardware, all came without a packet capture; with one
+ * running none did, and no front port passed a frame until the coprocessor had been restarted, six minutes
+ * later.
+ *
+ * So while the copies are asked for, by a packet capture (dp.capture_auto) or by rpc.fw_cfg, and
+ * until they are known to be off again, a connection whose frames may have to be cut stays with the host,
+ * which cuts them itself and whose captures see them anyway. It is not made (octep_dp_flow_make). One
+ * that is in hardware is given back before the word goes (octep_dp_copies_clear, octep_rpc_post). When
+ * the copies end the word without them goes first, and only then may such a connection be made again.
+ *
+ * WHICH ONES. The fast path refuses a frame longer than the logical interface it arrives by allows: its
+ * port's MTU, or its VLAN's (docs/findings/the-mtu-is-the-lifs.md). So a direction may have to be cut
+ * where the MTU it arrives by is above the one it leaves by, and between two ports of one MTU nothing is.
+ * A connection through an IPsec tunnel may whatever its ports, since encryption makes a full frame
+ * longer. TCP and IPv6 are asked about like the rest, though neither is cut as a rule. An MTU that is
+ * being changed counts with both its values, and a direction whose ways are not all known may.
+ *
+ * A lagg's ports and a bridge's count as themselves: it is a port a frame comes in by, and a next hop
+ * names one. A lagg gives its ports its own MTU; a bridge cuts nothing, but what the fast path does with
+ * a bridged frame too long for its way out is not established, so it is asked about as well.
+ */
+
+/* Whether such connections are kept with the host now. Under sc->mtx. */
+static int
+octep_copies_on(struct octep_softc *sc)
+{
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	return (sc->dp_copies_gate != 0 && (sc->dp_copies_want != 0 || sc->dp_copies_post != 0 ||
+	    sc->rpc_copies_off == 0));
+}
+
+/*
+ * The same, asked by one about to let a connection into hardware or a port have another MTU: told no, it
+ * goes on without looking at the connection's MTUs, and so the table has to be looked through again
+ * before the copies may be asked for. Under sc->mtx, held until it has let it in.
+ */
+static int
+octep_copies_shut(struct octep_softc *sc)
+{
+
+	if (octep_copies_on(sc))
+		return (1);
+	sc->rpc_copies_clear = 0;
+	return (0);
+}
+
+/*
+ * The longest MTU a front port has for the fast path, or a VLAN on it, and in *least the shortest: of
+ * the interface's own, of what the fast path was last told of it, and of what it is being given. 0
+ * where that cannot be said: no such port, or its LIF's MTU not known. Under sc->mtx.
+ */
+static int
+octep_copies_mtu(struct octep_softc *sc, int dif, uint16_t vlan, int *least)
+{
+	const struct octep_dp_if *p;
+	int held, i, most, own;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	*least = most = octep_ips_port_mtu(sc, dif, vlan);
+	if (most == 0)
+		return (0);
+	for (i = 0; vlan != 0 && i < sc->dp_vlan_lif_n; i++)
+		if (sc->dp_vlan_lif[i].dif == dif && sc->dp_vlan_lif[i].vlan == vlan) {
+			*least = imin(*least, sc->dp_vlan_lif[i].mtu_least);
+			return (imax(most, sc->dp_vlan_lif[i].mtu_most));
+		}
+	/* untagged, or of a VLAN with no logical interface of its own: held to the port's */
+	p = &sc->dp_if[dif];
+	held = p->lif_iface < OCTEP_LIF_IFACES ? sc->rpc_lif_mtu_held[p->lif_iface] : 0;
+	if (held == 0 || p->mtu_next < 0)
+		return (0);
+	own = if_getmtu(p->ifp);
+	*least = imin(*least, imin(own, held));
+	most = imax(most, imax(own, held));
+	if (p->mtu_next != 0) {
+		*least = imin(*least, p->mtu_next);
+		most = imax(most, p->mtu_next);
+	}
+	return (most);
+}
+
+/*
+ * Whether the fast path may have to cut a frame that arrives by the port in, with in_vlan, and leaves by
+ * the port whose LIF is iface, with vlan, by a next hop of this MTU. Under sc->mtx.
+ */
+static int
+octep_copies_cut(struct octep_softc *sc, int in, uint16_t in_vlan, uint32_t iface, uint16_t vlan,
+    uint16_t mtu)
+{
+	int least, longest, out;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	for (out = 0; out < (int)sc->dp_nif && sc->dp_if[out].lif_iface != iface; out++)
+		;
+	longest = octep_copies_mtu(sc, in, in_vlan, &least);
+	if (longest == 0 || mtu == 0 || out == (int)sc->dp_nif ||
+	    octep_copies_mtu(sc, out, vlan, &least) == 0)
+		return (1);
+	return (longest > imin(least, mtu));
+}
+
+/*
+ * Whether a frame of connection c may have to be cut in hardware, by a direction that is programmed
+ * there. One dropped by its verdict (dp.flow_verdict) counts like any other: a tunnel's connection, and one
+ * made while dp.mflow_action was not 2, goes on forwarding whatever its verdict says, and any other forwards
+ * again with its next verdict, or once it is revived (octep_conn_probe). Under sc->mtx.
+ */
+static int
+octep_copies_may(struct octep_softc *sc, const struct octep_conn *c)
+{
+	const struct octep_nhop_ent *nh;
+	int d;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	for (d = 0; d < 2; d++) {
+		if (c->mf[d].state != OCTEP_MF_PROGRAMMED)
+			continue;
+		nh = &sc->dp_nhop[c->mf[d].nhop];
+		if (c->ipsec || c->mf[d].nhop == 0 || octep_copies_cut(sc, c->mf[d].in_dif,
+		    c->mf[d].in_vlan, nh->iface, nh->vlan, nh->mtu))
+			return (1);
+	}
+	return (0);
+}
+
+/* Both candidates of a connection marked: it stays with the host while the copies do. Nothing locked. */
+static int
+octep_copies_mark(struct octep_softc *sc, const struct octep_pf_tuple tup[2])
+{
+	int d, was = 0;
+
+	for (d = 0; d < 2; d++)
+		was |= octep_cand_keep(sc, &tup[d], OCTEP_NM_COPIES, 0, OCTEP_NM_COPIES, 0);
+	return (was);
+}
+
+/*
+ * Give connection c back to the host, as octep_gate_give does, and count it. Called with sc->mtx held,
+ * returns with it dropped. ETIMEDOUT where the far side stopped answering: it may be in hardware still,
+ * marked doomed, and the audit finishes it.
+ */
+static int
+octep_copies_give(struct octep_softc *sc, struct octep_conn *c)
+{
+	struct octep_pf_tuple tup[2];
+	int err;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	tup[0] = c->tuple[0];
+	tup[1] = c->tuple[1];
+	err = octep_conn_takeout(sc, c, 1) == ETIMEDOUT ? ETIMEDOUT : 0;
+	if (err == 0)
+		sc->dp_copies_given++;
+	mtx_unlock(&sc->mtx);
+	(void)octep_copies_mark(sc, tup);
+	octep_dp_handback_run(sc);
+	return (err);
+}
+
+/*
+ * Give back every connection in hardware whose frames may have to be cut: before the copies are asked
+ * for, before an MTU is changed while they run, and at each poll while they do. 0 once there is none, and
+ * rpc_copies_clear says so to octep_rpc_post; EBUSY where one could not be taken out, or may be on its way
+ * in still. With first, for the two that come before something, the frames the fast path had begun with
+ * have left it by the return.
+ *
+ * The caller has seen to it that octep_copies_on answers yes from before this until the word has gone
+ * (dp_copies_want, dp_copies_post), or found it so. Then a connection made meanwhile has been looked at by
+ * its maker, and one walk down the live list meets all the others: a connection that leaves the list
+ * has its place taken by the last, which is one already met or one just made, or moves down itself.
+ *
+ * One connection at a time under the lock, as octep_netmap_sweep: sc->mtx is the front ports' transmit
+ * lock too, and a take-out is three commands. Called with it held, by the link poll and by whoever writes
+ * rpc.post or a port's MTU, and returns with it held: what the caller does next under it is done with the
+ * table as this walk left it, whatever another found meanwhile. Nothing else may be locked but what may
+ * be slept with, since it is let go of on the way.
+ */
+int
+octep_dp_copies_clear(struct octep_softc *sc, int first)
+{
+	struct octep_conn *c;
+	int err, k;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	/*
+	 * A connection's making is posted and not waited for. One the far side has not come to would be
+	 * passed by its own take-out, which goes by the other ring, and be in hardware after it.
+	 */
+	err = octep_rpc_hi_taken(sc) ? 0 : ETIMEDOUT;
+	for (k = (int)sc->dp_conn_nlive - 1; k >= 0 && err == 0; k--) {
+		c = (uint32_t)k < sc->dp_conn_nlive ? &sc->dp_conn[sc->dp_conn_live[k]] : NULL;
+		if (c != NULL && c->used && octep_copies_may(sc, c))
+			err = octep_copies_give(sc, c);
+		else
+			mtx_unlock(&sc->mtx);
+		mtx_lock(&sc->mtx);
+	}
+	if (first != 0 && err == 0) {
+		mtx_unlock(&sc->mtx);
+		pause("octepcp", MAX(2, OCTEP_DP_COPIES_WAIT_MS * hz / 1000));
+		mtx_lock(&sc->mtx);
+	}
+	sc->rpc_copies_clear = err == 0;
+	sc->dp_copies_failed_at = err == 0 ? 0 : time_uptime;
+	return (err == 0 ? 0 : EBUSY);
+}
+
+/*
+ * The MTU a front port is being given, for whoever looks at its connections meanwhile; 0 once it has it.
+ * -1, any at all, where the fast path has not the interface's own to begin with: a command for it was
+ * refused, or not answered. One at a time: who comes with another meanwhile waits here for the first.
+ */
+static void
+octep_copies_next(struct octep_dp_if *dif, int mtu)
+{
+	struct octep_softc *sc = dif->sc;
+
+	mtx_lock(&sc->mtx);
+	while (mtu != 0 && dif->mtu_next != 0)
+		msleep(&dif->mtu_next, &sc->mtx, 0, "octepmtu", MAX(1, hz / 50));
+	if (mtu != 0 && dif->lif_iface < OCTEP_LIF_IFACES &&
+	    sc->rpc_lif_mtu_held[dif->lif_iface] != if_getmtu(dif->ifp))
+		mtu = -1;
+	dif->mtu_next = mtu;
+	mtx_unlock(&sc->mtx);
+}
+
+/*
+ * A port is about to have another MTU (octep_copies_next has it), or the fast path to be told of a VLAN's:
+ * while the copies run, the connections whose frames it may have to cut then go back to the host first.
+ * 0 to go on; EBUSY to leave the MTU as it is. Called with nothing locked.
+ */
+static int
+octep_copies_settle(struct octep_softc *sc)
+{
+	int err;
+
+	mtx_lock(&sc->mtx);
+	err = octep_copies_shut(sc) ? octep_dp_copies_clear(sc, 1) : 0;
+	mtx_unlock(&sc->mtx);
+	return (err);
+}
+
+/*
+ * And once the fast path has the new one: while the copies run, what came in by the old one is let leave
+ * before the old one is forgotten, and connections are looked at by the new one alone. Nothing locked.
+ */
+static void
+octep_copies_rest(struct octep_softc *sc)
+{
+	int on;
+
+	mtx_lock(&sc->mtx);
+	on = octep_copies_on(sc);
+	mtx_unlock(&sc->mtx);
+	if (on)
+		pause("octepcp", MAX(2, OCTEP_DP_COPIES_WAIT_MS * hz / 1000));
+}
+
+/*
  * Whether what a candidate was kept with the host for still holds, its mark in dp_if indices: the port
  * dif, or its VLAN, in netmap mode while dp.netmap_gate is on (in -1); or new connections still made
  * inspected, and the longer frame that came still able to come in by in and leave by dif, or by any port
- * (OCTEP_NM_OVER); or still nothing that reads oxips0 (OCTEP_NM_UNREAD). Called with nothing locked.
+ * (OCTEP_NM_OVER); or still nothing that reads oxips0 (OCTEP_NM_UNREAD); or the fast path's copies still
+ * asked for, or not known to be off (OCTEP_NM_COPIES). Called with nothing locked.
  */
 static int
 octep_cand_kept(struct octep_softc *sc, int in, uint16_t in_vlan, int dif, uint16_t vlan)
 {
-	int inspected, unread;
+	int copies, inspected, unread;
 
 	if (in < 0)
 		return (sc->dp_netmap_gate != 0 && octep_netmap_on(sc, dif, vlan, NULL) != 0);
 	mtx_lock(&sc->mtx);
 	inspected = octep_ips_first(sc);
 	unread = octep_ips_unread(sc);
+	copies = octep_copies_on(sc);
 	mtx_unlock(&sc->mtx);
+	if (in == OCTEP_NM_COPIES)
+		return (copies);
 	if (in == OCTEP_NM_UNREAD)
 		return (unread);
 	return (inspected && (in == OCTEP_NM_OVER || octep_ips_long(sc, in, in_vlan, dif, vlan)));
@@ -7268,7 +7767,7 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 	int err, d, fd, rd, rin_dif, oin_dif, have_rev, attach, hint, marked;
 	int ipsec, ipsec_half, dec, tunmiss, kept, perr, tcp_on, tcp_able, tos_marked;
 	int bridged, fb, longer, nmd[4], nmh = 0, nmk;
-	uint16_t dscp[2], rvlan = 0, nmv[4];
+	uint16_t dscp[2], rvlan = 0, ovlan = 0, nmv[4];
 	uint8_t rmac[12];
 
 	if (!octep_pf_present()) {
@@ -7296,6 +7795,19 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 		sbuf_cat(sb, "pf has no state for that frame's tuple\n");
 		return (ENOENT);
 	}
+	/* IPv6 on one side of the firewall and IPv4 on the other: no NAT block carries that. */
+	if (st.stack_af != st.af) {
+		sc->dp_flow_v6_refused++;
+		sbuf_cat(sb, "not accelerated: pf translates this connection between IPv6 and IPv4\n");
+		return (EACCES);
+	}
+	/*
+	 * What both directions' frames look like as they arrive - and, for a translated connection, what
+	 * pf's states say that only the other direction's tuple finds (octep_pf_state_more).
+	 */
+	octep_conn_tuples(&st, &t, tup);
+	if (st.nat_valid)
+		octep_pf_state_more(&tup[st.original ? OCTEP_CONN_DIR_REPLY : OCTEP_CONN_DIR_ORIGINAL], &st);
 	/* A rule's tag the owner keeps with the host (dp.flow_tag), on any of the connection's states. */
 	if (sc->dp_flow_tag != 0 && (st.tags[0] == sc->dp_flow_tag || st.tags[1] == sc->dp_flow_tag)) {
 		sc->dp_flow_tagged++;
@@ -7311,12 +7823,17 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 	}
 
 	/*
-	 * Which direction this frame is, and what both directions' frames look like as they
-	 * arrive. The derivation is checked against the frame itself: a disagreement is counted,
-	 * and the frame's own tuple is what the table keeps for its direction.
+	 * Which direction this frame is. The derivation of its tuple is checked against the frame
+	 * itself: a disagreement is counted, and the frame's own tuple is what the table keeps for
+	 * its direction - of a connection pf does not translate.
+	 *
+	 * Of one it does, both keys of the state name the connection here, and the second pair of ends
+	 * is the one its frames leave with. A frame that arrives with that pair was sent to the inside
+	 * address itself, or has been translated already, and pf takes it for no part of the connection.
+	 * Made of it, the connection would be in hardware for whoever sends such frames, and its own
+	 * would stay with the host.
 	 */
 	d = st.original ? OCTEP_CONN_DIR_ORIGINAL : OCTEP_CONN_DIR_REPLY;
-	octep_conn_tuples(&st, &t, tup);
 	if (!octep_tuple_eq(&tup[d], &t)) {
 		/*
 		 * Said once per second at most, with both tuples, because the counter alone names
@@ -7331,6 +7848,11 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 			    st.nat_snat ? "snat" : "", st.nat_snat && st.nat_dnat ? "+" : "",
 			    st.nat_dnat ? "dnat" : "", st.lookup_dir, st.order);
 		sc->dp_flow_tuple_mismatch++;
+		if (st.nat_valid && st.af == AF_INET) {
+			sbuf_cat(sb, "not accelerated: this frame arrived with the addresses the "
+			    "connection's own leave with, after pf's translation\n");
+			return (EACCES);
+		}
 		tup[d] = t;
 	}
 	/* And both directions, now that pf has said what they are. */
@@ -7380,6 +7902,18 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 		sc->dp_flow_v6_refused++;
 		sbuf_cat(sb, st.nat_valid ? "not accelerated: an IPv6 connection with a translation\n" :
 		    "not accelerated: an IPv6 connection an IPsec policy covers stays with the host\n");
+		return (EACCES);
+	}
+	/*
+	 * Translated at both ends, as NAT reflection does: by two of pf's states, each with one end's
+	 * translation and tuples that are the frames of one direction only, or by one state whose port
+	 * forward changed the opener's port as well. A NAT block with both flags set has not been
+	 * measured on this coprocessor, so the host keeps both.
+	 */
+	if (st.nat_both) {
+		sc->dp_flow_nat_both++;
+		sbuf_cat(sb, "not accelerated: pf translates both ends of this connection, and the host "
+		    "keeps it\n");
 		return (EACCES);
 	}
 	/*
@@ -7715,8 +8249,8 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 
 	/*
 	 * Where each direction's frames go after translation: the other end of the connection, as
-	 * that end's own side of the firewall knows it. Resolved outside the lock, from the host's
-	 * own route and ARP.
+	 * that end's own side of the firewall knows it - for a port forward the inside machine, not the
+	 * address the opener sent to. Resolved outside the lock, from the host's own route and ARP.
 	 *
 	 * Except the direction that leaves encrypted, whose frames go to the TUNNEL's far end: the
 	 * coprocessor builds the outer header from the association and the link header from the
@@ -7724,7 +8258,7 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 	 * by the interface the association is on, with that interface's own MTU - the far side
 	 * takes the tunnel's overhead off it by itself.
 	 */
-	nha[0] = st.orig_dst;
+	nha[0] = st.nat_dst;
 	nha[1] = st.orig_src;
 	if (ipsec > 0)
 		nha[fi.enc_dir] = fi.out_dst;
@@ -7982,6 +8516,22 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 				return (err == ETIMEDOUT ? err : EACCES);
 			}
 		}
+		/*
+		 * And one whose frames this direction may have the fast path cut goes back whole while it
+		 * is asked for copies (octep_copies_cut), by hand as well.
+		 */
+		if (octep_copies_shut(sc) && (ipsec > 0 || octep_copies_cut(sc, in_dif, vlan, nh[d].iface,
+		    nh[d].vlan, nh[d].mtu))) {
+			idx = c->idx;
+			err = octep_copies_give(sc, c);
+			if (err != 0 && stop != NULL)
+				*stop = 1;
+			sbuf_printf(sb, "connection %u %s: the fast path may have to cut its frames, and "
+			    "copies of what it forwards are asked for - it stays with the host while they "
+			    "are (dp.copies_gate)\n", idx, err != 0 ? "could not be taken out, the far side "
+			    "is not answering" : "taken out");
+			return (err != 0 ? err : EACCES);
+		}
 		if (ipsec > 0) {
 			/*
 			 * The associations and ipsec.flows were read with nothing locked. Under the
@@ -8017,6 +8567,7 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 		c->mf[d].rev = rev;
 		c->mf[d].in_dif = in_dif;
 		c->mf[d].in_tag = tag;
+		c->mf[d].in_vlan = vlan;
 		c->mf[d].punts = 0;
 		c->mf[d].ka_seen = 0;	/* another entry: its stamp is not this one's */
 		c->mf[d].vlan_rw = (uint8_t)(vlan != 0 || nh[d].vlan != 0);
@@ -8060,17 +8611,22 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 		 */
 		if (c->mf[rd].nhop != 0 &&
 		    octep_flow_cand_ident(sc, &c->tuple[rd], 0, &oslot, &orev, &oin_dif, &otag,
-		    &osa, &osa_rev, NULL, NULL, NULL) &&
+		    &osa, &osa_rev, NULL, NULL, &ovlan) &&
 		    (c->mf[rd].state != OCTEP_MF_PROGRAMMED || c->mf[rd].slot != oslot ||
 		    c->mf[rd].rev != orev) &&
 		    (sc->rpc_plat_num_mflows == 0 || oslot < sc->rpc_plat_num_mflows) &&
 		    (ipsec > 0 ? (rd == fi.enc_dir ? (osa == 0 && oin_dif != fi.out_dif) :
 		    (sc->ipsec_flows >= 2 && osa != 0 &&
-		    octep_ipsec_flow_live(sc, &fi, osa, osa_rev))) : osa == 0)) {
+		    octep_ipsec_flow_live(sc, &fi, osa, osa_rev))) : osa == 0) &&
+		    /* where it may have to be cut, its own frame is what says so, above */
+		    (!octep_copies_shut(sc) || !octep_copies_cut(sc, oin_dif, ovlan,
+		    sc->dp_nhop[c->mf[rd].nhop].iface, sc->dp_nhop[c->mf[rd].nhop].vlan,
+		    sc->dp_nhop[c->mf[rd].nhop].mtu))) {
 			c->mf[rd].slot = oslot;
 			c->mf[rd].rev = orev;
 			c->mf[rd].in_dif = oin_dif;
 			c->mf[rd].in_tag = otag;
+			c->mf[rd].in_vlan = ovlan;
 			c->mf[rd].punts = 0;
 			c->mf[rd].ka_seen = 0;
 			if (ipsec > 0 && rd == fi.enc_dir) {
@@ -8122,6 +8678,22 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 			    "direction\n");
 			return (EEXIST);
 		}
+		/*
+		 * Nor one whose frames the fast path may have to cut, while it is asked for copies of what
+		 * it forwards (octep_copies_cut), by hand as well: it stays with the host until that ends,
+		 * both candidates marked so that the drain does not ask before, and counted once.
+		 */
+		if (octep_copies_shut(sc) && (ipsec > 0 || octep_copies_cut(sc, in_dif, vlan, nh[d].iface,
+		    nh[d].vlan, nh[d].mtu) || (have_rev && octep_copies_cut(sc, rin_dif, rvlan,
+		    nh[rd].iface, nh[rd].vlan, nh[rd].mtu)))) {
+			mtx_unlock(&sc->mtx);
+			if (!octep_copies_mark(sc, tup))
+				sc->dp_copies_kept++;
+			sbuf_cat(sb, "not accelerated: the fast path may have to cut its frames, and copies of "
+			    "what it forwards are asked for - it stays with the host while they are "
+			    "(dp.copies_gate)\n");
+			return (EACCES);
+		}
 		c = octep_conn_alloc(sc, &st, tup, d, slot, rev, in_dif, tag,
 		    tcp_on ? tcpblk : NULL, tcp_able);
 		if (c == NULL) {
@@ -8132,11 +8704,13 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 				*stop = 1;	/* the next candidate has nowhere to go either */
 			return (ENOSPC);
 		}
+		c->mf[d].in_vlan = vlan;
 		if (have_rev) {
 			c->mf[rd].slot = rslot;
 			c->mf[rd].rev = rrev;
 			c->mf[rd].in_dif = rin_dif;
 			c->mf[rd].in_tag = rtag;
+			c->mf[rd].in_vlan = rvlan;
 		}
 		/* what dp.netmap_gate asked about, for the sweep and the revival (octep_netmap_out) */
 		for (nmk = 0; nmk < 4; nmk++)
@@ -8303,10 +8877,10 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 		sbuf_printf(sb, "  the %s direction has not been punted yet; programmed half on "
 		    "request, and it attaches when it is\n", rd == 0 ? "original" : "reply");
 	if (st.nat_snat)
-		sbuf_printf(sb, "  do_snat: the opener 0x%08x:%u is 0x%08x:%u on the wire\n",
+		sbuf_printf(sb, "  do_snat: the opener 0x%08x:%u leaves as 0x%08x:%u\n",
 		    st.orig_src, ntohs(st.orig_sport), st.nat_src, ntohs(st.nat_sport));
 	if (st.nat_dnat)
-		sbuf_printf(sb, "  do_dnat: the responder 0x%08x:%u is 0x%08x:%u on the wire\n",
+		sbuf_printf(sb, "  do_dnat: what came to 0x%08x:%u goes to 0x%08x:%u\n",
 		    st.orig_dst, ntohs(st.orig_dport), st.nat_dst, ntohs(st.nat_dport));
 	if (!st.nat_valid)
 		sbuf_cat(sb, "  not translated\n");
@@ -9044,6 +9618,8 @@ octep_sysctl_dp_cand_table(SYSCTL_HANDLER_ARGS)
 				sbuf_cat(sb, "  longer than oxips0 takes: it came");
 			else if (way[w].nm_dif == OCTEP_NM_UNREAD + 1)
 				sbuf_cat(sb, "  nothing reads oxips0");
+			else if (way[w].nm_dif == OCTEP_NM_COPIES + 1)
+				sbuf_cat(sb, "  copies_gate: its frames may have to be cut");
 			else if (way[w].nm_dif != 0 && way[w].nm_in != 0)
 				sbuf_printf(sb, "  longer than oxips0 takes: port %d vlan %u to port %d "
 				    "vlan %u", way[w].nm_in - 1, way[w].nm_in_vlan, way[w].nm_dif - 1,
@@ -9809,6 +10385,7 @@ octep_dp_table_free(struct octep_softc *sc)
 	sc->dp_conn_cap = 0;
 	sc->dp_conn_nfree = 0;
 	sc->dp_conn_nlive = 0;
+	sc->dp_conn_resting = 0;
 }
 
 void
@@ -10047,6 +10624,32 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    CTLFLAG_RD, &sc->dp_cap_unneeded, 0,
 	    "polls that found a capture and asked for nothing: the owner's word, as the fast path "
 	    "last took it, had the copies on already, or offloading off - nothing in hardware");
+	sc->dp_copies_gate = 1;
+	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "copies_gate",
+	    CTLFLAG_RW, &sc->dp_copies_gate, 0,
+	    "1 (the default): while the fast path is asked for copies of what it forwards - for a "
+	    "packet capture, or by rpc.fw_cfg - a connection whose frames it may have to cut "
+	    "into fragments stays with the host: one arriving by a port of a larger MTU than it leaves "
+	    "by, and any through an IPsec tunnel. One in hardware is given back before the copies are "
+	    "asked for. A fragment it sets out to copy ends the fast path's program, and with it the "
+	    "traffic of every port until the coprocessor has restarted. 0: such connections are made as "
+	    "always, for measuring what this one is for");
+	SYSCTL_ADD_PROC(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "copies_shut",
+	    CTLTYPE_INT | CTLFLAG_RD | CTLFLAG_MPSAFE, sc, 0,
+	    octep_sysctl_dp_copies_shut, "I",
+	    "1 while copies_gate keeps such connections with the host: the copies asked for, or not known "
+	    "to be off - until the first word of configuration is accepted, and after one with them "
+	    "until the next without them is; 0 while they are off");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "copies_kept",
+	    CTLFLAG_RD, &sc->dp_copies_kept, 0,
+	    "connections not made in hardware for copies_gate; each counted once");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "copies_given",
+	    CTLFLAG_RD, &sc->dp_copies_given, 0,
+	    "connections taken out of hardware for it, and given back to the host");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "copies_held",
+	    CTLFLAG_RD, &sc->dp_copies_held, 0,
+	    "times the copies were wanted and the word was not sent, because such a connection could "
+	    "not be taken out or was still being made: the coprocessor did not answer");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hw_counted",
 	    CTLFLAG_RD, &sc->dp_hw_applied, 0,
 	    "connection counts from the coprocessor applied to this table since attach");
@@ -10098,7 +10701,8 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    CTLFLAG_RD, &sc->dp_hw_pf_states, 0, "pf states those counts were added to");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hw_pf_final",
 	    CTLFLAG_RD, &sc->dp_hw_pf_final, 0,
-	    "connections taken out whose last counts went to pf with the take-back (issue #1189)");
+	    "connections taken out whose last counts went to pf with the take-back (issue #1189), and "
+	    "once more for one whose slot rested for the rest of them (conn_rest)");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hw_pf_lost",
 	    CTLFLAG_RD, &sc->dp_hw_pf_lost, 0,
 	    "connections taken out whose last counts were lost: the queue to pf was full");
@@ -10112,6 +10716,40 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hw_behind",
 	    CTLFLAG_RD, &sc->dp_hw_behind, 0,
 	    "statistics messages sent before a reclaim and read after its answer: passed over");
+	sc->dp_hw_tail_answer = 1;
+	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hw_tail_answer",
+	    CTLFLAG_RW, &sc->dp_hw_tail_answer, 0,
+	    "1 (the default): a reclaim's answer says what the fast path counted last for the "
+	    "connection, on the vendor version it has been read on, 22. 0: it is not taken there "
+	    "either, as on the others, for measuring what conn_rest is for");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hw_tail_unasked",
+	    CTLFLAG_RD, &sc->dp_hw_tail_unasked, 0,
+	    "connections taken out with no reclaim asked: the far side had let them go already, or "
+	    "held another in their place");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hw_tail_unread",
+	    CTLFLAG_RD, &sc->dp_hw_tail_unread, 0,
+	    "reclaims whose answer was not taken for the last counts: hw_tail_answer 0, a vendor "
+	    "version it has not been read on, or a shorter one");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hw_tail_late",
+	    CTLFLAG_RD, &sc->dp_hw_tail_late, 0,
+	    "statistics messages that brought the last counts of a connection while its slot rested");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hw_tail_nobody",
+	    CTLFLAG_RD, &sc->dp_hw_tail_nobody, 0,
+	    "counts given to no connection, because part of them may be another's: the first of a slot "
+	    "used before its rest was over");
+	sc->dp_conn_rest = OCTEP_CONN_REST;
+	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "conn_rest",
+	    CTLFLAG_RW, &sc->dp_conn_rest, 0,
+	    "seconds a slot of the table is not used again after a connection that was let go without "
+	    "the coprocessor saying what it had counted last, " __XSTRING(OCTEP_CONN_REST) " by default: "
+	    "what it counted comes with its next message, about once a second, and goes to that "
+	    "connection. 0: used again at once, and the next connection may be given it, for measuring "
+	    "what this one is for");
+	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "conn_resting",
+	    CTLFLAG_RD, &sc->dp_conn_resting, 0, "slots at rest now");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "conn_rest_cut",
+	    CTLFLAG_RD, &sc->dp_conn_rest_cut, 0,
+	    "slots used before their rest was over, because none else was free");
 	SYSCTL_ADD_PROC(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "rx_prefix",
 	    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_MPSAFE, sc, 0,
 	    octep_sysctl_dp_rx_prefix, "A",
@@ -10299,6 +10937,10 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_v6_refused",
 	    CTLFLAG_RD, &sc->dp_flow_v6_refused, 0,
 	    "IPv6 connections left to the host: translated, or covered by an IPsec policy");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_nat_both",
+	    CTLFLAG_RD, &sc->dp_flow_nat_both, 0,
+	    "attempts to make a connection pf translates at both ends, its source and its destination - "
+	    "as NAT reflection does: the host keeps it");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_ppp_refused",
 	    CTLFLAG_RD, &sc->dp_flow_ppp_refused, 0,
 	    "attempts whose route leaves by a PPP link - PPPoE, PPTP or L2TP: the coprocessor is "
@@ -10545,7 +11187,8 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    CTLFLAG_RD, &sc->dp_flow_tuple_mismatch, 0,
 	    "frames whose tuple was not what pf's state implied for their direction. Zero on a "
 	    "plain connection; anything else falsifies the derivation and names the connection to "
-	    "read");
+	    "read - but one that arrived with the addresses a translated connection's frames leave "
+	    "with, which makes no connection");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_rc_refused",
 	    CTLFLAG_RD, &sc->dp_flow_rc_refused, 0,
 	    "programming requests the far side answered with a non-zero rc; the entry was freed");
@@ -14360,7 +15003,7 @@ octep_dp_vlan_lifs(struct octep_softc *sc)
 	struct epoch_tracker et;
 	struct octep_vlan_lif *o, *w;
 	uint16_t rc;
-	int i, j, full, err;
+	int anew, i, j, full, err;
 
 	if (sc->dp_nif == 0 || vlan_trunkdev_p == NULL || vlan_tag_p == NULL)
 		return;
@@ -14407,9 +15050,23 @@ octep_dp_vlan_lifs(struct octep_softc *sc)
 			if (sc->dp_vlan_lif[i].dif == w->dif && sc->dp_vlan_lif[i].vlan == w->vlan)
 				break;
 		o = i < sc->dp_vlan_lif_n ? &sc->dp_vlan_lif[i] : NULL;
-		if (o != NULL && !full && o->mtu == w->mtu && o->fwd == w->fwd &&
-		    memcmp(o->mac, w->mac, ETHER_ADDR_LEN) == 0)
+		anew = o == NULL || o->mtu != w->mtu || o->mtu_least != o->mtu_most;
+		if (!anew && !full && o->fwd == w->fwd && memcmp(o->mac, w->mac, ETHER_ADDR_LEN) == 0)
 			continue;
+		/*
+		 * A new one, or another MTU: while the fast path is asked for copies, the connections whose
+		 * frames it may have to cut then go back to the host first, or it waits for the next poll.
+		 */
+		if (anew) {
+			mtx_lock(&sc->mtx);
+			if (o != NULL) {
+				o->mtu_least = MIN(o->mtu_least, w->mtu);
+				o->mtu_most = MAX(o->mtu_most, w->mtu);
+			}
+			mtx_unlock(&sc->mtx);
+			if (octep_copies_settle(sc) != 0)
+				continue;
+		}
 		err = octep_rpc_lif_set(sc, sc->dp_if[w->dif].lif_iface, w->vlan, w->mac, w->mtu,
 		    w->fwd, 0, OCTEP_LIF_M_ALL, &rc);
 		if (err == 0 && rc == 0) {
@@ -14426,8 +15083,7 @@ octep_dp_vlan_lifs(struct octep_softc *sc)
 			 * It is there. New to this table, or changed: set it as it should be, switched
 			 * on - an entry switched off when its VLAN went comes back this way.
 			 */
-			if (o == NULL || o->mtu != w->mtu || o->fwd != w->fwd ||
-			    memcmp(o->mac, w->mac, ETHER_ADDR_LEN) != 0) {
+			if (anew || o->fwd != w->fwd || memcmp(o->mac, w->mac, ETHER_ADDR_LEN) != 0) {
 				err = octep_rpc_lif_set(sc, sc->dp_if[w->dif].lif_iface, w->vlan,
 				    w->mac, w->mtu, w->fwd, 0, OCTEP_LIF_M_MAC | OCTEP_LIF_M_MTU |
 				    OCTEP_LIF_M_FWD | OCTEP_LIF_M_ADMIN_DISABLED | OCTEP_LIF_M_OFFLOAD_DISABLED,
@@ -14446,6 +15102,9 @@ octep_dp_vlan_lifs(struct octep_softc *sc)
 			sc->dp_vlan_lif_failed++;
 			continue;
 		}
+		if (anew)
+			octep_copies_rest(sc);
+		w->mtu_least = w->mtu_most = w->mtu;
 		mtx_lock(&sc->mtx);
 		if (o != NULL)
 			*o = *w;
@@ -14930,6 +15589,7 @@ octep_dp_link_poll(void *arg, int pending __unused)
 	octep_flow_keepalive(sc);
 	octep_flow_sweep(sc);
 	octep_dp_flows_ipsec_audit(sc);
+	octep_conn_rest_run(sc);
 	octep_dp_handback_run(sc);	/* anything a take-back left that its caller did not run */
 	/* What the runs between now and the next poll may make: see OCTEP_FAST_MAKE_PER_SEC. */
 	sc->dp_fast_make_left = sc->dp_fast_make_per_sec;
@@ -15021,17 +15681,29 @@ octep_dp_if_ioctl(if_t ifp, u_long cmd, caddr_t data)
 			break;
 		}
 		/*
+		 * Before anything of it, while the fast path copies what it forwards: a connection whose
+		 * frames it may have to cut at the new MTU goes back to the host (octep_copies_cut), and
+		 * none is made from here on that would (mtu_next). One that could not be taken out keeps
+		 * the MTU where it was: EBUSY.
+		 */
+		if (dif != NULL && dif->sc != NULL) {
+			octep_copies_next(dif, ifr->ifr_mtu);
+			err = octep_copies_settle(dif->sc);
+		}
+		/*
 		 * The port's LIF first: the fast path refuses a frame longer than the LIF's MTU
 		 * before this host sees it, so the two must agree, and a LIF that cannot be told
 		 * (no RPC yet, or a port without one) keeps the MTU where it was.
 		 */
-		if (dif != NULL && dif->sc != NULL && dif->lif_iface != OCTEP_DP_IF_PORT_AUTO &&
-		    dif->sc->rpc_ready != 0) {
+		if (err == 0 && dif != NULL && dif->sc != NULL &&
+		    dif->lif_iface != OCTEP_DP_IF_PORT_AUTO && dif->sc->rpc_ready != 0)
 			err = octep_rpc_lif_mtu(dif->sc, dif->lif_iface, 0, (uint32_t)ifr->ifr_mtu);
-			if (err != 0)
-				break;
-		}
-		if_setmtu(ifp, ifr->ifr_mtu);
+		if (err == 0 && dif != NULL && dif->sc != NULL)
+			octep_copies_rest(dif->sc);
+		if (err == 0)
+			if_setmtu(ifp, ifr->ifr_mtu);
+		if (dif != NULL && dif->sc != NULL)
+			octep_copies_next(dif, 0);
 		break;
 	}
 	case SIOCSIFCAP: {

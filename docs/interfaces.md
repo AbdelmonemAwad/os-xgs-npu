@@ -273,7 +273,7 @@ the page their value comes from.
 
 ### `dev.octep.0`, the OCTEON TX driver
 
-596 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
+610 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
 
 | `dev.octep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -335,6 +335,14 @@ the page their value comes from.
 | `dp.conn_luid` | string | read-write | an instrument (discovery 5): write "&lt;index&gt; &lt;user&gt;" to set a connection's live user in place, the entry read back after; reading shows the last result |
 | `dp.conn_max` | uint | read | how many connections this table can hold: the host's bound (hw.octep.flow_max, else 2000000 or what a 16th of the memory holds), capped by the board's |
 | `dp.conn_qos` | string | read-write | an instrument (discovery 6): write "&lt;index&gt; &lt;priority 0\|1&gt; [&lt;valid 0\|1&gt; [&lt;meter&gt; [&lt;directions 1\|2\|3&gt;]]]" to set a connection's QoS words in place, read back after |
+| `dp.conn_rest` | uint | read-write | seconds a slot of the table is not used again after a connection that was let go without the coprocessor saying what it had counted last, 3 by default: what it counted comes with its next message, about once a second, and goes to that connection. 0: used again at once, and the next connection may be given it, for measuring what this one is for |
+| `dp.conn_rest_cut` | u64 | read | slots used before their rest was over, because none else was free |
+| `dp.conn_resting` | uint | read | slots at rest now |
+| `dp.copies_gate` | uint | read-write | 1 (the default): while the fast path is asked for copies of what it forwards - for a packet capture, or by rpc.fw_cfg - a connection whose frames it may have to cut into fragments stays with the host: one arriving by a port of a larger MTU than it leaves by, and any through an IPsec tunnel. One in hardware is given back before the copies are asked for. A fragment it sets out to copy ends the fast path's program, and with it the traffic of every port until the coprocessor has restarted. 0: such connections are made as always, for measuring what this one is for |
+| `dp.copies_given` | u64 | read | connections taken out of hardware for it, and given back to the host |
+| `dp.copies_held` | u64 | read | times the copies were wanted and the word was not sent, because such a connection could not be taken out or was still being made: the coprocessor did not answer |
+| `dp.copies_kept` | u64 | read | connections not made in hardware for copies_gate; each counted once |
+| `dp.copies_shut` | int | read | 1 while copies_gate keeps such connections with the host: the copies asked for, or not known to be off - until the first word of configuration is accepted, and after one with them until the next without them is; 0 while they are off |
 | `dp.credit_capped` | u64 | read | service passes whose credit was cut to keep a ring at or under its grant |
 | `dp.credit_unit` | uint | read | doorbell units returned for each buffer taken: 1, which is what the block spends on one. It was a setting, and 16, with the credit cut back to a ceiling of sixteen rings - credit for the block to write round a full ring. It only reports now |
 | `dp.dport` | uint | read-write | irh.dport, the egress port the far side should use: 0 the switch uplink, 1 and 2 the two coprocessor MACs. Zero is not neutral - see octep.h |
@@ -363,6 +371,7 @@ the page their value comes from.
 | `dp.flow_exclude` | string | read-write | addresses, networks and ports never offloaded, as scripts/xgs/flow_exclude.php writes the owner's list: a4:&lt;8 hex digits&gt;/&lt;length&gt;, a6:&lt;32 hex digits&gt;/&lt;length&gt; and p:&lt;port&gt;, separated by spaces. A list that does not parse is refused whole; one that does takes out at once what it names. Empty is none |
 | `dp.flow_excluded` | u64 | read | times a connection was not made, or was taken out, because the owner keeps it with the host - an attempt each, so one connection's punted frames count more than once |
 | `dp.flow_forgot` | u64 | read | entries dropped from this table because a ruleset reload discarded the whole of the far side's - see rpc.fw_rev_bump |
+| `dp.flow_nat_both` | u64 | read | attempts to make a connection pf translates at both ends, its source and its destination - as NAT reflection does: the host keeps it |
 | `dp.flow_nonhop` | u64 | read | attempts that found no next hop for the frame's direction |
 | `dp.flow_nostate` | u64 | read | attempts to make a connection that found no pf state for the frame's tuple |
 | `dp.flow_other_closing` | u64 | read | attempts put off because the other direction had carried a FIN or RST not yet read |
@@ -382,7 +391,7 @@ the page their value comes from.
 | `dp.flow_tag` | string | read-write | a rule's tag the owner keeps with the host: a connection any of whose pf states carries it is not made. Letters, digits, _, - and ., up to 63; empty is none. As scripts/xgs/flow_exclude.php writes XGS: Settings' one |
 | `dp.flow_tagged` | u64 | read | times a connection was not made because a rule tagged it with dp.flow_tag |
 | `dp.flow_timeout` | uint | read-write | seconds a microflow this driver makes may stay idle before the fast path expires it (the mflow_timeout word of every FLOW_CREATE_FP and MFLOW_PROGRAM from here on; flows already made keep theirs). Measured at 60: both microflows of a data-carrying connection went fw_valid 0 between 53 and 63 s of silence. 0 means the default, 60 |
-| `dp.flow_tuple_mismatch` | u64 | read | frames whose tuple was not what pf's state implied for their direction. Zero on a plain connection; anything else falsifies the derivation and names the connection to read |
+| `dp.flow_tuple_mismatch` | u64 | read | frames whose tuple was not what pf's state implied for their direction. Zero on a plain connection; anything else falsifies the derivation and names the connection to read - but one that arrived with the addresses a translated connection's frames leave with, which makes no connection |
 | `dp.flow_unsettled` | u64 | read | attempts to make a connection that were put off because pf's states for it were not on their long timer: a TCP handshake not through or a connection closing, a UDP flow of which one side has been seen only once. One per attempt, not per connection |
 | `dp.flow_v6_refused` | u64 | read | IPv6 connections left to the host: translated, or covered by an IPsec policy |
 | `dp.flow_verdict` | string | read-write | write "&lt;index&gt; &lt;verdict&gt; [&lt;rev&gt;]" to change a connection's verdict on the coprocessor: 0 hands its frames to the inspector's virtual function, 1 drops them there, 2 forwards them again - only for a connection made with mflow_action 2 and the fast path's IPS switch on; with the rev dp.flow_table prints beside the index, an index given to another connection since is refused. Reading shows what the last write did |
@@ -394,11 +403,16 @@ the page their value comes from.
 | `dp.hw_behind` | u64 | read | statistics messages sent before a reclaim and read after its answer: passed over |
 | `dp.hw_counted` | u64 | read | connection counts from the coprocessor applied to this table since attach |
 | `dp.hw_pf_conns` | u64 | read | connections whose counts were added to pf |
-| `dp.hw_pf_final` | u64 | read | connections taken out whose last counts went to pf with the take-back (issue #1189) |
+| `dp.hw_pf_final` | u64 | read | connections taken out whose last counts went to pf with the take-back (issue #1189), and once more for one whose slot rested for the rest of them (conn_rest) |
 | `dp.hw_pf_lost` | u64 | read | connections taken out whose last counts were lost: the queue to pf was full |
 | `dp.hw_pf_states` | u64 | read | pf states those counts were added to |
 | `dp.hw_tail` | u64 | read | reclaims whose answer gave the connection what the fast path counted after its last statistics message (issue #1189) |
+| `dp.hw_tail_answer` | uint | read-write | 1 (the default): a reclaim's answer says what the fast path counted last for the connection, on the vendor version it has been read on, 22. 0: it is not taken there either, as on the others, for measuring what conn_rest is for |
+| `dp.hw_tail_late` | u64 | read | statistics messages that brought the last counts of a connection while its slot rested |
+| `dp.hw_tail_nobody` | u64 | read | counts given to no connection, because part of them may be another's: the first of a slot used before its rest was over |
 | `dp.hw_tail_odd` | u64 | read | reclaim answers behind the slot's last statistics message: not taken |
+| `dp.hw_tail_unasked` | u64 | read | connections taken out with no reclaim asked: the far side had let them go already, or held another in their place |
+| `dp.hw_tail_unread` | u64 | read | reclaims whose answer was not taken for the last counts: hw_tail_answer 0, a vendor version it has not been read on, or a shorter one |
 | `dp.hw_to_pf` | uint | read-write | 1: every few seconds, add what the coprocessor counted for each connection to its pf states and the rule that passed it, as its packets would have; 0 off (until measured) |
 | `dp.if_add` | uint | write | write a pport tag to present that front port to the stack as an interface. The tag is the one its LIF was installed against, and an arriving frame carries it, so a frame names its own interface. Only while up |
 | `dp.if_del` | int | write | write 1 to take every front-port interface away |
@@ -730,7 +744,7 @@ the page their value comes from.
 | `rpc.e_index` | uint | read-write | last index wanted |
 | `rpc.flow_len` | uint | read-write | how many bytes FLOW_CREATE_FP declares. The handler refuses anything shorter than its own sizeof and says nothing about what it wanted, so this exists to find that size by bisection. It has not found it: every length from 180 to 256 is accepted, including one that an earlier module refused, so the sizeof is at most 180 and the earlier refusal had some other cause. Zero means OCTEP_FLOW_REQ_LEN |
 | `rpc.flow_valid` | uint | read-write | which directions FLOW_CREATE_FP carries: bit 0 the original, bit 1 the reply. A flow with one direction programmed IS used - forwarded, then handed back within a few frames as a half-offloaded connection; measured, see docs/findings/one-connection-two-microflows.md |
-| `rpc.fw_cfg` | uint | read-write | the global configuration word: 0x001 OFFLOAD, 0x002 TCP_SEQ_CHK, 0x004 IPS, 0x008 FINTRACK, 0x010 FP_PKT_DUMP, 0x020 INJ_RECOVERY, 0x800 DROP_IF_IPS_OFF. There is no command that reads this word back, so a write replaces a value nobody has seen: always set every bit you want rather than the one you are changing. OFFLOAD is measured to be clear after a coprocessor start - every wire frame is forced to the host - and what the other bits hold at that point has not been read. This is the owner's word: the driver's own FP_PKT_DUMP while a packet capture runs (dp.capture_auto) is ORed into every post of it and never written here |
+| `rpc.fw_cfg` | uint | read-write | the global configuration word: 0x001 OFFLOAD, 0x002 TCP_SEQ_CHK, 0x004 IPS, 0x008 FINTRACK, 0x010 FP_PKT_DUMP, 0x020 INJ_RECOVERY, 0x800 DROP_IF_IPS_OFF. There is no command that reads this word back, so a write replaces a value nobody has seen: always set every bit you want rather than the one you are changing. OFFLOAD is measured to be clear after a coprocessor start - every wire frame is forced to the host - and what the other bits hold at that point has not been read. This is the owner's word: the driver's own FP_PKT_DUMP while a packet capture runs (dp.capture_auto) is ORed into every post of it and never written here. A post with FP_PKT_DUMP and OFFLOAD first takes the connections whose frames the fast path may have to cut out of hardware, and is refused with EBUSY, nothing sent, while one cannot be (dp.copies_gate) |
 | `rpc.fw_l3_rev` | uint | read-write | the layer-three forwarding revision, checked separately and with no invalidate |
 | `rpc.fw_rev` | uint | read-write | the firewall revision the flow and connection entries are checked against. Setting it invalidates every offloaded flow, which is what a ruleset reload needs |
 | `rpc.fw_rev_bump` | int | write | write anything to increment rpc.fw_rev and post it, which discards every offloaded flow. This is what a ruleset reload needs: it takes no operand, it does not need rpc.allow_write because it cannot be aimed at anything else, and it returns before the command is posted so that a reload is never charged the wait. What happened is in rpc.fw_rev and the three counters beside it |
@@ -738,7 +752,7 @@ the page their value comes from.
 | `rpc.fw_rev_bump_fail` | u64 | read | bumps posted and refused. The flow table may still hold flows the old ruleset authorised, which is the one failure here that matters |
 | `rpc.fw_rev_bumps` | u64 | read | revision bumps the far side took, each one having discarded the whole flow table |
 | `rpc.hi_done` | u64 | read | the high ring's done counter when it was last read |
-| `rpc.hi_drains` | u64 | read | times a write on the low ring waited for the high ring to empty first |
+| `rpc.hi_drains` | u64 | read | times a write on the low ring, or the look dp.copies_gate has taken through the table, waited for the high ring to empty first |
 | `rpc.hi_full` | u64 | read | times the high-priority ring had no free descriptor and a write took the low ring |
 | `rpc.hi_post` | uint | read-write, and a loader tunable | 1 posts the driver's flow writes on the high-priority ring the platform asks for, without waiting, as the vendor's host does; 0 waits for every command on the low ring. Read once, when the platform block is, so it is a loader tunable (dev.octep.0.rpc.hi_post) |
 | `rpc.hi_posted` | u64 | read | the high ring's posted counter, as this host keeps it |
@@ -876,7 +890,7 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-365 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+367 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -970,6 +984,7 @@ the page their value comes from.
 | `flow.make_nonhop` | u64 | read | makes refused because a direction's next hop did not resolve - flow.accelerate says why for a make by hand |
 | `flow.make_per_sweep` | int | read-write | at most this many flows made automatically per sweep (1 to 1024) |
 | `flow.mflow_action` | uint | read-write | the action plain connections are made with from now on: 2 IPS, which has the fast path ask each connection's verdict for every frame, so a cut can drop it there; anything else FWD. XGS: Settings "Cut in hardware" sets it, at a save and at boot |
+| `flow.nat_both` | u64 | read | attempts to make a connection pf translates at both ends, its source and its destination - as NAT reflection does: the host keeps it |
 | `flow.nat_undone` | u64 | read | frames of translated connections, too long for the port they leave by, that the fast path handed back translated and that got their own addresses back |
 | `flow.netmap_cut_refused` | u64 | read | inspected connections whose cut netmap_gate_cut 0 refused - each once; the sweep asks for the cut again once the port leaves netmap mode |
 | `flow.netmap_gate` | int | read-write | 1 (the default): a connection is not made in hardware automatically while a front port either direction enters or leaves by - or the VLAN on it that its frames carry - is in netmap mode: a reader such as Suricata in IPS mode or Zenarmor holds it, and would miss the connection's middle and drop its end (measured 2026-11-12). Unless it is made inspected (ips_new; its cut is netmap_gate_cut's); it is made once the port leaves netmap mode. One in hardware already when the port enters netmap mode is given back (netmap_given). By hand (accelerate) it is made all the same, with a warning. 0: made as before |
@@ -1011,6 +1026,7 @@ the page their value comes from.
 | `flow.tcp_segs_last` | string | read | the last window made from the host's latest segments, or why one could not be |
 | `flow.tcp_unchecked` | u64 | read | TCP connections made without the check: a rule asked for keep state (sloppy), or pf's numbers had stopped when the connection was in hardware before and the host had no segment of each direction to make the window from, or tcp_window is 0 |
 | `flow.tcp_window` | int | read-write | 1 (the default): the fast path checks an offloaded TCP connection's window, filled from pf's numbers when it is made, and pf takes the fast path's numbers back when the connection is taken back, its sloppy mark cleared. 0: sent with the check off and left sloppy in pf, as before (issue #679) |
+| `flow.tuple_mismatch` | u64 | read | attempts to make a connection of a frame that arrived with the addresses a translated connection's frames leave with - sent to the inside address itself, or translated already: none is made of it |
 | `flow.v6_refused` | u64 | read | IPv6 connections left with the host because pf translates them |
 | `flow.verdict` | string | read-write | write "&lt;index&gt; &lt;verdict&gt; [&lt;rev&gt;]" to change a connection's verdict on the coprocessor: 0 hands its frames to the inspector's virtual function, 1 drops them there, 2 forwards them again - only for a connection made with mflow_action 2 and the fast path's IPS switch on; with the rev flow.flows prints beside the index, an index given to another connection since is refused. Reading shows the last result |
 | `flow.vlan` | u64 | read | connections made with a VLAN on either side |

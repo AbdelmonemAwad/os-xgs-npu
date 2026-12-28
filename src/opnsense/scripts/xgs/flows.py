@@ -33,6 +33,10 @@ WHAT EACH ROW ALSO SAYS (2026-11-14):
               table. On the XGS 3300 dev.octep.0.dp.nhop_table names each one's MAC, MTU and VLAN,
               and the host's ARP and NDP tables give the address behind the MAC; the XGS 136's
               driver prints the index only.
+    rsrc, rsport, rdst, rdport
+              the same connection's ends as its replies arrive with them. They are the first four the
+              other way about unless pf translates it: a port forward's inside machine is in these
+              alone, and hwdrop.py looks for an address in both.
     to_pf     whether what the coprocessor counts for a connection is added to its pf state
               (dev.octep.0.dp.hw_to_pf, dev.npuep.0.flow.hw_to_pf: Settings' count_to_pf); a row
               is "counted in pf" when it is on and the coprocessor has counted the connection.
@@ -76,6 +80,8 @@ NHOP_LINE = re.compile(r'^\s*(\d+)\s+rev\s+\d+\s+refs\s+\d+\s+iface\s+\d+\s+to\s
 NEIGHBOUR = re.compile(r'\(([0-9a-f.:]+)\)\s+at\s+([0-9a-f:]{17})', re.I)
 
 OCTEP_HEAD = re.compile(r'^\s*(\d+)\s+rev\s+(\d+)\s+proto\s+(\d+)')
+# The end of the connection pf translates, on that line: the opener's (snat), the one it opened to (dnat).
+OCTEP_NAT = re.compile(r'\sdo_(snat|dnat)\b')
 OCTEP_DIR = re.compile(r'^\s*(orig|reply)\s+(0x[0-9a-f]{8}|\[[0-9a-f:.]+\]):(\d+)\s+->\s+(0x[0-9a-f]{8}|\[[0-9a-f:.]+\]):(\d+)(.*)$',
                        re.I)
 NPUEP_ADDR = r'([\d.]+|\[[0-9a-f:.]+\])'
@@ -122,7 +128,8 @@ def octep(text):
         if head:
             current = {'id': int(head.group(1)), 'rev': int(head.group(2)),
                        'protocol': PROTOCOLS.get(int(head.group(3)), str(head.group(3))),
-                       'nat': '', 'age': '', 'port': '', 'state': '', 'ipsec': [], 'punts': 0,
+                       'nat': '+'.join(OCTEP_NAT.findall(line)), 'age': '', 'port': '', 'state': '',
+                       'ipsec': [], 'punts': 0,
                        'bridged': bool(BRIDGED.search(line)), 'vlan': False}
             flows.append(current)
             continue
@@ -148,6 +155,8 @@ def octep(text):
                 current['state'] = 'active' if re.search(r'\bactive\b', rest) else 'waiting'
                 punts = re.search(r'punts\s+(\d+)', rest)
                 current['punts'] = int(punts.group(1)) if punts else 0
+            else:
+                current.update(rsrc=word_to_ip(src), rsport=int(sport), rdst=word_to_ip(dst), rdport=int(dport))
             if VLAN_WRITTEN.search(rest):
                 current['vlan'] = True
             if 'decrypted' in rest:
@@ -179,6 +188,7 @@ def npuep(text):
         nat = g[2] if g[2] != 'plain' else ''
         flows.append({'id': int(g[0]), 'rev': int(g[1]), 'protocol': '', 'nat': nat, 'age': int(g[3]),
                       'src': g[6].strip('[]'), 'sport': int(g[7]), 'dst': g[8].strip('[]'), 'dport': int(g[9]),
+                      'rsrc': g[12].strip('[]'), 'rsport': int(g[13]), 'rdst': g[14].strip('[]'), 'rdport': int(g[15]),
                       'port': '', 'state': 'being made' if 'being made' in g[16] else 'active',
                       'ipsec': [], 'punts': 0, 'bridged': bool(BRIDGED.search(line.split('|')[0] + ' ')),
                       'vlan': False, 'nhop': [int(g[5]), int(g[11])]})

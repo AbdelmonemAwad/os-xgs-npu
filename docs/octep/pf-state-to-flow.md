@@ -27,8 +27,13 @@ with `s->key[PF_SK_WIRE]` and `s->key[PF_SK_STACK]` - `enum { PF_SK_WIRE, PF_SK_
 in `netpfil/pf/pf.h:62`. The wire key is the one the coprocessor sees. Beside it,
 `s->direction`, `s->kif` and `s->orig_kif` for the interface, and `s->timeout`.
 
-So the mapping is direct: the wire key gives the microflow key, the two directions give the two
-microflows `FLOW_CREATE_FP` carries, and `s->kif` gives the LIF.
+So the mapping is direct: ~~the wire key gives the microflow key~~ the two keys give the microflow
+keys, the two directions give the two microflows `FLOW_CREATE_FP` carries, and `s->kif` gives the LIF.
+The two keys are the same unless `pf` translates the connection. Then the state's direction says which
+frames have which: the opener's arrive with the wire key's ends where the state was made on the way in,
+as a port forward's is, and with the stack key's where it was made on the way out, as a source
+translation's is, and the replies answer the ends of the other key (`octep_pf_orient()`; corrected
+2026-12-27, [1489](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1489)).
 
 ## The hook exists, and it is already taken
 

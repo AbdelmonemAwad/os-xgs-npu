@@ -62,8 +62,12 @@ the problem: their tuple is the WAN state's wire key, and that state carries the
 
 All of this is in the kernel's own source, read on the appliance after the capture had said where to
 look: `pf_setup_pdesc()` sets `sidx` to 0 for `PF_IN` and 1 for `PF_OUT`; `pf_state_key_setup()`
-stores the source at `sidx`, and for a translated inbound state builds the stack key reversed;
-`pf_find_state_all()` picks the wire list for `PF_IN` and the stack list for `PF_OUT`.
+stores the source at `sidx`, ~~and for a translated inbound state builds the stack key reversed~~;
+`pf_find_state_all()` picks the wire list for `PF_IN` and the stack list for `PF_OUT`. The struck words
+were a misreading, found on 2026-12-27
+([1489](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1489)): the second key is a copy of the first
+with the translated end written over it, the source still at `sidx`. Only a state that changes the
+address family (NAT64) has it the other way round.
 
 ## Three things fixed together
 
@@ -77,8 +81,15 @@ is then the opener in its host and wire forms and the responder in its, with `do
 opener's forms differ and `do_dnat` when the responder's do. The earlier derivation compared the
 keys index by index and read the flag off the frame in hand; it was right for the one case it was
 measured on, an outbound source-translated connection seen from its reply, and wrong for the same
-connection seen from its own direction - it would have said `do_dnat` - and for every translated
-inbound state, whose reversed stack key it would have read as a connection rewritten at both ends.
+connection seen from its own direction - it would have said `do_dnat` ~~- and for every translated
+inbound state, whose reversed stack key it would have read as a connection rewritten at both ends~~ -
+and on 2026-12-27 it was found that it is this derivation which read every translated inbound state so,
+a port forward's: with the stack key not reversed, each end was compared with the other's address. The
+tuples made of it matched neither direction's frames, and the host carried every such connection
+([1489](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1489)). The block's fields are also not the
+host's and the wire's form of an end: they are the end as the opener's frames arrive with it and as they
+leave. For an outbound state these are the host's form and the wire's, for an inbound one the wire's and
+the host's. Both drivers name the ends by that since.
 
 **The direction field is the state's, not the key's.** #269 took it from the parity of the key
 arrangement that matched, on the reading that `pf` keeps the opener's source at index 0. That is

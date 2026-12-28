@@ -1536,13 +1536,13 @@ struct octep_pf_state {
 	int	 nat_valid;		/* at least one end is translated */
 	int	 nat_snat;		/* the opener's address is rewritten: do_snat */
 	int	 nat_dnat;		/* the responder's address is rewritten: do_dnat */
+	int	 nat_both;		/* both are, by this state or by this one and another */
 	int	 original;		/* the frame looked up goes from the opener to the responder */
 	int	 lookup_dir;		/* PF_IN or PF_OUT: which of pf's two lists held the state */
-	int	 keys_shared;		/* pf kept one key for both sides: nothing is translated */
 	/*
-	 * Filled whether or not anything is translated: orig_* is each end as the host sees it,
-	 * nat_* each end as the wire sees it, and an untranslated end is the same in both. The
-	 * opener is src, the responder dst, whichever way the frame looked up was going.
+	 * Filled whether or not anything is translated: orig_* is each end as the opener's frames
+	 * arrive with it, nat_* each end as they leave, and an untranslated end is the same in both.
+	 * The opener is src, the responder dst, whichever way the frame looked up was going.
 	 */
 	uint32_t orig_src, orig_dst;	/* network order, as the sysctls take them */
 	uint32_t nat_src, nat_dst;
@@ -1554,6 +1554,7 @@ struct octep_pf_state {
 	 * the fields above hold folds, and orig is nat.
 	 */
 	uint8_t	 af;
+	uint8_t	 stack_af;		/* the stack key's family: another than af's only for af-to (NAT64) */
 	uint32_t wire_addr6[2][4];
 	uint32_t stack_addr6[2][4];
 	uint32_t orig_src6[4], orig_dst6[4];
@@ -1870,8 +1871,9 @@ struct octep_flow_cand {
 	 * is 0. Because the inspector cannot carry it (octep_ips_gate), a frame longer than oxips0 takes
 	 * having come: the two ports it passes between, in by nm_in and out by nm_dif, each plus one and
 	 * with its VLAN - or OCTEP_NM_OVER plus one in both, where the ports do not matter - or
-	 * OCTEP_NM_UNREAD, for want of anything that reads oxips0. Both directions' candidates are marked
-	 * with the same.
+	 * OCTEP_NM_UNREAD, for want of anything that reads oxips0. Because the fast path might have to cut
+	 * its frames while a packet capture is given copies (octep_copies_cut): OCTEP_NM_COPIES, plus one in
+	 * both too. Both directions' candidates are marked with the same.
 	 */
 	uint8_t			 nm_dif;
 	uint8_t			 nm_in;
@@ -1887,6 +1889,7 @@ struct octep_flow_cand {
 #define	OCTEP_OVER_WHOLE	2
 #define	OCTEP_NM_OVER		254		/* in place of a dp_if index */
 #define	OCTEP_NM_UNREAD		253		/* the same */
+#define	OCTEP_NM_COPIES		252		/* the same */
 /* The longest frame oxips0 is given: what one receive buffer holds (octep_dp_ips_rx). */
 #define	OCTEP_IPS_FRAME_MAX	(OCTEP_DP_BUF_SIZE - OCTEP_RX_PREFIX_LEN)
 
@@ -1956,6 +1959,7 @@ struct octep_conn_mf {
 	uint32_t		 nhop;		/* index into dp_nhop; 0 is none */
 	int			 in_dif;	/* index into dp_if, -1 when unknown */
 	uint16_t		 in_tag;	/* the pport tag it was punted with */
+	uint16_t		 in_vlan;	/* the 802.1Q VLAN it arrives with, 0 untagged */
 	uint32_t		 punts;
 	/*
 	 * The microflow entry's own timestamp when the keep-alive last read it, and whether it
@@ -2137,6 +2141,8 @@ struct octep_vlan_lif {
 	uint16_t		 mtu;
 	uint8_t			 mac[6];
 	uint8_t			 fwd;
+	/* mtu, both, and wider while another is asked for: which one it has is known once it answers */
+	uint16_t		 mtu_least, mtu_most;
 };
 
 struct octep_conn {
@@ -2212,12 +2218,12 @@ struct octep_conn {
 	 */
 	int			 rv_first;
 	u_int			 rv_streak;
-	time_t			 ka_time;	/* when the keep-alive last asked about it */
+	time_t			 ka_time;	/* when the keep-alive last asked about it; at rest, since when */
 	/*
 	 * The two INGRESS tuples of the connection, indexed by direction: [0] is a frame from the
 	 * opener as it arrives, [1] a frame from the responder as it arrives. Derived from pf's
-	 * oriented state - the opener and responder each as the host sees them and as the wire
-	 * sees them - and checked against the frame in hand when the entry is made.
+	 * oriented state - the opener and responder each as the opener's frames arrive with them and
+	 * as they leave - and checked against the frame in hand when the entry is made.
 	 */
 	struct octep_pf_tuple	 tuple[2];
 	/*
@@ -2225,7 +2231,7 @@ struct octep_conn {
 	 * the end. See dp_conn_head.
 	 */
 	uint32_t		 hnext[2];
-	uint32_t		 live_pos;	/* its place in dp_conn_live */
+	uint32_t		 live_pos;	/* its place in dp_conn_live; at rest, the next in that line */
 	struct octep_conn_nat	 nat;
 	struct octep_conn_mf	 mf[2];
 	/*
@@ -2258,9 +2264,19 @@ struct octep_conn {
 	 * 1 while hw_raw holds the totals a reclaim answered with (octep_conn_tail), not a message's:
 	 * a message the coprocessor sent before that reclaim and this host reads after it is behind
 	 * them, and is passed over rather than taken as a difference (octep_hw_behind). The slot's, as
-	 * hw_raw is; cleared by the first message that is not behind.
+	 * hw_raw is; cleared by the first message that is not behind. OCTEP_RAW_LATE: the connection
+	 * before may have counted more than hw_raw says, so this one's first difference goes to nobody.
 	 */
 	uint8_t			 hw_raw_ans;
+#define	OCTEP_RAW_LATE		2
+	/*
+	 * Not 0 while the slot rests after its connection, for the last of its counts to come
+	 * (octep_conn_rest_put): OCTEP_REST_GIVE, and they go to its pf states at the end;
+	 * OCTEP_REST_NOBODY, pf had let it go.
+	 */
+	uint8_t			 hw_rest;
+#define	OCTEP_REST_GIVE		1
+#define	OCTEP_REST_NOBODY	2
 	uint64_t		 hw_pkts[2];
 	uint64_t		 hw_bytes[2];
 	time_t			 hw_moved;
@@ -2606,6 +2622,7 @@ void	octep_pf_retry(void);
 extern u_long	octep_pf_dying;	/* dp.pf_dying: octep_pf.c's octep_pf_get */
 int	octep_pf_state_exists(const struct octep_pf_tuple *, int, int *);
 int	octep_pf_state_read(const struct octep_pf_tuple *, struct octep_pf_state *);
+void	octep_pf_state_more(const struct octep_pf_tuple *, struct octep_pf_state *);
 int	octep_pf_tag_id(const char *, uint16_t *);
 int	octep_pf_mark_sloppy(const struct octep_pf_tuple *);
 int	octep_pf_settled(const struct octep_pf_tuple *);
@@ -2648,6 +2665,7 @@ struct octep_dp_if {
 	int			 fwd_want;	/* L2 a bridge member, BOTH a CARP address's port, else L3 */
 	int			 fwd_have;	/* what the far side was successfully told */
 	uint32_t		 lif_iface;	/* this port's LIF index, staged by dp.if_iface */
+	int			 mtu_next;	/* the MTU it is being given, 0 none, -1 any (octep_copies_next) */
 	/* the coprocessor's count of this port's LIF (type 0) since attach: [0] arrived, [1] left */
 	uint64_t		 lif_pkts[2];
 	uint64_t		 lif_bytes[2];
@@ -3230,6 +3248,7 @@ struct octep_dp_oq {
  * anyway.
  */
 #define	OCTEP_LIF_M_ALL			0x00ff
+#define	OCTEP_LIF_IFACES		128		/* interface ids in a LIF's index: seven bits of it */
 /* struct usfp_lif_entry's private tail: a one-byte mask at +14, df_enabled's bit at +15. */
 #define	OCTEP_LIF_FP_PRIV_MASK_DF	0x01
 
@@ -3253,6 +3272,8 @@ struct octep_dp_oq {
 #define	OCTEP_FW_CFG_INJ_RECOVERY	0x0020
 #define	OCTEP_FW_CFG_DROP_IF_IPS_OFF	0x0800
 #define	OCTEP_FW_CFG_DEFAULT		OCTEP_FW_CFG_TCP_SEQ_CHK
+/* What a word has both of while the fast path copies what it forwards. */
+#define	OCTEP_FW_CFG_COPIES		(OCTEP_FW_CFG_OFFLOAD | OCTEP_FW_CFG_FP_PKT_DUMP)
 
 /* enum conn_state_type_t, read from usfp_rh.ko's DWARF */
 #define	OCTEP_CONN_INVALID		0
@@ -3288,6 +3309,13 @@ struct octep_dp_oq {
  * a capture ends, and a capture started again within that finds them still running.
  */
 #define	OCTEP_DP_CAPTURE_HOLD		5
+/*
+ * What the frames the fast path had begun with are given to leave it, in milliseconds, between the last
+ * connection taken out and what would end its program on one of them (octep_dp_copies_clear), and after
+ * a logical interface's MTU was changed (octep_copies_rest): the answer to such a command says how a
+ * later frame is taken, and not that the last one before it is through.
+ */
+#define	OCTEP_DP_COPIES_WAIT_MS		10
 /*
  * How long a front port whose link was lost while a connection in hardware left by it stays read
  * every tick of the link poll, in seconds, unless its link is seen again first
@@ -3623,6 +3651,21 @@ struct octep_softc {
 	uint64_t		 dp_cap_portpromisc;	/* ... of them, one on a port promiscuous anyway */
 	uint64_t		 dp_cap_unneeded;	/* ... a capture, and nothing to add to the word */
 	/*
+	 * And what is kept out of hardware for those copies, whoever asked for them: a connection whose
+	 * frames the fast path may have to cut into fragments, which it cannot copy (octep_copies_cut).
+	 * The knob; whether a capture wants the copies, from the poll that decides it until a later one
+	 * decides otherwise; how many posts of rpc.post are about to ask for them; and the uptime of the
+	 * last look at the table that could not take such a connection out, 0 once one could. All under
+	 * sc->mtx but the count of what was not made, which the maker keeps.
+	 */
+	uint32_t		 dp_copies_gate;
+	int			 dp_copies_want;
+	int			 dp_copies_post;
+	time_t			 dp_copies_failed_at;
+	uint64_t		 dp_copies_kept;	/* not made: left with the host */
+	uint64_t		 dp_copies_given;	/* taken out: given back to the host */
+	uint64_t		 dp_copies_held;	/* words with the copies not sent: one was still in */
+	/*
 	 * The head of each type's last message, from its Ethernet header on, for dp.cmsg_last: how the
 	 * interface counts (type 0) are laid out is read here before anything relies on it.
 	 */
@@ -3680,6 +3723,13 @@ struct octep_softc {
 	 * the slot's last message, not taken; messages behind an answer, passed over (octep_hw_behind)
 	 */
 	uint64_t		 dp_hw_tail, dp_hw_tail_odd, dp_hw_behind;
+	/*
+	 * Connections taken out with nothing asked of the far side, and with an answer whose totals this
+	 * host does not take (dp.hw_tail_answer 0, another vendor version, a shorter one); messages that
+	 * brought the last counts of one while its slot rested; differences given to nobody
+	 */
+	uint64_t		 dp_hw_tail_unasked, dp_hw_tail_unread, dp_hw_tail_late, dp_hw_tail_nobody;
+	uint32_t		 dp_hw_tail_answer;	/* dp.hw_tail_answer: 1 takes the totals, 0 does not */
 	/* the counts a revision bump's forgotten connections had not given pf, until given */
 	struct octep_forgot	*dp_forgot;
 	int			 dp_forgot_n;
@@ -3785,6 +3835,8 @@ struct octep_softc {
 	 * tuple. The indexes not in use, as a stack whose top is the lowest, so a quiet table uses
 	 * its first entries as the array did. And the indexes in use, packed, for the passes: a
 	 * connection that goes takes the last one's place, and dp_conn[i].live_pos says where each is.
+	 * The indexes at rest are in neither (octep_conn_rest_put): a line through live_pos, the first
+	 * let go at its head.
 	 */
 	uint32_t		*dp_conn_head;
 	uint32_t		 dp_conn_hbits;
@@ -3792,6 +3844,14 @@ struct octep_softc {
 	uint32_t		 dp_conn_nfree;
 	uint32_t		*dp_conn_live;
 	uint32_t		 dp_conn_nlive;
+	uint32_t		 dp_conn_rest;		/* dp.conn_rest: for how many seconds, 0 none rests */
+	uint32_t		 dp_conn_resting;	/* how many do */
+	uint32_t		 dp_conn_rest_first;
+	uint32_t		 dp_conn_rest_last;
+	uint64_t		 dp_conn_rest_cut;	/* used before their rest was over: none else was free */
+#define	OCTEP_CONN_REST			3
+#define	OCTEP_CONN_REST_BATCH		64	/* slots let back into use for one hold of the lock */
+#define	OCTEP_CONN_REST_PASS		65536	/* and by one poll: more than a second makes by far */
 	uint32_t		 dp_conn_used;		/* connections currently accelerated */
 	uint32_t		 dp_conn_max;		/* dp_conn_cap, capped by the board */
 	uint32_t		 dp_flow_table_from;	/* where dp.flow_table_page starts */
@@ -4070,6 +4130,7 @@ struct octep_softc {
 	uint64_t		 dp_flow_wait_other;	/* not made: no usable other direction */
 	uint64_t		 dp_flow_nonhop;	/* not made: no next hop for the frame's direction */
 	uint64_t		 dp_flow_v6_refused;	/* IPv6 not made: translated, or a policy covers it */
+	uint64_t		 dp_flow_nat_both;	/* not made: pf translates both its ends */
 	uint64_t		 dp_flow_ppp_refused;	/* not made: the route leaves by a PPP link (PPPoE) */
 	uint64_t		 dp_flow_port_down;	/* taken out: a port a direction leaves by lost its link */
 	uint64_t		 dp_flow_excluded;	/* times not made or taken out: the owner keeps it */
@@ -4418,6 +4479,22 @@ struct octep_softc {
 	uint32_t		 rpc_fw_cfg_auto;
 	uint32_t		 rpc_fw_cfg_held;
 	uint32_t		 rpc_fw_cfg_auto_held;
+	/*
+	 * What octep_rpc_post must know before it sends a word with FP_PKT_DUMP, under sc->mtx too.
+	 * rpc_copies_off: 1 while the copies are known to be off - the last word that was sent had not
+	 * the bit, and was accepted. 0 from the moment one with it is sent, accepted or not: one that
+	 * was not answered may be carried out later, and the ring is served in order, so the next word
+	 * without the bit that is accepted ends it. 0 at attach as well: a coprocessor keeps its word
+	 * past the driver that wrote it. rpc_copies_clear: 1 while no connection is in hardware whose
+	 * frames may have to be cut (octep_dp_copies_clear), 0 once one was let in unasked.
+	 */
+	int			 rpc_copies_off;
+	int			 rpc_copies_clear;
+	/*
+	 * Each port's LIF's MTU, by its index, as the fast path last accepted it (LIF_ADD_UPDATE with
+	 * LIF_M_MTU for VLAN 0); 0 while that is not known: never told, or told and not answered.
+	 */
+	uint16_t		 rpc_lif_mtu_held[OCTEP_LIF_IFACES];
 	uint32_t		 rpc_fw_rev;
 	uint32_t		 rpc_fw_l3_rev;
 
@@ -4735,6 +4812,8 @@ int	octep_dp_rx_quiesce_or_refuse(struct octep_softc *sc, const char *what) __re
 /* Whether the coprocessor still holds what it was given, asked of the device even once gone (#962). */
 int	octep_dp_coprocessor_holds(struct octep_softc *sc);
 void	octep_dp_table_free(struct octep_softc *sc);
+/* gives back every connection whose frames may be cut, first where the copies come next: 0 or EBUSY */
+int	octep_dp_copies_clear(struct octep_softc *sc, int first);
 void	octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    struct sysctl_oid_list *top);
 
@@ -4770,6 +4849,8 @@ int	octep_rpc_conn_tcp_state(struct octep_softc *sc, uint32_t idx, uint16_t rev,
 int	octep_rpc_live_uid(struct octep_softc *sc, int add, uint32_t uid);
 /* fw_cfg with the driver's own bits (rpc_fw_cfg_auto) on the owner's accepted word; sc->mtx held */
 int	octep_rpc_fw_cfg_auto(struct octep_softc *sc, int quiet);
+/* 1 once the far side has taken what was posted on the high ring, 15 ms waited for at most; under mtx */
+int	octep_rpc_hi_taken(struct octep_softc *sc);
 int	octep_rpc_conn_luid(struct octep_softc *sc, const struct octep_conn *c, uint32_t uid);
 int	octep_rpc_conn_qos(struct octep_softc *sc, const struct octep_conn *c, uint32_t which,
 	    uint32_t qos_orig, uint32_t qos_reply);

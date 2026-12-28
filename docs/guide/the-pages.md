@@ -103,8 +103,8 @@ second XGS 3300 that day: twenty cores at a load of 19, which its fast path keep
 bar of how much of each is in use - then **The fast path, and what stayed with this firewall**: the
 frames the coprocessor forwarded itself, the frames it handed the firewall, and each count the driver
 keeps of why the flow maker left a connection with the firewall (a port in netmap mode, which the
-Intrusion Detection in IPS mode or Zenarmor reads, Never offloaded, IPv6 that pf translates, a full
-table and the others its driver has),
+Intrusion Detection in IPS mode or Zenarmor reads, Never offloaded, IPv6 that pf translates, a connection
+it translates at both ends, a full table and the others its driver has),
 each with the counter it reads - and the control facility. **Datapath counters**, **Coprocessor**
 and **Technical details** are its other tabs. In the photograph two associations are in the
 engine, and fan 0 is under speed, which the Appliance health card shows in amber.
@@ -262,7 +262,9 @@ traffic graphs show it ([measured](../measurements/hw-counters-2026-10-19.md); o
 has **Copies for packet capture**, off by default: the coprocessor sends a copy of every frame it
 forwards, shown to the packet capture on the port it crossed, so a connection in hardware can be
 watched with tcpdump or Interfaces: Diagnostics: Packet Capture
-([measured](../measurements/mirror-2026-10-25.md)). Below the two cuts,
+([measured](../measurements/mirror-2026-10-25.md)). On the XGS 2100 to 3300 a connection whose packets may
+have to be split into fragments passes through the firewall meanwhile
+([which ones, and why](installing.md#in-the-web-interface)). Below the two cuts,
 **Watch for unusual traffic** reports a scan, a sweep, or a host far beyond its own normal in the
 XGS log, and blocks nothing ([measured](../measurements/anomaly-2026-10-19.md)).
 

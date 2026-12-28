@@ -14,7 +14,12 @@ verdict carries the revision the table printed beside the index (since 2026-11-0
 has gone to another connection between the reading and the write is refused by the driver and not
 counted. The tables are made up; nothing here comes from an appliance.
 
+A connection pf translates is named by either of its directions' ends: a port forward's inside machine
+is in its replies alone, a source translation's inside machine in its opener's frames alone.
+
     python3 tools/test-hwdrop.py
+
+Regression tests for: #1489
 """
 import importlib.util
 import os
@@ -388,6 +393,66 @@ check('XGS 3300: no end in the set, nothing handed back', (hd.release_addresses(
 d = Releasing('none')
 use(d)
 check('no driver: nothing handed back, nothing written', (hd.release_addresses({'198.51.100.7'}), d.writes), (0, []))
+
+# A connection pf translates (#1489). 8 is a port forward: 192.0.2.50 opened to the public 203.0.113.5,
+# and the machine inside, 10.0.0.9 port 8443, answers. 9 is a source translation: 10.0.0.4 leaves as
+# 203.0.113.5. The inside machine of the first is in its replies alone, and that of the second in its
+# opener's frames: a list, or a state's two ends, may name either.
+HEADS = {'octeontx': '%4d rev %d  proto 6%s  sweep asks pf with the orig tuple, list 1\n'
+                     '      orig  %s:%d -> %s:%d  slot 7 rev 1  active    nhop 4  in oxp2 (tag 0x0002)  punts 0\n'
+                     '      reply  %s:%d -> %s:%d  slot 8 rev 1  active    nhop 2  in oxp1 (tag 0x0001)  punts 0\n',
+         'armada': '  %d rev %d %s 12s | orig mflow 5 nhop 2 %s:%d -> %s:%d | '
+                   'reply mflow 6 nhop 1 %s:%d -> %s:%d  active\n'}
+NATS = {'octeontx': {'dnat': '  do_dnat', 'snat': '  do_snat'}, 'armada': {'dnat': 'dnat', 'snat': 'snat'}}
+OIDS = {'octeontx': ('dev.octep.0.dp.flow_table', 'dev.octep.0.dp.flow_verdict', 'dev.octep.0.dp.flow_release'),
+        'armada': ('dev.npuep.0.flow.flows', 'dev.npuep.0.flow.verdict', 'dev.npuep.0.flow.release')}
+
+
+class Translated(Releasing):
+    """A table of two translated connections, each printed as its family prints it."""
+
+    def sysctl(self, name):
+        if name != OIDS[self.family][0]:
+            return None
+        text = '' if self.family == 'octeontx' else 'auto on | connections 2 of 1024\n'
+        for i, r, nat, ends in (
+                (8, 4, 'dnat', ('192.0.2.50', 40000, '203.0.113.5', 443, '10.0.0.9', 8443, '192.0.2.50', 40000)),
+                (9, 2, 'snat', ('10.0.0.4', 40001, '198.51.100.7', 443, '198.51.100.7', 443, '203.0.113.5', 61000))):
+            shown = [word(e) if self.family == 'octeontx' and isinstance(e, str) else e for e in ends]
+            text += HEADS[self.family] % tuple([i, r, NATS[self.family][nat]] + shown)
+        return text
+
+
+def cut(family, call, *args):
+    """What call(*args) answers and the indexes it wrote, with a table of translated connections."""
+    d = Translated(family)
+    use(d)
+    return call(*args), [(oid, int(v.split()[0])) for oid, v in d.writes]
+
+
+for family, name in (('octeontx', 'XGS 3300'), ('armada', 'XGS 136')):
+    verdict, release = OIDS[family][1:]
+    for who, address, its in (
+            ('the machine inside a port forward', '10.0.0.9', [8]),
+            ('the one that opened it', '192.0.2.50', [8]),
+            ('the machine inside a source translation', '10.0.0.4', [9]),
+            ('the far end of that', '198.51.100.7', [9]),
+            ('the public address of both', '203.0.113.5', [8, 9]),
+            ('an address of neither', '10.0.0.200', [])):
+        check('%s: %s on a list: dropped' % (name, who), cut(family, hd.drop_addresses, {address}, cfg.name),
+              (len(its), [(verdict, i) for i in its]))
+        check('%s: %s off its list: handed back' % (name, who), cut(family, hd.release_addresses, {address}),
+              (len(its), [(release, i) for i in its]))
+    for state, ends, its in (
+            ('the state on the inside port', {('192.0.2.50', 40000), ('10.0.0.9', 8443)}, [8]),
+            ('the state on the outside port, as it arrives', {('192.0.2.50', 40000), ('203.0.113.5', 443)}, [8]),
+            ('the source translation\'s state on the inside port', {('10.0.0.4', 40001), ('198.51.100.7', 443)}, [9]),
+            ('its state on the outside port, as it leaves', {('203.0.113.5', 61000), ('198.51.100.7', 443)}, [9]),
+            # an end of each direction, and never the two ends of one
+            ('the public address and the machine behind it', {('203.0.113.5', 443), ('10.0.0.9', 8443)}, [])):
+        check('%s: %s cut: its connection dropped' % (name, state) if its else '%s: %s: nothing dropped' % (name, state),
+              cut(family, hd.drop_ends, [('', ends)], cfg.name), (len(its), [(verdict, i) for i in its]))
+
 asked, hd.enabled = hd.enabled, lambda *a, **k: False
 d = Releasing('octeontx')
 use(d)

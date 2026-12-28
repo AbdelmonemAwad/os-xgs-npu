@@ -69,15 +69,17 @@ struct npuep_pf_state {
 	int	 nat_valid;		/* at least one end is translated */
 	int	 nat_snat;		/* the opener's address is rewritten: do_snat */
 	int	 nat_dnat;		/* the responder's address is rewritten: do_dnat */
+	int	 nat_both;		/* both are, by this state or by this one and another */
 	int	 original;		/* the frame looked up goes from the opener to the responder */
 	int	 lookup_dir;		/* PF_IN or PF_OUT: which of pf's two lists held the state */
-	int	 keys_shared;		/* pf kept one key for both sides: nothing is translated */
+	/* Each end as the opener's frames arrive with it (orig_*) and as they leave (nat_*). */
 	uint32_t orig_src, orig_dst;	/* network order */
 	uint32_t nat_src, nat_dst;
 	uint16_t orig_sport, orig_dport;
 	uint16_t nat_sport, nat_dport;
 	/* An IPv6 state: the family, both keys in full, and the two ends in full. */
 	uint8_t	 af;
+	uint8_t	 stack_af;		/* the stack key's family: another than af's only for af-to (NAT64) */
 	uint32_t wire_addr6[2][4];
 	uint32_t stack_addr6[2][4];
 	uint32_t orig_src6[4], orig_dst6[4];
@@ -243,6 +245,7 @@ void	npuep_pf_retry(void);
 extern u_long	npuep_pf_dying;	/* flow.pf_dying: npupf.c's npuep_pf_get */
 int	npuep_pf_state_exists(const struct npuep_pf_tuple *t, int dir, int *order);
 int	npuep_pf_state_read(const struct npuep_pf_tuple *t, struct npuep_pf_state *out);
+void	npuep_pf_state_more(const struct npuep_pf_tuple *t, struct npuep_pf_state *st);
 int	npuep_pf_tag_id(const char *name, uint16_t *id);
 int	npuep_pf_settled(const struct npuep_pf_tuple *t);
 int	npuep_pf_state_newer(const struct npuep_pf_tuple *t, uint64_t age_ms);

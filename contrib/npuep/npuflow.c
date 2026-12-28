@@ -420,6 +420,8 @@ struct npuflow_softc {
 	uint32_t		 conn_nat, nhop_mtu;
 	uint64_t		 nat_undone;
 	uint64_t		 made, taken, auto_made, auto_gone, flow_full, nhop_full, v6_refused;
+	uint64_t		 nat_both;	/* makes refused: pf translates both ends of the connection */
+	uint64_t		 tuple_mismatch; /* makes refused: a frame as its connection's leave, not arrive */
 	uint64_t		 ppp_refused;	/* candidate passes whose route leaves by a PPP link (PPPoE) */
 	uint64_t		 make_nonhop;	/* makes refused: a direction's next hop did not resolve */
 	uint64_t		 port_down_out;	/* taken out: a port a direction leaves by lost its link */
@@ -1216,9 +1218,10 @@ npuflow_sweep(void *arg, int pending __unused)
 
 /*
  * The original and reply tuples a connection has, from the pf state - the OCTEON TX driver's
- * octep_conn_tuples. The original is the opener's own addresses to the responder as the wire sees
- * it; the reply is the responder back to the opener's public form. An IPv6 connection is never
- * translated here (a translated one is refused), so its ends in full are the same both ways.
+ * octep_conn_tuples. The original is the two ends as the opener's frames arrive with them; the
+ * reply answers one that left, so it is the two ends as those leave, exchanged. An IPv6 connection
+ * is never translated here (a translated one is refused), so its ends in full are the same both
+ * ways.
  */
 static void
 npuflow_tuples(const struct npuep_pf_state *st, const struct npuep_pf_tuple *like,
@@ -1227,9 +1230,9 @@ npuflow_tuples(const struct npuep_pf_state *st, const struct npuep_pf_tuple *lik
 
 	tup[0] = *like;
 	tup[0].sip = st->orig_src;  tup[0].sport = st->orig_sport;
-	tup[0].dip = st->nat_dst;   tup[0].dport = st->nat_dport;
+	tup[0].dip = st->orig_dst;  tup[0].dport = st->orig_dport;
 	tup[1] = *like;
-	tup[1].sip = st->orig_dst;  tup[1].sport = st->orig_dport;
+	tup[1].sip = st->nat_dst;   tup[1].sport = st->nat_dport;
 	tup[1].dip = st->nat_src;   tup[1].dport = st->nat_sport;
 	if (like->proto == IPPROTO_ICMP) {
 		tup[1].sport = st->nat_sport;
@@ -1606,6 +1609,21 @@ npuflow_lu_of(const struct npuflow_softc *sc, const struct npuep_pf_tuple *t, ui
 }
 
 /*
+ * The same for a connection: by its opener's tuple, or by its replies'. A client's own address is in
+ * the replies alone when the connection was opened to it through a port forward.
+ */
+static uint16_t
+npuflow_lu_of_conn(const struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2], uint8_t *side)
+{
+	uint16_t lu;
+
+	lu = npuflow_lu_of(sc, &tup[0], side);
+	if (lu == 0 && (lu = npuflow_lu_of(sc, &tup[1], side)) != 0)
+		*side ^= 1;
+	return (lu);
+}
+
+/*
  * The first entry of a live user in a table sorted by user (flow.live_users), NULL if it is not
  * there: the entry that carries the user's counts.
  */
@@ -1697,7 +1715,7 @@ npuflow_conn_alloc(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2],
 	c->tuple[1] = tup[1];
 	/* Its live user, if either end is a logged-in client (flow.live_users). */
 	c->lu_side = 0;
-	c->luid = npuflow_lu_of(sc, &tup[0], &c->lu_side);
+	c->luid = npuflow_lu_of_conn(sc, tup, &c->lu_side);
 	if (c->luid != 0)
 		sc->lu_made++;
 	c->mf_id[0] = c->mf_id[1] = 0;
@@ -2934,7 +2952,7 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 	uint16_t etype, luid, dscp[2];
 	uint8_t nho_rev, nhr_rev;
 	int i, d, ri, lan_port, err, rc, ci, nio, nir, fresh_o, fresh_r, marked, tcp_on, tcp_able;
-	int tos_marked, bridged, fb, vlan_rw, nm_held, nmh = 0, nmp[4];
+	int tos_marked, bridged, fb, vlan_rw, nm_held, hint, nmh = 0, nmp[4];
 	uint16_t nmv[4];
 
 	if (!npuep_pf_present()) {
@@ -2969,6 +2987,20 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 		if (sb != NULL) sbuf_cat(sb, "pf has no settled state for that flow\n");
 		return (EAGAIN);
 	}
+	/* IPv6 on one side of the firewall and IPv4 on the other: no connection block carries that. */
+	if (st.stack_af != st.af) {
+		sc->v6_refused++;
+		if (sb != NULL)
+			sbuf_cat(sb, "a connection pf translates between IPv6 and IPv4 stays with the host\n");
+		return (EACCES);
+	}
+	/*
+	 * What both directions' frames look like as they arrive - and, for a translated connection, what
+	 * pf's states say that only the other direction's tuple finds (npuep_pf_state_more).
+	 */
+	npuflow_tuples(&st, &c.tuple, tup);
+	if (st.nat_valid)
+		npuep_pf_state_more(&tup[st.original ? 1 : 0], &st);
 	/* A rule's tag the owner keeps with the host (flow.tag), on any of the connection's states. */
 	if (sc->flow_tag != 0 && (st.tags[0] == sc->flow_tag || st.tags[1] == sc->flow_tag)) {
 		sc->tagged++;
@@ -2987,13 +3019,36 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 		if (sb != NULL) sbuf_cat(sb, "an IPv6 connection pf translates stays with the host\n");
 		return (EACCES);
 	}
+	/*
+	 * Nor is one translated at both ends, by two of pf's states or by one, as NAT reflection does: a
+	 * connection block with both flags set has not been measured on this coprocessor. The OCTEON TX
+	 * driver's octep_dp_flow_make says more.
+	 */
+	if (st.nat_both) {
+		sc->nat_both++;
+		if (sb != NULL)
+			sbuf_cat(sb, "not accelerated: pf translates both ends of this connection, and the "
+			    "host keeps it\n");
+		return (EACCES);
+	}
 	etype = (c.tuple.af == AF_INET6) ? ETHERTYPE_IPV6 : ETHERTYPE_IP;
-	npuflow_tuples(&st, &c.tuple, tup);
 	d = st.original ? 0 : 1;	/* which direction the found candidate is */
 	/*
-	 * The owner's choice, on both directions now that pf has said what they are: the reply
-	 * direction of a translated connection carries the outside addresses, so an excluded inside
-	 * host is found on the original one.
+	 * A frame that arrived with the ends a translated connection's frames leave with: sent to the
+	 * inside address itself, or translated already. pf takes it for no part of the connection, and
+	 * none is made of it, as the OCTEON TX driver's octep_dp_flow_make says.
+	 */
+	if (st.nat_valid && !npuflow_tuple_same(&tup[d], &c.tuple)) {
+		sc->tuple_mismatch++;
+		if (sb != NULL)
+			sbuf_cat(sb, "not accelerated: this frame arrived with the addresses the connection's "
+			    "own leave with, after pf's translation\n");
+		return (EACCES);
+	}
+	/*
+	 * The owner's choice, on both directions now that pf has said what they are: one direction of
+	 * a translated connection carries an outside address in place of the inside host's, so an
+	 * excluded inside host is found on the other.
 	 */
 	if (npuflow_kept(sc, tup, 2)) {
 		sc->excluded++;
@@ -3216,14 +3271,16 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 		 * The original takes the port the destination's own frames arrive on as its hint, for a
 		 * lagg's route only (NPUEP_HINT_LAGG_ONLY): a destination behind a lagg of front ports
 		 * was refused, its route naming the lagg and no port; a bridge's is left as it was. The
-		 * OCTEON TX driver's octep_dp_flow_make takes the same port for it.
+		 * OCTEON TX driver's octep_dp_flow_make takes the same port for it. A destination pf
+		 * translates is a port forward's inside machine, not the address the opener sent to, and
+		 * takes the hint for a bridge's route too, as the reply does: the machine is behind the
+		 * port its frames arrive on.
 		 */
+		hint = ((d == 0) ? r.port : c.port) | (st.nat_dnat ? 0 : NPUEP_HINT_LAGG_ONLY);
 		if (st.rt[0].kind != 0)
-			err = npuep_nhop_resolve_via(tup[0].af, st.rt[0].ifindex, st.rt[0].addr6,
-			    ((d == 0) ? r.port : c.port) | NPUEP_HINT_LAGG_ONLY, &nho);
+			err = npuep_nhop_resolve_via(tup[0].af, st.rt[0].ifindex, st.rt[0].addr6, hint, &nho);
 		else
-			err = npuflow_nhop_for(&tup[0], tup[0].dip6, tup[0].dip,
-			    ((d == 0) ? r.port : c.port) | NPUEP_HINT_LAGG_ONLY, &nho);
+			err = npuflow_nhop_for(&tup[0], tup[0].dip6, st.nat_dst, hint, &nho);
 		if (err != 0) {
 			sc->make_nonhop++;
 			if (sb != NULL) sbuf_printf(sb, "the original direction's next hop did not resolve "
@@ -4553,6 +4610,9 @@ npuflow_revive(struct npuflow_softc *sc, int ci)
 		sc->revive_newer++;
 		return (ENOENT);
 	}
+	/* the tags of a translated connection's states only its replies' tuple finds */
+	if (st.nat_valid)
+		npuep_pf_state_more(&tup[1], &st);
 	/* Nor revived with a rule's tag the owner keeps with the host (flow.tag). */
 	if (sc->flow_tag != 0 && (st.tags[0] == sc->flow_tag || st.tags[1] == sc->flow_tag)) {
 		sc->tagged++;
@@ -5890,7 +5950,7 @@ npuflow_sysctl_live_users(SYSCTL_HANDLER_ARGS)
 				}
 				ci = (int)sc->conn_live[k];
 				hit = sc->conn[ci].used && !sc->conn[ci].making && sc->conn[ci].luid == 0 &&
-				    npuflow_lu_of(sc, &sc->conn[ci].tuple[0], &side) == lu;
+				    npuflow_lu_of_conn(sc, sc->conn[ci].tuple, &side) == lu;
 				rev = sc->conn[ci].conn_rev;
 				FLOW_UNLOCK(sc);
 				if (!hit)
@@ -6968,6 +7028,13 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    &sc->flow_full, 0, "makes refused because the table was full or not allocated");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "v6_refused", CTLFLAG_RD,
 		    &sc->v6_refused, 0, "IPv6 connections left with the host because pf translates them");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "nat_both", CTLFLAG_RD,
+		    &sc->nat_both, 0, "attempts to make a connection pf translates at both ends, its source "
+		    "and its destination - as NAT reflection does: the host keeps it");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tuple_mismatch", CTLFLAG_RD,
+		    &sc->tuple_mismatch, 0, "attempts to make a connection of a frame that arrived with the "
+		    "addresses a translated connection's frames leave with - sent to the inside address "
+		    "itself, or translated already: none is made of it");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ppp_refused", CTLFLAG_RD,
 		    &sc->ppp_refused, 0, "candidate passes whose route leaves by a PPP link - PPPoE, PPTP or "
 		    "L2TP: the coprocessor is given nothing that can carry a PPP header, so the host keeps "

@@ -217,6 +217,8 @@ struct octep_softc {
 	struct octep_dp_txq dp_ips_txq;
 	int dp_ips_pkind;
 	uint64_t dp_ips_nomd, dp_ips_passed, dp_ips_unread;
+	uint32_t dp_copies_gate;	/* the copies' own gate, off here: tools/test-copies-gate.py */
+	int dp_copies_want, dp_copies_post, rpc_copies_off;
 };
 #define if_getsoftc(ifp) (&SC)
 #define bus_dmamap_sync(t, m, op) ((void)(t), (void)(m))
@@ -1450,13 +1452,15 @@ family('octep', OCTEP, OCTEP_FAMILY, OCTEP_SCENES, ('contrib/octep/octep_dp.c', 
         'octep_netmap_cut_held', 'octep_ips_due', 'octep_ips_wanted', 'octep_netmap_out',
         'octep_ips_port_mtu', 'octep_ips_long', 'octep_ips_passes', 'octep_conn_long', 'octep_ips_out',
         'octep_gate_give',
-        'octep_netmap_sweep', 'octep_cand_take', 'octep_cand_keep', 'octep_cand_over', 'octep_cand_kept',
+        'octep_netmap_sweep', 'octep_cand_take', 'octep_cand_keep', 'octep_cand_over', 'octep_copies_on',
+        'octep_cand_kept',
         'octep_ips_gate', 'octep_ips_done_req', 'octep_ips_done_task', 'octep_ips_over', 'octep_frame_over',
         'octep_dp_ips_rx')),
 ), (
     ('contrib/octep/octep.h', (
         'OCTEP_PPORT_HLEN', 'OCTEP_CUSTOM_META_LEN', 'OCTEP_TOTAL_TAG_LEN', 'OCTEP_DP_BUF_SIZE',
         'OCTEP_RX_PREFIX_LEN', 'OCTEP_RX_TAG_OFF', 'OCTEP_RX_META_OFF', 'OCTEP_NM_OVER', 'OCTEP_NM_UNREAD',
+        'OCTEP_NM_COPIES',
         'OCTEP_OVER_ANY', 'OCTEP_OVER_WHOLE',
         'OCTEP_IPS_FRAME_MAX', 'OCTEP_DP_IF_MAX', 'OCTEP_CAND_TRIES', 'OCTEP_FLOW_CAND_WAYS',
         'OCTEP_IPS_PEND', 'OCTEP_IPS_KEY_MAX',
