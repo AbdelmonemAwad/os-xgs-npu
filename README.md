@@ -1,7 +1,9 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/banner-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/banner-light.svg">
-  <img src="docs/images/readme/banner-light.svg" alt="os-xgs-npu - Sophos XGS hardware, back as OPNsense firewalls" width="100%">
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/top/os-xgs-npu-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="https://npuforge.org/readme/top/os-xgs-npu-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/top/os-xgs-npu-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/top/os-xgs-npu-narrow-light.svg">
+  <img src="https://npuforge.org/readme/top/os-xgs-npu-light.svg" alt="os-xgs-npu turns two, December 2024 to December 2026. It began with one Sophos XGS 136, taken apart on the day it arrived. Thank you to everyone who tested, reported and contributed. Happy New Year 2027." width="100%">
 </picture>
 
 > [!CAUTION]

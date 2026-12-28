@@ -2210,8 +2210,8 @@ The page: [xgs3300-many-2026-10-19.md](../measurements/xgs3300-many-2026-10-19.m
 
 | image | used on |
 |---|---|
-| [banner-dark.svg](readme/banner-dark.svg) | [README.md](../../README.md) |
-| [banner-light.svg](readme/banner-light.svg) | [README.md](../../README.md) |
+| [banner-dark.svg](readme/banner-dark.svg) | *no page yet* |
+| [banner-light.svg](readme/banner-light.svg) | *no page yet* |
 | [contributors-dark.svg](readme/contributors-dark.svg) | [README.md](../../README.md) |
 | [contributors-light.svg](readme/contributors-light.svg) | [README.md](../../README.md) |
 | [notice-dark.svg](readme/notice-dark.svg) | [2026-10-25-update-opnsense-php2shell.md](../../website/news/2026-10-25-update-opnsense-php2shell.md), [2026-11-07-update-once-signed-releases.md](../../website/news/2026-11-07-update-once-signed-releases.md) |
@@ -2225,5 +2225,7 @@ Kept for a page that will use them - or for the wiki, which links here:
 
 - [hardware/xg330/xg330-front.jpg](hardware/xg330/xg330-front.jpg)
 - [measurements/release-check-2026-11-03/96-971-reporter-three-boxes.png](measurements/release-check-2026-11-03/96-971-reporter-three-boxes.png)
+- [readme/banner-dark.svg](readme/banner-dark.svg)
+- [readme/banner-light.svg](readme/banner-light.svg)
 - [readme/status-dark.svg](readme/status-dark.svg)
 - [readme/status-light.svg](readme/status-light.svg)
