@@ -15,8 +15,10 @@ struck, with what replaced them beside them; links were only re-pointed to work 
   module's; the XGS 136 (ARMADA) has all fourteen - each an ordinary FreeBSD interface, named as the
   chassis names it.
 - **pf decides, the coprocessor forwards.** A connection the firewall has passed goes into the
-  coprocessor's flow table, IPv4 with its translation and IPv6 as it is, and comes back out the
-  moment pf lets go of it - or a block list gains its address, which cuts it
+  coprocessor's flow table, IPv4 with its translation - since 2026-12-27 a port forward's too
+  ([measured](../measurements/port-forward-2026-12-27.md),
+  [what goes there](../families/board-limits.md#what-the-drivers-take)) - and IPv6 as it
+  is, and comes back out the moment pf lets go of it - or a block list gains its address, which cuts it
   ([measured](../measurements/lists-cut-2026-10-19.md)), or the Intrusion Detection logs it with a
   listed TLS fingerprint (JA4), which cuts it too ([measured](../measurements/ja4-cut-2026-10-19.md)) -
   dropped on the coprocessor itself first, by its verdict, and kept there while its sender goes on,

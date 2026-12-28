@@ -216,7 +216,9 @@
             <!-- Copies for packet capture (discoveries 12 and 17, 2026-10-25): the fast path's
                  FP_PKT_DUMP bit, 0x10 of its configuration word, written by offload.sh with the gate;
                  the copies it then sends (control message type 6) go to the port's BPF in the
-                 drivers (octep_dp_mirror, npugiu_mirror). Off by default: a way to look. -->
+                 drivers (octep_dp_mirror, npugiu_mirror). Off by default: a way to look. While it is
+                 on, octep keeps the connections with the host whose packets may have to be split into
+                 fragments: that fast path cannot copy those (dp.copies_gate). -->
             <capture_copies type="BooleanField">
                 <Required>Y</Required>
                 <Default>0</Default>

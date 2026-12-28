@@ -217,7 +217,7 @@ number - set by `CONN_MODIFY_FP`, whose handler is present. It is the hook for p
 fast path takes the words and holds them, read back exactly, but two connections sharing a congested
 port kept their shares with the bit on one; what it would decide is not reachable with this firmware
 ([measured](../measurements/port-qos-2026-10-24.md)). The instrument is octep's alone, `dp.conn_qos`
-(`contrib/octep/octep_dp.c:10596`); npuep has the words' layout (`contrib/npuep/npuep.h:299-301`)
+(`contrib/octep/octep_dp.c:11239`); npuep has the words' layout (`contrib/npuep/npuep.h:299-301`)
 and nothing that writes them.
 
 ### The QoS commands
@@ -304,7 +304,12 @@ XGS 3300, over vendor version 22, only part of them, which part changing from on
 forwarding unchanged
 ([measured](../measurements/mirror-2026-10-25.md)) - **and on a later boot of that board, 2026-11-11,
 every frame of a 500 Mbit/s stream ([measured](../measurements/capture-10g-2026-11-11.md))**. Whether an Intrusion Detection in IDS mode sees
-them was not tried.
+them was not tried. **On an XGS 3300 a frame the fast path has to cut into fragments cannot be copied:
+measured on 2026-12-27, the first one ended its program, and traffic came back 6 minutes later, with the
+coprocessor restarted ([1493](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1493)).** octep keeps the
+connections that may bring one with the host while the copies are asked for (`dp.copies_gate`). Through an
+XGS 136 200 such datagrams came whole with a capture running, for which its driver asks for no copies; with
+the setting on it was not tried there.
 
 ### Counters cleared
 
@@ -332,7 +337,7 @@ refused every association - its `SA_ADD` is 200 bytes (#759, fixed in #760) - an
 `SA_GET_STATS` reads 0, as the XGS 136's does (#761)
 ([measured](../measurements/ipsec-step-2026-10-25.md)). They are sent by hand only, as they were for
 that measurement: octep's RPC probe builds all three as `rpc.cmd` 33 to 35, behind `rpc.allow_write`
-(`contrib/octep/octep_rpc.c:996-1019`, from `SA_REPLAY_UPDATE` on), and npuep's `rpc_channel.command`
+(`contrib/octep/octep_rpc.c:1034-1057`, from `SA_REPLAY_UPDATE` on), and npuep's `rpc_channel.command`
 sends any command by its number (`contrib/npuep/npurpc.c:1821`).
 
 ### Ciphers nobody has tried
@@ -351,7 +356,7 @@ are settled ([gcm-12-and-transport-are-not-ours](gcm-12-and-transport-are-not-ou
 HMAC - SHA-1, SHA-256, SHA-384 or SHA-512 - and no other cipher (`contrib/octep/octep_ipsec.c:499-540`;
 `contrib/npuep/npuipsec.c:217-243`). SHA-512 was measured before on both families
 ([the XGS 3300, 2026-10-12](a-block-cipher-at-two-thirds.md); [the XGS 136, 2026-10-14](a-block-cipher-on-the-armada.md)).
-ChaCha20 is left only as a value of octep's raw RPC probe, `rpc.sa_cipher` (`contrib/octep/octep_rpc.c:3438`).
+ChaCha20 is left only as a value of octep's raw RPC probe, `rpc.sa_cipher` (`contrib/octep/octep_rpc.c:3509`).
 
 ### Public-key operations
 
@@ -459,7 +464,7 @@ broadcasts and counted sent, and none reached the host's interfaces or rings, th
 interfaces, the other board or the PC: where they go was not found. And a port with it on loses the
 traffic of a tunnel that arrives there - decrypted, through Dragonfly, then nothing - while plain
 traffic passes. So it stays off, as the vendor's own software leaves it; the XGS 136's vendor version 21 has none.
-Only a lab sysctl of octep's sets the bit, `rpc.lif_df` (`contrib/octep/octep_rpc.c:3300`), sent with
+Only a lab sysctl of octep's sets the bit, `rpc.lif_df` (`contrib/octep/octep_rpc.c:3369`), sent with
 a `LIF_ADD_UPDATE` that `rpc.allow_write` must let through; the plugin never sets it.
 
 ![The XGS 3300's coprocessor log: Dragonfly starting with nDPI and its rules, its settings directory, its flow settings, and the transmit rate limit set for each front port](../images/measurements/discoveries-2026-10-22/02-xgs3300-coprocessor-log.png)

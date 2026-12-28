@@ -22,10 +22,10 @@ and gives the project stays its taker's: it carries the taker's own notice, unde
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 965 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 972 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1161 images in all.
+1168 images in all.
 
 ## The web interface
 
@@ -276,6 +276,16 @@ The page: [capture-10g-2026-11-11.md](../measurements/capture-10g-2026-11-11.md)
 | [06-teardown-100.png](measurements/capture-10g-2026-11-11/06-teardown-100.png) | The teardown after the 100 Mbit/s runs: no iperf3 server left on the bench VM, the 3300's word 7 as before the test, no tcpdump left, the capture on the cards stopped | [capture-10g-2026-11-11.md](../measurements/capture-10g-2026-11-11.md) |
 | [07-copies-on-500.png](measurements/capture-10g-2026-11-11/07-copies-on-500.png) | 500 Mbit/s with the copies on: the cards counted 447,078 frames sent and 447,078 received; tcpdump on the 3300 captured 447,065 frames on each port and the kernel dropped 0 and 0; the host took 721,188 frames from the coprocessor | [capture-10g-2026-11-11.md](../measurements/capture-10g-2026-11-11.md) |
 | [08-copies-off-500.png](measurements/capture-10g-2026-11-11/08-copies-off-500.png) | 500 Mbit/s with the copies put back off: the cards counted 443,882 and 443,882; tcpdump captured 140,234 frames on each port, the kernel dropped 0 and 0; then the teardown, the word 7 as before the test | [capture-10g-2026-11-11.md](../measurements/capture-10g-2026-11-11.md) |
+
+### measurements/capture-long-2026-12-27/ (3)
+
+The page: [capture-long-2026-12-27.md](../measurements/capture-long-2026-12-27.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [3300-load.png](measurements/capture-long-2026-12-27/3300-load.png) | The XGS 3300 under load: with Port8 at 9,000 bytes no connection is in hardware while a capture runs and 419 are twelve seconds after it; with both ports at 1,500 all stay; a load of the rules leaves 406 slots resting, and none three seconds later | [capture-long-2026-12-27.md](../measurements/capture-long-2026-12-27.md) |
+| [3300-off.png](measurements/capture-long-2026-12-27/3300-off.png) | The XGS 3300: with copies_gate 1 all 200 datagrams come by the host; with 0 none comes, no front port passes a frame 13 seconds later, the heartbeat is given up after 59 seconds, and the ports pass frames again after 339 | [capture-long-2026-12-27.md](../measurements/capture-long-2026-12-27.md) |
+| [3300.png](measurements/capture-long-2026-12-27/3300.png) | The XGS 3300 with the change: 200 of 200 datagrams come in every row with a capture or the setting on, by the host where the ports' MTUs differ or the connection goes through IPsec, and in hardware where both ports are at 1,500 | [capture-long-2026-12-27.md](../measurements/capture-long-2026-12-27.md) |
 
 ### measurements/carp-failover-2026-11-15/ (3)
 
@@ -1220,6 +1230,16 @@ The page: [port-errors-136-2026-10-20.md](../measurements/port-errors-136-2026-1
 | [01-too-long-counted.png](measurements/port-errors-136-2026-10-20/01-too-long-counted.png) | An error only the switch sees: port 8's frame limit at 1,522 bytes, ten frames of 3,042 bytes lost and counted as too long, the limit put back | [port-errors-136-2026-10-20.md](../measurements/port-errors-136-2026-10-20.md) |
 | [02-carrier-against-the-reads.png](measurements/port-errors-136-2026-10-20/02-carrier-against-the-reads.png) | The XGS 136's carrier changes against the cron that reads the switch's counters: every change outside a reload and a boot in the first seconds of the cron's minutes, and four ports still "no carrier" at 18:58 with their traffic crossing them | [port-errors-136-2026-10-20.md](../measurements/port-errors-136-2026-10-20.md) |
 
+### measurements/port-forward-2026-12-27/ (3)
+
+The page: [port-forward-2026-12-27.md](../measurements/port-forward-2026-12-27.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [136.png](measurements/port-forward-2026-12-27/136.png) | The XGS 136 with the change: twelve kinds of connection with a port forward, a source translation or none come whole and in hardware, from 9,000 to 1,500 and inspected first too, and the one translated at both ends comes whole by the host | [port-forward-2026-12-27.md](../measurements/port-forward-2026-12-27.md) |
+| [3300-before.png](measurements/port-forward-2026-12-27/3300-before.png) | The XGS 3300 with v0.2.0-alpha.5: every kind of port forward comes whole and is carried by the host, and only a source translation or none is in hardware | [port-forward-2026-12-27.md](../measurements/port-forward-2026-12-27.md) |
+| [3300.png](measurements/port-forward-2026-12-27/3300.png) | The XGS 3300 with the change: ten kinds of connection with a port forward, a source translation or none come whole and in hardware, and the one translated at both ends comes whole by the host | [port-forward-2026-12-27.md](../measurements/port-forward-2026-12-27.md) |
+
 ### measurements/port-qos-2026-10-24/ (4)
 
 The page: [port-qos-2026-10-24.md](../measurements/port-qos-2026-10-24.md).
@@ -1738,7 +1758,7 @@ The page: [tacacs-2026-11-15.md](../measurements/tacacs-2026-11-15.md).
 | [01-the-tool.png](measurements/tacacs-2026-11-15/01-the-tool.png) | The second XGS 3300: xgs-tacauth against the lab TACACS+ server - PASS with the right password and FAIL with a wrong one for PAP, ASCII and CHAP, FAIL for an unknown user, ERROR for a wrong secret, a stopped server and an IPv6 address, no temporary folder left | [tacacs-2026-11-15.md](../measurements/tacacs-2026-11-15.md) |
 | [02-through-opnsense.png](measurements/tacacs-2026-11-15/02-through-opnsense.png) | The second XGS 3300: the TACACS+ type in OPNsense's list of server types with its five fields, and authenticate() accepting the right password and refusing a wrong one with each method, and refusing when the server is stopped | [tacacs-2026-11-15.md](../measurements/tacacs-2026-11-15.md) |
 
-### measurements/takeout-counts-2026-11-18/ (15)
+### measurements/takeout-counts-2026-11-18/ (16)
 
 The page: [takeout-counts-2026-11-18.md](../measurements/takeout-counts-2026-11-18.md).
 
@@ -1757,6 +1777,7 @@ The page: [takeout-counts-2026-11-18.md](../measurements/takeout-counts-2026-11-
 | [3300-build.png](measurements/takeout-counts-2026-11-18/3300-build.png) | octep.ko built on the XGS 3300 | [takeout-counts-2026-11-18.md](../measurements/takeout-counts-2026-11-18.md) |
 | [3300-down.png](measurements/takeout-counts-2026-11-18/3300-down.png) | The kept module put back on the XGS 3300 | [takeout-counts-2026-11-18.md](../measurements/takeout-counts-2026-11-18.md) |
 | [3300-reclaim-answer.png](measurements/takeout-counts-2026-11-18/3300-reclaim-answer.png) | The reclaim's answer read as counters, the XGS 3300 | [takeout-counts-2026-11-18.md](../measurements/takeout-counts-2026-11-18.md) |
+| [3300-rest.png](measurements/takeout-counts-2026-11-18/3300-rest.png) | What pf counts for connections in hardware on the XGS 3300: with conn_rest 0 two of three reloads of the rules leave every connection short, and small connections are counted at up to 461 per cent; with 3 every count is right | [takeout-counts-2026-11-18.md](../measurements/takeout-counts-2026-11-18.md) |
 | [3300-status.png](measurements/takeout-counts-2026-11-18/3300-status.png) | The take-out's counters after the runs, the XGS 3300 | [takeout-counts-2026-11-18.md](../measurements/takeout-counts-2026-11-18.md) |
 | [3300-up.png](measurements/takeout-counts-2026-11-18/3300-up.png) | The fixed module on the XGS 3300 | [takeout-counts-2026-11-18.md](../measurements/takeout-counts-2026-11-18.md) |
 

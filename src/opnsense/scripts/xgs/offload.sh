@@ -271,6 +271,14 @@ case ${rc} in
 	fi
 	exit 0 ;;
 '')
+	# Error 16, EBUSY, is the driver's own (dp.copies_gate): the word has the copies for packet capture
+	# in it, a connection whose packets may have to be split into fragments was still in hardware, and
+	# taking it out was not confirmed. Nothing was sent, and the gate stands as it was.
+	case ${last} in
+	*"did not complete: error 16"*)
+		reply false "${want}" "the copies for packet capture wait: connections whose packets may have to be split leave the hardware first, and the coprocessor did not confirm that. Nothing was changed, try again"
+		exit 1 ;;
+	esac
 	reply false "${want}" "the coprocessor did not answer the request at all"
 	exit 1 ;;
 *)

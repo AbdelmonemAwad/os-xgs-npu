@@ -200,7 +200,8 @@ then on, and the flow maker leaves it alone until pf lets its state go - so a co
 wants to watch, shape or capture can be taken out without turning offloading off. **Settings** has
 **Never offloaded**: addresses, networks and ports (`192.168.1.10`, `10.0.0.0/8`, `2001:db8::/32`,
 `port 22`), one per line or separated by commas and up to 64, whose connections are never made - either end of a
-connection can match. It is applied when the page is saved, taking out at once the connections in
+connection can match, a port forward's by its public address and by the machine inside. It is applied
+when the page is saved, taking out at once the connections in
 hardware it names, and at every boot before the flow maker starts; an entry that cannot be read is
 named in the apply's report and the rest are applied. The button is granted with the settings, not
 with the page's own read-only privilege. A fifth card counts the connections returned by hand and
@@ -283,6 +284,17 @@ runs vendor version 23, to 1 Gbit/s; on one running vendor version 22 only part 
 part changing from one boot to the next, and every frame of a 500 Mbit/s stream on another
 ([capture-10g-2026-11-11.md](../measurements/capture-10g-2026-11-11.md)); and forwarding unchanged
 ([mirror-2026-10-25.md](../measurements/mirror-2026-10-25.md)). Turn it on while you look.
+
+On the XGS 2100 to 3300 a packet capture on a front port asks for these copies itself, for as long as it
+runs. While they are asked for, a connection whose packets may have to be split into fragments stays with
+the firewall: one from a port of a larger MTU to a port of a smaller one, and any through an IPsec tunnel.
+One that is in hardware comes back to the firewall first, and goes into hardware again once the copies are
+off and packets of both its directions have passed. The capture sees it all the same; it runs at the
+firewall's own speed meanwhile. Between ports of one MTU, with no tunnel, nothing changes.
+**Up to v0.2.0-alpha.5 one long datagram of such a connection, while a capture ran, stopped every front port
+until the coprocessor had restarted**, 6 minutes measured on an XGS 3300
+([#1493](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1493)). There, where the ports have different
+MTUs, turn **Hardware offloading** off before a capture and on again after it.
 
 ### Problem reports
 

@@ -106,7 +106,77 @@ The same runs, before the change, with the modules the boxes came with:
   until its answer has been read. The XGS 136's (version 21) were read in these runs.
 - A full hand-back queue on the XGS 3300 still loses a take-out's counts, counted in `dp.hw_pf_lost`.
 
-The photographs of the builds, the restarts and the modules put back:
+Since then ([#1234](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1234)): on the XGS 136 every take-out
+waits for its reclaim and takes the totals from the answer
+([the finding](../findings/a-takeout-took-nothing-out-on-the-armada.md#the-fixes)), and a revision bump there
+still leaves them; on the XGS 2100 to 3300 a slot let go of without them rests, below.
+
+## A slot that rests, since 2026-12-27
+
+On the XGS 2100 to 3300 a slot whose last totals were not read when its connection was let go is not used
+again for three seconds (`dev.octep.0.dp.conn_rest`). The coprocessor sends a slot's totals in the next of its
+messages whatever has become of the connection, under that connection's own revision - read in its program,
+of vendor version 22 - and a message comes about once a second. What it brings goes to the connection that
+counted it: to its live user and its IPsec association as it comes, to its pf states at the end of the rest.
+Nothing of it reaches the next connection in the slot.
+
+| A slot rests when | counted in |
+|---|---|
+| nothing was asked: the coprocessor had let the connection go by itself, or holds another in its place | `dp.hw_tail_unasked` |
+| the reclaim was refused | `dp.reclaim_refused` |
+| the answer's totals are not taken: on a vendor version other than 22, whose answer has not been read on this family, or an answer too short to have them | `dp.hw_tail_unread` |
+| the answer is behind the slot's last message | `dp.hw_tail_odd` |
+| the rules were loaded again, or a WAN lease renewed: every connection in hardware at that moment | `dp.flow_forgot` |
+
+So on vendor version 22 a slot rests in rare cases, and is used again at once, as before, after every other
+connection; on the other versions each slot rests after each connection.
+
+- A message that comes while a slot rests is counted in `dp.hw_tail_late`; `dp.conn_resting` says how many
+  slots rest now.
+- With no slot free, the one that has rested longest is used at once rather than a connection left with the
+  host. Its first counts may be two connections' then, and are given to nobody (`dp.conn_rest_cut`,
+  `dp.hw_tail_nobody`).
+- What a full hand-back queue has no room for at such a take-out is given at the end of the rest; after a
+  reclaim whose answer was taken it is still lost, and counted in `dp.hw_pf_lost`.
+- Not closed: a message lost on its way still leaves its counts to the next connection in the slot. And how
+  the coprocessor sends them on the other vendor versions has not been read; where no message comes for a
+  connection that has gone, the slot is used again after its rest as it was before.
+
+`dp.conn_rest` 0 uses every slot again at once, and `dp.hw_tail_answer` 0 leaves the answer's totals on version
+22 as well, both for measuring. `tools/test-slot-tail.py` runs the driver's own functions against a model of
+the coprocessor's table: 3,000 orders of connections made, let go of in each of these ways and made again in
+the same slots, each given to the byte what it carried, and with `dp.conn_rest` 0 the same orders show one
+given another's.
+
+### Measured on the XGS 3300, 2026-12-27
+
+Vendor version 22. `dp.conn_rest` 0 is what the driver did before, 3 is what it does now.
+
+**The rules loaded again in the middle of five UDP connections**, one of about 200,000 datagrams and four of 550. With 0,
+eight runs: in seven every one of the five was counted short, the fast one by 846 to 2,963 datagrams and the slow ones by
+1 to 7. With 3, nine runs, one of them with **Inspect, then hardware** on: all 45 connections were counted to the
+datagram.
+
+**A slot used again at once**, with the answer's totals left as on the other vendor versions (`dp.hw_tail_answer` 0): TCP
+connections of 60 MB and of 1.2 MB in turn, pf's count of each in per cent of its payload, which is 102.8 with the
+headers.
+
+| `dp.conn_rest` | the 60 MB ones | the 1.2 MB ones |
+|---|---|---|
+| 0 | 92.1 to 101.0 | 96.0 to 461.1 |
+| 3 | 102.8 | 102.8 and 102.9 |
+
+So a small connection had been given up to 4.5 times its own traffic, taken from the large one before it. In a run
+earlier that evening it was up to 6 times.
+
+![What pf counts for connections in hardware on the XGS 3300: with conn_rest 0 two of three reloads of the rules leave every connection short, and small connections are counted at up to 461 per cent; with 3 every count is right](../images/measurements/takeout-counts-2026-11-18/3300-rest.png)
+
+**Under load**, 2026-12-28: with about 410 connections in hardware and new ones opened all the time the rules were loaded
+six times. After each as many slots rested as connections had been in hardware, 399 to 437, and none two to four seconds
+later. None was used before its rest was over (`dp.conn_rest_cut` 0), and no last count came for a connection that nobody
+knew (`dp.hw_tail_nobody` 0). One of the six is in [the picture of the packet captures](capture-long-2026-12-27.md#under-load).
+
+The photographs of the builds, the restarts and the modules put back, 2026-11-18:
 
 ![octep.ko built on the XGS 3300](../images/measurements/takeout-counts-2026-11-18/3300-build.png)
 ![The fixed module on the XGS 3300](../images/measurements/takeout-counts-2026-11-18/3300-up.png)

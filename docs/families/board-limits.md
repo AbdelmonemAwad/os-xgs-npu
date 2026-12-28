@@ -78,6 +78,21 @@ each with its own lock and buffers, a connection kept to one queue by its flow i
 XGS 136 with every queue in use and nothing falling back, the gigabit link full either way
 ([ipv6-and-queues-2026-10-18](../measurements/ipv6-and-queues-2026-10-18.md#the-xgs-136s-four-transmit-queues)).
 
+**Address translation.** An IPv4 connection pf translates at one of its ends goes into hardware, and the
+coprocessor writes the translation: of the source, as Source NAT and a one-to-one translation opened from
+inside have it, and since 2026-12-27 of the destination, as a port forward (Destination NAT) and a
+one-to-one translation opened from outside have it. Until then both drivers read pf's record of the second
+kind the wrong way round, and the host carried every frame of it
+([#1489](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1489)). `tools/test-port-forward.py` holds
+both drivers' own code to it, and it is measured on the XGS 3300 and the XGS 136
+([port-forward-2026-12-27](../measurements/port-forward-2026-12-27.md)).
+
+A connection translated at both ends stays with the host. NAT reflection makes such ones where *Automatic
+source NAT for Reflection* is on, and a port forward makes one by itself when pf has to change the client's
+port as well. The attempts are counted (`dev.octep.0.dp.flow_nat_both`, `dev.npuep.0.flow.nat_both`), and
+XGS: Overview has them among the reasons a connection stayed with the firewall. One translated between IPv6
+and IPv4 stays with the host too.
+
 **IPv6.** Both drivers hand untranslated IPv6 connections to the coprocessor. A connection pf
 translates, or one an IPsec policy covers, stays with the host. On the XGS 3300, IPv6 from the PC to
 a server behind another port ran at 9.24 Gbit/s, and 9.27 back, with all eighteen directions in

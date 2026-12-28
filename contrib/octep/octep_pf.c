@@ -395,16 +395,20 @@ octep_pf_state_exists(const struct octep_pf_tuple *t, int dir, int *order)
  * pf keeps a wire key and a stack key for every state, and which index of a key holds which end
  * depends on the direction the state was created in: pf_setup_pdesc sets sidx to 0 for PF_IN and
  * to 1 for PF_OUT, and pf_state_key_setup stores the packet's source at sidx. So a state created by
- * an inbound SYN has its opener at index 0, and one created by an outbound SYN has it at index 1.
- * And for a translated INBOUND state the stack key is built reversed - nsaddr at didx, ndaddr at
- * sidx - because it is the key the egress lookup, with its own sidx of 1, has to match. When
- * nothing is translated pf keeps one key for both sides and the question does not arise.
+ * an inbound SYN has its opener at index 0, and one created by an outbound SYN has it at index 1,
+ * and that is so in both of its keys: the second is a copy of the first with the translated end
+ * written over. One case turns it round - an inbound state af-to made (NAT64), whose stack key is
+ * of the other family and has the opener at index 1.
  *
- * So the ends are named first - opener and responder, each in its wire form and its stack form -
- * and only then compared. The vendor's block is in those terms: ipv4_orig_src and ipv4_nat_src are
- * the opener as the host sees it and as the wire sees it, orig_dest and nat_dest the same for the
- * responder, and do_snat and do_dnat say which of the two differs. An end that is not translated
- * has the same address in both forms, which is what the fast path expects there, not a zero.
+ * A state translates where it was made. On the way in the opener's frame arrives with the wire
+ * key's two ends and goes on with the stack key's: a port forward, or a one-to-one translation
+ * entered from outside. On the way out it arrives with the stack key's and leaves with the wire
+ * key's: a source translation. So the ends are named first - opener and responder, each as the
+ * opener's frame arrives with it and as it leaves - and only then compared. The vendor's block is
+ * in those terms: ipv4_orig_src and orig_dest are the two ends on arrival, ipv4_nat_src and nat_dest
+ * the two on leaving, and do_snat and do_dnat say which of the two differs. An end that is not
+ * translated has the same address in both forms, which is what the fast path expects there, not a
+ * zero.
  *
  * The frame in hand decides nothing about the block. It decides one thing: whether the microflow
  * being programmed is the connection's original direction or its reply, which is whether the
@@ -413,50 +417,62 @@ octep_pf_state_exists(const struct octep_pf_tuple *t, int dir, int *order)
  * This replaces a derivation that compared the keys index by index and read the flag off the frame.
  * That was right for the one case it was measured on - an outbound, source-translated connection
  * seen from its reply - and wrong for the same connection seen from its own direction, which it
- * called do_dnat, and for every translated inbound state, whose reversed stack key it would have
- * read as a connection rewritten at both ends.
+ * called do_dnat.
  */
 static void
 octep_pf_orient(struct octep_pf_state *out, const struct octep_pf_tuple *t)
 {
-	int ow, os, rw, rs;	/* opener and responder: index in the wire key, in the stack key */
+	const uint32_t *aa, *la;	/* the key the opener's frames arrive with, and the one they leave with */
+	const uint16_t *ap, *lp;
+	uint32_t (*aa6)[4], (*la6)[4];
+	int oa, ol, ra, rl;		/* opener and responder: index in the one, in the other */
 
 	if (out->direction == PF_IN) {
-		ow = 0;
-		os = out->keys_shared ? 0 : 1;
+		aa = out->wire_addr;
+		ap = out->wire_port;
+		aa6 = out->wire_addr6;
+		la = out->stack_addr;
+		lp = out->stack_port;
+		la6 = out->stack_addr6;
+		oa = 0;
+		ol = out->stack_af != out->af ? 1 : 0;
 	} else {
-		ow = 1;
-		os = 1;
+		aa = out->stack_addr;
+		ap = out->stack_port;
+		aa6 = out->stack_addr6;
+		la = out->wire_addr;
+		lp = out->wire_port;
+		la6 = out->wire_addr6;
+		oa = 1;
+		ol = 1;
 	}
-	rw = ow ^ 1;
-	rs = os ^ 1;
+	ra = oa ^ 1;
+	rl = ol ^ 1;
 
-	out->orig_src = out->stack_addr[os];
-	out->orig_sport = out->stack_port[os];
-	out->nat_src = out->wire_addr[ow];
-	out->nat_sport = out->wire_port[ow];
-	out->orig_dst = out->stack_addr[rs];
-	out->orig_dport = out->stack_port[rs];
-	out->nat_dst = out->wire_addr[rw];
-	out->nat_dport = out->wire_port[rw];
+	out->orig_src = aa[oa];
+	out->orig_sport = ap[oa];
+	out->nat_src = la[ol];
+	out->nat_sport = lp[ol];
+	out->orig_dst = aa[ra];
+	out->orig_dport = ap[ra];
+	out->nat_dst = la[rl];
+	out->nat_dport = lp[rl];
 
 	out->nat_snat = (out->orig_src != out->nat_src || out->orig_sport != out->nat_sport);
 	out->nat_dnat = (out->orig_dst != out->nat_dst || out->orig_dport != out->nat_dport);
 	if (out->af == AF_INET6) {
 		/* The ends in full, and a translation is any difference between the two forms. */
-		memcpy(out->orig_src6, out->stack_addr6[os], 16);
-		memcpy(out->orig_dst6, out->stack_addr6[rs], 16);
-		out->nat_snat = out->nat_snat ||
-		    memcmp(out->stack_addr6[os], out->wire_addr6[ow], 16) != 0;
-		out->nat_dnat = out->nat_dnat ||
-		    memcmp(out->stack_addr6[rs], out->wire_addr6[rw], 16) != 0;
+		memcpy(out->orig_src6, aa6[oa], 16);
+		memcpy(out->orig_dst6, aa6[ra], 16);
+		out->nat_snat = out->nat_snat || memcmp(aa6[oa], la6[ol], 16) != 0;
+		out->nat_dnat = out->nat_dnat || memcmp(aa6[ra], la6[rl], 16) != 0;
 	}
-	out->nat_valid = (out->nat_snat || out->nat_dnat);
+	out->nat_valid = (out->nat_snat || out->nat_dnat || out->stack_af != out->af);
+	out->nat_both = (out->nat_snat && out->nat_dnat);
 
 	if (out->af == AF_INET6)
-		out->original = (memcmp(t->sip6, out->stack_addr6[os], 16) == 0 &&
-		    t->sport == out->orig_sport) ||
-		    (memcmp(t->sip6, out->wire_addr6[ow], 16) == 0 && t->sport == out->nat_sport);
+		out->original = (memcmp(t->sip6, aa6[oa], 16) == 0 && t->sport == out->orig_sport) ||
+		    (memcmp(t->sip6, la6[ol], 16) == 0 && t->sport == out->nat_sport);
 	else
 		out->original = ((t->sip == out->orig_src && t->sport == out->orig_sport) ||
 		    (t->sip == out->nat_src && t->sport == out->nat_sport));
@@ -531,6 +547,7 @@ octep_pf_copy(struct octep_pf_state *out, struct pf_kstate *s)
 	bzero(out->wire_addr6, sizeof(out->wire_addr6));
 	bzero(out->stack_addr6, sizeof(out->stack_addr6));
 	out->af = (w != NULL) ? w->af : (k != NULL ? k->af : AF_INET);
+	out->stack_af = (k != NULL) ? k->af : out->af;
 	if (w != NULL) {
 		if (out->af == AF_INET6) {
 			memcpy(out->wire_addr6[0], &w->addr[0].v6, 16);
@@ -545,7 +562,7 @@ octep_pf_copy(struct octep_pf_state *out, struct pf_kstate *s)
 		out->wire_port[1] = w->port[1];
 	}
 	if (k != NULL) {
-		if (out->af == AF_INET6) {
+		if (out->stack_af == AF_INET6) {
 			memcpy(out->stack_addr6[0], &k->addr[0].v6, 16);
 			memcpy(out->stack_addr6[1], &k->addr[1].v6, 16);
 			out->stack_addr[0] = octep_fold6(out->stack_addr6[0]);
@@ -557,17 +574,21 @@ octep_pf_copy(struct octep_pf_state *out, struct pf_kstate *s)
 		out->stack_port[0] = k->port[0];
 		out->stack_port[1] = k->port[1];
 	}
-	/*
-	 * One key for both sides is how pf records an untranslated connection. Equal contents
-	 * under two pointers is treated the same way, so a key pf chose to copy rather than share
-	 * cannot be read as a reversed one. For IPv6 the full addresses are compared, not folds.
-	 */
-	out->keys_shared = (w == k ||
-	    (out->wire_addr[0] == out->stack_addr[0] && out->wire_addr[1] == out->stack_addr[1] &&
-	    out->wire_port[0] == out->stack_port[0] && out->wire_port[1] == out->stack_port[1] &&
-	    (out->af != AF_INET6 ||
-	    memcmp(out->wire_addr6, out->stack_addr6, sizeof(out->wire_addr6)) == 0)));
 	PF_STATE_UNLOCK(s);
+}
+
+/*
+ * Do two translated states of a connection say two different things of it? Then each translates one
+ * of its ends, and neither names it as the frames of both its directions arrive.
+ */
+static int
+octep_pf_nat_differs(const struct octep_pf_state *a, const struct octep_pf_state *b)
+{
+
+	return (a->orig_src != b->orig_src || a->orig_sport != b->orig_sport ||
+	    a->orig_dst != b->orig_dst || a->orig_dport != b->orig_dport ||
+	    a->nat_src != b->nat_src || a->nat_sport != b->nat_sport ||
+	    a->nat_dst != b->nat_dst || a->nat_dport != b->nat_dport);
 }
 
 /*
@@ -690,6 +711,43 @@ octep_pf_state_read(const struct octep_pf_tuple *t, struct octep_pf_state *out)
 	out->rt[1] = rt[1];
 	out->rt_keep = rt_keep;
 	return (1);
+}
+
+/*
+ * Add to what octep_pf_state_read found what the tuple of the connection's other direction finds:
+ * the tags of its states, the gateways their rules name, and whether one of them translates the
+ * connection's other end (nat_both).
+ *
+ * A translated connection's two states share only the pair of its two machines' own addresses, and
+ * only one direction's frames arrive with it: the opener's for a source translation, the replies for
+ * a port forward. A frame of the other direction finds the translated state and not the one on the
+ * other side of it, whose rule has a tag and a gateway of its own - and of a connection translated at
+ * both ends, by a state each, a frame of either direction finds one.
+ */
+void
+octep_pf_state_more(const struct octep_pf_tuple *t, struct octep_pf_state *st)
+{
+	struct octep_pf_state one;
+	struct pf_state_key_cmp key;
+	struct pf_kstate *s;
+	const u_int dirs[2] = { PF_IN, PF_OUT };
+	int d, order;
+
+	for (d = 0; d < 2; d++) {
+		for (order = 0; order < octep_pf_combs(t); order++) {
+			octep_pf_key(&key, t, order);
+			s = octep_pf_get(&key, dirs[d], NULL);
+			if (s == NULL)
+				continue;
+			octep_pf_copy(&one, s);
+			octep_pf_orient(&one, t);
+			if (one.tag != 0 && one.tag != st->tags[0] && one.tag != st->tags[1])
+				st->tags[st->tags[0] == 0 ? 0 : 1] = one.tag;
+			octep_pf_rt_merge(st->rt, &st->rt_keep, &one);
+			if (one.nat_valid && octep_pf_nat_differs(st, &one))
+				st->nat_both = 1;
+		}
+	}
 }
 
 /*

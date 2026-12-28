@@ -145,6 +145,39 @@ own once it has given up. `07-npuep-gate` does so only with the driver's datapat
 (`dev.npuep.0.giu`): without it there are no ports for the gate, and the boot is not held past the
 ninety seconds for it, which it still waits as before.
 
+## When the word asks for copies
+
+Bit 4 of the word, `FP_PKT_DUMP`, has the fast path send the host a copy of every frame it forwards, for a
+packet capture ([measured](../measurements/mirror-2026-10-25.md)). It is there because the owner has set
+**Copies for packet capture**, or because the driver puts it there itself while a capture runs on a front
+port (`dp.capture_auto`).
+
+On the OCTEON TX no such word is written while a connection is in hardware whose frames the fast path may
+have to cut into fragments. When it is to copy one of those, its program ends with a memory error, and no
+front port passes a frame until the coprocessor has restarted
+([1493](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1493)). So the driver, with `dp.copies_gate` at
+1 as it is by default:
+
+- gives those connections back to the host first, waits 10 ms for the frames that were under way, and only
+  then sends the word (`dp.copies_given`);
+- makes none in hardware from the moment the copies are asked for until a word without them has been accepted
+  (`dp.copies_kept`, and `dp.copies_shut` while it is so);
+- looks again before a port or a VLAN gets another MTU meanwhile, since that decides which may be cut: one
+  that arrives by a larger MTU than it leaves by, and any through an IPsec tunnel;
+- counts a connection that a block list or a fingerprint has cut on the coprocessor (`dp.flow_verdict`) like
+  any other, because a tunnel's goes on forwarding there whatever its verdict says. It comes back as well,
+  and pf drops its packets;
+- does not send the word at all where such a connection could not be taken out, or may be on its way in still,
+  because the coprocessor does not answer. `rpc.post` ends with error 16, EBUSY, `dp.copies_held` counts it,
+  and `offload.sh` says that the copies wait and that nothing was changed. For a capture the driver asks again
+  a few seconds later.
+
+`tools/test-copies-gate.py` runs these functions against a model of the coprocessor, with captures, MTUs,
+connections and a coprocessor that stops answering in 1,500 different orders. `npuep` has no such gate: for a
+capture it asks for no copies by itself, and 200 datagrams that had to be cut came through an XGS 136 whole
+while one ran. With **Copies for packet capture** on, which has that coprocessor copy frames too, it was not
+tried.
+
 ## Two defects found while doing this
 
 **`rm -f /tmp/opnsense_menu_cache.xml`** has been in `install.sh` since the status page was added

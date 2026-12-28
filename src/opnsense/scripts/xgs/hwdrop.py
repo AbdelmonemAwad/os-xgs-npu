@@ -20,6 +20,10 @@ ways, and the driver keeps the connection there while its sender goes on sending
 before the setting was turned on, and a tunnel's, is made to forward without asking: DROP changes
 nothing for it, and the pf kill cuts it as before.
 
+A connection pf translates has other ends as its opener's frames arrive than as its replies do - a
+port forward's inside machine is in the replies alone, a source translation's inside machine in the
+opener's - and it is named by either.
+
     import hwdrop
     hwdrop.drop_addresses(contains)  connections with either end in contains (an `in` test)
     hwdrop.drop_ends(groups)         connections both of whose ends, (address, port), are in one of
@@ -211,6 +215,12 @@ def address(text):
         return None
 
 
+def named(f, contains):
+    """Whether contains holds an address of this connection, as either of its directions arrives."""
+    return any(a is not None and a in contains
+               for a in (address(f.get(end, '')) for end in ('src', 'dst', 'rsrc', 'rdst')))
+
+
 def drop(match, path=CONFIG):
     match = once(match)
     if not enabled(path):
@@ -233,8 +243,7 @@ def drop(match, path=CONFIG):
 
 
 def drop_addresses(contains, path=CONFIG):
-    return drop(lambda f: any(a is not None and a in contains
-                              for a in (address(f.get('src', '')), address(f.get('dst', '')))), path)
+    return drop(lambda f: named(f, contains), path)
 
 
 def release(match):
@@ -266,8 +275,7 @@ def release(match):
 
 
 def release_addresses(contains):
-    return release(lambda f: any(a is not None and a in contains
-                                 for a in (address(f.get('src', '')), address(f.get('dst', '')))))
+    return release(lambda f: named(f, contains))
 
 
 def drop_ends(groups, path=CONFIG):
@@ -281,7 +289,10 @@ def drop_ends(groups, path=CONFIG):
     norm = [(g[0].lower(), g[1]) if isinstance(g, tuple) else ('', g) for g in groups]
 
     def both(f):
-        a, b = (address(f.get('src', '')), f.get('sport')), (address(f.get('dst', '')), f.get('dport'))
+        # the ends as the opener's frames arrive with them, and as the replies do
+        pairs = [((address(f.get(s, '')), f.get(sp)), (address(f.get(d, '')), f.get(dp)))
+                 for s, sp, d, dp in (('src', 'sport', 'dst', 'dport'), ('rsrc', 'rsport', 'rdst', 'rdport'))]
         proto = (f.get('protocol') or '').lower()
-        return any(a in ends and b in ends and (not want or not proto or proto == want) for want, ends in norm)
+        return any(a in ends and b in ends and (not want or not proto or proto == want)
+                   for want, ends in norm for a, b in pairs)
     return drop(both, path)

@@ -442,6 +442,21 @@ octep_rpc_hi_drain(struct octep_softc *sc)
 }
 
 /*
+ * Whether the far side has taken everything posted on the high ring, once it has had the time a write
+ * on the low ring gives it. That write goes on afterwards whatever came of the wait; this is for a
+ * caller whose take-outs have to find there what was made just before. Under sc->mtx.
+ */
+int
+octep_rpc_hi_taken(struct octep_softc *sc)
+{
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	if (sc->rpc_hi_posted != sc->rpc_hi_done)
+		octep_rpc_hi_drain(sc);
+	return (sc->rpc_hi_done >= sc->rpc_hi_posted);
+}
+
+/*
  * Whether the far side has finished with both command rings, before their buffers go back (#962):
  * done at least posted on the low ring, whose answer it writes over the head of rpc_cmd, and on the
  * high ring, whose slots it reads. A command that timed out is still on its ring (octep_rpc_post)
@@ -496,13 +511,15 @@ octep_rpc_post(struct octep_softc *sc)
 	bus_size_t desc;
 	uint64_t posted, done;
 	uint32_t idx, fw_owner;
-	uint16_t rc, plen;
+	uint16_t rc, plen, *lif_mtu, lif_was;
 	uint32_t us, step;
 	sbintime_t deadline;
 	int i, wire;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 	fw_owner = 0;
+	lif_mtu = NULL;
+	lif_was = 0;
 
 	/* nothing asked of a coprocessor that has left the bus (#768): see gone in octep.h */
 	if (sc->gone)
@@ -575,6 +592,24 @@ octep_rpc_post(struct octep_softc *sc)
 		sc->rpc_last_cmd = sc->rpc_cmd_num;
 		sc->rpc_last_error = EOPNOTSUPP;
 		return (EOPNOTSUPP);
+	}
+	/*
+	 * With FP_PKT_DUMP set, a datagram the fast path has to cut into fragments ends its program with
+	 * a memory error, as it sets out to copy each of them (#1493, measured 2026-12-27). So a word that
+	 * has it - the one the switch below makes - goes only once no connection is in hardware whose
+	 * frames may have to be cut. octep_dp_copies_clear sees to that before the word is asked for, by
+	 * rpc.post and by the driver itself, and this is the last look: EBUSY, nothing sent, and the
+	 * buffer left alone, which a command that was not answered may still be read from. A word without
+	 * OFFLOAD has nothing forwarded in hardware, and always goes.
+	 */
+	if (sc->rpc_cmd_num == OCTEP_RPC_CMD_FW_CFG_PARAMS_SET && sc->rpc_probe_wire <= 0 &&
+	    sc->dp_copies_gate != 0 && sc->rpc_copies_clear == 0 &&
+	    (((sc->rpc_internal != 0 ? sc->rpc_fw_cfg_held : sc->rpc_fw_cfg) | sc->rpc_fw_cfg_auto) &
+	    OCTEP_FW_CFG_COPIES) == OCTEP_FW_CFG_COPIES) {
+		sc->dp_copies_held++;
+		sc->rpc_last_cmd = sc->rpc_cmd_num;
+		sc->rpc_last_error = EBUSY;
+		return (EBUSY);
 	}
 
 	buf = (uint8_t *)sc->rpc_cmd.vaddr;
@@ -924,6 +959,9 @@ octep_rpc_post(struct octep_softc *sc)
 		p[15] = (uint8_t)(sc->rpc_lif_df & 1);
 		le16enc(p + 16, (uint16_t)sc->rpc_lif_mask);
 		reqlen = 18;
+		/* a port's own: what the far side takes of its MTU is kept (rpc_lif_mtu_held) */
+		if ((sc->rpc_lif_mask & OCTEP_LIF_M_MTU) != 0 && (sc->rpc_lif_vlan & 0xfff) == 0)
+			lif_mtu = &sc->rpc_lif_mtu_held[sc->rpc_lif_iface & (OCTEP_LIF_IFACES - 1)];
 		break;
 
 	case OCTEP_RPC_CMD_SA_ADD: {
@@ -1121,6 +1159,18 @@ posted_payload:
 	idx = (uint32_t)(posted & (sc->rpc_desc_count - 1));
 	desc = sc->rpc_desc_off + idx * OCTEP_RPC_BAR_DESC_SIZE;
 
+	/*
+	 * What the far side holds of these two is not known from here until it answers, and not at all
+	 * if it does not: the command stays in its ring, and may be carried out later.
+	 */
+	if (sc->rpc_cmd_num == OCTEP_RPC_CMD_FW_CFG_PARAMS_SET && sc->rpc_probe_wire <= 0 &&
+	    ((fw_owner | sc->rpc_fw_cfg_auto) & OCTEP_FW_CFG_FP_PKT_DUMP) != 0)
+		sc->rpc_copies_off = 0;
+	if (lif_mtu != NULL) {
+		lif_was = *lif_mtu;
+		*lif_mtu = 0;
+	}
+
 	/* struct rpc_cmd_bar_desc */
 	octep_rpc_wr8(sc, desc + 0, (uint64_t)sc->rpc_cmd.paddr);
 	octep_rpc_wr(sc, desc + 8,
@@ -1191,7 +1241,11 @@ posted_payload:
 			    sc->rpc_probe_wire <= 0) {
 				sc->rpc_fw_cfg_held = fw_owner;
 				sc->rpc_fw_cfg_auto_held = sc->rpc_fw_cfg_auto;
+				sc->rpc_copies_off = ((fw_owner | sc->rpc_fw_cfg_auto) &
+				    OCTEP_FW_CFG_FP_PKT_DUMP) == 0;
 			}
+			if (lif_mtu != NULL)
+				*lif_mtu = rc == 0 ? (uint16_t)sc->rpc_lif_mtu : lif_was;
 			return (0);
 		}
 		step = (us < 2000) ? 20 : 1000;
@@ -1239,13 +1293,27 @@ static int
 octep_sysctl_rpc_post(SYSCTL_HANDLER_ARGS)
 {
 	struct octep_softc *sc = arg1;
-	int error, val = 0;
+	int copies, error, val = 0;
 
 	error = sysctl_handle_int(oidp, &val, 0, req);
 	if (error != 0 || req->newptr == NULL)
 		return (error);
 	mtx_lock(&sc->mtx);
+	/*
+	 * The owner's word about to go with the copies in it, theirs or the driver's own: the
+	 * connections whose frames the fast path may have to cut go back to the host first, and until
+	 * the word has gone none is made (dp_copies_post). octep_rpc_post sends it only if they all did.
+	 */
+	copies = sc->rpc_cmd_num == OCTEP_RPC_CMD_FW_CFG_PARAMS_SET && sc->rpc_allow_write != 0 &&
+	    sc->dp_copies_gate != 0 &&
+	    ((sc->rpc_fw_cfg | sc->rpc_fw_cfg_auto) & OCTEP_FW_CFG_COPIES) == OCTEP_FW_CFG_COPIES;
+	if (copies) {
+		sc->dp_copies_post++;
+		(void)octep_dp_copies_clear(sc, 1);
+	}
 	error = octep_rpc_post(sc);
+	if (copies)
+		sc->dp_copies_post--;
 	/*
 	 * The SA_ADD handler waits for the fast path's RCU grace period and answers -EAGAIN when
 	 * it is not over yet - an index still being quiesced after a delete. It is the only SA
@@ -3116,7 +3184,8 @@ octep_rpc_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "times the high-priority ring had no free descriptor and a write took the low ring");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hi_drains",
 	    CTLFLAG_RD, &sc->rpc_hi_drains, 0,
-	    "times a write on the low ring waited for the high ring to empty first");
+	    "times a write on the low ring, or the look dp.copies_gate has taken through the table, "
+	    "waited for the high ring to empty first");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hi_posted",
 	    CTLFLAG_RD, &sc->rpc_hi_posted, 0, "the high ring's posted counter, as this host keeps it");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hi_done",
@@ -3380,7 +3449,9 @@ octep_rpc_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "to be clear after a coprocessor start - every wire frame is forced to the host - and "
 	    "what the other bits hold at that point has not been read. This is the owner's word: the "
 	    "driver's own FP_PKT_DUMP while a packet capture runs (dp.capture_auto) is ORed into every "
-	    "post of it and never written here");
+	    "post of it and never written here. A post with FP_PKT_DUMP and OFFLOAD first takes the "
+	    "connections whose frames the fast path may have to cut out of hardware, and is refused "
+	    "with EBUSY, nothing sent, while one cannot be (dp.copies_gate)");
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "fw_rev",
 	    CTLFLAG_RW, &sc->rpc_fw_rev, 0,
 	    "the firewall revision the flow and connection entries are checked against. Setting it "

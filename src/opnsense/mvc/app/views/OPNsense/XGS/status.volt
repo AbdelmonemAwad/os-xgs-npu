@@ -408,6 +408,7 @@
             netmap: "{{ lang._('On a port in netmap mode: the Intrusion Detection in IPS mode, or Zenarmor') }}",
             netmap_cut: "{{ lang._('Inspected, on a port in netmap mode: the Intrusion Detection in IPS mode, or Zenarmor') }}",
             ipv6: "{{ lang._('IPv6 that pf translates') }}",
+            nat_both: "{{ lang._('Source and destination both translated by pf, as with NAT reflection') }}",
             ppp: "{{ lang._('Out of a PPP link, such as PPPoE') }}",
             ipsec: "{{ lang._('Covered by an IPsec policy') }}",
             bridged: "{{ lang._('Bridged, and not a pair the coprocessor can bridge') }}",
