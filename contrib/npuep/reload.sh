@@ -134,8 +134,21 @@ if kldstat -q -m pci/npuep && interposed; then
     exit 1
 fi
 
+# THE INTRUSION DETECTION OFF THE PORTS THAT GO (#1512), where it reads them alone: it polls the rings of
+# ports that are gone without a pause, a line in its log for each try. Started again below, on the new ones -
+# or as this leaves, when it ends before that.
+IDS=/usr/local/opnsense/scripts/xgs/ids-ports.sh
+ids_again() {
+    [ -f "${IDS}" ] || return 0
+    said=$(/bin/sh "${IDS}" "$@" 2>/dev/null || true)
+    [ -n "${said}" ] || return 0
+    echo "   ${said}"
+    logger -t npuep -p daemon.notice "reload.sh: ${said}" 2>/dev/null || true
+}
 if kldstat -q -m pci/npuep; then
     echo "== unloading =="
+    ids_again stop
+    trap ids_again EXIT
     # by the file it came from: 07-npuep loads npuep.ko.prev when npuep.ko is for another kernel
     if kldstat -q -n npuep.ko.prev; then kldunload npuep.ko.prev || true; else kldunload npuep || true; fi
     # A driver that is still loaded - from a file of another name, or under a securelevel that keeps
@@ -259,14 +272,8 @@ echo "   bridges: $(ifconfig -g bridge 2>/dev/null | tr '\n' ' ')"
 # 98 % CPU and the traffic crossed uninspected until it was restarted by hand. ids-ports.sh restarts it
 # once the interfaces are configured again - before the management link, which can take minutes - and
 # does nothing when it is off or not on these ports. Its line goes to the system log as well.
-IDS=/usr/local/opnsense/scripts/xgs/ids-ports.sh
-if [ -f "${IDS}" ]; then
-    said=$(/bin/sh "${IDS}" 2>/dev/null || true)
-    if [ -n "${said}" ]; then
-        echo "   ${said}"
-        logger -t npuep -p daemon.notice "reload.sh: ${said}" 2>/dev/null || true
-    fi
-fi
+trap - EXIT
+ids_again
 if [ -x /usr/local/opnsense/scripts/npuctl/mgmt-link.sh ]; then
     # It tells the coprocessor its address again while the link does not answer: up to about five
     # minutes (#1010).

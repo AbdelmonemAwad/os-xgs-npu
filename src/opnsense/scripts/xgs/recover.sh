@@ -37,8 +37,9 @@
 # Then the driver unloaded - or, while IPsec associations point into it, its device detached and
 # attached again with the module loaded - and brought up as the boot hook does (bringup.sh).
 #
-# Both: OPNsense's interfaces reloaded (rc.reload_all), to its end or for at most 300 s (#984), and
-# the heartbeat waited for.
+# Both: the Intrusion Detection ended before the driver goes, where it reads the front ports alone, and
+# started again at the end (ids-ports.sh); OPNsense's interfaces reloaded (rc.reload_all), to its end or
+# for at most 300 s (#984); and the heartbeat waited for, where the driver asks one.
 
 PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
 LIB=/usr/local/opnsense/scripts
@@ -117,16 +118,43 @@ still_stopped() {
 	REVIVAL_SAID=1
 	say "the fast path answers again, but the driver had already taken the coprocessor as gone and sends it nothing until it is brought up again (heartbeat.gone_ms); going on"
 }
-# The heartbeat, alive within limit seconds: 0, or 1.
+# The heartbeat, alive within limit seconds: 0, or 1. And 2 where none is asked: vendor version 21's fast
+# path on the OCTEON TX family has no answer to one, so the driver asks none there (#819), and
+# heartbeat.on can be 0. The driver's bring-up, which ends only once the coprocessor takes commands and its
+# network agent has answered, is what there is to go by then. Until 2026-12-28 every recovery with that
+# version ended as failed, whatever it had done, and what comes behind this wait was left out (#1502).
+# Its state is "off" before the first beat too, so "off" alone says nothing: it is waited out.
+hb_asked() {
+	[ "$(sysctl -n dev.${DRV}.0.heartbeat.on 2>/dev/null)" != 0 ] || return 1
+	[ "${DRV}" = octep ] && [ "$(sysctl -n dev.octep.0.rpc.sfos 2>/dev/null)" = 21 ] && return 1
+	return 0
+}
 hb_alive() {
 	i=0
 	while [ "${i}" -lt "$1" ]; do
-		[ "$(sysctl -n dev.${DRV}.0.heartbeat.state 2>/dev/null)" = alive ] && return 0
+		case "$(sysctl -n dev.${DRV}.0.heartbeat.state 2>/dev/null)" in
+		alive)	return 0 ;;
+		off)	hb_asked || return 2 ;;
+		esac
 		i=$((i + 5))
 		sleep 5
 	done
 	return 1
 }
+
+# THE INTRUSION DETECTION OUT OF THE WAY (#1512). In Netmap mode on the front ports it goes on polling the
+# rings of ports that are gone, a line in its log for each try, until its restart at the end. It is ended as
+# late as can be, right before the driver goes, so that every refusal above that leaves it as it was found.
+# And a recovery that ends without having restarted it starts it again as it leaves, in the background: what
+# comes then is a restart of the appliance, or somebody who looks at it.
+IDS_AWAY=
+ids_away() {
+	ids=$(/bin/sh ${LIB}/xgs/ids-ports.sh stop 2>/dev/null)
+	IDS_AWAY=1
+	[ -n "${ids}" ] && say "${ids}"
+	return 0
+}
+trap '[ -z "${IDS_AWAY}" ] || daemon -f /bin/sh ${LIB}/xgs/ids-ports.sh' EXIT
 
 # The coprocessor's console has printed, since this recovery began, a boot of its waiting for the
 # host: 0, or 1. Only what was written to its log after START counts. Until 2026-10-31 it was the
@@ -323,6 +351,7 @@ armada_up() {
 	# unloaded by the file it came from, loaded from the one chosen above for this kernel
 	still_stopped
 	if kldstat -q -m pci/npuep; then
+		ids_away
 		kldunload "${loaded}" || { say "the driver did not unload (the kernel's log says why); not taken up in place"; exit 1; }
 	fi
 	kldload "${ko}" || { say "the driver did not load"; exit 1; }
@@ -394,6 +423,7 @@ else
 	ko=octep.ko
 	kldstat -q -n octep.ko.prev && ko=octep.ko.prev
 	still_stopped
+	ids_away
 	if kldstat -q -m pci/octep && ! kldunload "${ko}" 2>/dev/null; then
 		# IPsec associations point into the module, which stays loaded: its device is detached and
 		# attached again instead (since 2026-10-26; until then this restarted the appliance). The
@@ -524,18 +554,24 @@ elif [ "${rc}" -ne 0 ]; then
 fi
 [ "${reloadlog}" = /dev/null ] || rm -f "${reloadlog}"
 [ "${rc}" -eq 0 ] || exit 1
-if hb_alive 120; then
+hb_alive 120
+hb=$?
+if [ "${hb}" -ne 1 ]; then
+	answers="the fast path answers again"
+	[ "${hb}" -eq 2 ] && answers="this fast path is asked no heartbeat, and the driver's bring-up finished"
 	# a network agent that was not there above, before the fast path answered, is asked for again
 	if [ "${FAMILY}" = armada ] && ! agent_there; then
-		say "the fast path answers again, but the network agent has not come; no front port works"
+		say "${answers}, but the network agent has not come; no front port works"
 		exit 1
 	fi
-	say "the fast path answers again: taken up in place in $(since) s${reload_warning}"
+	say "${answers}: taken up in place in $(since) s${reload_warning}"
 	# The Intrusion Detection first, once the interfaces are reloaded and the fast path answers: in
 	# Netmap mode on a front port it stays on the rings of the ports this recovery destroyed - 30,000
 	# errors a second at 98 % CPU and the traffic uninspected until restarted by hand (#1153, item M1,
-	# 2026-11-11). ids-ports.sh restarts it then, and only then; its line, if it has one, is said here.
+	# 2026-11-11). ids-ports.sh restarts it then, or starts the one ended above again (#1512), and only then;
+	# its line, if it has one, is said here.
 	ids=$(/bin/sh ${LIB}/xgs/ids-ports.sh 2>/dev/null)
+	IDS_AWAY=
 	[ -n "${ids}" ] && say "${ids}"
 	# The management link last, in the background as at boot: the coprocessor's end lost its address
 	# with its reset, and what gives it one (mgmt-link.sh coprocessor, xgs.inc) runs at boot only -

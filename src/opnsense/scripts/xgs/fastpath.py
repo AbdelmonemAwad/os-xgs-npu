@@ -32,7 +32,9 @@ WHAT IS DONE is xgs.general.fastpath_restart.
      fails, the appliance restarted. Until then the OCTEON TX host froze as its coprocessor reset
      and its hardware watchdog restarted it four minutes later; the ARMADA one stayed up with no
      port working. The stop's report is found before the recovery and sent behind it. A recovery
-     that brought the fast path back and no front port with it has failed too (NO_PORTS, #1297).
+     that brought the fast path back and no front port with it has failed too (NO_PORTS, #1297). One
+     that did not finish though the fast path answers restarts nothing: it is said, in the system log
+     and in a problem report (unfinished, #1502).
   0: it is said and nothing more - the driver's lines in the system log, and a problem report
      (reporter.py, kind fast-path-stopped).
   2, 5 or 10: once the fast path has been taken as stopped and gone that many minutes without an
@@ -54,6 +56,7 @@ except ImportError:		# not on the appliance: tools/test-fastpath.py runs anywher
     fcntl = None
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -89,6 +92,7 @@ RECOVER_LOCK = '/var/run/xgs-recover.lock'	# recover.sh's own, held while it run
 # heartbeat, all that decide() has, says then that nothing is wrong, and until 2026-12-27 such an
 # appliance was neither restarted nor said to have been left without its ports.
 NO_PORTS = 'no front port works'
+STAMPED = re.compile(r'\d\d:\d\d:\d\d ')		# how recover.sh's say begins a line; run_recover's own have no time
 # This script's own, held for a whole check: the recovery and the restart that may follow it are
 # one decision. Until it was (2026-10-26, the first trial on the XGS 136), a check that found the
 # recovery over - failed, its lock let go - started a second one while the first was restarting.
@@ -409,6 +413,22 @@ def run_recover(seconds=None):
     return said.splitlines(), child.returncode == 0
 
 
+def unfinished(lines, hb):
+    """What is said of a recovery that failed while the fast path answers, or None where it does not: the
+    heartbeat, all that decide() has, says then that nothing is wrong, and until 2026-12-28 such a recovery
+    stood in its own lines alone (#1502). An error line, where the others here are warnings: it is what
+    makes the problem report. Why, by recover.sh's last line of its own - its lines of what another program
+    said begin with two spaces."""
+    if hb is None or hb.get('gone') or hb.get('state') not in ('alive', 'off'):
+        return None
+    said = [line.partition(' ')[2] if STAMPED.match(line) else line for line in lines]
+    why = [text for text in said if text and not text.startswith(' ')]
+    return ('taking the coprocessor up again in place did not finish, though %s%s. The front ports may be '
+            'without a part of their addresses, bridges or rules until the appliance is restarted'
+            % ('the fast path answers' if hb['state'] == 'alive' else 'nothing says that it has stopped',
+               ': ' + why[-1].replace('; not taken up in place', '') if why else ''))
+
+
 def failed_now(kept, hb, boot):
     """Whether the last recovery failed for the stop going on now: the same boot, and no answer
     from the fast path since (its deaths counter as it was then)."""
@@ -492,6 +512,11 @@ def check():
         state = 'taking the coprocessor up again in place left no front port working' + (': ' + why if why else '')
         action, reason = restart_or_refuse(0, kept.get('restarts', []), int(time.time()),
                                            state + ' - restarting the appliance', state)
+    elif action == 'none':
+        left = unfinished(lines, hb)
+        if left:
+            log('err', left)
+            send_reports()
     if action == 'restart':
         restart(kept, int(time.time()), reason, boot)
     elif action == 'refuse' and kept.get('refused_boot') != boot:

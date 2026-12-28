@@ -22,10 +22,10 @@ and gives the project stays its taker's: it carries the taker's own notice, unde
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 972 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 973 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1168 images in all.
+1169 images in all.
 
 ## The web interface
 
@@ -1351,6 +1351,14 @@ The page: [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-relo
 |---|---|---|
 | [01-the-reload-ended-at-300-s-its-step-its-waiter-and-the-lock-holder-named.png](measurements/recover-reload-limit-3300-2026-11-30/01-the-reload-ended-at-300-s-its-step-its-waiter-and-the-lock-holder-named.png) | The reload held in Unbound's stop, ended at 300 s: recover.sh names the step it began (unbound_configure_do), the flock waiting in lockf, the process holding Unbound's start lock, the reload's last lines and what it left undone, then taken up in place in 573 s - and fstat of the lock with the waiter's kernel stack | [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-reload-limit-3300-2026-11-30.md) |
 | [02-a-reload-in-time-says-none-of-it.png](measurements/recover-reload-limit-3300-2026-11-30/02-a-reload-in-time-says-none-of-it.png) | A recovery with no lock held: the reload ends in time and recover.sh says none of the new lines - taken up in place in 313 s | [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-reload-limit-3300-2026-11-30.md) |
+
+### measurements/recovery-3300-2026-12-28/ (1)
+
+The page: [recovery-3300-2026-12-28.md](../measurements/recovery-3300-2026-12-28.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-recoveries.png](measurements/recovery-3300-2026-12-28/01-recoveries.png) | The XGS 3300's own logs: the five recoveries with what the Intrusion Detection wrote meanwhile, 2,226,799 lines and 422,035,167 bytes before the change and 4 to 6 lines after it; and the second of them, where the driver saw no acknowledgement in 3,000 ms at 06:49:35 and the bring-up went on at 06:49:36 as if it had, until the channel was asked for once more by hand and acknowledged after 8 ms | [recovery-3300-2026-12-28.md](../measurements/recovery-3300-2026-12-28.md) |
 
 ### measurements/relay-3300-2026-11-11/ (3)
 

@@ -18,7 +18,8 @@
 # line the way it logs its own. Exit 0, or lockf's 75 while another run of this has its lock: a
 # caller's own result never depends on this.
 #
-#   ids-ports.sh
+#   ids-ports.sh		restart it, its ports made again
+#   ids-ports.sh stop		end it, its ports about to go
 #
 # WHY. A driver reload destroys every front port's ifnet and makes new ones under the same names.
 # Suricata in Netmap mode keeps the rings it opened on the old ones and never opens them again: on the
@@ -26,6 +27,14 @@
 # writing 30,000 errors a second at 98 % CPU, and the traffic crossed uninspected, until the Intrusion
 # Detection was restarted by hand. Suricata in PCAP mode reopens a capture that failed by itself, and
 # in Divert mode is not on an interface, so those are left alone.
+#
+# WHY IT IS ENDED BEFORE (stop, #1512). From the moment the ports go until its restart Suricata polls the
+# rings that are gone without a pause and writes a line for every failed read: 2,226,795 lines in the 108
+# seconds of a recovery on an XGS 3300 on 2026-12-28, 422 MB in the day's log file, and a processor kept
+# busy beside the recovery. So whoever takes the ports away asks for "stop" first, and the restart
+# afterwards starts it again: STOPPED says that it was this script that ended it, for as long as no restart
+# has gone well. It is ended only when nothing else is inspected - each device it is given is one of ours,
+# or a bridge over ours alone. With another among them, such as MGMT, it goes on, and inspects that one.
 #
 # WHAT IS READ. The Intrusion Detection's own model (OPNsense\IDS\IDS: general.enabled, general.mode,
 # general.interfaces), each interface it names resolved to its device in the configuration as
@@ -38,27 +47,35 @@
 # ONCE PER RELOAD. Nothing is done while a recovery in place runs, unless it is the recovery asking:
 # it restarts the Intrusion Detection itself at its end, once the interfaces have been reloaded, and a
 # restart in its middle would meet ports not configured yet. Two callers at once give one restart
-# (a lock of this script's own, not waited for). Nothing is done either while Suricata is not running:
-# at boot it starts after the ports are made, and an Intrusion Detection stopped by hand stays stopped.
+# (a lock of this script's own, not waited for). Nothing is done either while Suricata is not running,
+# unless it was ended here: at boot it starts after the ports are made, and an Intrusion Detection stopped
+# by hand stays stopped, as does one switched off meanwhile.
 
 PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
 LOCK=/var/run/xgs-ids-ports.lock
 RECOVER_LOCK=/var/run/xgs-recover.lock
 OVERLAY=/usr/local/etc/suricata/conf.d/xgs-inspector.yaml
 OURS='^(npup|oxp|oxips|mvmgmt|oxmgmt)[0-9]+$'
+STOPPED=/var/run/xgs-ids-stopped	# ended here, to be started again; /var/run is emptied at boot
+STOP_SECONDS=60
 
 if [ -z "${XGS_IDS_LOCKED:-}" ]; then
 	XGS_IDS_LOCKED=1 exec lockf -s -k -t 0 "${LOCK}" /bin/sh "$0" "$@"
 fi
 
+what=${1:-restart}
 # No Suricata running: nothing on the old rings, nothing to do - and nothing asked of configd, which
-# the early boot hooks run before.
-pgrep -x suricata > /dev/null 2>&1 || exit 0
+# the early boot hooks run before. One ended here before the ports went is started again.
+running=1
+if ! pgrep -x suricata > /dev/null 2>&1; then
+	[ "${what}" = restart ] && [ -f "${STOPPED}" ] || exit 0
+	running=
+fi
 
 # A recovery in place holds its lock for minutes; fastpath.py and feeder.py take it for a moment to
 # see whether one runs, which two seconds outwait. Not looked at when the recovery is the caller.
 if [ -z "${XGS_RECOVER_LOCKED:-}" ] && ! lockf -s -k -t 2 "${RECOVER_LOCK}" /usr/bin/true; then
-	echo "the Intrusion Detection not restarted here: a recovery in place runs, and restarts it at its end"
+	[ "${what}" = restart ] && echo "the Intrusion Detection not restarted here: a recovery in place runs, and restarts it at its end"
 	exit 0
 fi
 
@@ -74,25 +91,57 @@ settings=$(/usr/local/bin/php -r '
 		}
 	}' 2>/dev/null)
 set -- $(echo "${settings}" | head -n 1)
-[ "${1:-0}" = 1 ] && [ "${2:-}" = netmap ] || exit 0
+mode=${2:-}
+if [ -z "${running}" ] && [ "${1:-0}" != 1 ]; then
+	rm -f "${STOPPED}"
+	exit 0
+fi
+[ -z "${running}" ] || { [ "${1:-0}" = 1 ] && [ "${mode}" = netmap ]; } || exit 0
 devs=$(echo "${settings}" | sed 1d)
 grep -q 'interface: oxips0' "${OVERLAY}" 2>/dev/null && devs="${devs} oxips0"
 
-# Each device that is one of ours, or a VLAN or LAGG over one; the first found names the line.
-on=
-for dev in ${devs}; do
-	if echo "${dev}" | grep -Eq "${OURS}"; then
-		on="${on} ${dev}"
-		continue
-	fi
-	for parent in $(ifconfig "${dev}" 2>/dev/null | awk '/parent interface:/ {print $NF} /laggport:/ {print $2}'); do
-		if echo "${parent}" | grep -Eq "${OURS}"; then
-			on="${on} ${dev}"
-			break
-		fi
+# Each device that is one of ours, or a VLAN or LAGG over one, in on; and in other each that is neither,
+# but for a bridge over ours alone, which stays there and carries nothing while they are away.
+ours() {
+	echo "$1" | grep -Eq "${OURS}" && return 0
+	for parent in $(ifconfig "$1" 2>/dev/null | awk '/parent interface:/ {print $NF} /laggport:/ {print $2}'); do
+		echo "${parent}" | grep -Eq "${OURS}" && return 0
 	done
+	return 1
+}
+over_ours() {
+	members=$(ifconfig "$1" 2>/dev/null | awk '/member:/ {print $2}')
+	[ -n "${members}" ] || return 1
+	for member in ${members}; do
+		ours "${member}" || return 1
+	done
+}
+on=
+other=
+for dev in ${devs}; do
+	if ours "${dev}"; then
+		on="${on} ${dev}"
+	elif ! over_ours "${dev}"; then
+		other="${other} ${dev}"
+	fi
 done
-[ -n "${on}" ] || exit 0
+[ -n "${on}" ] || [ -z "${running}" ] || exit 0
+
+if [ "${what}" = stop ]; then
+	if [ -n "${other}" ]; then
+		echo "the Intrusion Detection goes on while the front ports are away: it inspects${other} as well"
+		exit 0
+	fi
+	: > "${STOPPED}"
+	timeout "${STOP_SECONDS}" configctl ids stop > /dev/null 2>&1
+	if pgrep -x suricata > /dev/null 2>&1; then
+		rm -f "${STOPPED}"
+		echo "the Intrusion Detection was asked to stop while the front ports are away, and still runs"
+	else
+		echo "the Intrusion Detection stopped while the front ports are away: in Netmap mode on${on}"
+	fi
+	exit 0
+fi
 
 # Its devices back first, for up to 60 s: Suricata does not start when an interface it is given is
 # missing. A device still missing then is said, and the restart made all the same - the old Suricata
@@ -111,10 +160,13 @@ done
 
 if configctl ids restart > /dev/null 2>&1; then
 	result="restarted"
+	[ -n "${running}" ] || result="started again"
+	rm -f "${STOPPED}"
 else
 	result="asked to restart, and configd said it failed"
 fi
-line="the Intrusion Detection ${result}: in Netmap mode on${on}, whose interfaces were made again"
+line="the Intrusion Detection ${result}"
+[ -n "${on}" ] && [ "${mode}" = netmap ] && line="${line}: in Netmap mode on${on}, whose interfaces were made again"
 [ -n "${missing}" ] && line="${line} (still missing after 60 s:${missing})"
 echo "${line}"
 exit 0
