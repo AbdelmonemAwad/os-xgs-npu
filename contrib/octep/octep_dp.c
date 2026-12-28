@@ -5776,7 +5776,11 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 		if (c->mf[d].state != OCTEP_MF_PROGRAMMED)
 			continue;
 		err = octep_rpc_mflow_set(sc, c, d, OCTEP_MFLOW_STATE_INACTIVE);
-		if (err == ETIMEDOUT) {
+		/*
+		 * EAGAIN: the removal was refused because the high ring did not empty (#1506). It was not
+		 * posted, so the direction is still programmed on the far side - the same as a timeout.
+		 */
+		if (err == ETIMEDOUT || err == EAGAIN) {
 			c->doomed = 1;	/* decided and not done: the audit finishes it */
 			return (err);
 		}

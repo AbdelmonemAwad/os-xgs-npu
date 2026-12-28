@@ -425,8 +425,13 @@ octep_rpc_post_hi(struct octep_softc *sc, const uint8_t *buf, uint16_t reqlen)
  * goes after it, so the far side applies the two rings' writes in the order this host made them:
  * a microflow taken out on the low ring must not be overtaken by its own creation still queued on
  * the high one. Bounded by the vendor's high-priority timeout, fifteen milliseconds.
+ *
+ * 0: the high ring is empty. EAGAIN: the time ran out first, and the far side may still take the
+ * high ring's commands after the low one's - the caller must not post a write that depends on them.
  */
-static void
+#define OCTEP_RPC_HI_RETRIES	3
+
+static int
 octep_rpc_hi_drain(struct octep_softc *sc)
 {
 	uint32_t us;
@@ -436,9 +441,32 @@ octep_rpc_hi_drain(struct octep_softc *sc)
 	for (us = 0; us < 15000; us += 10) {
 		sc->rpc_hi_done = octep_rpc_rd8(sc, OCTEP_RPC_STATE_RINGS + OCTEP_RPC_RING_DONE);
 		if (sc->rpc_hi_done >= sc->rpc_hi_posted)
-			return;
+			return (0);
 		DELAY(10);
 	}
+	sc->rpc_hi_timeouts++;
+	return (EAGAIN);
+}
+
+/*
+ * A write that is not a read waits for the high ring first. A removal - a microflow taken out,
+ * which must not overtake its own creation still queued on the high ring (#1506) - is tried again
+ * a few times, a moment apart, and is refused with EAGAIN when the ring still does not empty. Any
+ * other write waits once and goes on, as it always did; its timeout is counted and nothing else.
+ */
+static int
+octep_rpc_hi_wait(struct octep_softc *sc, int removal)
+{
+	int again;
+
+	for (again = 0; octep_rpc_hi_drain(sc) != 0; again++) {
+		if (!removal)
+			return (0);
+		if (again >= OCTEP_RPC_HI_RETRIES)
+			return (EAGAIN);
+		DELAY(2000);
+	}
+	return (0);
 }
 
 /*
@@ -1145,8 +1173,15 @@ posted_payload:
 		sc->rpc_commands++;
 		return (0);
 	}
-	if (sc->rpc_hi_posted != sc->rpc_hi_done && !octep_rpc_cmd_is_read(sc->rpc_cmd_num))
-		octep_rpc_hi_drain(sc);
+	/*
+	 * A write that is not a read waits for the high ring first (octep_rpc_hi_wait). A removal that
+	 * still cannot wait is refused and not posted, so it cannot overtake the creation still queued
+	 * on the high ring (#1506).
+	 */
+	if (sc->rpc_hi_posted != sc->rpc_hi_done && !octep_rpc_cmd_is_read(sc->rpc_cmd_num) &&
+	    octep_rpc_hi_wait(sc, sc->rpc_cmd_num == OCTEP_RPC_CMD_MFLOW_PROGRAM &&
+	    sc->rpc_mflow_state != OCTEP_MFLOW_STATE_ACTIVE) != 0)
+		return (EAGAIN);
 
 	bus_dmamap_sync(sc->rpc_cmd.tag, sc->rpc_cmd.map,
 	    BUS_DMASYNC_PREREAD | BUS_DMASYNC_PREWRITE);
@@ -3193,6 +3228,9 @@ octep_rpc_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    CTLFLAG_RD, &sc->rpc_hi_drains, 0,
 	    "times a write on the low ring, or the look dp.copies_gate has taken through the table, "
 	    "waited for the high ring to empty first");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hi_timeouts",
+	    CTLFLAG_RD, &sc->rpc_hi_timeouts, 0,
+	    "times the high-priority ring did not empty in fifteen milliseconds (a removal retries each time)");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hi_posted",
 	    CTLFLAG_RD, &sc->rpc_hi_posted, 0, "the high ring's posted counter, as this host keeps it");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hi_done",
