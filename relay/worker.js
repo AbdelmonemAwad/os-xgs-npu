@@ -180,17 +180,29 @@ function labelsFor(doc) {
 //     in its last 32 bits, in brackets, followed by a zone (%pppoe0), a prefix length or a colon;
 //   - a MAC address in pairs with colons or hyphens, or in three groups of four with dots;
 //   - an e-mail address.
+// And a key, replaced by KEY_REMOVED: the subscription of OPNsense's business edition, which is a folder
+// of its mirror's address (https://<mirror>/<key>/...) and stands in what pkg and fetch print when they
+// fail. Between two slashes, as OPNsense's own reader of the update's log takes it out; as the first
+// folder of an address, whatever follows it; and behind the word "subscription" on its line. A request id
+// of configd and a picture's address have the same form and stay. The appliance's cleaner knows its own
+// key besides and takes it out wherever it stands; those released before 2026-12-28 kept it everywhere.
 // A time (12:34:56), a version, a longer run of pairs and the appliance's own markers (<ipv6>, <mac>)
 // stay. What the relay decides - the fingerprint's issue, what a confirmation confirmed, the last
 // sighting - it still reads from the report as it came, so a report lands where it did before.
 // The patterns are bounded, or a run of one class, so a long body costs time in proportion to it.
 export const REMOVED = '[address removed]';
+export const KEY_REMOVED = '[key removed]';
 
 const IPV6_RUN = /(?<!\w)(?<!\w\.)\[?[0-9A-Fa-f:.]+\]?/g;
 const MAC = /(?<![0-9A-Fa-f])(?<!(?<!\w)[0-9A-Fa-f]{2}[:-])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])(?![:-][0-9A-Fa-f])/g;
 const MAC_DOTTED = /(?<![0-9A-Fa-f.])(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}(?![0-9A-Fa-f])(?!\.[0-9A-Fa-f])/g;
 // A longer dotted number - 1.2.3.4.5 - is not an address, and a full stop after one ends a sentence.
 const IPV4 = /(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)/g;
+const KEY = '[a-z0-9]{8}(?:-[a-z0-9]{4}){3}-[a-z0-9]{12}';
+const KEY_WORD = new RegExp(KEY, 'gi');
+const KEY_IN_ADDRESS = new RegExp(`(?<=/)${KEY}(?=/)`, 'gi');
+const KEY_FIRST_FOLDER = new RegExp(`(https?://[^\\s/]+/)${KEY}`, 'gi');
+const SUBSCRIPTION_NAMED = /subscription[^\n]*/gi;
 const VENDOR_BUILD = /(?:vendor build |\bsfversion |"(?:vendor_build|sfversion)":\s*")$/;
 const LOCAL_PART = /[\w.%+-]/;
 const DOMAIN = /[A-Za-z0-9.-]/;
@@ -314,6 +326,9 @@ function emails(text) {
 export function scrub(text) {
     if (typeof text !== 'string' || !text) return text;
     return emails(text)
+        .replace(KEY_IN_ADDRESS, KEY_REMOVED)
+        .replace(KEY_FIRST_FOLDER, `$1${KEY_REMOVED}`)
+        .replace(SUBSCRIPTION_NAMED, (said) => said.replace(KEY_WORD, KEY_REMOVED))
         .replace(IPV6_RUN, ipv6Run)
         .replace(MAC, REMOVED)
         .replace(MAC_DOTTED, REMOVED)

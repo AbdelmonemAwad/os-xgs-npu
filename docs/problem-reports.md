@@ -278,15 +278,21 @@ an IPv6 link-local address made from a MAC address: it names the hardware as the
 `<ipv6 link-local>` - corrected 2026-10-27, #844), MAC addresses (pairs with colons or hyphens, or three
 groups of four with dots), e-mail addresses, the SMBIOS
 serials and UUID, the coprocessor's serials, the host name and the domain, key blocks, key fingerprints,
-and any long run of hex digits. An address that ends a sentence, or follows a word and a colon, went out
-whole until 2026-11-06 - none of the reports published before was found with one - and a serial the
-kernel or a tool prints as "Serial Number" (a disk's) goes since the same day. The vendor's coprocessor
-build in the appliance table stays, though it reads as an address. Since 2026-12-02 the relay takes the
-IPv4, IPv6, MAC and e-mail addresses out once more before it files a report
-([relay/README.md](../relay/README.md)): each appliance runs the cleaner of its own release, and one that
+the key of a business edition's subscription, and any long run of hex digits. An address that ends a
+sentence, or follows a word and a colon, went out whole until 2026-11-06 - none of the reports published
+before was found with one - and a serial the kernel or a tool prints as "Serial Number" (a disk's) goes
+since the same day. The vendor's coprocessor build in the appliance table stays, though it reads as an
+address. Since 2026-12-02 the relay takes the IPv4, IPv6, MAC and e-mail addresses out once more before
+it files a report ([relay/README.md](../relay/README.md)): each appliance runs the cleaner of its own release, and one that
 kept an IPv6 address the sentence's colon followed put an owner's address in an issue's title (#1246).
 A MAC address after a word and a colon (`mac:` and the address) and one written as three groups of four
 with dots went out of the appliance whole until 2026-12-07; the relay's cleaning takes them out as well.
+The key of a business edition's subscription went out whole until 2026-12-28: OPNsense makes it a folder of
+its mirror's address, which pkg and fetch quote when they fail. None of the reports published before was
+found with one. The appliance takes its own key out wherever it stands. Both cleanings take out one between
+two slashes, one that is the first folder of an address, and one behind the word "subscription" on its line;
+other words of that form, such as configd's request ids, stay. So one key would still go out: one that is
+not the appliance's own any more, alone in a line that does not say what it is.
 
 At most five new reports and twenty repeats a day leave one appliance, and the relay holds each
 appliance to twenty and itself to five hundred; the owner's own Send is never refused. A report the

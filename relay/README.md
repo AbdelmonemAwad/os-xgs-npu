@@ -61,8 +61,10 @@ the project's repositories that the reporter files in. The owner of an appliance
   documentation ones; every IPv6 address but `::1` and `::`, link-local ones too, compressed or not,
   in brackets, with an IPv4 address in its last 32 bits, followed by a zone (`%pppoe0`), a prefix
   length or a colon; MAC addresses as pairs with colons or hyphens, or as three groups of four with
-  dots; and e-mail addresses. A time (`12:34:56`), a version, and the vendor's coprocessor build in the
-  appliance table, which reads as an address, stay. The appliance cleans the text before it sends it,
+  dots; and e-mail addresses. The key of a business edition's subscription goes too, replaced by
+  `[key removed]`, where it is a folder of the mirror's address or stands behind the word "subscription"
+  on its line. A time (`12:34:56`), a version, and the vendor's coprocessor build in the appliance table,
+  which reads as an address, stay. The appliance cleans the text before it sends it,
   and its page shows the owner what was sent; but each appliance runs the cleaner of its own release,
   and until 2026-12-02, when the relay changed nothing in the text, one that kept an IPv6 address the
   sentence's colon followed put an owner's address in an issue's title (#1246). The relay still

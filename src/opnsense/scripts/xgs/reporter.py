@@ -50,7 +50,8 @@ Each part is looked at only when it is installed, and each one's reports go to i
 
 WHAT LEAVES THE MACHINE is the text the page shows under View, and only that: built here, cleaned
 here, posted as it is. Addresses (IPv4, IPv6, MAC), e-mail addresses, the SMBIOS serials and UUID,
-the host and domain names, key material and fingerprints are replaced before anything is stored.
+the host and domain names, key material - the key of a business edition's subscription too - and
+fingerprints are replaced before anything is stored.
 The appliance is named by a hash that cannot be turned back into its serial.
 
 THE MODE is the owner's: manual (the default since 2026-10-23: reports wait for Send), automatic
@@ -495,6 +496,19 @@ BARE_KEY = re.compile(r'(?<![A-Za-z0-9+/])AAAA[A-Za-z0-9+/]{40,}={0,2}')
 FINGERPRINT = re.compile(r'\b(SHA256|SHA1|MD5)[: ]+(?:(?:[0-9A-Fa-f]{2}[ :]?){8,}|[A-Za-z0-9+/=]{16,})')
 HEX_PAIRS = re.compile(r'\b(?:[0-9A-Fa-f]{2}[ :]){7,}[0-9A-Fa-f]{2}\b')
 LONG_HEX = re.compile(r'\b[0-9A-Fa-f]{32,}\b')
+# The subscription of OPNsense's business edition is a key, in five groups as a UUID's. OPNsense makes it
+# a folder of its mirror's address - https://<mirror>/<key>/FreeBSD:15:amd64/... (its scripts/firmware/
+# repos/OPNsense.php) - and pkg and fetch quote the whole address in what they print when they fail. This
+# appliance's own is taken out wherever it stands (Scrubber). Whatever the configuration says - it may be
+# unreadable at that moment, or hold another key by the time a log is read - one goes between two slashes,
+# as OPNsense's own reader of the update's log takes it out (its scripts/firmware/read.sh), as the first
+# folder of an address whatever follows it, and behind the word "subscription" on its line. Any other word
+# of that form stays: configd names each request by one, GitHub a picture. Until 2026-12-28 all went out.
+SUBSCRIPTION = r'[a-z0-9]{8}(?:-[a-z0-9]{4}){3}-[a-z0-9]{12}'
+SUBSCRIPTION_KEY = re.compile(SUBSCRIPTION, re.IGNORECASE)
+KEY_IN_ADDRESS = re.compile(r'(?<=/)' + SUBSCRIPTION + r'(?=/)', re.IGNORECASE)
+KEY_FIRST_FOLDER = re.compile(r'(https?://[^\s/]+/)' + SUBSCRIPTION, re.IGNORECASE)
+SUBSCRIPTION_NAMED = re.compile(r'subscription[^\n]*', re.IGNORECASE)
 
 
 def kept_address(text):
@@ -529,6 +543,10 @@ class Scrubber:
             system = ET.parse(path(CONFIG)).getroot().find('system')
             host = (system.findtext('hostname') or '').strip()
             domain = (system.findtext('domain') or '').strip()
+            # "local" and the placeholder OPNsense's page offers are words, not keys: they stay.
+            subscription = (system.findtext('firmware/subscription') or '').strip()
+            if SUBSCRIPTION_KEY.fullmatch(subscription):
+                words.append(subscription)
         except (OSError, ET.ParseError, AttributeError):
             pass
         names = []
@@ -554,6 +572,9 @@ class Scrubber:
         text = KEY_BLOCK.sub('<key withheld>', text)
         text = SSH_KEY.sub(lambda m: m.group(1) + ' <key withheld>', text)
         text = BARE_KEY.sub('<key withheld>', text)
+        text = KEY_IN_ADDRESS.sub('<key withheld>', text)
+        text = KEY_FIRST_FOLDER.sub(r'\1<key withheld>', text)
+        text = SUBSCRIPTION_NAMED.sub(lambda m: SUBSCRIPTION_KEY.sub('<key withheld>', m.group(0)), text)
         text = EMAIL.sub('<e-mail>', text)
         for word in self.words:
             text = re.sub(re.escape(word), '<withheld>', text, flags=re.IGNORECASE)

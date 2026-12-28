@@ -17,7 +17,7 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, createVerify} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import worker, {validate, appJwt, scrub, REMOVED, evidenceDigest} from './worker.js';
+import worker, {validate, appJwt, scrub, REMOVED, KEY_REMOVED, evidenceDigest} from './worker.js';
 
 const {privateKey, publicKey} = generateKeyPairSync('rsa', {
     modulusLength: 2048,
@@ -596,6 +596,30 @@ await test('the relay takes out MAC addresses in their usual notations, and e-ma
         ['owner@example.org', R],
         ['write to first.last+tag@mail.example.com.', `write to ${R}.`],
         ['<mailto:someone@example.net>', `<mailto:${R}>`],
+    ]) assert.equal(scrub(text), expected, text);
+});
+
+await test('the relay takes out the key of a subscription in an address and behind its word', async () => {
+    const key = '1a2b3c4d-abcd-4321-wxyz-1234567890ab';	// made up
+    for (const [text, expected] of [
+        [`pkg: https://opnsense-update.deciso.com/${key}/FreeBSD:15:amd64/26.10/latest/meta.txz: Forbidden`,
+            `pkg: https://opnsense-update.deciso.com/${KEY_REMOVED}/FreeBSD:15:amd64/26.10/latest/meta.txz: Forbidden`],
+        [`https://mirror.example.net/pkg/${key.toUpperCase()}/subscription`,
+            `https://mirror.example.net/pkg/${KEY_REMOVED}/subscription`],
+        // the first folder of an address, whatever follows it
+        [`fetch: https://opnsense-update.deciso.com/${key}: Not Found`,
+            `fetch: https://opnsense-update.deciso.com/${KEY_REMOVED}: Not Found`],
+        [`"https://opnsense-update.deciso.com/${key.toUpperCase()}"`, `"https://opnsense-update.deciso.com/${KEY_REMOVED}"`],
+        [`http://mirror.example.net/${key}`, `http://mirror.example.net/${KEY_REMOVED}`],
+        // behind the word, on its line only
+        [`subscription ${key} replaced by ${key.toUpperCase()}\n[${key}] done`,
+            `subscription ${KEY_REMOVED} replaced by ${KEY_REMOVED}\n[${key}] done`],
+        [`{"Subscription": "${key}"}`, `{"Subscription": "${KEY_REMOVED}"}`],
+        [`[${key}] request the state of the subscription`, `[${key}] request the state of the subscription`],
+        // configd's request ids, a picture attached to a report and a partition's id have the same form
+        [`[${key}] Script action failed`, `[${key}] Script action failed`],
+        [`https://github.com/user-attachments/assets/${key} /dev/gptid/${key}`,
+            `https://github.com/user-attachments/assets/${key} /dev/gptid/${key}`],
     ]) assert.equal(scrub(text), expected, text);
 });
 
