@@ -682,6 +682,117 @@ class TheLogTagFollowsTheDriver(unittest.TestCase):
         self.assertEqual(self.stop_on('octep'), ['octep', 'octep', 'octep'])
 
 
+class NoFrontPort(unittest.TestCase):
+    """#1297: a recovery whose fast path answers and whose front ports are down, the coprocessor's network
+    agent missing. The heartbeat alone said that nothing was wrong, and until 2026-12-27 the appliance was
+    then left as it was, without a word. It is restarted now, as for any recovery that failed, and never
+    more than three times a day. Nothing is recovered or restarted here."""
+
+    NAMES = ('check_lock', 'recovering', 'heartbeat', 'setting', 'load_state', 'save_state', 'boot_time',
+             'log', 'collect_report', 'send_reports', 'run_recover', 'subprocess')
+    SAID = '20:13:25 the network agent did not come after the second reset either; no front port works'
+
+    def setUp(self):
+        import tempfile
+        self.real = {name: getattr(fastpath, name) for name in self.NAMES}
+        self.lock = tempfile.NamedTemporaryFile(delete=False)
+        self.state, self.logged, self.begun = {}, [], []
+        self.said, self.after = [self.SAID], dict(hb('alive', 2), gone=False, deaths=0, gone_ms=50000)
+        test = self
+        self.looks = [dict(hb('dead', 60), gone=True, deaths=1, gone_ms=50000)]
+
+        class Sub:
+            DEVNULL = subprocess.DEVNULL
+            SubprocessError = subprocess.SubprocessError
+
+            @staticmethod
+            def Popen(args, **kw):
+                test.begun.append(os.path.basename(args[0]))
+
+        def save(kept):
+            self.state.clear()
+            self.state.update(kept)
+        fastpath.check_lock = lambda: os.open(self.lock.name, os.O_RDWR)
+        fastpath.recovering = lambda: False
+        fastpath.heartbeat = lambda: self.looks.pop(0) if self.looks else self.after
+        fastpath.setting = lambda: 1
+        fastpath.load_state = lambda: dict(self.state)
+        fastpath.save_state = save
+        fastpath.boot_time = lambda: 1000
+        fastpath.log = lambda priority, message: self.logged.append((priority, message))
+        fastpath.collect_report = lambda: None
+        fastpath.send_reports = lambda: None
+        fastpath.run_recover = lambda seconds=None: (self.said, False)
+        fastpath.subprocess = Sub
+
+    def tearDown(self):
+        for name, value in self.real.items():
+            setattr(fastpath, name, value)
+        self.lock.close()
+        os.unlink(self.lock.name)
+
+    def test_the_appliance_is_restarted_for_it(self):
+        # off: the OCTEON TX family's while no front port has been bound
+        for state in ('alive', 'waiting', 'off'):
+            with self.subTest(state=state):
+                self.state.clear()
+                self.logged, self.begun = [], []
+                self.looks = [dict(hb('dead', 60), gone=True, deaths=1, gone_ms=50000)]
+                self.after = dict(hb(state, 2), gone=False, deaths=0, gone_ms=50000)
+                fastpath.check()
+                self.assertEqual(self.begun, ['rc.reboot'])
+                self.assertEqual(self.logged[-2:], [
+                    ('notice', 'recover: ' + self.SAID),
+                    ('warning', 'taking the coprocessor up again in place left no front port working: the network '
+                                'agent did not come after the second reset either - restarting the appliance')])
+                self.assertEqual(len(self.state['restarts']), 1)
+                fastpath.check()		# the next minute's, the restart under way
+                self.assertEqual(self.begun, ['rc.reboot'])
+
+    def test_not_past_three_restarts_a_day_and_that_is_said_once(self):
+        now = int(time.time())
+        self.state['restarts'] = [now - 3600, now - 7200, now - 10800]
+        fastpath.check()
+        fastpath.check()
+        self.assertEqual(self.begun, [])
+        self.assertEqual([m for p, m in self.logged if 'left up' in m], [
+            'taking the coprocessor up again in place left no front port working: the network agent did not come '
+            'after the second reset either, and the appliance was already restarted for it 3 times in 24 hours - '
+            'left up for somebody to look at'])
+
+    def test_the_line_of_the_restart_gives_recover_sh_s_reason(self):
+        """The line that has it may not reach the log before the restart: on an XGS 136 on 2026-12-28 it did not."""
+        for said, why in (('20:13:25 the driver did not unload (the kernel\'s log says why); no front port works',
+                           ': the driver did not unload (the kernel\'s log says why)'),
+                          ('20:13:25 the driver\'s bring-up did not finish; no front port works',
+                           ': the driver\'s bring-up did not finish'),
+                          ('no front port works', '')):
+            with self.subTest(said=said):
+                self.state.clear()
+                self.logged, self.begun, self.said = [], [], [said]
+                self.looks = [dict(hb('dead', 60), gone=True, deaths=1, gone_ms=50000)]
+                fastpath.check()
+                self.assertEqual(self.begun, ['rc.reboot'])
+                self.assertEqual(self.logged[-1][1], 'taking the coprocessor up again in place left no front port '
+                                 'working%s - restarting the appliance' % why)
+
+    def test_only_recover_sh_s_own_words_make_it_so(self):
+        """A recovery ended at its cap with the fast path alive, its ports perhaps carrying traffic."""
+        self.said = ['20:05:02 the fast path answers again: taken up in place in 302 s',
+                     'recover.sh did not finish: timed out after 900 seconds']
+        fastpath.check()
+        self.assertEqual(self.begun, [])
+
+    def test_recover_sh_says_it_in_these_words(self):
+        with open(os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'recover.sh'), encoding='utf-8') as f:
+            lines = [line.strip() for line in f if not line.lstrip().startswith('#')]
+        ends = [line for line in lines if fastpath.NO_PORTS + '"' in line]
+        self.assertEqual(len(ends), 5, ends)
+        for what in ('either; ', 'has not come; ', 'for a second reset; ', '(the kernel\'s log says why); ',
+                     'the driver\'s bring-up did not finish; '):
+            self.assertEqual(len([line for line in ends if what + fastpath.NO_PORTS + '"' in line]), 1, what)
+
+
 MONIT = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'fastpath-monit.sh')
 GUIDE = os.path.join(HERE, '..', 'docs', 'guide', 'the-pages.md')
 POSIX = os.path.exists('/bin/sh') and sys.platform != 'win32'

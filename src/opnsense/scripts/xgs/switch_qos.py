@@ -215,8 +215,10 @@ until the agent answered up again, two seconds after a medium request that found
 in place; and it reported F2's empty cage up for 3 min 10 s during a read-only pass over the vendor's
 entries (its status read 0x0249, no link, five times).
 So "show" there reads port registers alone - port 0's 0x04, 0x08 and 0x0d - and no TCAM operation at
-all, and apply, reapply and clear refuse before anything is asked. A limit asked there is refused with
-the rest, before port 0's pause is ever in question (A LIMIT AND THE PAUSE, above).
+all, and says first, on stderr and in the system log, what even those reads can do to the agent's
+port states (SHARED); apply, reapply and clear refuse before anything is asked, and check asks nothing.
+A limit asked there is refused with the rest, before port 0's pause is ever in question (A LIMIT AND
+THE PAUSE, above).
 """
 
 import json
@@ -243,6 +245,11 @@ BOOT_PAUSE = int(os.environ.get('XGS_SWITCH_QOS_BOOT_PAUSE', '30'))
 BEFORE_US = ('mgmt-link.sh coprocessor', 'switch-jumbo.sh')
 # the one model all of this was measured on, and the only one that takes writes
 WRITES = 'AMDA0202-0004'
+# said before the switch of the XGS 136's family is read (ONE MODEL WRITES, above; switch.sh says the same)
+SHARED = ("note: on this model the coprocessor's network agent follows the front ports' links on the bus "
+          'this reads the switch on, and may now report a linked port down, or an empty one up, for '
+          "minutes. A port that says 'no carrier' with its cable in: ifconfig <port> media autoselect (or "
+          'the medium it is set to) has put it right, a restart does')
 
 ENTRIES = (3, 255)
 COUNTER = {3: 1, 255: 2}               # IncTcamCtr's counter for each entry; TCAMCounterN is bank 1 0x08 + N
@@ -1364,6 +1371,8 @@ def cmd_show(as_json):
     if family == 'armada':
         # port registers alone: no TCAM operation at all - the engine is shared with the network agent
         cmd = 'echo p4=$(t r 0 0x04); echo p8=$(t r 0 0x08); echo m0=$(t r 0 0x0d); echo end=1'
+        syslog('switch-qos: show, by hand; ' + SHARED)
+        print(SHARED, file=sys.stderr)
     else:
         cmd = 'echo m0=$(t r 0 0x0d); echo p0=$(t f 0 %d);' % FC
         for e in ENTRIES:

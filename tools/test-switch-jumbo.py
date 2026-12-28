@@ -15,7 +15,9 @@ switch's ten Port Control 2 registers are a file, and contrib/mvsw's answers com
 one of the tool's own error lines ("switch command register stayed busy"). What is written, what is
 logged and what the Ports page's state file says. Until 2026-11-06 two error lines for a port were its
 majority, and the shell stopped on the word: nothing logged, and the state left at an earlier boot's
-"confirmed". In a copy of the script whose paths point at the stand-ins; /bin/sh, so on Linux.
+"confirmed". On the XGS 87 to 138, whose network agent sets the limit, that nothing is asked of the
+switch at all, before the agent is there least of all (#1240). In a copy of the script whose paths point
+at the stand-ins; /bin/sh, so on Linux.
 
     python3 tools/test-switch-jumbo.py
 """
@@ -75,19 +77,40 @@ class SwitchJumbo(unittest.TestCase):
         os.chmod(path, mode)
         return path
 
+    BOARD = '300 octeontx'
+    LINK_ANSWERS = True
+    # sysctl's answers: a name, the sleep of the script's from which on it is there, and its value - and
+    # further pairs of the two for a value that changes
+    SYSCTL = {}
+
+    def slept(self):
+        """How often the script slept."""
+        try:
+            with open(os.path.join(self.dir, 'slept')) as f:
+                return len(f.readlines())
+        except FileNotFoundError:
+            return 0
+
     def run_script(self, regs, errors=None, refuse=(), check=False):
         switch = os.path.join(self.dir, 'switch.json')
         with open(switch, 'w') as f:
             json.dump({'regs': {str(p): v for p, v in regs.items()}, 'errors': errors or {}, 'md5': MD5,
                        'refuse': [str(p) for p in refuse], 'calls': [], 'writes': []}, f)
         link = self.file('link.py', LINK, 0o644)
-        self.file('lib/xgs/board.sh', '#!/bin/sh\necho "300 octeontx"\n')
-        self.file('lib/npuctl/mgmt-link.sh', '#!/bin/sh\n[ "$2" = true ] && exit 0\nexec "%s" "%s" "$@"\n'
-                  % (sys.executable, link))
+        self.file('lib/xgs/board.sh', '#!/bin/sh\necho "%s"\n' % self.BOARD)
+        self.file('lib/xgs/console-dev.sh', '#!/bin/sh\necho /dev/cuau2\n')
+        self.file('lib/npuctl/mgmt-link.sh', '#!/bin/sh\n[ "$2" = true ] && exit %d\nexec "%s" "%s" "$@"\n'
+                  % (0 if self.LINK_ANSWERS else 1, sys.executable, link))
+        for name, steps in self.SYSCTL.items():
+            self.file('sys/' + name, ''.join('%d %s\n' % step for step in zip(steps[::2], steps[1::2])), 0o644)
+        sysctl = self.file('sysctl', '#!/bin/sh\n[ -f "%s/sys/$2" ] || exit 1\nslept=$(cat "%s/slept" 2>/dev/null | wc -l)\n'
+                           'now=\nwhile read -r since value; do [ "$slept" -ge "$since" ] && now=$value; done < "%s/sys/$2"\n'
+                           '[ -n "$now" ] || exit 1\necho "$now"\n' % (self.dir, self.dir, self.dir))
+        pgrep = self.file('pgrep', '#!/bin/sh\nexit 1\n')
         php = self.file('php', '#!/bin/sh\necho 1\n')
         logger = self.file('logger', '#!/bin/sh\nshift 4\necho "$*" >> "%s"\n' % self.log)
         self.file('bin/md5', '#!/bin/sh\necho %s\n' % MD5)
-        self.file('bin/sleep', '#!/bin/sh\nexit 0\n')
+        self.file('bin/sleep', '#!/bin/sh\necho "$1" >> "%s/slept"\n' % self.dir)
         mvsw = self.file('mvsw', 'not the tool\n', 0o644)
         with open(self.state, 'w') as f:
             f.write(EARLIER + '\n')
@@ -96,6 +119,7 @@ class SwitchJumbo(unittest.TestCase):
         for real, fake in {'LIB=/usr/local/opnsense/scripts': 'LIB=' + os.path.join(self.dir, 'lib'),
                            '/var/db/os-xgs-npu/switch-jumbo.state': self.state,
                            '/var/run/': self.dir + '/run-',
+                           '/sbin/sysctl': sysctl, '/bin/pgrep': pgrep,
                            '/usr/local/bin/php': php, '/usr/bin/logger': logger}.items():
             text = text.replace(real, fake)
         script = self.file('switch-jumbo.sh', text)
@@ -148,6 +172,116 @@ class SwitchJumbo(unittest.TestCase):
         done, switch, state, log = self.run_script({p: '0x1480' for p in range(1, 11)}, refuse=(9,))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue(state.endswith('not confirmed after three rounds on ports 9'), state)
+
+
+class SwitchOfTheXgs136(SwitchJumbo):
+    """The XGS 87 to 138: the network agent sets the limit from each port's MTU, and its driver says so in
+    a sysctl that is there only once it has found the agent. The link answers all along, as it does on a
+    boot or a recovery whose agent comes late; the switch's stand-in would answer whatever asked it."""
+    BOARD = '201 armada'
+    DRIVER = {'dev.npuep.0.%driver': (0, 'npuep'), 'dev.npuep.0.boot_wait': (0, '360')}
+    AT_2048 = {p: '0x1480' for p in range(1, 11)}
+
+    def agent(self, since=0, follow='1', up=0):
+        """The agent's window found after since sleeps, and its ports up after up more: nwa.ready 0, then 1."""
+        self.SYSCTL = dict(self.DRIVER, **{'dev.npuep.0.nwa.ready': (since, '0', since + up, '1')})
+        if follow is not None:
+            self.SYSCTL['dev.npuep.0.nwa.mtu_follow'] = (since, follow)
+
+    def nothing_asked(self, switch):
+        self.assertEqual((switch['calls'], switch['writes']), ([], []))
+
+    def test_the_agent_sets_it_and_nothing_is_asked(self):
+        self.agent()
+        done, switch, state, log = self.run_script(self.AT_2048)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.nothing_asked(switch)
+        self.assertTrue(state.endswith("set by the network agent from each port's MTU"), state)
+        self.assertEqual(self.slept(), 0)
+        self.assertNotIn('waited for', log)
+
+    def test_an_agent_that_comes_late_is_waited_for(self):
+        self.agent(since=8)
+        done, switch, state, log = self.run_script(self.AT_2048)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.nothing_asked(switch)
+        self.assertEqual(self.slept(), 8)
+        self.assertEqual(log.count('the network agent has not answered yet - waited for, up to 360 s'), 1, log)
+        self.assertTrue(state.endswith("set by the network agent from each port's MTU"), state)
+
+    def test_an_agent_still_bringing_the_ports_up_is_waited_for(self):
+        """Its window is there, and it is on the bus for one port after the other."""
+        for follow in ('1', '0'):
+            with self.subTest(follow=follow):
+                if os.path.exists(os.path.join(self.dir, 'slept')):
+                    os.remove(os.path.join(self.dir, 'slept'))
+                self.agent(up=2, follow=follow)
+                done, switch, state, log = self.run_script(self.AT_2048)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn('the network agent has not answered yet - waited for', log)
+                self.assertGreaterEqual(self.slept(), 2)
+                if follow == '1':
+                    self.nothing_asked(switch)
+                    self.assertEqual(self.slept(), 2)
+                os.remove(self.log)
+
+    def test_an_agent_that_never_comes_leaves_the_switch_alone(self):
+        self.SYSCTL = dict(self.DRIVER)
+        done, switch, state, log = self.run_script(self.AT_2048)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.nothing_asked(switch)
+        self.assertEqual(self.slept(), 72)          # 360 s in steps of 5
+        self.assertIn('the network agent has not answered - nothing read or written', log)
+        self.assertTrue(state.endswith("not set: the coprocessor's port control did not answer on this boot"),
+                        state)
+        # the pages take these words for a limit that follows the MTU, and for jumbo frames
+        self.assertNotIn('network agent', state)
+        self.assertNotIn('10,240', state)
+
+    def test_a_driver_that_names_no_window_is_given_a_minute(self):
+        self.SYSCTL = {'dev.npuep.0.%driver': (0, 'npuep')}
+        done, switch, state, log = self.run_script(self.AT_2048)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.nothing_asked(switch)
+        self.assertEqual(self.slept(), 12)
+
+    def test_check_does_not_wait_for_the_agent(self):
+        self.SYSCTL = dict(self.DRIVER)
+        done, switch, state, log = self.run_script(self.AT_2048, check=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.nothing_asked(switch)
+        self.assertEqual(self.slept(), 0)
+        self.assertIn('nothing read or written', log)
+        self.assertEqual(state, EARLIER)
+
+    def test_a_driver_told_to_give_the_agent_nothing_has_the_ports_written(self):
+        # dev.npuep.0.nwa.mtu_follow at 0, by hand: the ports as before 2026-10-24, once the agent is there
+        for late in (0, 3):
+            self.agent(since=late, follow='0')
+            done, switch, state, log = self.run_script(self.AT_2048)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(sorted(p for p, _ in switch['writes']), list(range(1, 11)))
+            self.assertTrue(state.endswith('ports 1-10 at 10,240 bytes, confirmed'), state)
+
+    def test_a_driver_without_the_sysctl_has_the_ports_written(self):
+        self.agent(follow=None)
+        done, switch, state, log = self.run_script(self.AT_2048)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(p for p, _ in switch['writes']), list(range(1, 11)))
+
+    def test_without_the_driver_as_before(self):
+        self.LINK_ANSWERS = False
+        done, switch, state, log = self.run_script(self.AT_2048)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.nothing_asked(switch)
+        self.assertEqual(self.slept(), 0)
+        self.assertIn('the coprocessor has not come up on this boot - its console is left alone', log)
+        self.assertTrue(state.endswith('not set: the coprocessor did not come up on this boot'), state)
+
+
+for name in [n for n in dir(SwitchJumbo) if n.startswith('test_')]:
+    # the ports read and written are the XGS 3300's way: the XGS 136's own tests are above
+    setattr(SwitchOfTheXgs136, name, None)
 
 
 if __name__ == '__main__':

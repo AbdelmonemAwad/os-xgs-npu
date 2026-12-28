@@ -94,7 +94,9 @@ coprocessor up LONG_UP seconds - long past its boot, and its console with it - m
 from its first answer. After a boot or a recovery no look can, and the two minutes are still asked for.
 While the link is silent and that is not yet decided, no look is started: the watch's own ask of
 the console is the one that has to come in time then. Only octep has QUIESCE: the XGS 136's driver
-sees its link go down.
+sees its link go down. There the watch asks the console nothing itself: a steady link's silence is given
+its address again the same way, once a look begun in it had its answer over the console (looked_alive,
+#1022).
 And every look sets the coprocessor's panic timeout (PANIC_WAIT, on octep's family only), so that a
 panic waits for the driver to let go instead of restarting at once.
 Never fails the caller: a host with no coprocessor to ask says so and exits 0.
@@ -613,9 +615,19 @@ def retell_link():
         return False
 
 
+def looked_alive(link):
+    """Whether the link alone is down on a host whose driver has no quiesce switch (the XGS 136), where the
+    watch asks the console nothing itself: a look begun since the link's last answer had its answer, and
+    over the console. One answered over the link's ssh says that the link is not down."""
+    seen = dict(LOOKED)		# one copy: the looks write it from their own thread
+    return link.get('why') == 'no switch' and seen['proof'] is not None and seen['proof'] > link['ok'] and \
+        seen['ssh'] != seen['proof']
+
+
 def retell(link, gap, now):
-    """retell_link, once in a silence decided "alive" - and at most once in RETELL_EVERY seconds over all
-    of them, and not while a recovery runs or the driver has the coprocessor as gone. A link that flaps
+    """retell_link, once in a silence decided "alive" - by the watch's own ask, or by a look (looked_alive) -
+    and at most once in RETELL_EVERY seconds over all of them, and not while a recovery runs or the driver
+    - this host's own, LATCH - has the coprocessor as gone. A link that flaps
     on a coprocessor long up makes each new run steady at its first look, and had a retell at each
     silence, each one reconfiguring NPUMGMT and trying the console for up to five minutes; and a
     recovery gives the link its address itself, at its end (a review of the watch, 2026-11-04). Held
@@ -625,14 +637,14 @@ def retell(link, gap, now):
     review's F10)."""
     if RETOLD['at'] is not None and now - RETOLD['at'] < RETELL_EVERY:
         return link
-    if recovering() or sysctl(GONE) != '0':
+    if recovering() or sysctl(LATCH['name'] or GONE) != '0':
         return link
     if not retell_link():
         return link
     RETOLD['at'] = now
     say('the coprocessor\'s end of its management link is given its address again (mgmt-link.sh '
         'coprocessor): silent for %d s while its console answers' % int(gap))
-    return dict(link, retold=True)
+    return dict(link, retold=True, said=True)
 
 
 def stop_the_driver(why):
@@ -675,8 +687,9 @@ def console_alive(link, gap, now, held, again=''):
 def held_back(link):
     """What keeps the watch from asking the console in this silence and telling octep: None when nothing
     does. 'for good' when it decides the silence: a link that had not answered steadily before it, a
-    recovery running, no quiesce switch (the XGS 136's driver), the driver gone, a heartbeat dead, off or
-    waiting. 'for now' when it is a reading that can say otherwise at the next poll: the heartbeat late -
+    recovery running, the driver gone, a heartbeat dead, off or waiting; and 'no switch', for good as well,
+    where the driver has no quiesce switch (the XGS 136's), kept as the silence's 'why' for looked_alive.
+    'for now' when it is a reading that can say otherwise at the next poll: the heartbeat late -
     no answer from the fast path for late_ms, which octep turns back to alive at its next answer or to
     dead at dead_ms (octep_hb_answer, octep_hb_judge) - or a sysctl that could not be read in its time,
     the others not asked after it: they would be as slow."""
@@ -684,7 +697,7 @@ def held_back(link):
         return 'for good'
     switch = sysctl(QUIESCE, UNREAD)
     if switch is None:
-        return 'for good'
+        return 'no switch'
     if switch == UNREAD:
         return 'for now'
     latch = sysctl(GONE, UNREAD)
@@ -701,7 +714,8 @@ def held_back(link):
 def watch_link(link, now=None):
     """The management link looked at once - see A LINUX THAT STOPS above. link is {'ok': when it last
     answered, None if it never has; 'up': when its present run of answers began; 'acted': whether this
-    silence has been decided, and 'why' - 'alive' when its console answered, 'told' when octep was;
+    silence has been decided, and 'why' - 'alive' when its console answered, 'told' when octep was, or what
+    held the watch back (held_back);
     'asked', 'struck': whether its console has been asked in it, and when it was found silent;
     'unsettled': since when a reading that can say otherwise at the next poll has held it undecided};
     the next is returned.
@@ -745,7 +759,7 @@ def watch_link(link, now=None):
             # answered, and a Linux that stopped later in it, its fast path answering, was reset
             # unannounced by its own watchdog (F3, a piece of #1002).
             link = dict(link, acted=False, struck=None, busy=0)
-        elif alive and gap >= RETELL and not link.get('retold'):
+        elif (alive or looked_alive(link)) and gap >= RETELL and not link.get('retold'):
             return retell(link, gap, now)
         else:
             return link
@@ -766,7 +780,7 @@ def watch_link(link, now=None):
     if why is not None:
         if link.get('asked'):
             release_console()
-        return dict(link, acted=True)
+        return dict(link, acted=True, why=why)
     if link.get('unsettled') is not None:
         link = dict(link, unsettled=None)
     busy = link.get('busy', 0)

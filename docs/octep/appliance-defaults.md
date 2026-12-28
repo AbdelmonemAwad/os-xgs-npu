@@ -245,6 +245,25 @@ the fast path does not answer the heartbeat message, so ~~it is not asked and no
 2026-10-23 the answer there is the message being taken off the host's queue by the fast path - the
 same states, the same setting ([measured](../measurements/heartbeat-2026-10-22.md#the-answer-on-this-family-the-beat-taken)).
 
+**A fast path that answers is not yet a front port that works.** On the ARMADA family the coprocessor's
+network agent brings the front ports up, and the coprocessor starts it once, as it boots. After one reset
+of an owner's XGS 136, on 2026-12-06, the heartbeat answered and nothing was seen of the agent: no front
+port came up in the minute and more before that host itself stopped, for a reason not known
+([1297](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1297)).
+A recovery asked for the heartbeat alone, so one that ended like that counted as done. Since 2026-12-27
+`recover.sh` waits for the agent too: when the driver has not found it a minute after the ports are back,
+the driver is unloaded and the coprocessor reset once more - once in a recovery, never while the heartbeat
+does not answer, and not after the recovery's sixth minute. And a recovery of either family that ends
+without a front port that works has failed, whatever the heartbeat says: its last line says `no front port
+works`, and the appliance is restarted for it, within the same three times in 24 hours, with the reason in
+the system log.
+On the OCTEON TX family that is a driver whose bring-up did not finish, which was left as it was until then.
+Each case is tested with stand-ins (`tools/test-recover.py`, `tools/test-fastpath.py`), and the agent's was
+tried on an XGS 136 on 2026-12-28
+([a recovery without the agent](../measurements/coprocessor-agent-2026-12-28.md#a-recovery-without-the-agent)).
+An appliance that starts without its agent is not reset again: XGS: Overview says "Port
+control ready: no" there, and a restart is what brings its ports up.
+
 Measured 2026-10-22 on the second XGS 3300, set to 2 minutes: the fast path's process stopped on the
 coprocessor, taken as stopped at 30 seconds, the appliance restarted with 158 seconds without an
 answer - the minute's check after the two minutes - its report queued and the heartbeat answering again
@@ -298,7 +317,8 @@ measured on both XGS 3300s ([the runs](../measurements/coprocessor-quiesce-2026-
   driver not yet gone - the console is asked, ahead of every other caller of `npu-run.sh`. A console
   that answers means the link alone is down: a watchdog feeder found stopped is continued in the same
   session (#1002), and the link is given its address again after 45 s of silence, at most once in ten
-  minutes. A console that shows no prompt to two carriage returns is asked once more when the link has
+  minutes (since 2026-12-27 on the ARMADA family too, when a look at the feeder found the console
+  answering - #1022). A console that shows no prompt to two carriage returns is asked once more when the link has
   been silent 30 s, and when it is still silent and the link does not answer one more echo, octep is
   told (`dev.octep.0.quiesce`) to stop touching the coprocessor before the reset. The watch's polls go
   on while a look at the feeder lasts: a stop that fell inside a slow look was seen after the reset

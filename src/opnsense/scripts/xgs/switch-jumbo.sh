@@ -88,6 +88,34 @@ esac
 # family nothing here touches the bus, not even to read it: a read of ours interleaved with the agent's
 # own link following made it report a port with link down, and here it does not look again until the
 # link changes (#639) - no connection through that port went into hardware.
+#
+# AND NOTHING BEFORE THE AGENT IS THERE (#1240). The driver has mtu_follow among its sysctls only once it
+# has found the agent's window, which a coprocessor that comes up late gives minutes into the boot
+# (#1432), and which can come after the management link answers. A missing mtu_follow is therefore not a
+# driver that gives the agent nothing: read so, it sent the reads and writes below to the bus while the
+# agent was starting on it. So the agent is waited for, for as long as the driver looks for it at most
+# (dev.npuep.0.boot_wait; a minute with a driver that has none), and without it nothing is asked of the
+# switch: its ports are down then, whatever their frame limit. --check does not wait. The state's words
+# leave out the agent's name, which XGS: Ports and XGS: Overview take for "Follows the MTU".
+if [ "${FAMILY}" = armada ] && /sbin/sysctl -n dev.npuep.0.%driver > /dev/null 2>&1; then
+	agent() { [ "$(/sbin/sysctl -n dev.npuep.0.nwa.ready 2>/dev/null)" = 1 ]; }
+	MOST=$(/sbin/sysctl -n dev.npuep.0.boot_wait 2>/dev/null)
+	case "${MOST}" in
+	''|*[!0-9]*) MOST=60 ;;
+	esac
+	[ ${CHECK} = 0 ] || MOST=0
+	waited=0
+	while ! agent && [ ${waited} -lt "${MOST}" ]; do
+		[ ${waited} = 0 ] && log "the network agent has not answered yet - waited for, up to ${MOST} s, and nothing is asked of the switch before"
+		sleep 5
+		waited=$((waited + 5))
+	done
+	if ! agent; then
+		log "the network agent has not answered - nothing read or written on the switch's bus, which is the agent's"
+		[ ${CHECK} = 0 ] && state "not set: the coprocessor's port control did not answer on this boot"
+		exit 0
+	fi
+fi
 if [ "${FAMILY}" = armada ] && [ "$(/sbin/sysctl -n dev.npuep.0.nwa.mtu_follow 2>/dev/null)" = 1 ]; then
 	log "the network agent sets each switch port's frame limit from its MTU - nothing read or written here ($(/sbin/sysctl -n dev.npuep.0.nwa.mtu 2>/dev/null))"
 	[ ${CHECK} = 0 ] && state "set by the network agent from each port's MTU"

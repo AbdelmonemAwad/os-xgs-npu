@@ -22,10 +22,10 @@ and gives the project stays its taker's: it carries the taker's own notice, unde
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 41 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 963 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 965 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1159 images in all.
+1161 images in all.
 
 ## The web interface
 
@@ -359,6 +359,15 @@ The page: [copro-health-2026-10-25.md](../measurements/copro-health-2026-10-25.m
 |---|---|---|
 | [01-three-boards-the-watchdog-and-edac.png](measurements/copro-health-2026-10-25/01-three-boards-the-watchdog-and-edac.png) | The three coprocessors: an sbsa-gwdt watchdog in each, kept fed by busybox "watchdog -t 5"; on both XGS 3300s the memory controller's EDAC and nine cache controllers, 19 corrected-error and 19 uncorrected-error counters, all 0; on the XGS 136 no EDAC controller at all | [copro-health-2026-10-25.md](../measurements/copro-health-2026-10-25.md) |
 | [02-sfos23-the-feeder-stopped.png](measurements/copro-health-2026-10-25/02-sfos23-the-feeder-stopped.png) | The first XGS 3300, vendor version 23: the coprocessor's feeder stopped at 05:35:43; the host answering, the heartbeat alive and the coprocessor answering until 56 s; at 63 s the host no longer answers; it booted 220 s after the stop, and its chipset recorded why: the hardware watchdog expired | [copro-health-2026-10-25.md](../measurements/copro-health-2026-10-25.md) |
+
+### measurements/coprocessor-agent-2026-12-28/ (2)
+
+The page: [coprocessor-agent-2026-12-28.md](../measurements/coprocessor-agent-2026-12-28.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-management-link.png](measurements/coprocessor-agent-2026-12-28/01-management-link.png) | The XGS 136's own log: with the driver of v0.2.0-alpha.5 the link goes from 0x83 to 0x81 and 0x80 and stays there for 314 seconds, until the host's end is set down and up; with the changed driver it is answered at once and is at 0x83 seven seconds after it went down. Below, one register of the switch read 300 times by each tool, two times: 19 and 17 wrong values by the mvsw tool, none by the coprocessor's own | [coprocessor-agent-2026-12-28.md](../measurements/coprocessor-agent-2026-12-28.md) |
+| [02-recovery.png](measurements/coprocessor-agent-2026-12-28/02-recovery.png) | The five recoveries as the XGS 136 wrote them down: with the agent there the ports are up after 107 s with either scripts; missing once, after two resets and 215 s; missing for good, none in ten minutes with the delivered scripts and a recovery "done in 117 s", and a restart of the appliance with the changed ones, after which five ports are up | [coprocessor-agent-2026-12-28.md](../measurements/coprocessor-agent-2026-12-28.md) |
 
 ### measurements/coprocessor-feeder-2026-10-27/ (4)
 

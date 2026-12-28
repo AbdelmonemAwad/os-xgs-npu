@@ -1383,6 +1383,11 @@ class Chip136(Chip):
     def test_show_reads_port_registers_alone(self):
         self.assertEqual(self.run_q('show'), 0, self.err)
         self.assertIn('port 0: 0x04 0x017f, 0x08 0x2080, 0x0d 0x0000', self.out)
+        # and says first what even these reads can do to the agent's port states (#1240), not among the
+        # answer; the system log has it too
+        self.assertEqual(self.err.strip(), sq.SHARED)
+        self.assertNotIn(sq.SHARED, self.out)
+        self.assertIn(sq.SHARED, self.syslog())
         self.assertIn('the TCAM is not read here', self.out)
         self.assertEqual(self.writes(), [], 'show wrote a register - a TCAM operation among them')
         self.assertEqual({(int(d), int(r)) for op, d, r, v in self.log()}, {(0, 4), (0, 8), (0, 13)})

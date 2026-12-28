@@ -520,7 +520,12 @@ the merge; the stops are `images/deploy/lab-768-silent.sh`'s, as in F3, F12 and 
 On the XGS 136, the coprocessor's end of the link taken down by the test stayed without carrier after it was
 set up again - `<NO-CARRIER,BROADCAST,UP>`, 300 s of `mgmt-link.sh coprocessor` and the host's own down and
 up did not bring it back; a restart of the appliance did, the link answering 77 s into the boot
-([1022](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1022)).
+([1022](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1022)). The driver took the coprocessor's
+question for its own word and never answered it; since 2026-12-27 it does
+([how](../npuep/mvmgmt.md#when-the-coprocessors-own-end-is-taken-down-and-set-up-again)). Measured again on
+2026-12-28 ([the management link](coprocessor-agent-2026-12-28.md#the-management-link)): with
+v0.2.0-alpha.5 the host's down and up did bring it back that day, and with the change it comes back by
+itself.
 
 ![The first XGS 3300 after the install, 11:19-11:25: feeder.py 44b17f7e, npu-run.sh 1aaed7e5 and octep 4adb8488 in place before the boot, feeder.py with two threads, looks at +12, +32 and +54 s, the link answering](../images/measurements/release-check-2026-11-03/97-first-3300-w2-l0.png)
 

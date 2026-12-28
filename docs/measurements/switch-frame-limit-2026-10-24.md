@@ -77,7 +77,12 @@ not be fragmented crossed Port8 three times out of three.
 - **`switch-jumbo.sh`:** on an XGS 136 whose driver gives the agent the MTU, it reads and writes
   nothing, and its state says the agent sets the limit. XGS: Ports and XGS: Status show
   "Follows the MTU". The setting "Jumbo frames on the switch ports" has no effect there now, and its
-  help says so.
+  help says so. It read that from `nwa.mtu_follow`, which the driver has only once it has found the
+  agent: on a boot or after a recovery whose agent comes later than the management link, the script
+  took its absence for a driver that gives the agent nothing, and read and wrote the ten ports as
+  before. Read in the code on 2026-12-27, not seen on an appliance
+  ([#1240](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1240)); since then it waits for the
+  agent first, and asks nothing of the switch when none comes.
 - **The XGS 3300:** its hook still writes the switch's ports at boot. Its driver refuses an MTU
   request to its agent by name (`contrib/octep/octep_nwa.c`); giving it the same route is not built.
 
