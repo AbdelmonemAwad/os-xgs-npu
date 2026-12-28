@@ -28,6 +28,9 @@ are set with .text() and never with .html().
 tag are run here, by node, for every language OPNsense has. (The names a page's script asks and nobody
 declares are check-style.py's.)
 
+The menu's XGS section: its name stood closer to its icon than the other sections' names, because fa-fw
+gives an icon a width of its own, narrower than the one OPNsense's menu gives it.
+
     python3 tools/test-views.py
 """
 import collections
@@ -38,9 +41,11 @@ import re
 import shutil
 import subprocess
 import unittest
+import xml.etree.ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VIEWS = os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'views', 'OPNsense', 'XGS')
+MENU = os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'models', 'OPNsense', 'XGS', 'Menu', 'Menu.xml')
 
 
 def read(path):
@@ -101,6 +106,13 @@ class Views(unittest.TestCase):
         # none, one written the other way, and one no browser knows: a date all the same
         self.assertEqual([tags[''][0], tags['en_US'][0], tags['q'][0]], ['en-GB', 'en-US', 'undefined'])
         self.assertTrue(all(date for _, date in tags.values()), tags)
+
+    def test_the_section_s_icon_has_the_width_of_the_others(self):
+        sections = list(xml.etree.ElementTree.parse(MENU).getroot())
+        self.assertIn('XGS', [s.tag for s in sections])
+        for section in sections:
+            with self.subTest(section=section.tag):
+                self.assertNotIn('fa-fw', section.get('cssClass', '').split())
 
     def test_the_update_s_log_and_state_are_set_as_text(self):
         text = read(os.path.join(VIEWS, 'updates.volt'))
