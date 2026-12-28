@@ -30,6 +30,14 @@
 # TCP_SEQ_CHK, which is on by default and is a safety check. So the current value is read and bit 0
 # is set or cleared in it - and since 2026-10-23 bit 2, the IPS switch, follows "Cut in hardware" -
 # and nothing else in the word is touched by this script.
+#
+# WHAT LEAVES WITH THE GATE. Once the gate is shut the driver lets go of every connection it has in
+# hardware: the firewall revision raised, as before each load of the rules. Until 2026-12-28 they kept
+# their entries there while the host carried them. The fast path follows a TCP connection's sequence
+# numbers in its entry and saw nothing of what the host carried. With the gate open again it dropped the
+# connection's next segments as out of its window, and the connection stood still for good - on the XGS
+# 3300 after three minutes too (docs/measurements/gate-again-2026-12-27.md). Let go of, it goes on
+# through the host, and into hardware again once the gate is open.
 set -u
 
 S=dev.octep.0
@@ -157,6 +165,7 @@ if [ -n "$(scn dev.npuep.0.rpc_channel.state)" ]; then
 			log "offload gate opened, fw_cfg 0x$(printf '%x' ${new}) written (this family has no read-back)"
 			reply true 1 "offloading is on: the coprocessor accepted fw_cfg 0x$(printf '%x' ${new}) (written, not read back: this family cannot be asked for the word)"
 		else
+			sc ${S}.flow.fw_rev_bump=1
 			log "offload gate closed, fw_cfg 0x$(printf '%x' ${new}) written (this family has no read-back)"
 			reply true 0 "offloading is off: the coprocessor accepted fw_cfg 0x$(printf '%x' ${new}) (written, not read back: this family cannot be asked for the word)"
 		fi
@@ -256,6 +265,7 @@ case ${rc} in
 		log "offload gate opened, fw_cfg 0x$(printf '%x' ${new})"
 		reply true 1 "offloading is on: the coprocessor accepted fw_cfg 0x$(printf '%x' ${new})"
 	else
+		sc ${S}.rpc.fw_rev_bump=1
 		log "offload gate closed, fw_cfg 0x$(printf '%x' ${new})"
 		reply true 0 "offloading is off: the coprocessor accepted fw_cfg 0x$(printf '%x' ${new})"
 	fi

@@ -28,6 +28,10 @@ theirs while its interface table says "not yet", for its window at most, and end
 has given up. And once kldload has returned with no datapath, the boot hook does not wait for ports no
 one will make.
 
+On both families, what becomes of the connections in hardware as the gate is shut: the driver is told to
+let go of them, once the coprocessor has accepted the word and not before. One that kept its entry stood
+still once the gate was open again (measured 2026-12-27, class GateShut).
+
 Each script runs as a copy whose paths point at stand-ins - the driver's sysctls, ifconfig, pciconf,
 the loader, the reset bridge - under /bin/sh, so on Linux. sleep is a stand-in that does not sleep,
 so a second of the scripts' is one read of the channel here. What the page would show is status.py's
@@ -35,7 +39,7 @@ own reader's answer. Nothing here comes from an appliance.
 
     python3 tools/test-offload-gate.py
 
-Regression tests for: #1231, #1450, #1452
+Regression tests for: #1231, #1450, #1452, #1501
 """
 import importlib.util
 import os
@@ -221,6 +225,71 @@ exit 0''' % d)
         spec.loader.exec_module(status)
         status.NPUEP_BOOT_TOKEN, status.NPUEP_FW_CFG_STATE = self.token, self.state
         return status.npuep_fw_cfg_written()
+
+
+class GateShut(Appliance):
+    """The connections in hardware, as offload.sh shuts the gate and opens it. The driver's sysctls are a
+    stand-in of either family that writes down each write in its order, and answers the gate's word as the
+    test says: accepted, refused, or not at all."""
+
+    FAMILIES = {
+        'armada': ('dev.npuep.0.rpc_channel.command=02 %02x 00 00 00', 'dev.npuep.0.flow.fw_rev_bump=1',
+                   {'accepted': 'command 2, 4 payload bytes -> answered, rc 0, 0 bytes back:',
+                    'refused': 'command 2, 4 payload bytes -> answered, rc 5, 0 bytes back:',
+                    'silent': 'command 2, 4 payload bytes -> no answer'}),
+        'octeontx': ('dev.octep.0.rpc.post=1', 'dev.octep.0.rpc.fw_rev_bump=1',
+                     {'accepted': 'cmd 2 rc 0x0000 len 0', 'refused': 'cmd 2 rc 0x0005 len 0',
+                      'silent': 'cmd 2 did not complete: error 60'}),
+    }
+
+    def shut(self, family, way, answer='accepted', word=7):
+        """offload.sh <way> on an appliance of the family whose word is word: what it said, and the writes."""
+        d = self.dir
+        self.write('writes', None)
+        self.write('answer-next', self.FAMILIES[family][2][answer])
+        self.write('word', str(word))
+        self.script(os.path.join(self.bin, 'sysctl'), r'''D="%s"
+if [ "$1" = -n ]; then
+	case "%s $2" in
+	'armada dev.npuep.0.rpc_channel.state') echo 'open  magic 0x00000000  revision 351' ;;
+	'armada dev.npuep.0.rpc_channel.command'|'octeontx dev.octep.0.rpc.last') cat "$D/answer-next" ;;
+	'octeontx dev.octep.0.rpc.ready') echo 1 ;;
+	'octeontx dev.octep.0.rpc.fw_cfg') cat "$D/word" ;;
+	'octeontx dev.octep.0.rpc.allow_write') echo 0 ;;
+	*) exit 1 ;;
+	esac
+	exit 0
+fi
+for a; do echo "$a" >> "$D/writes"; done
+exit 0''' % (d, family))
+        done = self.run_sh(self.offload(), way, OCTEP_RPC_LOCKED='1')
+        return done.stdout, self.lines('writes')
+
+    def test_shut_every_connection_is_let_go_of_after_the_word(self):
+        for family, (command, let_go, _) in self.FAMILIES.items():
+            with self.subTest(family=family):
+                said, writes = self.shut(family, 'off')
+                self.assertIn('"applied":true,"offload":0', said)
+                self.assertEqual(writes.count(let_go), 1, writes)
+                word = command % 6 if '%' in command else command
+                self.assertLess(writes.index(word), writes.index(let_go), 'let go of before the gate was shut: a '
+                                'connection made again in between would have kept its entry')
+
+    def test_opened_none_is(self):
+        for family, (_, let_go, _) in self.FAMILIES.items():
+            for word in (2, 7):
+                with self.subTest(family=family, word=word):
+                    said, writes = self.shut(family, 'on', word=word)
+                    self.assertIn('"applied":true,"offload":1', said)
+                    self.assertNotIn(let_go, writes)
+
+    def test_a_word_not_taken_leaves_them_where_they_are(self):
+        for family, (_, let_go, _) in self.FAMILIES.items():
+            for answer in ('refused', 'silent'):
+                with self.subTest(family=family, answer=answer):
+                    said, writes = self.shut(family, 'off', answer)
+                    self.assertIn('"applied":false', said)
+                    self.assertNotIn(let_go, writes, 'the gate is still open, and they are carried behind it')
 
 
 class GateWait(Appliance):

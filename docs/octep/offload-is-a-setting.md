@@ -120,6 +120,12 @@ refusal lost before syslogd - the appliance ran with the setting on and the hard
 every refusal, and the `start`-stage hook, `07-npuep-gate`, writes the gate again after syslogd
 on every boot, waiting up to ninety seconds for the channel and logging the coprocessor's answer.
 
+Once the gate is shut the driver lets go of every connection it has in hardware: `offload.sh` raises the
+firewall revision, as each load of the rules does. Until 2026-12-28 they kept their entries, and with the
+gate open again such a TCP connection could stand still for good. The fast path follows its sequence
+numbers in the entry, had seen nothing of what the host carried meanwhile, and dropped what came next:
+[measured on both appliances](../measurements/gate-again-2026-12-27.md).
+
 The coprocessor forgets the gate as well when it is reset under the running host: taken up again
 in place by `src/opnsense/scripts/xgs/recover.sh`, or by `contrib/npuep/reload.sh`. Until
 2026-11-06 neither made the token again, so the word accepted before the reset still read as this
