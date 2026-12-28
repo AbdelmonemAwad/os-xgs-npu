@@ -39,7 +39,7 @@ Written by hand, in the plugin:
 | `src/opnsense/scripts/<scripts>/selfcheck.py` | its own checks, and what switches a part off or on now |
 | what reads the safe mode | the code of each part, leaving the part out while the record says it is off |
 | its `test-selfcheck.py`, in its `tools` folder | its checks and its safe mode, with stand-ins |
-| `install/uninstall.sh`, `pkg/post-deinstall.sh` | among what they remove, the self-check's record, `/var/db/<plugin>/selfcheck.json`, or its folder: left behind, a plugin installed again begins with what it said then. The generator names the one that does not |
+| `install/uninstall.sh`, `pkg/post-deinstall.sh` | among what they remove, the self-check's record, `/var/db/<plugin>/selfcheck.json`, or its folder: left behind, a plugin installed again begins with what it said then. The package's script also stops a self-check that still waits for pkg to end, as the block written into `install/uninstall.sh` does. The generator names the one that does not |
 
 Written by [tools/selfcheck/generate.py](../tools/selfcheck/generate.py) from `selfcheck.json` and
 `contract.json`:
@@ -51,7 +51,7 @@ Written by [tools/selfcheck/generate.py](../tools/selfcheck/generate.py) from `s
 | `scripts/<scripts>/selfcheck_data.json` | the plugin's settings and its contract's entries, each with its part |
 | `scripts/<scripts>/safemode.py` | the record's reader, for the plugin's Python, where a part of it is switched off |
 | `rc.syshook.d/start/<NN>-<scripts>-selfcheck`, `rc.syshook.d/update/...` | the runs at boot and after an update of OPNsense |
-| `cron.d/<scripts>-selfcheck` | the hourly look while a part is off, its switch was not done, a check of one that only warns fails, or something could not be looked at |
+| `cron.d/<scripts>-selfcheck` | the hourly look while a part is off, its switch was not done, a check of one that only warns fails, or something could not be looked at, and where there is no record that can be read |
 | `System/Status/<Status>Status.php` | the warning in OPNsense's status |
 | its `test-selfcheck-core.py`, in its `tools` folder | [the common part held to the plugin](../tools/selfcheck/test_selfcheck_core.py) |
 
@@ -61,6 +61,11 @@ switched off), `install/install.sh`,
 `install/uninstall.sh`, `pkg/post-install.sh`, `README.md`, `.github/workflows/checks.yml` and
 `.gitattributes`, which leaves the settings and the tests out of the archive a release is made from. The
 README's block names the behaviour tests where the plugin has them, a `tests/behaviour` folder, and there alone.
+
+pkg takes away what the package it installed had brought, and no more. Where that package is from before the
+self-check and a later release was installed over it, its removal leaves the self-check there, its hooks and its
+line in cron with it. The self-check then finds nothing else of its plugin: it looks at nothing, says nothing, and
+takes away its record, by which OPNsense's status would go on naming a part.
 
     python3 tools/selfcheck/generate.py <plugin checkout>             write them
     python3 tools/selfcheck/generate.py --check <plugin checkout>...  what the plugins' checks run
@@ -183,10 +188,15 @@ class, an action or a module that is not there at all is a failure as before.
   packages alone: base and kernel are replaced after them, and [an early look](#before-the-reboot-of-an-update) comes
   between. The hourly look gives either a minute to end, and then leaves it to the next hour.
 - The record keeps it under `unlooked`: each part, or `""` for the whole look, with since when and why. The hourly look
-  goes on until there is an answer. The system log says it with a warning when it begins, a notice an hour, and an error
-  once after a day. OPNsense's status says nothing of it, since nothing is known to be wrong.
-- Where the record cannot be written and nothing is off any more, the one before is taken away, so that no part stays
-  off by it.
+  goes on until there is an answer. The system log says it with a warning when it begins and a notice an hour, one line
+  for all that a look could not see, and with an error once after a day, a line for each part. OPNsense's status says
+  nothing of it, since nothing is known to be wrong.
+- A record that is missing, empty or damaged says nothing either: the hourly look then looks, and writes a new one.
+- Where the record cannot be written, as on a full disk, an error in the log says so, and what failed is said as ever.
+  No part goes off or comes back on by that look, since the plugin's code would still read the record of before; the
+  hourly look goes on until the record can be written, and does it then. The record of before is taken away where
+  nothing is to be off any more, so that no part stays off by it, and where it says that all is well, so that the
+  hourly look does look.
 
 ### In doubt
 

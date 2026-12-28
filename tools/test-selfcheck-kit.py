@@ -178,6 +178,7 @@ echo "Sample removed"
 '''
 DEINSTALL = '''#!/bin/sh
 # Run by pkg(8) after the files have been removed.
+/bin/pkill -f '/usr/local/opnsense/scripts/[s]ample/selfcheck' 2> /dev/null || true
 rm -rf /usr/local/opnsense/scripts/sample/__pycache__ \\
     /var/db/os-sample
 '''
@@ -214,6 +215,7 @@ def plugin(tree):
     write(tree, 'contract.json', json.dumps(CONTRACT, indent=1))
     write(tree, 'src/etc/inc/plugins.inc.d/sample.inc', HOOK)
     write(tree, 'src/opnsense/scripts/sample/selfcheck.py', SELFCHECK)
+    write(tree, 'src/opnsense/scripts/sample/self-update.py', '#!/usr/local/bin/python3\n')
     write(tree, 'src/opnsense/service/conf/actions.d/actions_sample.conf', ACTIONS)
     write(tree, 'install/install.sh', INSTALL)
     write(tree, 'install/uninstall.sh', UNINSTALL)
@@ -252,6 +254,31 @@ try:
                 path, what, 'refused, and the record named' if left else 'taken'))
         write(tree, path, text)
     ok(gen('--check', tree).returncode == 0, 'both removals taking it again: passes')
+
+    # the package's removal stops a self-check that waits, as uninstall.sh's block does: one way in either script
+    path = 'pkg/post-deinstall.sh'
+    stops = "/bin/pkill -f '/usr/local/opnsense/scripts/[s]ample/selfcheck' 2> /dev/null || true\n"
+    said = '%s: does not stop a self-check that waits for pkg to end' % path
+    for line, left, what in (
+            ('', True, 'none stopped'),
+            ('# ' + stops, True, 'a comment'),
+            (stops.replace('[s]ample', '[o]ther'), True, "another plugin's"),
+            (stops.replace('/selfcheck', '/collector'), True, 'another program of the plugin'),
+            (stops.replace('pkill -f', 'pgrep -f'), True, 'one that only looks for it'),
+            (stops.replace('/selfcheck', '/'), False, "all of the plugin's scripts"),
+            (stops.replace("-f '", "-f \\\n    '"), False, 'over two lines')):
+        write(tree, path, whole[path].replace(stops, line))
+        r = gen('--check', tree)
+        ok((r.returncode, said in r.stdout) == ((1, True) if left else (0, False)), "the package's removal, %s: %s" % (
+            what, 'refused' if left else 'taken'))
+    write(tree, 'pkg/pre-deinstall.sh', '#!/bin/sh\n' + stops)
+    write(tree, path, whole[path].replace(stops, ''))
+    ok(gen('--check', tree).returncode == 0, "stopped before the package's files go: taken")
+    write(tree, path, whole[path])
+    os.remove(os.path.join(tree, 'pkg/pre-deinstall.sh'))
+    block = read(tree, 'install/uninstall.sh')
+    ok("pkill -f '/usr/local/opnsense/scripts/[s]ample/selfcheck'" in block[block.index('selfcheck: begin'):block.index('selfcheck: end')],
+       "uninstall.sh's generated block stops it")
     settings = read(tree, 'selfcheck.json')
     write(tree, 'selfcheck.json', json.dumps(dict(SETTINGS, state_dir='/var/db/sample'), indent=1))
     r = gen(tree)
@@ -282,6 +309,8 @@ try:
     readme = read(tree, 'README.md')
     ok(readme.index('## Self-check') < readme.index('## Licence') and '| Sample rules |' in readme, 'the README: its section before the licence')
     ok('real traffic.' in readme and 'behaviour tests' not in readme, 'the README names no behaviour tests where the plugin has none')
+    waits = re.search(r'^SHARED_WAIT = (\d+)', read(tree, p['core']), re.M)
+    ok('waited half an hour' in readme and waits.group(1) == '1800', 'and says how long one look waits for that of another plugin')
     os.makedirs(os.path.join(tree, 'tests', 'behaviour'))
     gen(tree)
     ok('behaviour tests look at on a lab appliance before a release' in read(tree, 'README.md'), 'and names them where it has them')
@@ -371,6 +400,9 @@ try:
     ok(gen('--check', warns).returncode == 0, '--check passes on it')
     both = os.path.join(WORK, 'os-both')
     plugin(both)
+    # and an installer that lays its files down by a script beside it, as the family's do
+    write(both, 'install/install.sh', INSTALL.replace(
+        'cp -R "${HERE}/src/" /usr/local/', 'sh "${HERE}/install/copy-files.sh" "${HERE}/src" /usr/local/ os-sample'))
     write(both, 'selfcheck.json', json.dumps(dict(SETTINGS, parts={
         'rules': part(), 'watch': part(warn=True, name='the watch', label='Watch', off='Nothing is switched off.')}), indent=1))
     r = gen(both)

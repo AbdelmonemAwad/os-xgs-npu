@@ -316,14 +316,14 @@ def cron(conf):
     minute = int(conf.get('minute', 41))
     why = ("# Every hour, while %s's self-check has a part switched off, a switch that was not done, or\n"
            '# something it could not look at (selfcheck.py --after recheck): its checks again, so a part whose checks\n'
-           '# pass again comes back on within the hour, not at the next boot or update. With none of them it reads its\n'
-           '# record and exits; while an update, an install or the boot is going on, the next hour looks. Written by\n'
-           "# os-xgs-npu's\n"
+           '# pass again comes back on within the hour, not at the next boot or update. With a record that says none of\n'
+           '# them it reads it and exits; while an update, an install or the boot is going on, the next hour looks.\n'
+           "# Written by os-xgs-npu's\n"
            if switched(conf) else
            "# Every hour, while a check of %s's self-check fails or could not look (selfcheck.py --after\n"
            "# recheck): its checks again, so the warning in OPNsense's status goes within the hour they pass again, not\n"
-           '# at the next boot or update. With none of them it reads its record and exits; while an update, an install\n'
-           "# or the boot is going on, the next hour looks. Written by os-xgs-npu's\n") % conf['title']
+           '# at the next boot or update. With a record that says neither it reads it and exits; while an update, an\n'
+           "# install or the boot is going on, the next hour looks. Written by os-xgs-npu's\n") % conf['title']
     return ('#-\n# SPDX-License-Identifier: BSD-2-Clause\n# %s\n#\n%s'
             '# tools/selfcheck/generate.py from selfcheck.json.\n'
             '\n%d * * * * root /usr/local/opnsense/scripts/%s/selfcheck.py --after recheck > /dev/null 2>&1\n'
@@ -653,7 +653,8 @@ update, the firewall short of memory or room - is no failure: %(stays)s,
 a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
 with the library still left out, has failed.
 
-The self-checks of all the plugins installed look one after another, never all at once. The record of the
+The self-checks of all the plugins installed look one after another, so that they do not load the firewall
+together; one that has waited half an hour for its turn looks all the same. The record of the
 last one is `%(record)s`. %(unseen)s
 
 ''' % {'title': conf['title'], 's': conf['scripts'], 'what': what % {'tag': conf['tag']}, 'rows': rows,
@@ -806,10 +807,17 @@ def outputs(tree):
 REMOVALS = ('install/uninstall.sh', 'pkg/post-deinstall.sh')
 
 
+def commands(text):
+    """The commands of a shell script: a line continued by \\ joined, comments left out."""
+    return [line for line in text.replace('\\\n', ' ').split('\n') if not line.lstrip().startswith('#')]
+
+
 def left_behind(tree):
     """What the plugin's own removals leave of the self-check: a sentence for each of the two that takes neither
     the record nor its folder. The record outlives the plugin else, and a plugin installed again months later
-    begins with what it said then. Both are the plugin's to write: some keep more in that folder."""
+    begins with what it said then. Both are the plugin's to write: some keep more in that folder. And one where the
+    package's does not stop a self-check that still waits, after a boot, an update or an install: it would wait on for
+    hours with its files gone. uninstall.sh's generated block stops it."""
     conf = settings(tree)
     folder = conf.get('state_dir') or '/var/db/%s' % conf['plugin']
     record = conf.get('record') or folder + '/selfcheck.json'
@@ -818,11 +826,16 @@ def left_behind(tree):
         full = os.path.join(tree, path)
         if not os.path.exists(full):
             continue
-        # its commands, a line continued by \\ joined, comments left out
-        lines = [line for line in read(full).replace('\\\n', ' ').split('\n') if not line.lstrip().startswith('#')]
         if not any(re.search(r'\brm\s+-\w+\s(.*\s)?(%s/?|%s)(\s|;|$)' % (re.escape(folder), re.escape(record)), line)
-                   for line in lines):
+                   for line in commands(read(full))):
             out.append('%s: leaves the self-check\'s record behind: remove %s there' % (path, record))
+    waits = '/usr/local/bin/python3 /usr/local/opnsense/scripts/%s/selfcheck.py --after update --wait' % conf['scripts']
+    scripts = [os.path.join(tree, 'pkg', name) for name in ('post-deinstall.sh', 'pre-deinstall.sh')]
+    if os.path.exists(scripts[0]) and not any(
+            re.search(pattern, waits) for full in scripts if os.path.exists(full) for line in commands(read(full))
+            for pattern in re.findall(r"\bpkill\s+-f\s+'([^']+)'", line)):
+        out.append('pkg/post-deinstall.sh: does not stop a self-check that waits for pkg to end: stop it there, as '
+                   'install/uninstall.sh does')
     return out
 
 
