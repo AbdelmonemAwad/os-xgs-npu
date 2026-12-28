@@ -307,7 +307,7 @@ PARTS = [
 # says "refusing to start". A driver still not ready ten minutes after boot is from_driver()'s.
 DRIVER_TROUBLE = re.compile(
     r'\b(?:failed|failure|timed out|refusing|refused|did not complete|giving up|'
-    r'stuck|lost|stopped answering|panic|error -?\d+)\b', re.IGNORECASE)
+    r'stuck|lost|stopped answering|never appeared|panic|error -?\d+)\b', re.IGNORECASE)
 # A tally is not a failure. npuep prints "nwa: 44332 commands, 0 refused, 0 timed out" when it is
 # unloaded, and two of its words are DRIVER_TROUBLE's - an unload on 2026-10-20 was reported as one
 # (#599). A count of none is taken out of the line before the words are looked for.

@@ -37,9 +37,14 @@ And, since #1297, the XGS 136's network agent, which gives its front ports their
 the driver's load, and without it the coprocessor reset once more, once. Until 2026-12-27 it was not asked
 for, and a coprocessor that came back without it was a recovery done, every port down.
 
+And two that came with 2026-12-28: the Intrusion Detection ended right before the driver goes, and started
+again however the recovery ends (#1512), where until then it filled its log while the ports were away; and a
+fast path that is asked no heartbeat, vendor version 21's on the XGS 2100 to 3300, whose recovery ended as
+failed whatever it had done (#1502).
+
     python3 tools/test-recover.py
 
-Regression tests for: #966, #1231, #1370
+Regression tests for: #966, #1231, #1370, #1502, #1512
 """
 import os
 import subprocess
@@ -125,9 +130,11 @@ class Appliance(unittest.TestCase):
         # test says otherwise - FreeBSD's ps -o sid,wchan and fstat, which Linux's do not stand in for
         self.stub('ps')
         self.stub('fstat')
-        # the Intrusion Detection's restart (ids-ports.sh): what it says is in ids-said
+        # the Intrusion Detection's stop and restart (ids-ports.sh): what they say is in ids-stop-said, ids-said
         self.write('ids-said', None)
-        self.stub(os.path.join('..', 'scripts', 'xgs', 'ids-ports.sh'), 'cat "%s/ids-said"' % d)
+        self.write('ids-stop-said', None)
+        self.stub(os.path.join('..', 'scripts', 'xgs', 'ids-ports.sh'),
+                  'if [ "$1" = stop ]; then cat "%s/ids-stop-said"; else cat "%s/ids-said"; fi' % (d, d))
         # the running kernel, as uname -v says it, and /boot/modules with the module and no stamp beside it
         os.makedirs(os.path.join(d, 'modules'))
         self.write(os.path.join('modules', '%s.ko' % drv), 'a module')
@@ -196,6 +203,11 @@ class Appliance(unittest.TestCase):
         with open(os.path.join(self.dir, 'calls'), encoding='utf-8') as f:
             return [name for name in (line.split(' ', 1)[0] for line in f) if name in names]
 
+    def ids(self):
+        """What was asked of the Intrusion Detection: here, and in the background as the recovery left."""
+        return ([c.strip() for c in self.calls('ids-ports.sh')],
+                len([c for c in self.calls('daemon') if c.endswith('/xgs/ids-ports.sh')]))
+
 
 class Reload(object):
     """OPNsense's reload, counted on both families (O8)."""
@@ -210,7 +222,7 @@ class Reload(object):
         self.assertIn('rc.reload_all: ' + FATAL, done.stdout)
         self.assertNotIn('taken up in place in', done.stdout)
         # nothing begun behind a recovery that was not done: the management link, the switch's ports
-        self.assertEqual(self.calls('daemon'), [])
+        self.assertEqual((self.ids(), len(self.calls('daemon'))), ((['ids-ports.sh stop'], 1), 1))
 
     # #984: a reload that waits without end (Unbound's reconfiguration on 2026-11-02) is ended at
     # RELOAD_SECONDS and the recovery goes on with a warning (decision row 7: exit 0 and a warning) - where
@@ -382,21 +394,27 @@ class Reload(object):
         self.assertEqual(os.listdir(os.path.join(self.dir, 'tmp')), [], 'what the reload said is left behind')
 
     # #1153 (item M1, 2026-11-11): the Intrusion Detection in Netmap mode stayed on the rings of the ports
-    # a reload destroyed. ids-ports.sh is asked once, after the interfaces are reloaded and the fast path
-    # answers, and what it says is a line of the recovery's.
-    def test_the_intrusion_detection_is_asked_once_at_the_end(self):
-        self.write('ids-said', 'the Intrusion Detection restarted: in Netmap mode on npup8, whose interfaces '
+    # a reload destroyed. ids-ports.sh is asked for its restart once, after the interfaces are reloaded and
+    # the fast path answers, and what it says is a line of the recovery's. And since #1512 it is asked to end
+    # it, right before the driver goes: in the 108 seconds between, it had written 2,226,795 lines.
+    def test_the_intrusion_detection_is_ended_before_and_restarted_at_the_end(self):
+        self.write('ids-stop-said', 'the Intrusion Detection stopped while the front ports are away: in Netmap '
+                                    'mode on npup8')
+        self.write('ids-said', 'the Intrusion Detection started again: in Netmap mode on npup8, whose interfaces '
                                'were made again')
         done = self.recover()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual(len(self.calls('ids-ports.sh')), 1)
+        self.assertEqual(self.ids(), (['ids-ports.sh stop', 'ids-ports.sh'], 0))
         lines = done.stdout.splitlines()
-        at = [i for i, l in enumerate(lines) if 'the Intrusion Detection restarted' in l]
-        self.assertEqual(len(at), 1, done.stdout)
-        self.assertGreater(at[0], [i for i, l in enumerate(lines) if 'taken up in place in' in l][0])
-        with open(os.path.join(self.dir, 'calls'), encoding='utf-8') as f:
-            order = [l.split(' ', 1)[0] for l in f]
-        self.assertLess(order.index('rc.reload_all'), order.index('ids-ports.sh'))
+        at = [[i for i, line in enumerate(lines) if what in line] for what in (
+            'the Intrusion Detection stopped', 'driver up (', 'taken up in place in',
+            'the Intrusion Detection started again')]
+        self.assertEqual([len(found) for found in at], [1] * 4, done.stdout)
+        self.assertEqual(sorted(at), at, done.stdout)
+        order = self.order('python3', 'ids-ports.sh', 'kldunload', 'devctl', 'rc.reload_all')
+        self.assertEqual(order, (['ids-ports.sh', 'kldunload', 'devctl', 'devctl', 'rc.reload_all', 'ids-ports.sh']
+                                 if self.FAMILY == 'octeontx' else
+                                 ['python3', 'ids-ports.sh', 'kldunload', 'rc.reload_all', 'ids-ports.sh']))
 
     # The switch's queues a plugin asked for (switch_qos.py): the coprocessor's boot erased them with the
     # rest of the switch's registers, so they are set again in the background after the frame limit, and
@@ -424,21 +442,82 @@ class Reload(object):
     def test_nothing_from_the_intrusion_detection_says_nothing(self):
         done = self.recover()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual(len(self.calls('ids-ports.sh')), 1)
+        self.assertEqual(self.ids(), (['ids-ports.sh stop', 'ids-ports.sh'], 0))
         self.assertNotIn('Intrusion Detection', done.stdout)
 
-    def test_a_recovery_not_done_leaves_the_intrusion_detection_alone(self):
+    def test_a_recovery_not_done_starts_the_intrusion_detection_again_as_it_leaves(self):
         self.write('reload-exit', '255')
         done = self.recover()
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-        self.assertEqual(self.calls('ids-ports.sh'), [])
+        self.assertEqual(self.ids(), (['ids-ports.sh stop'], 1))
 
     def test_a_fast_path_back_by_itself_leaves_the_intrusion_detection_alone(self):
         drv = 'octep' if self.FAMILY == 'octeontx' else 'npuep'
         self.node('dev.%s.0.gone' % drv, '0')
         done = self.recover()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual(self.calls('ids-ports.sh'), [])
+        self.assertEqual(self.ids(), ([], 0))
+
+    # #1502: a fast path that is asked no heartbeat - vendor version 21's on the XGS 2100 to 3300, or with
+    # heartbeat.on at 0 - never says "alive". The recovery goes by the driver's bring-up, and does the rest.
+    def test_a_fast_path_that_is_asked_no_heartbeat_is_taken_up(self):
+        drv = 'octep' if self.FAMILY == 'octeontx' else 'npuep'
+        self.node('dev.%s.0.heartbeat.state' % drv, 'off')
+        if drv == 'octep':
+            self.node('dev.octep.0.heartbeat.on', '1')
+            self.node('dev.octep.0.rpc.sfos', '21')
+        else:
+            self.node('dev.npuep.0.heartbeat.on', '0')
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertRegex(done.stdout, "this fast path is asked no heartbeat, and the driver's bring-up finished: "
+                                      "taken up in place in [0-9]+ s\n")
+        self.assertNotIn('the fast path answers again', done.stdout)
+        self.assertEqual(self.ids(), (['ids-ports.sh stop', 'ids-ports.sh'], 0))
+        self.assertEqual([os.path.basename(c.split()[-1]) for c in self.calls('daemon')],
+                         ['coprocessor', 'switch-jumbo.sh'])
+        self.assertEqual(self.waited(), 0)
+
+    def waited(self):
+        """How many of the five-second looks at the heartbeat came after OPNsense's reload."""
+        with open(os.path.join(self.dir, 'calls'), encoding='utf-8') as f:
+            calls = f.read().splitlines()
+        return calls[calls.index('rc.reload_all '):].count('sleep 5')
+
+    # An XGS 3300 on 2026-12-28, vendor version 22: the driver did not have its command channel, so no beat was
+    # ever sent and the state stayed "off". The ports passed nothing.
+    def test_a_heartbeat_that_is_asked_and_never_begins_is_no_recovery(self):
+        drv = 'octep' if self.FAMILY == 'octeontx' else 'npuep'
+        self.node('dev.%s.0.heartbeat.state' % drv, 'off')
+        self.node('dev.%s.0.heartbeat.on' % drv, '1')
+        for sfos in ('22', '0', None) if drv == 'octep' else (None,):		# npuep has no such number
+            with self.subTest(sfos=sfos):
+                if sfos is not None:
+                    self.node('dev.octep.0.rpc.sfos', sfos)
+                elif os.path.exists(os.path.join(self.dir, 'sysctl', 'dev.octep.0.rpc.sfos')):
+                    os.remove(os.path.join(self.dir, 'sysctl', 'dev.octep.0.rpc.sfos'))
+                open(os.path.join(self.dir, 'calls'), 'w').close()
+                done = self.recover()
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn('the fast path did not answer within 120 s of the driver coming up', done.stdout)
+                self.assertNotIn('taken up in place in', done.stdout)
+                self.assertEqual(self.waited(), 24)
+                self.assertEqual(self.ids(), (['ids-ports.sh stop'], 1))
+
+    def test_a_heartbeat_that_begins_late_is_waited_for(self):
+        """off, for as long as no port is bound; then asked, and answered"""
+        drv = 'octep' if self.FAMILY == 'octeontx' else 'npuep'
+        node = os.path.join(self.dir, 'sysctl', 'dev.%s.0.heartbeat.state' % drv)
+        self.node('dev.%s.0.heartbeat.state' % drv, 'dead')
+        self.stub(os.path.join('..', 'rc.reload_all'), 'echo off > "%s"\nexit 0' % node)
+        with open(os.path.join(self.bin, 'sleep'), encoding='utf-8') as f:
+            sleep = f.read().split('\n', 1)[1]
+        self.script(os.path.join(self.bin, 'sleep'), sleep +
+                    'n=$(sed "1,/^rc.reload_all/d" "%s/calls" | grep -c "^sleep 5")\n'
+                    'case $n in 5) echo waiting > "%s" ;; 7) echo alive > "%s" ;; esac' % (self.dir, node, node))
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('the fast path answers again: taken up in place in', done.stdout)
 
 
 class Octeon(Reload, Appliance):
@@ -468,6 +547,7 @@ class Octeon(Reload, Appliance):
         self.assertIn('the driver did not unload, nor its device detach, asked 6 times; not taken up '
                       'in place', done.stdout)
         self.assertEqual(self.calls('rc.reload_all'), [])
+        self.assertEqual(self.ids(), (['ids-ports.sh stop'], 1))  # its ports are still there
 
     # #1297: bringup.sh waits for this family's network agent itself and binds the front ports after it. One
     # that does not finish leaves none of them, and the line says so in the words fastpath.py looks for.
@@ -477,7 +557,8 @@ class Octeon(Reload, Appliance):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertTrue(done.stdout.splitlines()[-1].endswith(
             " the driver's bring-up did not finish; no front port works"), done.stdout)
-        self.assertEqual(self.calls('rc.reload_all') + self.calls('daemon'), [])
+        self.assertEqual(self.calls('rc.reload_all'), [])
+        self.assertEqual((self.ids(), len(self.calls('daemon'))), ((['ids-ports.sh stop'], 1), 1))
 
     def test_a_module_that_unloads_needs_no_detach(self):
         self.stub('kldunload')
@@ -601,6 +682,22 @@ class Armada(Reload, Appliance):
         self.assertEqual(self.calls('kldunload'), [])
         self.assertEqual(self.calls('kldload'), [])
         self.assertNotIn('resetting the coprocessor', done.stdout)
+        self.assertEqual(self.ids(), ([], 0))		# and the Intrusion Detection as it was
+
+    def test_a_driver_that_does_not_unload_keeps_its_intrusion_detection(self):
+        self.stub('kldunload', 'exit 1')
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn('the driver did not unload', done.stdout)
+        self.assertEqual(self.calls('kldload'), [])
+        self.assertEqual(self.ids(), (['ids-ports.sh stop'], 1))
+
+    def test_a_coprocessor_that_does_not_come_back_leaves_it_alone(self):
+        self.script(os.path.join(self.bin, 'pciconf'), '[ "$1" = -r ] && echo ffffffff')
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn('never answered its config space in 90 s', done.stdout)
+        self.assertEqual(self.ids(), ([], 0))
 
     # #1230: a driver an IPsec association points into stays loaded until the appliance restarts, so it is
     # not taken up in place - nothing reset - and fastpath.py restarts the appliance on the exit 1. Asked
@@ -661,6 +758,7 @@ echo "${1##*/}" > "%(d)s/loaded"
 echo 0 > "%(d)s/sysctl/dev.npuep.0.gone"
 echo 40000 > "%(d)s/sysctl/dev.npuep.0.giu.ready_ms"
 echo "$heartbeat" > "%(d)s/sysctl/dev.npuep.0.heartbeat.state"
+[ "$heartbeat" = off ] && on=0 || on=1; echo $on > "%(d)s/sysctl/dev.npuep.0.heartbeat.on"
 : > "%(d)s/due"
 [ -z "$agent" ] || echo "$((now + agent)) dev.npuep.0.nwa.ready 0" >> "%(d)s/due"
 [ -z "$agent" ] || [ -z "$up" ] || echo "$((now + agent + up)) dev.npuep.0.nwa.ready 1" >> "%(d)s/due"
@@ -765,7 +863,8 @@ esac''' % d)
             ' the network agent did not come after the second reset either; ' + self.LAST), done.stdout)
         self.assertNotIn('taken up in place in', done.stdout)
         # over there: OPNsense's reload and what follows a recovery are not begun for an appliance to restart
-        self.assertEqual(self.lines('hook') + self.calls('rc.reload_all') + self.calls('daemon'), [])
+        self.assertEqual(self.lines('hook') + self.calls('rc.reload_all'), [])
+        self.assertEqual((self.ids(), len(self.calls('daemon'))), ((['ids-ports.sh stop'], 1), 1))
 
     def test_a_fast_path_that_does_not_answer_is_not_unloaded_under(self):
         """Its Linux may have stopped, and its watchdog reset it part-way through the driver's unload."""
@@ -786,7 +885,15 @@ esac''' % d)
         self.assertTrue(done.stdout.splitlines()[-1].endswith(
             ' the fast path answers again, but the network agent has not come; ' + self.LAST), done.stdout)
         self.assertNotIn('taken up in place in', done.stdout)
-        self.assertEqual(self.calls('daemon'), [])
+        self.assertEqual((self.ids(), len(self.calls('daemon'))), ((['ids-ports.sh stop'], 1), 1))
+        # and with no heartbeat asked, the same
+        self.again()
+        self.round(1, heartbeat='off')
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertTrue(done.stdout.splitlines()[-1].endswith(
+            " this fast path is asked no heartbeat, and the driver's bring-up finished, but the network agent has "
+            'not come; ' + self.LAST), done.stdout)
 
     def test_neither_is_what_it_was(self):
         """The heartbeat dead: fastpath.py restarts the appliance for that, as before."""
@@ -843,7 +950,8 @@ SOURCE = os.path.join(HERE, '..')
 @unittest.skipUnless(POSIX, 'ids-ports.sh runs under /bin/sh')
 class IntrusionDetection(unittest.TestCase):
     """scripts/xgs/ids-ports.sh (#1153): OPNsense's Intrusion Detection restarted after the front ports
-    were made again, when it runs in Netmap mode on one of them - and only then. Run as a copy whose
+    were made again, when it runs in Netmap mode on one of them - and only then; and ended before they go,
+    when it inspects nothing else, to be started again by that restart (#1512). Run as a copy whose
     paths point at stand-ins: Suricata's process (pgrep), the Intrusion Detection's model and the
     interfaces (php), configd (configctl), the interfaces there (ifconfig), the locks (lockf)."""
 
@@ -863,7 +971,7 @@ class IntrusionDetection(unittest.TestCase):
         self.write('ifconfig-bridge0', 'bridge0: flags=8843<UP>\n\tmember: npup8 flags=143<LEARNING>')
         self.stub('pgrep', '[ -f "%s/suricata-running" ]' % d)
         self.stub('php', 'cat "%s/settings"' % d)
-        self.stub('configctl', 'exit 0')
+        self.configd('exit 0')
         self.stub('sleep', 'exit 0')
         # ifconfig <dev>: what ifconfig-<dev> holds, for a device in interfaces
         self.script('ifconfig', 'grep -qx "$1" "%s/interfaces" || exit 1\ncat "%s/ifconfig-$1" 2>/dev/null; exit 0'
@@ -897,6 +1005,14 @@ class IntrusionDetection(unittest.TestCase):
         with open(os.path.join(self.dir, 'calls'), encoding='utf-8') as f:
             return [line.rstrip('\n') for line in f if line.split(' ', 1)[0] == name]
 
+    def configd(self, answer):
+        """configctl: Suricata ended by its stop, there after its restart, and answer; a refusal does neither."""
+        self.stub('configctl', '[ "%s" = "exit 0" ] || { %s; }\ncase "$*" in\n"ids stop") rm -f "%s/suricata-running" ;;\n'
+                               '"ids restart") : > "%s/suricata-running" ;;\nesac' % (answer, answer, self.dir, self.dir))
+
+    def marked(self):
+        return os.path.exists(os.path.join(self.dir, 'stopped'))
+
     def running(self, yes):
         path = os.path.join(self.dir, 'suricata-running')
         if yes:
@@ -908,7 +1024,7 @@ class IntrusionDetection(unittest.TestCase):
         """The Intrusion Detection's "<enabled> <mode>", then each device it is given."""
         self.write('settings', '\n'.join((first,) + devices))
 
-    def run_it(self, **env):
+    def run_it(self, *what, **env):
         d = self.dir
         with open(IDS_PORTS, encoding='utf-8') as f:
             text = f.read()
@@ -919,6 +1035,7 @@ class IntrusionDetection(unittest.TestCase):
                 ('RECOVER_LOCK=/var/run/xgs-recover.lock', 'RECOVER_LOCK=%s' % os.path.join(d, 'recover.lock')),
                 ('OVERLAY=/usr/local/etc/suricata/conf.d/xgs-inspector.yaml',
                  'OVERLAY=%s' % os.path.join(d, 'xgs-inspector.yaml')),
+                ('STOPPED=/var/run/xgs-ids-stopped', 'STOPPED=%s' % os.path.join(d, 'stopped')),
                 ('/usr/local/bin/php', os.path.join(self.bin, 'php')),
                 ('/usr/bin/true', 'true')):
             self.assertIn(real, text, 'nothing in ids-ports.sh to stand in for: %s' % real)
@@ -926,11 +1043,109 @@ class IntrusionDetection(unittest.TestCase):
         path = os.path.join(d, 'ids-ports.sh')
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(text)
-        return subprocess.run(['/bin/sh', path], capture_output=True, text=True, errors='replace',
+        return subprocess.run(['/bin/sh', path] + list(what), capture_output=True, text=True, errors='replace',
                               timeout=60, env=dict(self.env, **env))
 
     def restarts(self):
         return [c for c in self.calls('configctl') if c == 'configctl ids restart']
+
+    # #1512: 2,226,795 lines in 108 seconds from a Suricata whose ports a recovery had taken away
+    def test_it_is_ended_before_its_ports_go_and_started_again_on_the_new_ones(self):
+        self.settings('1 netmap', 'npup8', 'vlan01')
+        self.write('xgs-inspector.yaml', 'netmap.900: interface\nnetmap.900.interface: oxips0')
+        self.write('interfaces', 'npup1\nnpup8\nvlan01\noxips0')
+        done = self.run_it('stop')
+        self.assertEqual((done.returncode, done.stdout), (0, 'the Intrusion Detection stopped while the front '
+                                                             'ports are away: in Netmap mode on npup8 vlan01 oxips0\n'))
+        self.assertEqual(self.calls('configctl'), ['configctl ids stop'])
+        self.assertTrue(self.marked())
+        done = self.run_it()
+        self.assertEqual(done.stdout, 'the Intrusion Detection started again: in Netmap mode on npup8 vlan01 oxips0, '
+                                      'whose interfaces were made again\n')
+        self.assertEqual(self.restarts(), ['configctl ids restart'])
+        self.assertFalse(self.marked())
+        # and with Suricata ended by hand after that, it stays so
+        self.running(False)
+        self.assertEqual(self.run_it().stdout, '')
+        self.assertEqual(self.restarts(), ['configctl ids restart'])
+
+    def test_one_that_inspects_another_port_as_well_goes_on(self):
+        for devices, named in ((('npup8', 'igc0'), 'igc0'), (('igc0', 'lagg0'), 'igc0'), (('npup8', 'bridge1'), 'bridge1'),
+                               (('npup8', 'bridge2'), 'bridge2')):
+            with self.subTest(devices=devices):
+                self.settings('1 netmap', *devices)
+                self.write('interfaces', 'npup8\nigc0\nlagg0\nbridge1\nbridge2')
+                self.write('ifconfig-bridge1', 'bridge1: flags=8843<UP>\n\tmember: npup7 flags=143<LEARNING>\n'
+                                               '\tmember: igc0 flags=143<LEARNING>')
+                self.write('ifconfig-bridge2', 'bridge2: flags=8843<UP>')		# nothing says what it carries
+                done = self.run_it('stop')
+                self.assertEqual(done.stdout, 'the Intrusion Detection goes on while the front ports are away: it '
+                                              'inspects %s as well\n' % named)
+                self.assertEqual(self.calls('configctl'), [])
+                self.assertFalse(self.marked())
+
+    def test_a_bridge_over_the_front_ports_alone_keeps_nothing_going(self):
+        """the LAN as OPNsense has it on these appliances: a bridge of front ports, inspected with the WAN"""
+        self.write('ifconfig-bridge0', 'bridge0: flags=8843<UP>\n\tmember: npup8 flags=143<LEARNING>\n'
+                                       '\tmember: vlan01 flags=143<LEARNING>')
+        self.settings('1 netmap', 'bridge0', 'npup1')
+        done = self.run_it('stop')
+        self.assertIn('stopped while the front ports are away: in Netmap mode on npup1\n', done.stdout)
+        self.assertTrue(self.marked())
+        self.assertIn('started again: in Netmap mode on npup1,', self.run_it().stdout)
+
+    def test_what_is_not_restarted_is_not_ended(self):
+        for first, devices in (('0 netmap', ('npup8',)), ('1 pcap', ('npup8',)), ('1 divert', ('npup8',)),
+                               ('1 netmap', ('igc0',)), ('1 netmap', ('bridge0',)), ('1 netmap', ()), ('', ())):
+            with self.subTest(settings=first, devices=devices):
+                self.settings(first, *devices)
+                done = self.run_it('stop')
+                self.assertEqual((done.returncode, done.stdout, self.calls('configctl')), (0, '', []))
+                self.assertFalse(self.marked())
+        self.settings('1 netmap', 'npup8')
+        self.running(False)
+        done = self.run_it('stop')
+        self.assertEqual((done.stdout, self.calls('configctl'), self.marked()), ('', [], False))
+
+    def test_one_that_does_not_end_is_said_and_restarted_as_ever(self):
+        self.configd('exit 1')
+        done = self.run_it('stop')
+        self.assertEqual(done.stdout, 'the Intrusion Detection was asked to stop while the front ports are away, '
+                                      'and still runs\n')
+        self.assertFalse(self.marked())
+        self.configd('exit 0')
+        self.assertIn('the Intrusion Detection restarted: in Netmap mode on npup8,', self.run_it().stdout)
+
+    def test_ended_here_and_changed_meanwhile(self):
+        # switched off: it stays off, and nothing remembers it
+        self.run_it('stop')
+        self.settings('0 netmap', 'npup8')
+        self.assertEqual((self.run_it().stdout, self.restarts(), self.marked()), ('', [], False))
+        # given another port, or another mode: it was running, so it is started again
+        for first, device in (('1 netmap', 'igc0'), ('1 pcap', 'npup8')):
+            with self.subTest(settings=first, device=device):
+                self.running(True)
+                self.settings('1 netmap', 'npup8')
+                self.run_it('stop')
+                open(os.path.join(self.dir, 'calls'), 'w').close()
+                self.settings(first, device)
+                self.assertEqual(self.run_it().stdout, 'the Intrusion Detection started again\n')
+                self.assertEqual((self.restarts(), self.marked()), (['configctl ids restart'], False))
+
+    def test_a_restart_configd_refuses_is_tried_again_by_the_next(self):
+        self.run_it('stop')
+        self.configd('exit 1')
+        self.assertIn('asked to restart, and configd said it failed', self.run_it().stdout)
+        self.assertTrue(self.marked())
+        self.configd('exit 0')
+        self.assertIn('the Intrusion Detection started again:', self.run_it().stdout)
+        self.assertFalse(self.marked())
+
+    def test_nobody_else_ends_it_in_a_recovery(self):
+        open(os.path.join(self.dir, 'recover-held'), 'w').close()
+        done = self.run_it('stop')
+        self.assertEqual((done.stdout, self.calls('configctl'), self.marked()), ('', [], False))
+        self.assertIn('stopped while', self.run_it('stop', XGS_RECOVER_LOCKED='1').stdout)
 
     def test_netmap_on_a_front_port_is_restarted_once(self):
         done = self.run_it()
@@ -997,16 +1212,20 @@ class IntrusionDetection(unittest.TestCase):
         self.assertIn('(still missing after 60 s: npup8)', done.stdout)
 
     def test_a_restart_configd_refused_is_said(self):
-        self.stub('configctl', 'exit 1')
+        self.configd('exit 1')
         done = self.run_it()
         self.assertIn('the Intrusion Detection asked to restart, and configd said it failed', done.stdout)
 
     def test_the_other_reloads_ask_it_too(self):
-        """reload.sh after the interfaces and rules, bringup.sh when it made the ports and is not a recovery's"""
+        """reload.sh before the driver goes and after the interfaces and rules, or as it leaves before that;
+        bringup.sh when it made the ports and is not a recovery's"""
         with open(os.path.join(SOURCE, 'contrib', 'npuep', 'reload.sh'), encoding='utf-8') as f:
             reload = f.read()
-        self.assertLess(reload.rindex('configctl filter reload'), reload.index('ids-ports.sh'))
-        self.assertLess(reload.index('ids-ports.sh'), reload.rindex('mgmt-link.sh coprocessor'))
+        self.assertIn('IDS=/usr/local/opnsense/scripts/xgs/ids-ports.sh\n', reload)
+        at = [reload.index(what) for what in (
+            'AN OUTBOUND IPSEC ASSOCIATION', '\n    ids_again stop\n    trap ids_again EXIT\n', 'kldunload npuep.ko.prev',
+            'configctl filter reload', '\ntrap - EXIT\nids_again\n', 'mgmt-link.sh coprocessor 2')]
+        self.assertEqual(at, sorted(at))
         with open(os.path.join(SOURCE, 'src', 'opnsense', 'scripts', 'octep', 'bringup.sh'),
                   encoding='utf-8') as f:
             bringup = f.read()

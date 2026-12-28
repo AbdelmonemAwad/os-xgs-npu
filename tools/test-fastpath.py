@@ -20,7 +20,7 @@ not ask, that it is not asked, and no alert (#819).
 
     python3 tools/test-fastpath.py
 
-Regression tests for: #991, #1095, #1447
+Regression tests for: #991, #1095, #1447, #1502
 """
 
 import importlib.util
@@ -782,6 +782,43 @@ class NoFrontPort(unittest.TestCase):
                      'recover.sh did not finish: timed out after 900 seconds']
         fastpath.check()
         self.assertEqual(self.begun, [])
+        self.assertEqual(self.state.get('restarts', []), [])
+
+    # #1502: one that failed while the fast path answers was said nowhere but in its own lines
+    def test_one_that_did_not_finish_is_said_and_nothing_is_restarted(self):
+        reload = ['20:05:02 OPNsense\'s reload of its interfaces did not finish (rc.reload_all exited 255); not '
+                  'taken up in place', '20:05:02   rc.reload_all: PHP Fatal error: made up']
+        cap = ['20:05:02 driver up (180 s); OPNsense reloads its interfaces',
+               'recover.sh did not finish: timed out after 900 seconds']
+        for said, why in ((reload, 'OPNsense\'s reload of its interfaces did not finish (rc.reload_all exited 255)'),
+                          (cap, 'recover.sh did not finish: timed out after 900 seconds')):
+            for state, answers in (('alive', 'the fast path answers'), ('off', 'nothing says that it has stopped')):
+                with self.subTest(why=why, state=state):
+                    self.state.clear()
+                    self.logged, self.begun, self.said, sent = [], [], said, []
+                    fastpath.send_reports = lambda sent=sent: sent.append(1)
+                    self.looks = [dict(hb('dead', 60), gone=True, deaths=1, gone_ms=50000)]
+                    self.after = dict(hb(state, 2), gone=False, deaths=0, gone_ms=50000)
+                    fastpath.check()
+                    self.assertEqual(self.begun, [])
+                    self.assertEqual(self.logged[-1], (
+                        'err', 'taking the coprocessor up again in place did not finish, though %s: %s. The front '
+                               'ports may be without a part of their addresses, bridges or rules until the appliance '
+                               'is restarted' % (answers, why)))
+                    self.assertEqual(sent, [1], 'the problem report is not looked for')
+                    fastpath.check()		# the next minute's look: nothing new
+                    self.assertEqual(len([p for p, m in self.logged if p == 'err']), 1)
+
+    def test_a_fast_path_that_still_does_not_answer_is_not_said_to(self):
+        self.said = ['20:05:02 the fast path did not answer within 120 s of the driver coming up']
+        for after in (dict(hb('waiting', 2), gone=False, deaths=0, gone_ms=50000),
+                      dict(hb('dead', 40), gone=False, deaths=1, gone_ms=50000)):
+            with self.subTest(state=after['state']):
+                self.state.clear()
+                self.logged, self.begun, self.after = [], [], after
+                self.looks = [dict(hb('dead', 60), gone=True, deaths=1, gone_ms=50000)]
+                fastpath.check()
+                self.assertEqual([p for p, m in self.logged if p == 'err'], [])
 
     def test_recover_sh_says_it_in_these_words(self):
         with open(os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'recover.sh'), encoding='utf-8') as f:

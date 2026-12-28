@@ -47,7 +47,7 @@ vendor version 21's coprocessor never prints (#1366).
 
     python3 tools/test-bringup.py
 
-Regression tests for: #1370, #1421
+Regression tests for: #1370, #1421, #1515
 """
 import contextlib
 import importlib.util
@@ -587,11 +587,13 @@ class Binding(Copy):
     """After a handshake already made and a fast path already up: the two loops that ask each front port
     for its address and bind it, and the line the script ends on."""
 
-    def bring_up(self, plan, assembly=XGS3300, extra=(), refuse=()):
+    def bring_up(self, plan, assembly=XGS3300, extra=(), refuse=(), ready_at=0, wait='0'):
         """bringup.sh with NetAgent answering each port's address requests as plan has them - a list per
         tag, its last answer repeated, an address where the plan has none - and models.py reading the
         panel of assembly, or not knowing the model when it is None. ports.py prints the lines in extra
-        for the ports beyond the panel's, and the driver refuses to attach the tags in refuse. What it
+        for the ports beyond the panel's, and the driver refuses to attach the tags in refuse. The
+        coprocessor's acknowledgement of the RPC facility stands in rpc.state from the start, and the
+        driver has seen one, rpc.ready, from its ready_at'th request on; wait is FASTPATH_WAIT. What it
         returned, the lines it logged without their times, and the writes it made."""
         with open(self.path('plan.json'), 'w') as f:
             json.dump({str(tag): answers for tag, answers in plan.items()}, f)
@@ -619,6 +621,10 @@ class Binding(Copy):
             '\tcase "$2" in\n'
             '\tdev.octep.0.sdp.hs_state) echo "{done}" ;;\n'
             '\tdev.octep.0.rpc.state) echo "reconfig_done 1" ;;\n'
+            '\tdev.octep.0.ready) echo 1 ;;\n'
+            '\tdev.octep.0.rpc.ready)\n'
+            '\t\tn=$(grep -c "^dev.octep.0.rpc.configure=1$" "$D/writes" 2>/dev/null)\n'
+            '\t\t[ "${{n:-0}}" -ge {ready_at} ] && echo 1 || echo 0 ;;\n'
             '\tdev.octep.0.nwa.last) cat "$D/last" ;;\n'
             '\t*) exit 1 ;;\n'
             '\tesac\n'
@@ -632,7 +638,7 @@ class Binding(Copy):
             '\tdev.octep.0.dp.if_unit=*|dev.octep.0.dp.if_label=*) echo "${{w#*=}}" > "$D/${{w%%=*}}" ;;\n'
             '\tdev.octep.0.dp.if_add=*) "{py}" "$D/driver.py" "$D" "${{w#*=}}" || exit 1 ;;\n'
             '\tesac\n'
-            'done').format(d=d, done=DONE, py=sys.executable))
+            'done').format(d=d, done=DONE, py=sys.executable, ready_at=ready_at))
         # ifconfig -l, and an interface's description as the driver writes it
         ifconfig = self.stub('ifconfig', (
             'case "$1" in\n'
@@ -657,7 +663,7 @@ class Binding(Copy):
                                          ('/usr/bin/logger', self.stub('logger', 'exit 0')),
                                          ('OCT=/usr/local/opnsense/scripts/octep', 'OCT=' + d),
                                          ('/var/log/octep-bringup.log', self.path('log')),
-                                         ('/var/db/os-xgs-npu', self.path('db'))))
+                                         ('/var/db/os-xgs-npu', self.path('db'))), {'FASTPATH_WAIT': wait})
         logged = [line.split(' ', 1)[-1] for line in self.read('log').splitlines()]
         return done, logged, writes
 
@@ -706,6 +712,30 @@ class Binding(Copy):
         self.assertIn('bound 10 of the ten ports behind the switch', logged)
         self.assertNotIn('not bound', ' '.join(logged))
         self.assertEqual(logged[-1], 'up: 12 front-port interfaces')
+
+    # An XGS 3300 on 2026-12-28: the coprocessor acknowledged the facility just after the driver's three
+    # seconds. rpc.state said so, the driver had not seen it, and it refused every command of a bring-up that
+    # called its ports bound and up.
+    def test_an_acknowledgement_the_driver_has_not_seen_is_asked_for_again(self):
+        done, logged, writes = self.bring_up({}, ready_at=3, wait='140')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(writes.count('dev.octep.0.rpc.configure=1'), 3)
+        self.assertIn('rpc facility configured after 3s', logged)
+        first = min(writes.index(w) for w in ('dev.octep.0.rpc.post=1', 'dev.octep.0.nwa.request=1'))
+        self.assertNotIn('dev.octep.0.rpc.configure=1', writes[first:])
+        self.assertBound(writes, PANEL3300)
+
+    def test_one_it_never_sees_ends_the_bring_up_and_binds_nothing(self):
+        done, logged, writes = self.bring_up({}, ready_at=1000, wait='5')
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(writes.count('dev.octep.0.rpc.configure=1'), 5)
+        self.assertEqual(self.posted(writes), [])
+        self.assertIn('the rpc facility never configured; nothing further will work', logged)
+
+    def test_a_driver_that_has_the_facility_is_not_asked_for_it_again(self):
+        done, logged, writes = self.bring_up({}, wait='140')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn('dev.octep.0.rpc.configure=1', writes)
 
     def test_a_cage_that_never_answers_is_named_with_the_reason(self):
         done, logged, writes = self.bring_up({1: ['timeout']})

@@ -18,7 +18,7 @@ is a function. Every line of log and every name here is invented; nothing comes 
     python3 tools/test-reporter.py
 
 Regression tests for: #470, #510, #605, #632, #772, #788, #832, #982
-Regression tests for: #1020, #1039, #1130, #1199, #1221, #1285, #1294, #1388, #1396, #1405, #1418, #1425
+Regression tests for: #1020, #1039, #1130, #1199, #1221, #1285, #1294, #1388, #1396, #1405, #1418, #1425, #1503
 """
 
 import base64
@@ -2546,6 +2546,15 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(self.collect()['found'], 0)
         self.write(self.log, self.line(
             13, 'kernel', '[300] oxp8: link down: the far side stopped answering after 4 connection(s) leaving by it were taken back'), 'a')
+        self.assertEqual(self.collect()['found'], 1)
+
+    def test_a_network_agent_that_never_came_is_a_driver_problem(self):
+        # #1503: npuep's line when no front port has a link for want of it - none of the words until now
+        self.write(self.log, self.line(11, 'fanctl', 'restore failed before install'), 'a')
+        self.assertEqual(self.collect()['found'], 0)
+        self.write(self.log, self.line(
+            13, 'kernel', '[90] npuep0: nwa: the network agent never appeared - cookie still 0x00000000 after '
+                          '360 seconds. The front ports stay down.'), 'a')
         self.assertEqual(self.collect()['found'], 1)
 
     def test_a_second_reset_is_reported_as_its_own_boot_with_its_own_lines(self):

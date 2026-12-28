@@ -458,8 +458,17 @@ gone && retake "right after the handshake"
 
 # ---------------------------------------------------------- wait for the fast path
 
-# rpc.state is in BAR2: read only once a rescan has found the magic (2026-12-20, above).
-if [ "$(scn ${S}.ready)" != "1" ] || ! scn ${S}.rpc.state | grep -q 'reconfig_done 1'; then
+# THE DRIVER'S WORD FOR IT, NOT THE COPROCESSOR'S. The driver gives the coprocessor three seconds to
+# acknowledge the facility, says on the console that it did not, and sends no command until it has seen
+# one that did: rpc.ready. Until 2026-12-28 this read the acknowledgement itself instead, in rpc.state. One
+# that came in the moment between the driver's last look and that read was there for this script and not
+# for the driver, which then refused every command of this one: the ports said to be bound and up, and none
+# of them passing a frame, no heartbeat, no gate - one of the 85 bring-ups in an XGS 3300's log. The
+# facility asked for once more was acknowledged in 8 ms. (And rpc.ready is no read of BAR2.)
+facility_up() {
+	[ "$(scn ${S}.rpc.ready)" = 1 ]
+}
+if [ "$(scn ${S}.ready)" != "1" ] || ! facility_up; then
 	log "waiting up to ${FASTPATH_WAIT}s for the coprocessor's fast path"
 	i=0
 	while [ ${i} -lt "${FASTPATH_WAIT}" ]; do
@@ -479,7 +488,7 @@ if [ "$(scn ${S}.ready)" != "1" ] || ! scn ${S}.rpc.state | grep -q 'reconfig_do
 		[ "${u:-0}" -gt 0 ] && log "its readiness register has its magic again after ${u}s" && u=0
 		sc ${S}.rpc.desc_count=256 ${S}.rpc.desc_offset=4328 ${S}.rpc.dbell=0 ${S}.rpc.shared=0
 		sc ${S}.rpc.configure=1
-		if scn ${S}.rpc.state | grep -q 'reconfig_done 1'; then
+		if facility_up; then
 			log "rpc facility configured after ${i}s"
 			break
 		fi
@@ -487,8 +496,7 @@ if [ "$(scn ${S}.ready)" != "1" ] || ! scn ${S}.rpc.state | grep -q 'reconfig_do
 		gone && retake "${i}s into the wait for its fast path"
 	done
 fi
-scn ${S}.rpc.state | grep -q 'reconfig_done 1' ||
-	fail "the rpc facility never configured; nothing further will work"
+facility_up || fail "the rpc facility never configured; nothing further will work"
 
 # ----------------------------------------------------------------------- the ports
 
