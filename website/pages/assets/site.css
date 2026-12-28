@@ -257,10 +257,61 @@
   box-shadow: 0 1.2rem 3rem #00000080;
 }
 .nf-hero__figure figcaption { margin-top: .6rem; font-size: .62rem; color: #98a2af; }
+/* The project's anniversary, over the home page for a week (anniversary.py): the night of the
+   fireworks in both themes, as the bar above it and the hero under it are carbon in both. The candle
+   in the sky's drawing stands on the front, which is the grid's second row. */
+.nf-party {
+  color: #e6e9ed; border-bottom: 1px solid #ffffff14;
+  background:
+    radial-gradient(45rem 16rem at 72% 100%, #e8834a47, transparent),
+    linear-gradient(180deg, #0a0e15 0%, #121926 60%, #2a1c1b 100%);
+}
+.nf-party__inner {
+  display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); column-gap: 1.6rem;
+  align-items: end; padding: .9rem .8rem 1.1rem;
+}
+.nf-party__text { align-self: center; padding-bottom: .9rem; }
+.nf-party__text p { margin: .5rem 0 0; font-size: .82rem; line-height: 1.7; color: #c3cad3; max-width: 32rem; }
+.nf-party__text .nf-eyebrow { margin: 0; font-size: .62rem; color: #39c2c6; }
+[dir="rtl"] .nf-party__text .nf-eyebrow { font: 600 .7rem/1.6 var(--md-text-font); letter-spacing: 0; }
+.nf-party__text .nf-party__title { margin: .2rem 0 .3rem; font-size: 1.9rem; line-height: 1.25; font-weight: 700; letter-spacing: -.02em; color: #fff; }
+.nf-party__text .nf-party__end { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-top: .9rem; }
+.nf-party__wish { padding: .12rem .9rem; border: 1px solid #f2c14ecc; border-radius: 999px; background: #f2c14e21; color: #f2c14e; font-weight: 700; }
+.nf-party__end a { color: #e8834a; font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+.nf-party__sky { display: block; width: 100%; height: auto; }
+.nf-party__front { grid-column: 1 / -1; width: 100%; max-width: 100%; }
+.nf-party-lcd { fill: #5fe3e6; font: 600 9.8px var(--md-code-font); }
+.nf-party-lcd--big { display: none; font-size: 23px; }
+.nf-lamp--0 .nf-hw-jack { stroke: #f08a4b; fill: #3a2216; }
+.nf-lamp--1 .nf-hw-jack { stroke: #39c2c6; fill: #0f2f33; }
+.nf-lamp--2 .nf-hw-jack { stroke: #f2c14e; fill: #37300f; }
+.nf-lamp--3 .nf-hw-jack { stroke: #3ccb86; fill: #103224; }
+.nf-lamp { animation: nf-lamp 2.6s ease-in-out infinite; }
+.nf-burst { animation: nf-burst 6s ease-out infinite; }
+.nf-flame { transform-origin: 33px -5px; animation: nf-flame 1.3s ease-in-out infinite alternate; }
+@keyframes nf-lamp { 50% { opacity: .5; } }
+@keyframes nf-burst {
+  0% { transform: scale(.06); opacity: 0; } 8% { opacity: 1; } 42% { transform: scale(1); opacity: 1; }
+  76% { transform: scale(1.03); opacity: .95; } 95%, 100% { transform: scale(1.08); opacity: 0; }
+}
+@keyframes nf-flame { 0% { transform: scale(1, 1) skewX(-3deg); } 100% { transform: scale(.93, 1.08) skewX(4deg); } }
+@media (prefers-reduced-motion: reduce) { .nf-lamp, .nf-burst, .nf-flame { animation: none; } }
+@media screen and (max-width: 59.9375em) {
+  .nf-party__inner { grid-template-columns: minmax(0, 1fr); padding-top: 1.4rem; }
+  .nf-party__text { padding-bottom: .4rem; }
+  .nf-party__text .nf-party__title { font-size: 1.6rem; }
+  .nf-party__sky { max-width: 26rem; margin-inline: auto; }
+}
+/* On a phone the front is whole and small: its ports' numbers larger, and the year alone on its display. */
+@media screen and (max-width: 44.9375em) {
+  .nf-party .nf-hw-label { font-size: 14px; }
+  .nf-party .nf-hw-ledlabel, .nf-party-lcd { display: none; }
+  .nf-party-lcd--big { display: inline; }
+}
 /* The drawn appliances: carbon in both themes, on the hero, on the home page's cards and on a model's
    page alike, so the drawing takes the dark theme's tokens whatever the page's are - on a light page a
    body in its colours was white on white, its fixtures and lights hardly to be seen. */
-.nf-hero__figure--drawn, .nf-unit__drawing, .nf-hw:not(.nf-hw--arch) .nf-hw-scroll {
+.nf-party, .nf-hero__figure--drawn, .nf-unit__drawing, .nf-hw:not(.nf-hw--arch) .nf-hw-scroll {
   --xgs-ground: #0d0f12; --xgs-surface: #1a1f25; --xgs-line: #343c47; --xgs-text: #e6e9ed;
   --xgs-muted: #98a2af; --xgs-copper: #e8834a; --xgs-signal: #39c2c6; --xgs-fixture: #5d6978;
 }

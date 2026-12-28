@@ -33,8 +33,9 @@ from markupsafe import Markup
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import devices  # noqa: E402 - website/devices.py, beside this file
-import plugins  # noqa: E402 - website/plugins.py, beside it too
+import anniversary  # noqa: E402 - website/anniversary.py, beside this file
+import devices  # noqa: E402 - website/devices.py, beside it too
+import plugins  # noqa: E402 - website/plugins.py, and it too
 GH = 'https://github.com/AbdelmonemAwad/os-xgs-npu'
 ITEM = re.compile(r'\s*(?:[-*+]|\d+[.)])\s')
 ALERT = re.compile(r'^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$')
@@ -101,6 +102,10 @@ def on_config(config):
         owners = {}
     for p in config.extra['devices'].get('pages', []):
         p['owner'] = owners.get(p['slug'])
+    # The anniversary's drawing over the home page, for its week alone.
+    config.extra['anniversary'] = {
+        lang: anniversary.home(catalogues[lang]['devices'])
+        for lang in LANGS if 'devices' in catalogues.get(lang, {})} if anniversary.shown() else {}
     # The home page's picture, the two appliances run here drawn, in each language's words.
     config.extra['hero'] = {}
     if config.extra['devices'].get('pages'):

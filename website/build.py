@@ -49,6 +49,7 @@ import time
 import urllib.request
 from urllib.parse import quote, unquote
 
+import anniversary
 import cards
 import compat_fields
 import devices
@@ -1211,6 +1212,9 @@ def main(argv):
         # the README's status board, drawn from the family pages' tables as they stand - the README
         # shows it from here, so it follows every re-weighing without a commit of its pictures
         rc = subprocess.call([sys.executable, str(ROOT / 'tools' / 'readme-art.py'), '--out', str(BUILD / 'site' / 'readme')])
+        # and every repository's top picture: the anniversary's banner for its week, the usual one on
+        # every other day
+        anniversary.write(BUILD / 'site' / 'readme')
     if rc == 0 and not args.serve:
         sitemap(BUILD / 'site')
         titles(BUILD / 'site')

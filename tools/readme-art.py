@@ -489,9 +489,12 @@ def status(theme):
     return '\n'.join(out) + '\n'
 
 
-def banner(theme):
+def banner(theme, name='os-xgs-npu', says='Sophos XGS hardware, back as OPNsense firewalls',
+           more='FreeBSD drivers &#183; OCTEON TX &amp; ARMADA &#183; flow &amp; IPsec offload &#183; Arabic &amp; RTL'):
+    """The README's banner - this repository's, or another's with its name and its line on it
+    (website/anniversary.py)."""
     t = THEMES[theme]
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="os-xgs-npu - Sophos XGS hardware, back as OPNsense firewalls">
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="{name} - {says}">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="{t['bg']}"/>
@@ -509,9 +512,9 @@ def banner(theme):
     <path d="M960 214 L1060 244 L960 274 L860 244 Z" opacity="0.25"/>
   </g>
   <rect x="80" y="96" width="4" height="108" rx="2" fill="{t['acc']}"/>
-  <text x="108" y="140" font-family="{SANS}" font-size="54" font-weight="700" fill="{t['fg']}" letter-spacing="-1">os-xgs-npu</text>
-  <text x="110" y="182" font-family="{SANS}" font-size="22" font-weight="500" fill="{t['sub']}">Sophos XGS hardware, back as OPNsense firewalls</text>
-  <text x="110" y="216" font-family="{MONO}" font-size="15" fill="{t['kk']}">FreeBSD drivers &#183; OCTEON TX &amp; ARMADA &#183; flow &amp; IPsec offload &#183; Arabic &amp; RTL</text>
+  <text x="108" y="140" font-family="{SANS}" font-size="54" font-weight="700" fill="{t['fg']}" letter-spacing="-1">{name}</text>
+  <text x="110" y="182" font-family="{SANS}" font-size="22" font-weight="500" fill="{t['sub']}">{says}</text>
+  <text x="110" y="216" font-family="{MONO}" font-size="15" fill="{t['kk']}">{more}</text>
 </svg>
 '''
 
