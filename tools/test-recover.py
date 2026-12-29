@@ -365,9 +365,10 @@ class Reload(object):
 
     # What it waited in, written down while it still waits: twice, the second time shortly before the limit
     # ends it. waits.py is the real one, its ps, procstat, fstat and logger stand-ins; the reload's stand-in
-    # says when it is ended.
+    # says when it is ended. waits.py looks once a second, so what is due at 3 s can be written at 5: ended at
+    # 4 s, until 2026-12-29, the second was missing wherever its looks fell late.
     def test_a_late_reload_is_written_down_before_it_is_ended(self):
-        self.reload_seconds, self.late = 4, '1 $((RELOAD_SECONDS - 1))'
+        self.reload_seconds, self.late = 8, '1 $((RELOAD_SECONDS - 5))'
         with open(WAITS, encoding='utf-8') as f:
             text = f.read()
         for real in ('/bin/ps', '/usr/bin/procstat', '/usr/bin/fstat', '/usr/bin/logger'):
@@ -388,7 +389,7 @@ class Reload(object):
                   "trap 'echo ended >> \"%s/calls\"; kill $!; exit 143' TERM\n/bin/sleep 60 &\nwait" % self.dir)
         done = self.recover()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn('had not ended after 4 s and was ended', done.stdout)
+        self.assertIn('had not ended after 8 s and was ended', done.stdout)
         drv = 'octep' if self.FAMILY == 'octeontx' else 'npuep'
         said = [line for line in self.said() if line.startswith('logged ') or line == 'ended']
         reload_is = 'waits: OPNsense\'s reload of its interfaces (rc.reload_all) has run for %d s; what '
