@@ -32,4 +32,5 @@ Contributors
 - FazlyMR (https://github.com/FazlyMR): the two SPI flash chips of an XGS 136, read out and
   photographed: their table in docs/hardware/xgs136.md and the photographs u12-mx25l3233f.jpg and
   bios1-mx25u6432f.jpg in docs/images/hardware/xgs136/ (#1523), posted in discussion #1520. The
-  photographs are given away under CC0 1.0, as each one says.
+  photographs are given away under CC0 1.0, as each one says. And the finding, in the same
+  discussion, that that page's lanes of ports 9 to 12 were wrong.

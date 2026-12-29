@@ -2,7 +2,7 @@
   <rect x="0" y="0" width="960" height="520" fill="#ffffff"/>
 
   <text x="20" y="30" font-size="17" font-weight="bold" fill="#111">The XGS 136's fourteen front ports, end to end</text>
-  <text x="20" y="52" font-size="12.5" fill="#555">The map is the vendor's platform file and the bootloader environment, read on the appliance; the device tree does not hold it.</text>
+  <text x="20" y="52" font-size="12.5" fill="#555">Labels and PHY addresses are read from the vendor's platform file, the lanes from U-Boot's log and the device tree, which agree.</text>
   <text x="20" y="70" font-size="12.5" fill="#555">Solid: a path verified with a loopback cable, port by port. Dashed: F1 and F2, which a copper lead cannot loop and which are untested.</text>
 
   <!-- labels 1 to 8 -->
@@ -26,6 +26,8 @@
   <text x="488" y="166" font-size="12" fill="#333" text-anchor="end">port 0: the CPU port</text>
   <text x="488" y="184" font-size="11" fill="#777" text-anchor="end">one uplink for ten ports</text>
   <line x1="500" y1="175" x2="620" y2="175" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <text x="560" y="167" font-size="11" fill="#333" text-anchor="middle">CP0 lane 4</text>
+  <text x="560" y="192" font-size="11" fill="#777" text-anchor="middle">10G</text>
 
   <!-- labels 9 to 12 -->
   <rect x="20" y="300" width="170" height="140" rx="7" fill="#f6f6f2" stroke="#777" stroke-width="1.6"/>
@@ -52,10 +54,10 @@
   <line x1="500" y1="358" x2="620" y2="358" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
   <line x1="500" y1="382" x2="620" y2="382" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
   <line x1="500" y1="406" x2="620" y2="406" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
-  <text x="560" y="326" font-size="11" fill="#333" text-anchor="middle">COMPHY 2</text>
-  <text x="560" y="350" font-size="11" fill="#333" text-anchor="middle">COMPHY 4</text>
-  <text x="560" y="374" font-size="11" fill="#333" text-anchor="middle">COMPHY 5</text>
-  <text x="560" y="398" font-size="11" fill="#333" text-anchor="middle">COMPHY 3</text>
+  <text x="560" y="326" font-size="11" fill="#333" text-anchor="middle">CP0 lane 5</text>
+  <text x="560" y="350" font-size="11" fill="#333" text-anchor="middle">CP1 lane 0</text>
+  <text x="560" y="374" font-size="11" fill="#333" text-anchor="middle">CP1 lane 1</text>
+  <text x="560" y="398" font-size="11" fill="#333" text-anchor="middle">CP1 lane 2</text>
 
   <!-- MDIO -->
   <path d="M 620 270 L 560 270 L 560 280" fill="none" stroke="#3f8f4f" stroke-width="1.6"/>
@@ -65,12 +67,12 @@
   <!-- the coprocessor -->
   <rect x="620" y="90" width="320" height="350" rx="7" fill="#eef7ee" stroke="#3f8f4f" stroke-width="1.6"/>
   <text x="780" y="112" font-size="13" font-weight="bold" fill="#222" text-anchor="middle">Marvell CN9131, the coprocessor</text>
-  <text x="780" y="130" font-size="12" fill="#333" text-anchor="middle">AP807 and two CP115</text>
+  <text x="780" y="130" font-size="12" fill="#333" text-anchor="middle">AP807 and two CP115: CP0 and CP1</text>
   <text x="632" y="170" font-size="12" fill="#333">the switch's uplink</text>
   <text x="632" y="188" font-size="11" fill="#777">ten ports behind one MAC</text>
-  <text x="632" y="326" font-size="12" fill="#333">COMPHY lanes a bare</text>
-  <text x="632" y="344" font-size="12" fill="#333">CN9130 does not have:</text>
-  <text x="632" y="362" font-size="12" fill="#333">the second CP115's</text>
+  <text x="632" y="326" font-size="12" fill="#333">CP1 is the second CP115, the</text>
+  <text x="632" y="344" font-size="12" fill="#333">88F8215: labels 10, 11 and 12</text>
+  <text x="632" y="362" font-size="12" fill="#333">are on its COMPHY lanes</text>
   <text x="632" y="420" font-size="11" fill="#777">each port one offset from the base MAC</text>
 
   <!-- footer -->
