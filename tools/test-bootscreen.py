@@ -13,8 +13,9 @@
 """The boot screen, src/opnsense/scripts/xgs/bootscreen.py (docs/boot-screen.md), off the appliance:
 a boot's stages read from its lines as the XGS 3300 and the XGS 136 write them, the appliance and
 its family as models.py names them, rc's lines put in and taken out, the settings held to their
-bounds, the desktops without a front panel, a record downloaded cleaned, and the design's origin:
-its credit at the foot of every boot drawn and in every record and download.
+bounds, the desktops without a front panel, a record downloaded cleaned, a first start from the
+factory configuration (#1491), and the design's origin: its credit at the foot of every boot drawn and
+in every record and download.
 
 The lines below are the ones the plugin's own scripts and drivers write (bringup.sh, 06-npuctl,
 07-npuep, 08-octep, npuep.c), with their own times, not invented ones, so a change of one of them that the screen would no
@@ -336,6 +337,176 @@ class Panel(unittest.TestCase):
     def test_desktops(self):
         for version, desktop in (('136r2', True), ('87Wr1', True), ('3300r1', False), ('5500r1', False)):
             self.assertEqual(bool(bs.DESKTOP.match(version)), desktop, version)
+
+
+# what OPNsense prints at a first start from its factory configuration: its early hooks 10 and 15, then the
+# rest of a boot that ends well
+FIRST = [
+    ('console', ">>> Invoking early script 'configd'"),
+    ('console', ">>> Invoking early script 'templates'"),
+    ('console', 'Generating configuration: templates...failed'),
+    ('console', ">>> Invoking early script 'xgs-assign'"),
+    ('console', 'Launching the init system...done.'),
+    ('console', 'Initializing...........done.'),
+    ('console', 'Configuring firewall.......done.'),
+    ('console', 'Configuring WAN interface...done.'),
+    ('console', 'Starting web GUI...done.'),
+    ('console', ">>> Invoking start script 'xgs-report'"),
+    ('console', 'Root file system: /dev/gpt/rootfs'),
+]
+
+
+class FirstStart(unittest.TestCase):
+    """A start from OPNsense's factory configuration: its one line that fails at each of them is not counted, and
+    the record says why; that line at another start and any other failure at this one are FAIL as before."""
+
+    def states(self, factory, lines=FIRST):
+        boot = bs.Boot(False, factory=factory)
+        doc = run(boot, lines)
+        return boot, doc, {k: s['state'] for k, s in doc.items() if s['state'] not in ('pass', 'none')}
+
+    def test_its_line_is_not_counted_and_the_record_says_why(self):
+        boot, doc, others = self.states(True)
+        self.assertEqual((others, boot.first_fail), ({}, None))
+        self.assertEqual((doc['system']['reason'], doc['system']['fails'], doc['system']['note']), ([], 0, bs.FACTORY_NOTE))
+        self.assertEqual([k for k, s in doc.items() if 'note' in s], ['system'])
+        self.assertIn('Generating configuration: templates...failed', [x for _t, x in boot.lines[bs.SYSTEM]])
+
+    def test_the_same_line_at_any_other_start(self):
+        boot, doc, others = self.states(False)
+        self.assertEqual((others, boot.first_fail), ({'system': 'fail'}, bs.SYSTEM))
+        self.assertEqual(doc['system']['reason'], ['Generating configuration: templates...failed'])
+        self.assertNotIn('note', doc['system'])
+
+    def test_any_other_failure_at_a_first_start(self):
+        for at, line, stage in ((3, 'Generating configuration: OPNsense/IDS...failed', 'system'),
+                                (3, 'templates...failed', 'system'),
+                                (3, "PHP Fatal error:  Uncaught Error in /usr/local/etc/inc/config.inc:1", 'system'),
+                                (6, 'Configuring firewall.......failed', 'firewall'),
+                                (9, 'Starting web GUI...failed', 'services'),
+                                (10, ">>> Error in start script '50-netflow'", 'plugins')):
+            boot, doc, others = self.states(True, FIRST[:at] + [('console', line)] + FIRST[at:])
+            self.assertEqual((others, doc[stage]['fails'], len(doc[stage]['reason'])), ({stage: 'fail'}, 1, 1), line)
+            self.assertEqual(doc['system']['note'], bs.FACTORY_NOTE)
+
+    def test_a_first_start_is_known_by_the_factorys_own_file(self):
+        folder = os.path.join(TMP, 'conf')
+        os.makedirs(folder)
+        used, factory = os.path.join(folder, 'used.xml'), os.path.join(folder, 'factory.xml')
+
+        def write(path, text):
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(text)
+        with mock.patch.object(bs, 'CONFIGS', (used, factory)):
+            self.assertIs(bs.factory_config(), False, 'neither file is there')
+            write(factory, '<opnsense>\n</opnsense>\n')
+            self.assertIs(bs.factory_config(), False, 'no configuration in use')
+            write(used, '')
+            self.assertIs(bs.factory_config(), False, 'an empty one')
+            write(used, '<opnsense>\n</opnsense>\n')
+            self.assertIs(bs.factory_config(), True)
+            write(used, '<opnsense>\n  <revision/>\n</opnsense>\n')
+            self.assertIs(bs.factory_config(), False, 'saved once: the migrations of the first start have been through')
+            os.unlink(factory)
+            write(used, '')
+            self.assertIs(bs.factory_config(), False, 'nothing is not the same as nothing')
+        self.assertEqual(bs.CONFIGS, ('/conf/config.xml', '/usr/local/etc/config.xml'))
+
+    def begun(self, factory):
+        """This boot's record, begun as rc begins it; the boot shown with every line, so that no screen is
+        started."""
+        shutil.rmtree(bs.RECORDS, ignore_errors=True)
+        with mock.patch.object(bs, 'factory_config', lambda: factory), \
+                mock.patch.object(bs, 'this_boot_mode', lambda: 'lines'), \
+                mock.patch.object(bs, 'boottime', lambda: 1798372800):
+            bs.cmd_begin(os.getpid())
+            path = bs.current_record()
+        with open(os.path.join(path, 'meta.json'), encoding='utf-8') as f:
+            self.assertIs(json.load(f)['factory'], factory)
+        return path
+
+    def ended(self, path):
+        """The record completed: with no screen the stages are read from the kernel's buffer."""
+        kernel = ''.join('[%d] %s\n' % (n + 5, text) for n, (_where, text) in enumerate(FIRST))
+        with mock.patch.object(bs, 'command', lambda args, timeout=10: kernel if 'dmesg' in args[0] else ''), \
+                mock.patch.object(bs, 'boottime', lambda: 1798372800):
+            bs.cmd_end()
+        return bs.summary_of(path)
+
+    def test_a_boot_shown_with_every_line(self):
+        for factory, result in ((True, 'pass'), (False, 'fail')):
+            doc = self.ended(self.begun(factory))
+            self.assertEqual((doc['result'], doc['keep'], doc['factory']), (result, not factory, factory))
+            self.assertEqual([s.get('note') for s in doc['stages'] if s['key'] == 'system'],
+                             [bs.FACTORY_NOTE if factory else None])
+
+    def test_a_first_start_that_never_ended(self):
+        """Its record is read again at the next start, by what it began with."""
+        for factory, fails in ((True, 0), (False, 1)):
+            path = self.begun(factory)
+            with open(os.path.join(path, 'timed.log'), 'w', encoding='utf-8') as f:
+                f.write(''.join('%d.000 %s\n' % (n + 5, text) for n, (_where, text) in enumerate(FIRST[:7])))
+            bs.unfinished(os.path.basename(path), path)
+            doc = bs.summary_of(path)
+            system = [s for s in doc['stages'] if s['key'] == 'system'][0]
+            self.assertEqual((doc['result'], system['fails'], system.get('note')),
+                             ('unfinished', fails, bs.FACTORY_NOTE if factory else None))
+
+    def test_as_the_screen_draws_it(self):
+        for factory, state, words in ((True, 'pass', '7 PASS.'), (False, 'fail', '6 PASS, 1 FAIL.')):
+            path = self.begun(factory)
+            with open(os.path.join(path, 'console.log'), 'w', encoding='utf-8') as f:
+                f.write(''.join(text + '\n' for _where, text in FIRST))
+            bs.write(os.path.join(path, 'end'), '')
+            r = subprocess.run([sys.executable, '-I', SCRIPT, 'render', path, str(os.getpid())], capture_output=True,
+                               text=True, timeout=60, env=dict(os.environ))
+            drawn = re.sub(r'\033\[\??[0-9;]*[A-Za-z]', '', r.stdout)
+            with open(os.path.join(path, 'stages.json'), encoding='utf-8') as f:
+                system = [s for s in json.load(f)['stages'] if s['key'] == 'system'][0]
+            self.assertEqual((system['state'], system.get('note')), (state, bs.FACTORY_NOTE if factory else None))
+            self.assertIn(words + ' Kept: XGS: Boot Records', drawn, r.stderr)
+            self.assertEqual('templates...failed' in drawn, not factory)
+
+    def test_a_download_says_why(self):
+        path = self.begun(True)
+        self.ended(path)
+        self.assertIn('\n          ' + bs.FACTORY_NOTE + '\n', bs.record_parts(os.path.basename(path))[3])
+
+    def older(self):
+        """A record begun by a version without the note: nothing of it in meta.json."""
+        path = self.begun(False)
+        meta = json.loads(bs.read(os.path.join(path, 'meta.json')))
+        del meta['factory']
+        bs.write(os.path.join(path, 'meta.json'), json.dumps(meta))
+        return path
+
+    def test_a_record_of_an_older_version(self):
+        """The line counted as it was then, and the page and the download as before."""
+        path = self.older()
+        doc = self.ended(path)
+        self.assertEqual((doc['result'], 'factory' in doc), ('fail', False))
+        self.assertIn('Generating configuration: templates...failed', bs.record_parts(os.path.basename(path))[3])
+        r = subprocess.run([sys.executable, '-I', SCRIPT, 'show', os.path.basename(path)], capture_output=True, text=True,
+                           env=dict(os.environ))
+        shown = json.loads(r.stdout)
+        self.assertEqual((shown['status'], shown['result']), ('ok', 'fail'), r.stderr)
+
+    def test_a_boot_of_an_older_version_that_never_ended(self):
+        """Read again at the next start, by this version."""
+        path = self.older()
+        with open(os.path.join(path, 'timed.log'), 'w', encoding='utf-8') as f:
+            f.write(''.join('%d.000 %s\n' % (n + 5, text) for n, (_where, text) in enumerate(FIRST[:7])))
+        bs.unfinished(os.path.basename(path), path)
+        doc = bs.summary_of(path)
+        self.assertEqual((doc['result'], 'factory' in doc), ('unfinished', False))
+        self.assertEqual([s['fails'] for s in doc['stages'] if s['key'] == 'system'], [1])
+
+    def test_the_page_has_the_notes_words(self):
+        with open(os.path.join(ROOT, 'src/opnsense/mvc/app/views/OPNsense/XGS/boot.volt'), encoding='utf-8') as f:
+            page = f.read()
+        self.assertIn("'%s':\n" % bs.FACTORY_NOTE, page)
+        self.assertIn("{{ lang._('%s') }}" % bs.FACTORY_NOTE, page)
+        self.assertIn('NOTES[s.note] || s.note', page)
 
 
 class Export(unittest.TestCase):

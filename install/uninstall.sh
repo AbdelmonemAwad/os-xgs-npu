@@ -198,6 +198,7 @@ rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/cp_users.py" "${DESTDIR}${PREFIX
 rm -rf "${DESTDIR}/var/db/os-xgs-npu/cp"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/apply.php" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/portmap.py" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ipsec.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/reassign.sh" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/xgs_config.py" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/defaults.php" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/74-xgs-defaults" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/npu-run.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/console-dev.sh" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/tunables-kenv.sh" \

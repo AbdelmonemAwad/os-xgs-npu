@@ -53,8 +53,21 @@ OSWD_PIDFILE=/var/run/os-watchdog.pid
 CONF=/conf/config.xml
 
 wanted() {
-	# On unless the setting says 0; the model's own default is 1.
-	v=$(/usr/bin/sed -n '/<XGS[ >]/,/<\/XGS>/s:.*<watchdog>\([01]\)</watchdog>.*:\1:p' "${CONF}" 2>/dev/null | /usr/bin/head -1)
+	# On unless the setting says 0; the model's own default is 1. It is read from a file that has its end:
+	# a save empties config.xml and then writes it (OPNsense's Config::save()), and what is read in between
+	# would arm a timer that is switched off in the settings. One without its end is read again for five
+	# seconds; one that is not there is not waited for.
+	n=0
+	while :; do
+		v=$(/usr/bin/awk '/<XGS[ >]/ { xgs = 1 }
+		    xgs && v == "" && match($0, /<watchdog>[01]<\/watchdog>/) { v = substr($0, RSTART + 10, 1) }
+		    /<\/XGS>/ { xgs = 0 }
+		    /<\/opnsense>/ { whole = 1 }
+		    END { print v; exit !whole }' "${CONF}" 2>/dev/null) && break
+		[ -e "${CONF}" ] && [ ${n} -lt 50 ] || break
+		sleep 0.1
+		n=$((n + 1))
+	done
 	[ "${v:-1}" = 1 ]
 }
 

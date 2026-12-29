@@ -251,11 +251,13 @@ if [ -x "${HOOK}" ]; then
 fi
 configctl interface bridge configure > /dev/null 2>&1 || true
 # One line a key: the key, its interface and what the configuration gives it (empty for a bridge member).
+# By OPNsense's own reader, which waits for a save of config.xml under way: in a file emptied by one there
+# is no interface, and none would be configured again.
 /usr/local/bin/php -r '
-    $c = simplexml_load_file("/conf/config.xml");
-    foreach ($c->interfaces->children() as $key => $v) {
-        if (preg_match("/^(npup|bridge|vlan|lagg|mvmgmt)/", (string)$v->if)) {
-            echo $key, " ", $v->if, " ", (string)$v->ipaddr, "\n";
+    require_once("config.inc");
+    foreach ($config["interfaces"] ?? [] as $key => $v) {
+        if (is_array($v) && preg_match("/^(npup|bridge|vlan|lagg|mvmgmt)/", (string)($v["if"] ?? ""))) {
+            echo $key, " ", $v["if"], " ", (string)($v["ipaddr"] ?? ""), "\n";
         }
     }' 2>/dev/null | while read -r key ifn want; do
     configctl interface reconfigure "${key}" < /dev/null > /dev/null 2>&1 || true

@@ -43,7 +43,9 @@ import re
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import xgs_config  # noqa: E402
 
 CONFIG = '/conf/config.xml'
 STATE_DIR = '/var/db/os-xgs-npu/anomaly'
@@ -81,9 +83,8 @@ def log(message):
 
 
 def enabled():
-    try:
-        root = ET.parse(CONFIG).getroot()
-    except (OSError, ET.ParseError):
+    root = xgs_config.root(CONFIG)
+    if root is None:
         return False
     return (root.findtext('OPNsense/XGS/general/anomaly_watch') or '1') == '1'
 

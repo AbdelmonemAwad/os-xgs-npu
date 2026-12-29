@@ -73,12 +73,14 @@ import tarfile
 import time
 import urllib.error
 import urllib.request
-import xml.etree.ElementTree as ET
 
 try:
     import fcntl
 except ImportError:		# only away from the appliance, in the tests
     fcntl = None
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import xgs_config  # noqa: E402
 
 STATE = os.environ.get('XGS_REPORT_STATE', '/var/db/os-xgs-npu/reports')
 QUEUE = os.path.join(STATE, 'queue')
@@ -433,10 +435,8 @@ def boot_time():
 def settings():
     """The owner's choices from config.xml; manual when the plugin has never been saved."""
     out = {'mode': 'manual', 'email': ''}
-    try:
-        node = ET.parse(path(CONFIG)).getroot().find('OPNsense/XGS/reporting')
-    except (OSError, ET.ParseError):
-        node = None
+    root = xgs_config.root(path(CONFIG))
+    node = root.find('OPNsense/XGS/reporting') if root is not None else None
     if node is not None:
         mode = (node.findtext('mode') or '').strip()
         if mode in ('automatic', 'manual', 'off'):
@@ -539,16 +539,15 @@ class Scrubber:
             if key.endswith('.serial') and len(value.strip()) >= 4:
                 words.append(value.strip())
         host = domain = ''
-        try:
-            system = ET.parse(path(CONFIG)).getroot().find('system')
+        root = xgs_config.root(path(CONFIG))
+        system = root.find('system') if root is not None else None
+        if system is not None:
             host = (system.findtext('hostname') or '').strip()
             domain = (system.findtext('domain') or '').strip()
             # "local" and the placeholder OPNsense's page offers are words, not keys: they stay.
             subscription = (system.findtext('firmware/subscription') or '').strip()
             if SUBSCRIPTION_KEY.fullmatch(subscription):
                 words.append(subscription)
-        except (OSError, ET.ParseError, AttributeError):
-            pass
         names = []
         if host and domain:
             names.append('%s.%s' % (host, domain))

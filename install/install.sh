@@ -253,6 +253,9 @@ rm -rf "${KEYS}.old"
 install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/update.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/update.py"
 install -m 0755 "${SRC}/src/opnsense/scripts/xgs/assign.php" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/assign.php"
 install -m 0755 "${SRC}/src/opnsense/scripts/xgs/countdown.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/countdown.py"
+# The reader of config.xml, before the scripts that import it: cron runs some of them every minute, during an
+# install too.
+install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/xgs_config.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/xgs_config.py"
 # The settings page's apply, the readers of the Ports and IPsec pages, the appliance's settings in
 # OPNsense's own pages, the runner other plugins use to reach the coprocessor (npu-run.sh) and the
 # coprocessor's console it finds by its address (console-dev.sh), and the driver's settings put where

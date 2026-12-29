@@ -111,11 +111,11 @@ import shutil
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hwdrop  # noqa: E402
+import xgs_config  # noqa: E402
 
 CONFIG = '/conf/config.xml'
 EVE = '/var/log/suricata/eve.json'
@@ -168,11 +168,11 @@ def log(message):
 
 
 def settings():
-    """(the fingerprints listed, what is wrong with the IDS's TLS log for this, entries not read)."""
-    try:
-        root = ET.parse(CONFIG).getroot()
-    except (OSError, ET.ParseError):
-        return [], 'config.xml could not be read', []
+    """(the fingerprints listed, what is wrong with the IDS's TLS log for this, entries not read); None
+    where config.xml cannot be read."""
+    root = xgs_config.root(CONFIG)
+    if root is None:
+        return None
     listed, bad = [], []
     for item in re.split(r'[\s,]+', root.findtext('OPNsense/XGS/general/cut_ja4') or ''):
         if not item:
@@ -218,11 +218,10 @@ TYPE_SCOPE = {'ip_only': 'flow', 'like_ip_only': 'flow', 'pd_only': 'flow', 'de_
 
 def drops_setting():
     """(whether Suricata's drops are cut, what keeps them from being logged): cut_ips_drops, and the
-    Intrusion Detection on in IPS mode."""
-    try:
-        root = ET.parse(CONFIG).getroot()
-    except (OSError, ET.ParseError):
-        return False, 'config.xml could not be read'
+    Intrusion Detection on in IPS mode; None where config.xml cannot be read."""
+    root = xgs_config.root(CONFIG)
+    if root is None:
+        return None
     on = (root.findtext('OPNsense/XGS/general/cut_ips_drops') or '0') == '1'
     ids = root.find('OPNsense/IDS/general')
     if ids is None or (ids.findtext('enabled') or '0') != '1':
@@ -695,7 +694,7 @@ def refresh_scopes(force=False):
     memory is free for it (memory(): as much as the running Suricata holds - or, with none running, as
     the last analysis took - and low_water() more). force (by hand) runs it whatever the rules, the
     setting, Suricata and the last failure, and is put off only for memory."""
-    on, problem = drops_setting()
+    on, problem = drops_setting() or (False, 'config.xml could not be read')
     if not (on and not problem) and not force:
         return {'message': 'rule scopes: not read - ' + (problem or 'what the IPS drops is not cut')}
     os.makedirs(STATE_DIR, exist_ok=True)
@@ -819,6 +818,7 @@ class Watch:
     def __init__(self):
         self.status = load(STATUS, {})
         self.config_mtime = None
+        self.known = False      # whether the settings have been read
         self.listed, self.problem, self.bad = [], None, []
         self.drops, self.drops_problem = False, None
         self.scopes, self.scopes_rec, self.scopes_mtime = {}, {}, None
@@ -829,9 +829,12 @@ class Watch:
         except OSError:
             m = None
         if m != self.config_mtime:
-            self.config_mtime = m
-            self.listed, self.problem, self.bad = settings()
-            self.drops, self.drops_problem = drops_setting()
+            found, drops = settings(), drops_setting()
+            if found and drops:         # else what is known stands, and the next look reads it again
+                self.config_mtime = m
+                self.listed, self.problem, self.bad = found
+                self.drops, self.drops_problem = drops
+                self.known = True
         # the rules' scopes, while Suricata's drops are cut: read again when --rule-scopes has
         # written them
         if not (self.drops and not self.drops_problem):
@@ -847,6 +850,11 @@ class Watch:
 
     def once(self):
         self.reload()
+        if not self.known:
+            # The record stays as it is: by one that says nothing is listed, the next look would take
+            # every fingerprint for a new one and go through the log from its start again.
+            return {'run': int(time.time()), 'listed': 0, 'read': 0, 'matched': 0, 'cut': 0,
+                    'error': 'config.xml could not be read'}
         st = self.status
         listed = self.listed
         before = set(st.get('listed', []))
@@ -1045,7 +1053,7 @@ def main(argv):
             summary = w.once()
             cut += summary['cut']
             conns += summary.get('connections', 0)
-            if not w.listed and not (w.drops and not w.drops_problem) and seconds:
+            if w.known and not w.listed and not (w.drops and not w.drops_problem) and seconds:
                 break       # nothing to watch: the next minute's run looks again
             if time.monotonic() + EVERY > until:
                 break

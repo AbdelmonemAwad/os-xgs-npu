@@ -18,6 +18,6 @@
 
 P=/usr/local/opnsense/scripts/xgs/poe.py
 [ -x "${P}" ] || exit 0
-/usr/local/bin/php -r '$g = simplexml_load_file("/conf/config.xml")->OPNsense->XGS->general; exit(empty($g->poe_off) && empty($g->poe_af) ? 1 : 0);' 2>/dev/null || exit 0
+/usr/local/bin/php -r 'require_once("config.inc"); $g = $config["OPNsense"]["XGS"]["general"] ?? []; exit(empty($g["poe_off"]) && empty($g["poe_af"]) ? 1 : 0);' 2>/dev/null || exit 0
 /usr/sbin/daemon -f "${P}" apply --tries 9
 exit 0

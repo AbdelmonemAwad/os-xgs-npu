@@ -311,12 +311,26 @@ XGS 136 among it: there the answer is the beat taken off the host's queue.
 3. **Service Settings**, **+**: **Name** `xgs_fastpath`, **Type** `Custom`, **Path**
    `/usr/local/opnsense/scripts/xgs/fastpath-monit.sh`, **Tests** `FastPathHeartbeat`. Save, then Apply.
 
-**Services: Monit: Status** then shows the service and the script's last line. An alert comes about half
-a minute after the fast path stops, and a second one when it answers again: measured on an XGS 3300
-on 2026-11-12, with the fast path stopped on purpose for 45 seconds, the alert came 24 seconds after
-the stop and cleared when it came back. For a few seconds after each boot the heartbeat has not begun,
-and the script says `waiting`: to be told only of a stop that lasts, set the test's condition to
-`status != 0 for 3 cycles` instead.
+**Services: Monit: Status** then shows the service and the script's last line. With a Monit that looks
+every 5 seconds an alert comes about half a minute after the fast path stops, and a second one when it
+answers again: measured on an XGS 3300 on 2026-11-12, with the fast path stopped on purpose for 45
+seconds, the alert came 24 seconds after the stop and cleared when it came back. OPNsense's own looks
+every 120 seconds (**Polling Interval**, on **General Settings**), and Monit reads what a program answered
+at the look after the one that started it: there an alert comes later.
+
+After each boot the script exits 1 until the fast path has answered for the first time; on an OCTEON TX
+coprocessor of vendor version 21, until the driver has read that version. It says that this host has no
+heartbeat until the driver is there, then `off`, and `waiting` for the moment between the first beat and
+its answer. Monit sends no alert for it, because the boot waits for the coprocessor before OPNsense
+starts Monit. Measured on 2026-12-29 with OPNsense's own settings (26.7.11), the script asked every five
+seconds; in seconds after the boot:
+
+| | the script exits 0 | Monit starts | Monit's first look, after its **Start Delay** of 120 seconds |
+|---|---|---|---|
+| second XGS 3300, vendor version 22 | 105 | 123 | 243 |
+| XGS 136, vendor version 21 | 45 | 70 | 190 |
+
+To be told only of a stop that lasts, set the test's condition to `status != 0 for 3 cycles` instead.
 
 ## XGS: Ports
 

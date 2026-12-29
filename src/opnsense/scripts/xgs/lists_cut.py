@@ -45,10 +45,10 @@ import re
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hwdrop  # noqa: E402
+import xgs_config  # noqa: E402
 
 CONFIG = '/conf/config.xml'
 STATE_DIR = '/var/db/os-xgs-npu/lists'
@@ -65,11 +65,11 @@ def log(message):
 
 
 def watched_lists(path=CONFIG):
-    """The names of the enabled aliases XGS: Settings watches, in the order the page lists them."""
-    try:
-        root = ET.parse(path).getroot()
-    except (OSError, ET.ParseError):
-        return []
+    """The names of the enabled aliases XGS: Settings watches, in the order the page lists them; None where
+    config.xml cannot be read."""
+    root = xgs_config.root(path)
+    if root is None:
+        return None
     want = [u for u in (root.findtext('OPNsense/XGS/general/cut_lists') or '').split(',') if u.strip()]
     names = {}
     for alias in root.findall('OPNsense/Firewall/Alias/aliases/alias'):
@@ -80,11 +80,11 @@ def watched_lists(path=CONFIG):
 
 def flood_tables(path=CONFIG):
     """The pf overload tables watched while the flood cut is on: virusprot, which OPNsense blocks
-    unless "Disable virusprot" is set, and every rule's own overload table, in that order."""
-    try:
-        root = ET.parse(path).getroot()
-    except (OSError, ET.ParseError):
-        return []
+    unless "Disable virusprot" is set, and every rule's own overload table, in that order; None where
+    config.xml cannot be read."""
+    root = xgs_config.root(path)
+    if root is None:
+        return None
     if (root.findtext('OPNsense/XGS/general/flood_cut') or '1').strip() != '1':
         return []
     names = ['virusprot']
@@ -229,8 +229,12 @@ def forget_unwatched(names):
 def run():
     os.makedirs(STATE_DIR, exist_ok=True)
     status = load(STATUS, {})
-    lists = watched_lists()
-    floods = [t for t in flood_tables() if t not in lists]
+    lists, floods = watched_lists(CONFIG), flood_tables(CONFIG)
+    if lists is None or floods is None:
+        # which lists are watched is not known, so none is taken for one no longer watched: without its
+        # record a list is a new one at the next run, and the connections open to all it names are cut
+        return {'message': 'cut when listed: config.xml could not be read, no list looked at', 'cut': 0}
+    floods = [t for t in floods if t not in lists]
     summary = {'lists': {}, 'cut': 0, 'run': int(time.time()), 'watched': lists, 'flood': floods}
     forgotten = forget_unwatched(lists + floods)
     if forgotten:

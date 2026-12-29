@@ -45,11 +45,14 @@ on the port goes without power for a second or two (measured 2026-10-29), so the
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import xgs_config  # noqa: E402
 
 NPU_RUN = '/usr/local/opnsense/scripts/xgs/npu-run.sh'
 BOARD = '/usr/local/opnsense/scripts/xgs/board.sh'
@@ -133,19 +136,14 @@ def switched_off(port):
     return port.get('enabled', '').lower() != 'yes' and port.get('detection', '').lower().startswith('unknown')
 
 
-def kept(field):
-    """The labels in one of the owner's PoE lists in config.xml: poe_off, the ports switched off, or
-    poe_af, the ports held to 15.4 W."""
-    try:
-        text = ET.parse(CONFIG).getroot().findtext('OPNsense/XGS/general/' + field) or ''
-    except (OSError, ET.ParseError):
-        return []
-    return [p for p in re.split(r'[\s,]+', text) if LABEL.match(p)]
-
-
-def kept_off():
-    """The labels the owner switched off, from config.xml."""
-    return kept('poe_off')
+def kept():
+    """The labels in the owner's two PoE lists in config.xml: (poe_off, the ports switched off; poe_af, the
+    ports held to 15.4 W). None where the file cannot be read."""
+    root = xgs_config.root(CONFIG)
+    if root is None:
+        return None
+    return tuple([p for p in re.split(r'[\s,]+', root.findtext('OPNsense/XGS/general/' + field) or '')
+                  if LABEL.match(p)] for field in ('poe_off', 'poe_af'))
 
 
 def limit_wanted(label, af):
@@ -167,8 +165,8 @@ def read(seconds=8):
     if found is None:
         answer['error'] = error or (out.strip().split('\n')[0] if out.strip() else 'xgs-poe printed nothing')
         return answer
-    off = kept_off()
-    af = kept('poe_af')
+    lists = kept()
+    off, af = lists or ([], [])
     for port in found['ports']:
         port['kept_off'] = port['label'] in off
         port['kept_af'] = port['label'] in af
@@ -176,6 +174,10 @@ def read(seconds=8):
     answer.update(found)
     answer['present'] = bool(found['ports'])
     answer['error'] = error
+    # where it was not, which ports the owner switched off is not known, and apply() and cycle() switch none
+    answer['settings_read'] = lists is not None
+    if lists is None:
+        answer['error'] = error or 'config.xml could not be read, and with it what is set for each port'
     return answer
 
 
@@ -195,14 +197,14 @@ def apply(tries=1):
     afterwards."""
     for attempt in range(max(1, tries)):
         state = read()
-        if state['present'] or state.get('reason'):
+        if (state['present'] and state['settings_read']) or state.get('reason'):
             break
         if attempt + 1 < tries:
             time.sleep(20)
-    if not state['present']:
+    if not state['present'] or not state['settings_read']:
         return state
-    off = set(kept_off())
-    af = set(kept('poe_af'))
+    off = {p['label'] for p in state['ports'] if p['kept_off']}
+    af = {p['label'] for p in state['ports'] if p['kept_af']}
     # the limit first, so that a port switched on comes up with the one the owner chose
     steps = limit_steps(state, af)
     for port in state['ports']:
@@ -240,7 +242,7 @@ def apply(tries=1):
 
 def cycle(label):
     state = read()
-    if not state['present']:
+    if not state['present'] or not state['settings_read']:
         return state
     port = next((p for p in state['ports'] if p['label'] == label), None)
     if port is None:
