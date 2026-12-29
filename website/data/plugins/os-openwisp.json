@@ -9,7 +9,7 @@
     "own": "Services: OpenWISP"
   },
   "screenshot": null,
-  "first_release": null,
+  "first_release": "2026-12-29",
   "text": {
     "en": {
       "summary": "The access points of an OpenWISP server run elsewhere - their health, their configuration's state and their Wi-Fi clients - shown in OPNsense.",
@@ -35,12 +35,12 @@
           "Optional: the access points made clients of Services: FreeRADIUS with the secret in Settings."
         ]
       ],
-      "install": "It has no release yet. Until its first, it is installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "install": "Its first release is v1.0.0, of 2026-12-29. It is also installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
       "not_tested": [
         "An access point with a radio: the devices read in the lab had nothing behind them.",
-        "RADIUS clients with os-freeradius on a firewall.",
+        "An access point that asks FreeRADIUS on this firewall.",
         "Thousands of access points: 300 were read.",
-        "A plain OPNsense, and the page in a browser.",
+        "A plain OPNsense.",
         "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why)."
       ]
     },
@@ -68,12 +68,12 @@
           "اختياري: نقاط الوصول تصير عملاء لـ Services: FreeRADIUS بالسرّ المعطى في Settings."
         ]
       ],
-      "install": "لا إصدار لها بعد. وإلى أن يصدر أولها تُثبَّت يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "install": "أول إصدار لها v1.0.0، بتاريخ 2026-12-29. وتُثبَّت أيضًا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
       "not_tested": [
         "نقطة وصول فيها راديو: الأجهزة التي قُرئت في المختبر لم يكن وراءها شيء.",
-        "عملاء RADIUS مع os-freeradius على جدار ناري.",
+        "نقطة وصول تسأل FreeRADIUS على هذا الجدار الناري.",
         "آلاف نقاط الوصول: قُرئت 300.",
-        "OPNsense عادي، والصفحة في المتصفح.",
+        "OPNsense عادي.",
         "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why) في ملف README."
       ]
     },
@@ -101,12 +101,12 @@
           "Optional: Die Access Points werden Clients von Services: FreeRADIUS, mit dem Geheimnis aus Settings."
         ]
       ],
-      "install": "Es hat noch kein Release. Bis zum ersten wird es von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "install": "Sein erstes Release ist v1.0.0 vom 2026-12-29. Es wird auch von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
       "not_tested": [
         "Ein Access Point mit Funkteil: Hinter den im Labor gelesenen Geräten stand nichts.",
-        "RADIUS-Clients mit os-freeradius auf einer Firewall.",
+        "Ein Access Point, der FreeRADIUS auf dieser Firewall anfragt.",
         "Tausende Access Points: 300 wurden gelesen.",
-        "Ein einfaches OPNsense und die Seite im Browser.",
+        "Ein einfaches OPNsense.",
         "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why)."
       ]
     },
@@ -134,12 +134,12 @@
           "Opcional: los puntos de acceso pasan a ser clientes de Services: FreeRADIUS con el secreto de Settings."
         ]
       ],
-      "install": "Aún no tiene versión publicada. Hasta la primera se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "install": "Su primera versión publicada es la v1.0.0, del 2026-12-29. También se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
       "not_tested": [
         "Un punto de acceso con radio: detrás de los dispositivos leídos en el laboratorio no había nada.",
-        "Clientes RADIUS con os-freeradius en un cortafuegos.",
+        "Un punto de acceso que consulta a FreeRADIUS en este cortafuegos.",
         "Miles de puntos de acceso: se leyeron 300.",
-        "Un OPNsense normal, y la página en un navegador.",
+        "Un OPNsense normal.",
         "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why)."
       ]
     },
@@ -167,12 +167,12 @@
           "Facultatif : les points d'accès deviennent clients de Services: FreeRADIUS avec le secret de Settings."
         ]
       ],
-      "install": "Il n'a pas encore de version publiée. Jusqu'à la première, il s'installe à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "install": "Sa première version publiée est la v1.0.0, du 2026-12-29. Il s'installe aussi à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
       "not_tested": [
         "Un point d'accès avec une radio : derrière les appareils lus au laboratoire, il n'y avait rien.",
-        "Des clients RADIUS avec os-freeradius sur un pare-feu.",
+        "Un point d'accès qui interroge FreeRADIUS sur ce pare-feu.",
         "Des milliers de points d'accès : 300 ont été lus.",
-        "Un OPNsense ordinaire, et la page dans un navigateur.",
+        "Un OPNsense ordinaire.",
         "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why)."
       ]
     },
@@ -200,12 +200,12 @@
           "任意。アクセスポイントを、Settings のシークレットで Services: FreeRADIUS のクライアントにします。"
         ]
       ],
-      "install": "まだリリースはありません。最初のリリースまでは、XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールします。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "install": "最初のリリースは 2026-12-29 の v1.0.0 です。XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールすることもできます。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
       "not_tested": [
         "無線を持つアクセスポイント: 実験環境で読んだ機器の後ろには何もありませんでした。",
-        "ファイアウォール上の os-freeradius との RADIUS クライアント。",
+        "このファイアウォールの FreeRADIUS に問い合わせるアクセスポイント。",
         "数千台のアクセスポイント: 読んだのは 300 台です。",
-        "通常の OPNsense と、ブラウザーでのページ。",
+        "通常の OPNsense。",
         "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why) にあります。"
       ]
     },
@@ -233,12 +233,12 @@
           "Необязательно: точки доступа становятся клиентами Services: FreeRADIUS с секретом из Settings."
         ]
       ],
-      "install": "Релиза у него ещё нет. До первого он устанавливается вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "install": "Его первый релиз — v1.0.0 от 2026-12-29. Он устанавливается и вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
       "not_tested": [
         "Точка доступа с радиомодулем: за устройствами, прочитанными в лаборатории, ничего не стояло.",
-        "Клиенты RADIUS с os-freeradius на межсетевом экране.",
+        "Точка доступа, обращающаяся к FreeRADIUS на этом межсетевом экране.",
         "Тысячи точек доступа: прочитано 300.",
-        "Обычный OPNsense и страница в браузере.",
+        "Обычный OPNsense.",
         "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why)."
       ]
     },
@@ -266,12 +266,12 @@
           "İsteğe bağlı: erişim noktaları Settings'teki sırla Services: FreeRADIUS'un istemcileri yapılır."
         ]
       ],
-      "install": "Henüz bir sürümü yok. İlk sürümüne kadar elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "install": "İlk sürümü 2026-12-29 tarihli v1.0.0'dır. Ayrıca elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
       "not_tested": [
         "Telsizi olan bir erişim noktası: laboratuvarda okunan cihazların arkasında hiçbir şey yoktu.",
-        "Bir güvenlik duvarında os-freeradius ile RADIUS istemcileri.",
+        "Bu güvenlik duvarındaki FreeRADIUS'a soran bir erişim noktası.",
         "Binlerce erişim noktası: 300 tanesi okundu.",
-        "Sade bir OPNsense ve tarayıcıda sayfa.",
+        "Sade bir OPNsense.",
         "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-openwisp#not-yet-and-why) bölümünde."
       ]
     }

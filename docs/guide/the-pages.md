@@ -956,11 +956,10 @@ os-xgs-npu.
 
 *Not photographed yet: its English and Arabic photographs are to be taken with the other new pages'.*
 
-[os-openwisp](https://github.com/AbdelmonemAwad/os-openwisp), merged and not released yet: the access
-points of an OpenWISP server run elsewhere - their health, their configuration's state and their
-Wi-Fi clients - read once a minute, and, where asked, made clients of os-freeradius. **Access points**
-is its first tab; **Clients** and **Settings** are its other tabs. Under Services: OpenWISP without
-os-xgs-npu.
+[os-openwisp](https://github.com/AbdelmonemAwad/os-openwisp), since 2026-12-29: the access points of
+an OpenWISP server run elsewhere - their health, their configuration's state and their Wi-Fi clients -
+read once a minute, and, where asked, made clients of os-freeradius. **Access points** is its first
+tab; **Clients** and **Settings** are its other tabs. Under Services: OpenWISP without os-xgs-npu.
 
 ## XGS: PIM Multicast
 
