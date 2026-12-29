@@ -442,9 +442,9 @@ def sized(html, page, config):
 
 
 # After an Arabic letter a browser sets a number's parts from the right: 2026-11-07 was read there as
-# 07-11-2026, and #1397 as 1397#. Each is kept in one piece, in the order it is written; code, links'
-# addresses and what a page isolates itself are left alone.
-ONE_PIECE = re.compile(r'(?<![\w.:/#-])(\d{4}-\d{2}-\d{2}|#\d+)(?![\w-])')
+# 07-11-2026, #1397 as 1397#, and 0.2.0-alpha.1.3 as alpha.1.3-0.2.0. Each is kept in one piece, in the
+# order it is written; code, links' addresses and what a page isolates itself are left alone.
+ONE_PIECE = re.compile(r'(?<![\w.:/#-])(\d{4}-\d{2}-\d{2}|#\d+|\d+(?:\.\d+)+-(?:alpha|beta|rc)(?:\.\d+)*)(?![\w-])')
 NOT_TEXT = re.compile(r'(<(code|pre|script|style|svg|bdi)\b.*?</\2>|<[^>]+>)', re.S)
 
 
