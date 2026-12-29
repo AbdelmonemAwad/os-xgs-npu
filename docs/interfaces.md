@@ -900,7 +900,7 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-376 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+378 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -1243,7 +1243,9 @@ the page their value comes from.
 | `nwa.mtu_follow` | int | read-write | 1 (the default): each front port's MTU is given to the network agent, which sets the switch port's frame limit from it (issue 706). 0: not given |
 | `nwa.mtu_sets` | u64 | read | MTUs the agent accepted |
 | `nwa.probe` | string | read-write | write a request as hex words, read back what the agent answered |
-| `nwa.ready` | int | read | the mailbox has been found and validated |
+| `nwa.ready` | int | read | 1 once the agent has brought a front port up. 0 while its window is found and no port is up yet: for some seconds at a start, and for as long as the agent answers nothing (nwa.silent) |
+| `nwa.silences` | u64 | read | times the agent fell silent since the driver was loaded |
+| `nwa.silent` | int | read | 1 while the agent answers nothing: a request stayed without an answer for 30 seconds, and none has been answered since. The ports are asked again until it answers |
 | `nwa.timeouts` | u64 | read | transactions the agent never answered |
 | `pcie_order` | string | read | the coprocessor's PCIe relaxed ordering and no-snoop, which attach clears (#748) |
 | `ring` | int | read-write | write a doorbell number to ring it; harmless with nothing posted |

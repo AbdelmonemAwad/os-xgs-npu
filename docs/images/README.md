@@ -23,10 +23,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 990 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 991 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1188 images in all.
+1189 images in all.
 
 ## The web interface
 
@@ -175,6 +175,14 @@ in [docs/guide/the-pages.md](../guide/the-pages.md), English first and Arabic un
 
 Each folder holds one measurement's photographs - the windows the runs were taken in, as they
 finished - and is named after the page that tables them.
+
+### measurements/agent-silent-2026-12-29/ (1)
+
+The page: [agent-silent-2026-12-29.md](../measurements/agent-silent-2026-12-29.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [136.png](measurements/agent-silent-2026-12-29/136.png) | The XGS 136's own records: with the driver as it was a start of 1,756 seconds that is called passed and ends with 0 of 14 ports up; with the driver as it is now one of 98.7 seconds that is called failed with the reason, and 14 of 14 ports up three seconds after the agent answered; healthy starts of 77.2 and 77.5 seconds | [agent-silent-2026-12-29.md](../measurements/agent-silent-2026-12-29.md) |
 
 ### measurements/anomaly-136-2026-10-19/ (1)
 

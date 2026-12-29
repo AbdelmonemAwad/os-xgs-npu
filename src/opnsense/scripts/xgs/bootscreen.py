@@ -113,9 +113,9 @@ FACTORY_LINE = 'Generating configuration: templates...failed'
 FACTORY_NOTE = ('First start from the factory configuration: OPNsense prints templates...failed at every such start, '
                 'so it is not counted.')
 CONFIGS = ('/conf/config.xml', '/usr/local/etc/config.xml')     # the one in use, and the factory's
-# what the coprocessor's scripts and drivers say when the front ports are not brought up (07-npuep,
-# 08-octep, npunwa.c's 'stay down'); 'could not be put back' and 'did not get through' are kept for
-# lines none of them writes today
+# what the coprocessor's scripts say when the front ports are not brought up (07-npuep, its 'stay down'
+# among it, and 08-octep); 'could not be put back' and 'did not get through' are kept for lines none of
+# them writes today
 COPROC_FAILS = re.compile(r'did not finish|stay down|could not be put back|did not get through|'
                           r'will not be available this boot|never appeared|refusing to load', re.I)
 ANSWER_WAIT = 20.0      # seconds without a line while one is half written: the boot waits for an answer

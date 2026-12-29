@@ -56,10 +56,10 @@ NWA_H = os.path.join(ROOT, 'contrib', 'npuep', 'npunwa.h')
 CC = shutil.which('cc') or shutil.which('gcc') or shutil.which('clang')
 
 # What is cut out of npunwa.c, in the order it defines them; the heal's two are not in main's.
-FUNCS = ('npunwa_port_tell_mac', 'npunwa_port_set_mac', 'npunwa_bring_up', 'npunwa_heal_open',
-         'npunwa_heal_look', 'npunwa_link_step')
-HEAL = ('npunwa_port_tell_mac', 'npunwa_heal_open', 'npunwa_heal_look')
-CONSTANTS = ('NPUNWA_LINK_TICK', 'NPUNWA_HEAL_QUIET', 'NPUNWA_HEAL_QUIET_MIN', 'NPUNWA_HEAL_TRIES',
+FUNCS = ('npunwa_port_tell_mac', 'npunwa_port_set_mac', 'npunwa_port_up', 'npunwa_ports_up', 'npunwa_bring_up',
+         'npunwa_heal_open', 'npunwa_heal_look', 'npunwa_link_step')
+HEAL = ('npunwa_port_tell_mac', 'npunwa_port_up', 'npunwa_ports_up', 'npunwa_heal_open', 'npunwa_heal_look')
+CONSTANTS = ('NPUNWA_LINK_TICK', 'NPUNWA_UP_TRIES', 'NPUNWA_HEAL_QUIET', 'NPUNWA_HEAL_QUIET_MIN', 'NPUNWA_HEAL_TRIES',
              'NPUNWA_HEAL_OUT', 'NPUNWA_HEAL_NONE', 'NPUNWA_HEAL_NAME', 'NPUNWA_HEAL_CURED')
 HEADER_CONSTANTS = ('NWA_OP_SET', 'NWA_SUB_STATE', 'NWA_SUB_MTU', 'NWA_SUB_MAC', 'NWA_SUB_SPEED',
                     'NWA_SUB_MEDIA', 'NWA_SUB_DUPLEX')
@@ -98,7 +98,9 @@ HARNESS = r'''
 #include <time.h>
 
 #define __unused __attribute__((__unused__))
+#define EIO 5
 #define ENXIO 6
+#define EBADMSG 89
 #define MA_OWNED 1
 #define mtx_assert(m, what) do { (void)(m); (void)(what); } while (0)
 #define IFM_AUTO 0
@@ -131,6 +133,7 @@ struct npunwa_softc {
 	int			 mac_heal, mac_heal_quiet;
 	uint64_t		 mac_heals, mac_heals_cured;
 	int			 heal_test;
+	int			 silent;
 };
 
 static __unused int hz = 1000;

@@ -46,7 +46,7 @@ failed whatever it had done (#1502).
 
     python3 tools/test-recover.py
 
-Regression tests for: #966, #1231, #1370, #1502, #1512
+Regression tests for: #966, #1231, #1370, #1502, #1512, #1537
 """
 import os
 import subprocess
@@ -861,8 +861,9 @@ class NetworkAgent(Appliance):
     """#1297: the XGS 136's coprocessor back with its fast path and without its network agent, which gives
     every front port its link. The driver here has its sysctls from kldload to kldunload, and each load's
     as rounds says: whether the agent's window is found and after how many seconds, when the ports are up
-    after it (nwa.ready 0, then 1), and what the heartbeat is meanwhile. The clock is the stand-ins': a
-    second for each second slept, and those a load takes."""
+    after it (nwa.ready 0, then 1), when it is known to answer nothing (nwa.silent, #1503) and when it
+    answers after all, and what the heartbeat is meanwhile. The clock is the stand-ins': a second for each
+    second slept, and those a load takes."""
 
     FAMILY = 'armada'
     LAST = 'no front port works'
@@ -891,7 +892,11 @@ echo "$heartbeat" > "%(d)s/sysctl/dev.npuep.0.heartbeat.state"
 [ "$heartbeat" = off ] && on=0 || on=1; echo $on > "%(d)s/sysctl/dev.npuep.0.heartbeat.on"
 : > "%(d)s/due"
 [ -z "$agent" ] || echo "$((now + agent)) dev.npuep.0.nwa.ready 0" >> "%(d)s/due"
+[ -z "$agent" ] || echo "$((now + agent)) dev.npuep.0.nwa.silent 0" >> "%(d)s/due"
 [ -z "$agent" ] || [ -z "$up" ] || echo "$((now + agent + up)) dev.npuep.0.nwa.ready 1" >> "%(d)s/due"
+[ -z "$agent" ] || [ -z "$silent" ] || echo "$((now + agent + silent)) dev.npuep.0.nwa.silent 1" >> "%(d)s/due"
+[ -z "$agent" ] || [ -z "$back" ] || echo "$((now + agent + back)) dev.npuep.0.nwa.silent 0" >> "%(d)s/due"
+[ -z "$agent" ] || [ -z "$back" ] || echo "$((now + agent + back)) dev.npuep.0.nwa.ready 1" >> "%(d)s/due"
 [ -z "$alive" ] || echo "$((now + alive)) dev.npuep.0.heartbeat.state alive" >> "%(d)s/due"''' % {'d': d})
         self.stub('kldunload', '''. "%(d)s/rounds/$(cat "%(d)s/loads")"
 [ -z "$stays" ] || { echo "kldunload: can't unload file: Device busy" >&2; exit 1; }
@@ -914,13 +919,14 @@ esac''' % d)
             os.remove(os.path.join(d, 'sysctl', name))		# the driver the recovery began with: gone, and dead
         self.node('dev.npuep.0.heartbeat.state', 'dead')
 
-    def round(self, n, agent='', heartbeat='alive', alive='', takes=40, up=5, stays=''):
+    def round(self, n, agent='', heartbeat='alive', alive='', takes=40, up=5, stays='', silent='', back=''):
         """What the driver's nth load finds: the agent's window after so many seconds ('' - never) and the
-        ports up so many after it, the heartbeat and after how many seconds it is alive, how long the load
-        takes; and whether that driver refuses its unload (stays)."""
+        ports up so many after it, or known to answer nothing (silent) and answering after all (back), the
+        heartbeat and after how many seconds it is alive, how long the load takes; and whether that driver
+        refuses its unload (stays)."""
         self.write(os.path.join('rounds', str(n)), '\n'.join('%s="%s"' % pair for pair in (
             ('agent', agent), ('heartbeat', heartbeat), ('alive', alive), ('takes', takes), ('up', up),
-            ('stays', stays))))
+            ('stays', stays), ('silent', silent), ('back', back))))
 
     def again(self):
         """Everything as setUp left it, for another recovery in the same test."""
@@ -962,6 +968,37 @@ esac''' % d)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertEqual(len(self.lines('resets')), 1)
                 self.assertIn('taken up in place in 44 s', done.stdout)
+
+    def test_an_agent_that_answers_nothing_is_none(self):
+        """#1503: its window is there, so the recovery goes on; no port is up at its end, and it says so."""
+        self.stub(os.path.join('..', 'rc.reload_all'), 'sleep 40')
+        self.round(1, agent=4, up='', silent=30)
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(len(self.lines('resets')), 1)
+        self.assertTrue(done.stdout.splitlines()[-1].endswith(
+            ' the fast path answers again, but the network agent has not come, or answers nothing; ' + self.LAST),
+            done.stdout)
+        # one that answers within the seconds it is given: 40 for the reload, 60 after it
+        self.again()
+        self.round(1, agent=4, up='', silent=30, back=95)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('taken up in place in', done.stdout)
+        # and one that stopped with its ports up: they work, and only their links are not followed
+        self.again()
+        self.round(1, agent=4, silent=30)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('taken up in place in', done.stdout)
+
+    def test_one_known_to_be_silent_at_the_first_look_is_reset(self):
+        self.round(1, agent=4, up='', silent=0)
+        self.round(2, agent=4)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.lines('resets'), ['with [npuep.ko] gone 1', 'with [] gone '])
+        self.assertIn('the network agent is there after the second reset', done.stdout)
 
     def test_without_it_the_coprocessor_is_reset_once_more(self):
         self.round(1)
@@ -1013,7 +1050,8 @@ esac''' % d)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertEqual(len(self.lines('resets')), 1)
         self.assertTrue(done.stdout.splitlines()[-1].endswith(
-            ' the fast path answers again, but the network agent has not come; ' + self.LAST), done.stdout)
+            ' the fast path answers again, but the network agent has not come, or answers nothing; ' + self.LAST),
+            done.stdout)
         self.assertNotIn('taken up in place in', done.stdout)
         self.assertEqual((self.ids(), len(self.calls('daemon'))), ((['ids-ports.sh stop'], 1), 1))
         # and with no heartbeat asked, the same
@@ -1023,7 +1061,7 @@ esac''' % d)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertTrue(done.stdout.splitlines()[-1].endswith(
             " this fast path is asked no heartbeat, and the driver's bring-up finished, but the network agent has "
-            'not come; ' + self.LAST), done.stdout)
+            'not come, or answers nothing; ' + self.LAST), done.stdout)
 
     def test_neither_is_what_it_was(self):
         """The heartbeat dead: fastpath.py restarts the appliance for that, as before."""

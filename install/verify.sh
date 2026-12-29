@@ -593,7 +593,19 @@ if [ "$armada" = 1 ]; then
         grep -o 'nwa: [0-9][0-9]* of [0-9][0-9]* ports up' | tail -1)
     up=$(echo "$nwa" | sed -n 's/^nwa: \([0-9]*\) of .*/\1/p')
     of=$(echo "$nwa" | sed -n 's/.* of \([0-9]*\) ports up$/\1/p')
-    if [ -n "$up" ] && [ "$up" = "$of" ]; then
+    # And live, first, as that line may be an earlier boot's of the same day: the agent's nodes are there once its
+    # window is found, nwa.ready is 1 once it has brought a port up, nwa.silent is 1 while it answers nothing (#1503).
+    ready=$(sysctl -n dev.npuep.0.nwa.ready 2>/dev/null)
+    silent=$(sysctl -n dev.npuep.0.nwa.silent 2>/dev/null)
+    if [ "$ready" = 0 ] && [ "$silent" = 1 ]; then
+        bad "no front port is up: the coprocessor's network agent answers nothing. The driver goes on asking, and brings them up when it answers"
+    elif [ "$ready" = 0 ] && [ "$up" = 0 ]; then
+        bad "no front port is up: the coprocessor's network agent refused each of them. The driver goes on asking"
+    elif [ "$ready" = 0 ]; then
+        note "no front port is up yet: the driver is asking the coprocessor's network agent for them - run this again in a minute"
+    elif [ -z "$ready" ] && [ "$n" -gt 0 ] && saw 'nwa: the network agent never appeared'; then
+        bad "no front port is up: the coprocessor's network agent has not come. The driver goes on looking for it, and brings them up when it comes"
+    elif [ -n "$up" ] && [ "$up" = "$of" ]; then
         ok "all $of ports were commanded up"
     elif [ -n "$up" ]; then
         note "the network agent reported $up of $of ports up"
@@ -601,6 +613,9 @@ if [ "$armada" = 1 ]; then
         note "cannot tell whether every port was commanded up - the boot messages have aged out"
     else
         note "the network agent did not report its ports up"
+    fi
+    if [ "$ready" = 1 ] && [ "$silent" = 1 ]; then
+        note "the coprocessor's network agent answers nothing: the front ports that are up go on, and a link that comes or goes is not seen until it answers"
     fi
 fi
 

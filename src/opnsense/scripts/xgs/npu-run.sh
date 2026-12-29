@@ -85,8 +85,9 @@ fi
 
 # The console, which is also the coprocessor's boot firmware's: its menus take what is typed as
 # choices, and a keystroke can stop its countdown. So it is used only once the driver has seen this
-# boot's coprocessor come up - the 3300's handshake completed, the 136's network agent ready - and
-# only while it shows a Linux prompt (#559).
+# boot's coprocessor come up - the 3300's handshake completed; the 136's network agent with a port up, or
+# there and refusing each (nwa.failures) or silent for thirty seconds (nwa.silent), for which nwa.ready
+# stays 0 (#1503) - and only while it shows a Linux prompt (#559).
 case ${FAMILY} in
 octeontx)
 	case "$(/sbin/sysctl -n dev.octep.0.sdp.hs_state 2>/dev/null)" in
@@ -95,8 +96,11 @@ octeontx)
 	esac
 	;;
 armada)
-	[ "$(/sbin/sysctl -n dev.npuep.0.nwa.ready 2>/dev/null)" = 1 ] ||
-	    { echo "the coprocessor has not come up on this boot; its console is left alone" >&2; exit 1; }
+	nwa() { /sbin/sysctl -n "dev.npuep.0.nwa.$1" 2>/dev/null; }
+	case "$(nwa ready):$(nwa silent):$(nwa failures)" in
+	1:*|0:1:*|0:0:[1-9]*) ;;
+	*) echo "the coprocessor has not come up on this boot; its console is left alone" >&2; exit 1 ;;
+	esac
 	;;
 esac
 
