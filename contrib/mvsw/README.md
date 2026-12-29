@@ -14,6 +14,7 @@ mvsw 0 2 up    <port>                bring a copper port up
 mvsw 0 2 down  <port>
 mvsw 0 2 stats [first last]          each port's counters, one line a port
 mvsw 0 2 turns                       whether the coprocessor's programs take turns with it on the bus
+mvsw 0 2 turns mend                  give back a turn that one of those programs has left taken
 ```
 
 `0 2` is the MDIO bus and the switch's SMI address, and they are not a guess: the board file says
@@ -78,6 +79,26 @@ tool of before read 1,403 wrong and this one none, and the agent called two port
 the first and none beside the second; on an XGS 3300 it was 9 and none
 ([the page](../../docs/measurements/switch-bus-2026-12-29.md)).
 
+### A turn that one of the coprocessor's own programs has left
+
+Those programs leave their turn taken when they are ended in the middle of an access, and nobody on the
+coprocessor gives it back. On an XGS 3300 on 2026-12-29 the coprocessor's reader of its PHYs' temperatures was
+ended by SIGTERM at different moments: after 13 of 34 runs a turn stayed taken, and the network agent answered
+the host no more ([#1534](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1534)). Where it is the turn of
+the PHYs alone the agent goes on, and each program that reads a PHY's temperature stays there for good.
+
+`turns mend` gives such a turn back. It looks at all eleven of them for ten seconds, and a turn that was free
+once in that time is left alone. The one for a single access comes first, and the others are then looked at for
+ten seconds more, because a program that has a group's turn may only be waiting for that one. It says what it
+gave back, or `no turn is left taken`. When there are more turns than one, it takes the others away: that is what is
+left when the program with that turn was alive after all. In the first ten minutes after the coprocessor's start
+it does nothing and says so, because nobody has measured how long a turn lasts while the ports are set up.
+
+The host asks for it on three occasions. `scripts/xgs/fastpath.py`, which OPNsense's cron runs once a minute,
+starts `scripts/xgs/turns.py` when the network agent answers nothing while the fast path does, and every ten
+minutes otherwise. `scripts/xgs/npu-run.sh` asks for it when it has ended a command on the coprocessor's console
+that was not through in its time.
+
 ## Building it, and why it is freestanding
 
 The coprocessor has a `cc` with no `cc1`, so nothing can be built there. It runs **glibc 2.27**,
@@ -101,7 +122,7 @@ stripped, and `make STRIP=` keeps the symbols of an ordinary build. With none of
 command is the one it always was and so is the binary: checked by `checks.yml`, which also builds it
 with `CFLAGS=-g` and finds its DWARF and its symbol table there.
 
-**The binary is in the repository** since 2026-10-17, because the appliances need it and cannot build it: the host is FreeBSD on amd64 and the coprocessor has a `cc` with no `cc1`. `scripts/xgs/switch-jumbo.sh` puts it on the coprocessor's `/persistent` and runs it at every boot. The one committed was built with `make` in WSL (Ubuntu's gcc-aarch64-linux-gnu): 66,280 bytes, md5 `bf96e0e56376740b2e86bbf8a905c1f8`, sha256 `63971f57e4a54c83f13cd4d320e24872b73b381554481d311d7014e4d1cbbd65`. A rebuild with another compiler may differ byte for byte; the script compares the copy on the coprocessor with whatever the host carries, so a new build replaces the old one at the next boot, or before `switch.sh` or `switch_qos.py` next asks the switch.
+**The binary is in the repository** since 2026-10-17, because the appliances need it and cannot build it: the host is FreeBSD on amd64 and the coprocessor has a `cc` with no `cc1`. `scripts/xgs/switch-jumbo.sh` puts it on the coprocessor's `/persistent` and runs it at every boot. The one committed was built with `make` in WSL (Ubuntu's gcc-aarch64-linux-gnu): 66,280 bytes, md5 `07911a47f0da6a2d667fbed8f53fd62c`, sha256 `5b8441b1753a425a2295de856888324e0c953cce279e580069b617b8c5b9a052`. A rebuild with another compiler may differ byte for byte; the script compares the copy on the coprocessor with whatever the host carries, so a new build replaces the old one at the next boot, or before `switch.sh` or `switch_qos.py` next asks the switch.
 
 **It is what its source builds, and every pull request checks it** (since 2026-11-02). Freestanding, with no build id and stripped, the build is reproducible: `make` with aarch64-linux-gnu-gcc 15.2.0 (Ubuntu 26.04) gives this file again, byte for byte, and `checks.yml` builds it so in an Ubuntu 26.04 container on every pull request and fails when the two differ. A change to `mvsw.c` therefore comes with its rebuilt binary, made the same way.
 

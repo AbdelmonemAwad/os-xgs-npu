@@ -20,7 +20,7 @@ not ask, that it is not asked, and no alert (#819).
 
     python3 tools/test-fastpath.py
 
-Regression tests for: #991, #1095, #1447, #1502
+Regression tests for: #991, #1095, #1447, #1502, #1542
 """
 
 import importlib.util
@@ -885,6 +885,62 @@ GONE = ('the driver has taken the coprocessor as gone and uses it no more until 
 
 
 @unittest.skipUnless(POSIX, 'fastpath-monit.sh runs under /bin/sh')
+class TheNetworkAgentLookedAt(unittest.TestCase):
+    """While the fast path answers, or is not asked, the network agent is looked at as well (turns.py, #1534): in
+    each minute's check that has nothing else to do, whatever the setting says of a fast path that stops."""
+    NAMES = ('check_lock', 'recovering', 'heartbeat', 'setting', 'load_state', 'save_state', 'boot_time', 'log',
+             'collect_report', 'send_reports', 'run_recover', 'restart', 'turns', 'TAG')
+
+    def setUp(self):
+        self.real = {name: getattr(fastpath, name) for name in self.NAMES}
+        self.looked, self.kept, self.did = [], {}, []
+        self.recovers = False
+        test = self
+
+        class Turns:
+            look = staticmethod(lambda driver: test.looked.append(driver))
+        fastpath.check_lock = lambda: 1
+        fastpath.recovering = lambda: self.recovers
+        fastpath.load_state = lambda: dict(self.kept)
+        fastpath.save_state = lambda kept: None
+        fastpath.boot_time = lambda: 'this'
+        fastpath.log = lambda *args: None
+        fastpath.collect_report = fastpath.send_reports = lambda: None
+        fastpath.run_recover = lambda: (self.did.append('recovery'), (['taken up in place in 90 s'], True))[1]
+        fastpath.restart = lambda *args: self.did.append('restart')
+        fastpath.turns = Turns
+        fastpath.TAG = 'npuep'
+
+    def tearDown(self):
+        for name, value in self.real.items():
+            setattr(fastpath, name, value)
+
+    def check(self, state, silent_s=1, setting=1, **more):
+        fastpath.heartbeat = lambda: None if state is None else dict(hb(state, silent_s), **more)
+        fastpath.setting = lambda: setting
+        self.looked, self.did = [], []
+        self.assertEqual(fastpath.check(), 0)
+        return self.looked
+
+    def test_while_the_fast_path_answers_or_is_not_asked(self):
+        for setting in fastpath.CHOICES:
+            for state in ('alive', 'off'):
+                self.assertEqual(self.check(state, setting=setting), ['npuep'], (setting, state))
+                self.assertEqual(self.did, [])
+
+    def test_not_while_something_worse_is_wrong(self):
+        for setting in fastpath.CHOICES:
+            for state, more in (('late', {}), ('dead', {}), ('waiting', {}), ('alive', {'gone': True}), (None, {})):
+                self.assertEqual(self.check(state, 20, setting=setting, **more), [], (setting, state, more))
+
+    def test_not_beside_a_recovery_or_a_restart(self):
+        self.assertEqual((self.check('dead', 60, gone=True), self.did), ([], ['recovery']))
+        self.recovers = True
+        self.assertEqual(self.check('alive'), [])
+        self.recovers, self.kept = False, {'restarting': 'this'}
+        self.assertEqual(self.check('alive'), [])
+
+
 class TheMonitScript(unittest.TestCase):
     """scripts/xgs/fastpath-monit.sh, the program the guide gives Services: Monit, whose test "status != 0"
     alerts on its exit: a copy whose PATH puts first a stand-in for sysctl, which answers from a made-up

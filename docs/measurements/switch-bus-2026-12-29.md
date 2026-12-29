@@ -71,17 +71,75 @@ The network agent answered every request of the host meanwhile, on both.
 Where both were killed, the next run gives back a turn that has stayed taken for 1.2 seconds, and not at once: a run
 killed just after it gave its turn back leaves the note of it alone, and that turn can be another program's by then.
 
+## A turn that a program of the coprocessor's has left
+
+The coprocessor's own programs leave their turn taken in the same way, and nobody there gives it back
+([#1534](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1534)). Its reader of the PHYs' temperatures was ended by
+SIGTERM a few milliseconds after its start, again and again, until a turn stayed taken. That took 1 to 20 runs. Two
+things were seen then, the same on both appliances:
+
+- **the turn for an access left taken:** the network agent answered no request of the host's any more. Traffic went on.
+  Sometimes the turn came free by itself after a while;
+- **the turn for the PHYs left taken, alone:** the agent answered, and nothing said that anything was wrong. But every
+  program that read a PHY's temperature stayed on the coprocessor for good. With Fan Control on the XGS 136 that is
+  one more a minute: five of them after five minutes. They all ended once the turn was given back by hand.
+
+Now the host has such turns given back. The switch tool does it (`turns mend`), and gives back only what stays taken
+for ten seconds without a break. `turns.py` asks for it by the second minute of an agent that answers nothing, and
+every ten minutes otherwise. In these rounds the look of every ten minutes was made due at the next minute.
+
+| | XGS 136 | XGS 3300 |
+|---|---|---|
+| rounds | 8 | 8 |
+| left taken at first | both turns in 7, the PHYs' alone in 1 | both turns in 8 |
+| the access's came free by itself | in 1 of the 7 | in 2 of the 8 |
+| all turns free again after | 27 to 80 s | 26 to 79 s |
+| said in the project's log | each time | each time |
+| the appliance restarted | never | never |
+
+![The XGS 136, three rounds: a turn for an access and the PHYs' turn stay taken, are free again after 72, 52 and 51 seconds, and the project's log says what was given back](../images/measurements/switch-bus-2026-12-29/left-136.png)
+
+![The XGS 3300, three rounds: all turns are free again after 30, 68 and 27 seconds, and the project's log says what was given back](../images/measurements/switch-bus-2026-12-29/left-3300.png)
+
+In use, a turn of the PHYs' alone is given back within about eleven minutes, and the turn that an agent waits for
+within two and a half. In the first ten minutes after the coprocessor's start nothing is given back: how long its programs have
+a turn while they set the ports up has not been measured.
+
+### A command that is cut short on the coprocessor's console
+
+`npu-run.sh` ends such a command with Ctrl-C when its seconds are over. It has the switch tool look for a turn it may
+have left, right after. The same reader, over and over, ended at a limit of one second:
+
+| | XGS 136 | XGS 3300 |
+|---|---|---|
+| commands ended | 12 | 20 |
+| a turn left taken | 4 | 2 |
+| free again after | 9 to 19 s | 17 s, both times |
+
+That trial showed another fault. A session that found a root shell open on the console, as one leaves it whose logout
+the console lost, typed nothing at its end. The command that was not through went on and held the console, and no later
+caller found a prompt. Every release up to 0.2.0-alpha.5 does this. Eight times each, in turn:
+
+![The XGS 3300 with a root shell left open on the coprocessor's console, eight rounds: after a command was ended at its limit the next caller was not answered with the script of 0.2.0-alpha.5, the watch's second ask freed the console each time in nine or ten seconds, and with the script as it is now the next caller was answered in three or four seconds each time](../images/measurements/switch-bus-2026-12-29/console.png)
+
+The second column is how the watch over the coprocessor frees such a console: it asks again after a Ctrl-C. Until then
+it sent one. In one of seven earlier rounds the console lost it, and the command went on. Now it sends three.
+
 ## What an owner gets
 
 - `switch.sh` and `switch_qos.py`, and os-trafficpriority's page through it, see to it before they ask the switch that
   the tool on the coprocessor is the one the host carries. Otherwise the next start of the appliance does.
-- On the XGS 87 to 138 nothing runs the tool by itself. `switch.sh` run by hand no longer disturbs the ports there.
+- On the XGS 87 to 138 nothing ran the tool by itself. `switch.sh` run by hand no longer disturbs the ports there. The
+  look of every ten minutes puts the tool on the coprocessor there too, the first time.
+- A turn that a program of the coprocessor's has left is given back, and a notice in the project's log says so. Nothing
+  has to be done for it.
 
 ## What this does not settle
 
 - The turns are those of single accesses, of a PHY's page and of the counters. A longer sequence, such as an entry of the
   TCAM, is many accesses, each with its turn; between them the agent can use the same engine. The scripts read back what
   they have written, as before.
-- One of the coprocessor's own programs that is ended while it has a turn stops the others in the same way
-  ([#1534](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1534)).
+- A program that is alive and has a turn for more than ten seconds has it given back too. When it gives it back itself,
+  there is one too many, and a second look forty seconds later takes that away. None was seen to have one for longer
+  than 50 ms.
 - Tried on one XGS 136 and one XGS 3300. Vendor version 23 has not been tried, nor another model.

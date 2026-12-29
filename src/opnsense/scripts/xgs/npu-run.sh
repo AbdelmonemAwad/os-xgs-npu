@@ -37,6 +37,7 @@ LOCK=/var/run/xgs-npu-console.lock
 URGENT=/var/run/xgs-npu-console.urgent
 TMP=/var/run/xgs-npu-run.$$
 REFUSED=/var/run/xgs-npu-console.refused
+MVSW=/persistent/os-xgs-npu/mvsw	# the switch tool, on the coprocessor (switch-jumbo.sh)
 
 case ${1:-} in
 ''|*[!0-9]*) echo "usage: npu-run.sh <seconds> <command>" >&2; echo "npu-run.sh, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)" >&2; exit 64 ;;
@@ -189,7 +190,11 @@ fi
 /bin/pgrep -f "cat ${DEV}" > /dev/null 2>&1 &&
     { rm -f /var/run/xgs-console-log.pause; echo "another reader holds ${DEV}" >&2; exit 75; }
 
-clean() { tr -d '\r' < "${TMP}" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g'; }
+# Read as bytes. A NUL among what the coprocessor printed made grep call all of it a binary file, and in the UTF-8
+# locale of cron and configd tr ended at a byte that is no character: the prompt was there and was not seen. The
+# consoles' logs of an XGS 136 and an XGS 3300 have both (#1534).
+export LC_ALL=C
+clean() { tr -d '\r\000' < "${TMP}" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g'; }
 # What the coprocessor printed while this held its console goes into the console's log, not away
 # with TMP - before the logger is let back in, so the two do not interleave. On 2026-10-31 the log
 # kept the first line of a kernel oops on the coprocessor and nothing after it (#819). Asked twice,
@@ -219,7 +224,14 @@ irqs() {
 		/usr/bin/vmstat -i 2>/dev/null | /usr/bin/awk -v u="uart${UNIT}" '$2 == u {print $3}'
 	fi
 }
-# A fresh read of the console, and a carriage return for it to answer - with "interrupt", a Ctrl-C a
+# Three Ctrl-C, within half a second: the console drops one now and then while a program prints. At a prompt
+# they do nothing.
+interrupt() {
+	printf '\003' > "${DEV}"; sleep 0.2
+	printf '\003' > "${DEV}"; sleep 0.2
+	printf '\003' > "${DEV}"
+}
+# A fresh read of the console, and a carriage return for it to answer - with "interrupt", those Ctrl-C a
 # second before the carriage return (the second ask, below).
 listen() {
 	stty -f "${DEV}.init" speed 115200 raw -echo > /dev/null 2>&1
@@ -228,7 +240,7 @@ listen() {
 	rd=$!
 	n0=$(irqs)
 	sleep 1
-	[ -n "${1:-}" ] && { printf '\003' > "${DEV}"; sleep 1; }
+	[ -n "${1:-}" ] && { interrupt; sleep 1; }
 	printf '\r' > "${DEV}"; sleep 1
 }
 listen
@@ -258,7 +270,8 @@ if ! prompt && [ -n "${NPU_RUN_TWICE:-}" ]; then
 	# a console that drops characters - or running a command in the foreground prompts after it, where
 	# a carriage return alone left it as it was; a stopped one prompts after neither. To the boot
 	# firmware, whose countdown any key stops, it is one key more like the carriage return, and the
-	# console is used only once this boot's Linux has come up (a review of the watch, 2026-11-04).
+	# console is used only once this boot's Linux has come up (a review of the watch, 2026-11-04). It was one
+	# Ctrl-C until 2026-12-29, and one of seven was lost beside a program that printed (an XGS 3300, #1534).
 	kill ${rd} 2> /dev/null; wait
 	FIRST=${TMP}.0
 	cat "${TMP}" > "${FIRST}" 2>/dev/null
@@ -293,15 +306,30 @@ while [ ${t} -lt ${SECS} ] && ! clean | grep -q '^---NPUEND---'; do
 	sleep 1
 	t=$((t + 1))
 done
-# A logged-in session that had no end marker gets a Ctrl-C before its logout: a '}' or a quote that the
-# console dropped leaves the shell in its continuation prompt, where 'exit' would be one more line of
-# the open command and every later session found no prompt. Only where a logout is typed anyway, and
-# at the same moment: a session that found the root shell types nothing more, and nothing is typed
-# later than before, to a coprocessor that may be restarting into its boot firmware.
-if [ ${in} = 1 ]; then
-	clean | grep -q '^---NPUEND---' || printf '\003' > "${DEV}"
-	printf 'exit\r' > "${DEV}"
+# A session that had no end marker types Ctrl-C before it leaves: a '}' or a quote that the console dropped
+# leaves the shell in its continuation prompt, where 'exit' would be one more line of the open command, and a
+# command that still runs holds the console; every later session finds no prompt. Until 2026-12-29
+# only a session that had logged in did this: one that found a root shell there left its command running, and
+# the console was held until feeder.py's second ask (an XGS 3300, #1534). The recovery's command restarts the
+# coprocessor, and the console may be its boot firmware's by then: there it is one, with the logout, as before.
+#
+# A command that was still running then - its begin marker had come - is ended by it. A program of the
+# coprocessor's own can have a turn on the switch's bus at that moment, and nobody there gives it back: once in
+# five such runs on that XGS 3300 the network agent answered the host no more (#1534). So the switch tool gives
+# it back, where it is there: a look of ten seconds, in the background, so that the console is let go. Asked for
+# at the shell's prompt alone, a second later.
+if ! clean | grep -q '^---NPUEND---'; then
+	if [ -n "${NPU_RUN_RECOVER:-}" ]; then
+		[ ${in} = 1 ] && printf '\003' > "${DEV}"
+	else
+		interrupt
+		if clean | grep -q '^---NPUBEGIN---'; then
+			sleep 1
+			prompt && printf 'setsid %s 0 2 turns mend > /dev/null 2>&1 < /dev/null &\r' "${MVSW}" > "${DEV}"
+		fi
+	fi
 fi
+[ ${in} = 1 ] && printf 'exit\r' > "${DEV}"
 if clean | grep -q '^---NPUEND---'; then
 	# answered: a second for the logout's own lines if this logged in, and the reader stopped
 	[ ${in} = 1 ] && sleep 1

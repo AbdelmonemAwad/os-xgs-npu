@@ -86,7 +86,9 @@ state() {
 	mkdir -p "$(dirname "${STATE}")"
 	echo "$(date -u '+%Y-%m-%d %H:%M UTC') $1" > "${STATE}"
 }
-clean() { tr -d '\r' < "${TMP}" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g'; }
+# as bytes, as npu-run.sh reads its console (#1534)
+export LC_ALL=C
+clean() { tr -d '\r\000' < "${TMP}" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g'; }
 # The console's last line is a Linux prompt: its login prompt or the root shell's '#'. A menu, a
 # countdown or silence is not, and nothing more is sent to it.
 linux_prompt() { clean | grep -v '^[[:space:]]*$' | tail -1 | grep -q -E 'login:[[:space:]]*$|#[[:space:]]*$'; }

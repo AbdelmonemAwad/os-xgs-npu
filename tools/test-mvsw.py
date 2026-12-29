@@ -20,8 +20,9 @@ printing to its last command, is compiled here with stand-ins for the system cal
 
     python3 tools/test-mvsw.py
 
-Regression tests for: #1536
+Regression tests for: #1536, #1542
 """
+import hashlib
 import os
 import re
 import shutil
@@ -151,19 +152,31 @@ chip_access(struct mdio *m, int write)
 }
 '''
 
-# One process: the semaphores are three words here, and the agent moves at each of the tool's steps.
+# One process: the semaphores are words here, and the agent moves at each of the tool's steps.
 ONE = r'''
-static u64 sem[3];		/* the access's, the PHYs', the counters': the count, and those who wait above it */
+/* The access's, the PHYs', the counters', and those only the coprocessor's own programs take: each the count, and
+ * those who wait above it. */
+static const char *const sem_name[11] = {
+	"genRdWr", "phy", "stats", "atu", "vtu", "tbl", "pirl", "eeprom", "ptp", "ptpMode", "ptpTod",
+};
+static u64 sem[11];
 static u64 notes[4];		/* what a run keeps for the one after it */
 static long gone, asked;		/* the one process that is not there any more, and the one looked at */
 static long later;		/* the naps after which it is gone */
 static long after;		/* the naps after which another gives back the turn it has from the start */
 static int its;			/* and which one that is */
+static struct { long at; int which; long by; } events[8];	/* what others do with a turn, and after how many naps */
+static int nevents;
+static int busy = -1;		/* a turn that is had for 50 ms, over and over, and is free for one nap between */
+static int holder = -1;		/* a program that has this group's turn and waits for the access's */
+static long holder_since;	/* since when it has that one too */
+static int hungry;		/* so many times the one that waits for the access takes it, and keeps it */
 static int others;		/* who wait for the one that is taken, besides the agent */
 static int have = 1;		/* their files are there */
 static int moves = 1;		/* the agent moves */
 static int stuck;		/* it took the access's turn and never gives it back */
 static long steps, naps, wakes, broken = -1, unturned, agent_reads, agent_wrong, blocked, clock_us;
+static long up = 86400;		/* the seconds since the coprocessor's start */
 static char said[4096];
 static int turn_held(int n);
 
@@ -238,22 +251,55 @@ sys_open(const char *p, int fl, int mode)
 	if (!have)
 		return (-ENOENT);
 	if (strcmp(p, "/dev/shm/os-xgs-npu.mvsw") == 0)
-		return (getenv("NO_NOTES") ? -EROFS : 13);
+		return (getenv("NO_NOTES") ? -EROFS : 8);
 	if (sscanf(p, "/proc/%ld/stat", &asked) == 1)
-		return (asked == gone && naps >= later ? -ENOENT : 20);
-	return (strstr(p, "-genRdWr") ? 10 : strstr(p, "-phy") ? 11 : strstr(p, "-stats") ? 12 : -ENOENT);
+		return (asked == gone && naps >= later ? -ENOENT : 9);
+	if (strncmp(p, "/dev/shm/sem.mvmdio-uio-", 24) == 0)
+		for (mode = 0; mode < 11; mode++)
+			if (strcmp(p + 24, sem_name[mode]) == 0)
+				return (10 + mode);
+	return (-ENOENT);
 }
 static long	sys_close(int f)	{ (void)f; return (0); }
 static long	sys_length(int f)	{ (void)f; return (32); }
 static long	sys_lengthen(int f, long n) { (void)f; (void)n; return (0); }
-static u64	*sys_share(int f)	{ return (f == 13 ? notes : &sem[f - 10]); }
+static u64	*sys_share(int f)	{ return (f == 8 ? notes : &sem[f - 10]); }
 static long	sys_me(void)		{ return (77); }
 static long	sys_fork(void)		{ return (0); }		/* the child's part alone: the run's is in the second */
 static void	sys_with(long pid)	{ (void)pid; }
 static void	sys_wait(long pid, int *how) { (void)pid; (void)how; }
-static void	sys_wake(u64 *w)	{ (void)w; wakes++; }
-static long	sys_ms(void)		{ return (1 + clock_us / 1000); }
-static void	sys_nap(void)		{ sem[its] += ++naps == after; clock_us += 160; agent(); }
+static void
+sys_wake(u64 *w)
+{
+	wakes++;
+	if (w == &sem[0] && hungry > 0 && (u32)*w != 0) {
+		*w -= 1;
+		hungry--;
+	}
+}
+static long	sys_ms(void)		{ return (up * 1000 + clock_us / 1000); }
+
+/* What others do meanwhile. */
+static void
+others_move(void)
+{
+	int i;
+
+	for (i = 0; i < nevents; i++)
+		if (naps == events[i].at)
+			sem[events[i].which] += (u64)events[i].by;
+	if (busy >= 0)
+		sem[busy] = naps % 313 == 0;
+	if (holder >= 0 && holder_since == 0 && (u32)sem[0] != 0) {
+		sem[0] -= 1 + (1ul << 32);
+		holder_since = naps;
+	} else if (holder >= 0 && holder_since != 0 && naps == holder_since + 5) {
+		sem[0]++;
+		sem[holder]++;
+		holder = -1;
+	}
+}
+static void	sys_nap(void)		{ sem[its] += ++naps == after; clock_us += 160; others_move(); agent(); }
 static void
 sys_signals(int hold)
 {
@@ -285,7 +331,7 @@ step(struct mdio *m, int write)
 static long
 sys_read(int f, void *p, u64 n)
 {
-	if (f == 20)				/* what /proc says of a process: a run of this tool, or as the test has it */
+	if (f == 9)				/* what /proc says of a process: a run of this tool, or as the test has it */
 		return (snprintf(p, n, "%ld (%s 1 1 1 0 -1", asked, getenv("STAT") ? getenv("STAT") : "mvsw) S"));
 	return (step(p, 0));
 }
@@ -312,6 +358,7 @@ int
 main(int argc, char **argv)
 {
 	static struct chip one;
+	char *s;
 	int rc, i;
 
 	chip = &one;
@@ -319,8 +366,17 @@ main(int argc, char **argv)
 	have = atoi(argv[1]);
 	moves = atoi(argv[2]);
 	stuck = atoi(argv[3]);
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < 11; i++)
 		sem[i] = 1;
+	for (s = getenv("TURNS"); s != NULL && *s != '\0'; s += strcspn(s, " "), s += *s == ' ')
+		sscanf(s, "%d", &i), sscanf(strchr(s, '=') + 1, "%lx", &sem[i]);
+	for (s = getenv("EVENTS"); s != NULL && *s != '\0'; s += strcspn(s, " "), s += *s == ' ')
+		sscanf(s, "%ld:%d:%ld", &events[nevents].at, &events[nevents].which, &events[nevents].by), nevents++;
+	busy = getenv("BUSY") != NULL ? atoi(getenv("BUSY")) : -1;
+	holder = getenv("HOLDER") != NULL ? atoi(getenv("HOLDER")) : -1;
+	hungry = getenv("HUNGRY") != NULL ? atoi(getenv("HUNGRY")) : 0;
+	if (getenv("UP") != NULL)
+		up = atol(getenv("UP"));
 	others = getenv("WAITING") != NULL;
 	if (atoi(argv[4]) >= 0)			/* taken and never given back, and waited for by others or not */
 		sem[atoi(argv[4])] = (u64)others << 32;
@@ -340,9 +396,12 @@ main(int argc, char **argv)
 		agent();
 	sem[its] += after > naps;		/* and the other's turn, given back later than the tool was here */
 	printf("rc %d steps %ld naps %ld wakes %ld unturned %ld agent %ld wrong %ld blocked %ld held %d%d%d "
-		"sem %lx %lx %lx notes %lu %lu %lu\n%s", rc, steps, naps, wakes, unturned, agent_reads, agent_wrong,
+		"sem %lx %lx %lx notes %lu %lu %lu others", rc, steps, naps, wakes, unturned, agent_reads, agent_wrong,
 		blocked, turn_access.held, turn_phy.held, turn_stats.held, sem[0], sem[1], sem[2], notes[0], notes[1],
-		notes[2], said);
+		notes[2]);
+	for (i = 3; i < 11; i++)
+		printf(" %lx", sem[i]);
+	printf("\n%s", said);
 	return (0);
 }
 '''
@@ -550,6 +609,59 @@ kill_runs(const char *how, sem_t **s)
 	printf("ended %d left %d after %d ", ended, left, wrong);
 }
 
+/* As the coprocessor's reader of the PHYs' temperatures: the PHYs' turn, and the access's for each of its steps. */
+static void
+the_reader(sem_t **s)
+{
+	int i;
+
+	for (;;) {
+		sem_wait(s[1]);
+		for (i = 0; i < 6; i++) {
+			sem_wait(s[0]);
+			chip_command(0x9800 | (7 << 5));
+			sem_post(s[0]);
+		}
+		sem_post(s[1]);
+	}
+}
+
+/* It is ended by a signal at any moment, over and over, and "turns mend" gives back what it has left. */
+static void
+end_readers(sem_t **s)
+{
+	char *words[] = { "mvsw", "0", "2", "turns", "mend", NULL };
+	int i, k, n, status, hung = 0, left = 0, wrong = 0;
+	long reads;
+	pid_t p;
+
+	for (i = 0; i < 40; i++) {
+		if ((p = fork()) == 0)
+			the_reader(s);
+		usleep((unsigned)(500 + i * 37 % 900));
+		kill(p, SIGTERM);
+		waitpid(p, &status, 0);
+		reads = told->reads;
+		usleep(20000);
+		hung += told->reads == reads;		/* the agent waits, and would for ever */
+		sem_getvalue(s[1], &n);
+		left += n == 0;
+		if ((p = fork()) == 0)
+			_exit(run(5, words));
+		waitpid(p, &status, 0);
+		wrong += status != 0;
+		reads = told->reads;
+		usleep(20000);
+		wrong += told->reads == reads;		/* and now it goes on */
+		for (k = 0; k < 2; k++) {
+			for (n = 0, status = 0; n == 0 && status < 200; status++, usleep(1000))
+				sem_getvalue(s[k], &n);	/* the agent has it for a moment, again and again */
+			wrong += n != 1;
+		}
+	}
+	printf("hung %d left %d after %d ", hung, left, wrong);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -579,7 +691,10 @@ main(int argc, char **argv)
 		fflush(stdout);
 		if (fork() == 0) {
 			prctl(PR_SET_CHILD_SUBREAPER, 1);
-			kill_runs(argv[3], s);
+			if (strcmp(argv[1], "reader") == 0)
+				end_readers(s);
+			else
+				kill_runs(argv[3], s);
 			fflush(stdout);
 			_exit(0);
 		}
@@ -597,7 +712,10 @@ main(int argc, char **argv)
 class Built(unittest.TestCase):
     """What the two parts share: the tool's code compiled once with the stand-ins."""
     parts = ()
-    left = None         # the naps after which a turn that stays taken is given back, where not the tool's own
+    # the naps after which a turn that a run of the tool has left is given back, and the milliseconds after which one
+    # that another program has left is, and the seconds after the coprocessor's start before which it is not, where
+    # not the tool's own
+    left = dead = start = None
     exe = None
 
     @classmethod
@@ -605,9 +723,12 @@ class Built(unittest.TestCase):
         cls.where = tempfile.mkdtemp(prefix='mvsw-')
         cls.exe = os.path.join(cls.where, 'mvsw')
         source = cls.exe + '.c'
-        text, changed = re.subn(r'(#define\tTURN_LEFT\t)(\d+)', lambda m: m.group(1) + str(cls.left or m.group(2)), tool())
-        if changed != 1:
-            raise AssertionError('TURN_LEFT is not one line of the tool any more')
+        text = tool()
+        for name, value in (('TURN_LEFT', cls.left), ('TURN_DEAD', cls.dead), ('TURN_START', cls.start)):
+            text, changed = re.subn(r'(#define\t%s\t)(\d+)' % name,
+                                    lambda m: m.group(1) + (m.group(2) if value is None else str(value)), text)
+            if changed != 1:
+                raise AssertionError(name + ' is not one line of the tool any more')
         with open(source, 'w', encoding='utf-8', newline='\n') as handle:
             handle.write(HEAD + cls.parts[0] + text + cls.parts[1])
         got = subprocess.run([CC, '-O1', '-Wall', '-Wextra', '-Wno-unused-function', '-Wno-unused-parameter',
@@ -620,15 +741,29 @@ class Built(unittest.TestCase):
         shutil.rmtree(cls.where, ignore_errors=True)
 
 
+class TheBinary(unittest.TestCase):
+    def test_the_page_names_the_one_that_is_here(self):
+        """Its length and its two sums in the README are those of the file beside it: from 2026-12-29 on they were an
+        earlier build's. That the file is what mvsw.c builds is checks.yml's to see."""
+        where = os.path.join(ROOT, 'contrib', 'mvsw')
+        with open(os.path.join(where, 'mvsw'), 'rb') as handle:
+            tool = handle.read()
+        with open(os.path.join(where, 'README.md'), encoding='utf-8') as handle:
+            named = re.findall(r'([\d,]+) bytes, md5 `(\w+)`, sha256 `(\w+)`', handle.read())
+        self.assertEqual(named, [('{:,}'.format(len(tool)), hashlib.md5(tool, usedforsecurity=False).hexdigest(),
+                                  hashlib.sha256(tool).hexdigest())])
+
+
 @unittest.skipIf(CC is None, 'no C compiler')
 class BesideTheAgent(Built):
     parts = (ONE, ONE_MAIN)
 
     def play(self, *words, have=1, moves=1, stuck=0, taken=-1, broken=-1, waiting=False, note=None, stat=None,
-             later=None, after=None, too=None):
+             later=None, after=None, too=None, **more):
         env = dict(os.environ, **({'WAITING': '1'} if waiting else {}), **({'NOTE': note} if note else {}),
                    **({'STAT': stat} if stat else {}), **({'LATER': str(later)} if later else {}),
-                   **({'AFTER': str(after)} if after else {}), **({'TOO': str(too)} if too is not None else {}))
+                   **({'AFTER': str(after)} if after else {}), **({'TOO': str(too)} if too is not None else {}),
+                   **{name.upper(): str(value) for name, value in more.items()})
         got = subprocess.run([self.exe, str(have), str(moves), str(stuck), str(taken), str(broken), '0', '2']
                              + [str(w) for w in words], capture_output=True, text=True, timeout=60, env=env)
         self.assertEqual(got.returncode, 0, got.stderr)
@@ -636,13 +771,15 @@ class BesideTheAgent(Built):
         r = dict(re.findall(r'(rc|steps|naps|wakes|unturned|agent|wrong|blocked|held) (-?\d+)', line))
         r = {k: int(v) for k, v in r.items()}
         r['held'] = line.split('held ')[1][:3]
-        r['sem'], r['notes'] = (part.split() for part in line.split('sem ')[1].split(' notes '))
+        r['sem'], r['notes'], r['others'] = (
+            part.split() for part in re.search('sem (.*) notes (.*) others(.*)', line).groups())
         r['said'] = said
         return r
 
     def rest(self, r):
         """Every turn given back, nobody left waiting, no note of one left, the signals let through."""
         self.assertEqual((r['sem'], r['held'], r['blocked'], r['notes']), (['1', '1', '1'], '000', 0, ['0'] * 3))
+        self.assertEqual(r['others'], ['1'] * 8)
 
     COMMANDS = ((('id',), 'switch id 0x4003'), (('read', 5, 8), '0x4148'), (('write', 5, 8, '0x2080'), ''),
                 (('phyr', 4, 2, 17), '0x3091'), (('phyw', 4, 2, 17, 7), ''), (('c45r', 9, 4, '0x2000'), '0x3920'),
@@ -758,6 +895,101 @@ class BesideTheAgent(Built):
         self.assertEqual((r['rc'], r['steps']), (1, 0))
         self.assertIn('cannot keep a note of the turns', r['said'])
 
+    # "turns mend": what a program of the coprocessor's that was ended has left (#1534). Ten seconds are 62,500 naps.
+    TEN = 62500
+    NAMES = ('an access', 'the PHYs', 'the counters', 'the addresses', 'the VLANs', 'the trunks', 'the rate limits',
+             'the EEPROM', 'the time stamps', "the time stamps' mode", 'the time of day')
+
+    def mend(self, turns=None, **more):
+        """The turns as they are found, those not named free; what the tool said, line by line, and what is left."""
+        r = self.play('turns', 'mend', moves=0, turns=' '.join('%d=%s' % one for one in (turns or {}).items()), **more)
+        self.assertEqual((r['rc'], r['steps'], r['held'], r['blocked'], r['notes']), (0, 0, '000', 0, ['0'] * 3))
+        r['all'] = r['sem'] + r['others']
+        return r['said'].splitlines(), r
+
+    def given(self, *which):
+        return ['a turn that was left taken, given back: ' + self.NAMES[k] for k in which]
+
+    def test_mend_finds_nothing_left(self):
+        for more in ({}, {'have': 0}):
+            said, r = self.mend(**more)
+            self.assertEqual((said, r['all'], r['wakes']), (['no turn is left taken'], ['1'] * 11, 0))
+            self.assertLess(r['naps'], 3)
+
+    def test_mend_gives_back_each_that_is_left(self):
+        """Once, after ten seconds, and one that waits for it is woken."""
+        for k in range(11):
+            for waiting in (0, 1, 3):
+                with self.subTest(which=self.NAMES[k], waiting=waiting):
+                    said, r = self.mend({k: '%x00000000' % waiting if waiting else '0'})
+                    self.assertEqual(said, self.given(k))
+                    free = '%x00000001' % waiting if waiting else '1'
+                    self.assertEqual(r['all'], ['1'] * k + [free] + ['1'] * (10 - k))
+                    self.assertGreater(r['wakes'], 0) if waiting else self.assertEqual(r['wakes'], 0)
+                    self.assertAlmostEqual(r['naps'], self.TEN, delta=10)
+
+    def test_mend_leaves_a_turn_that_is_had(self):
+        """Given back by the one that had it after nearly ten seconds; or had for 50 ms, the longest seen on an
+        appliance, over and over."""
+        for k in range(11):
+            with self.subTest(which=self.NAMES[k]):
+                said, r = self.mend({k: '0'}, events='%d:%d:1' % (self.TEN - 60, k))
+                self.assertEqual((said, r['all']), (['no turn is left taken'], ['1'] * 11))
+                said, r = self.mend({k: '0'}, busy=k)
+                self.assertEqual(said, ['no turn is left taken'])
+
+    def test_mend_gives_back_the_access_first(self):
+        """A program that was ended in the middle of an access has left two: that one, and its group's, which is
+        looked at for ten seconds more. For the one that has the group's may be alive, and only wait for the access."""
+        for k in range(1, 11):
+            with self.subTest(which=self.NAMES[k]):
+                said, r = self.mend({0: '0', k: '0'})
+                self.assertEqual((said, r['all']), (self.given(0, k), ['1'] * 11))
+                self.assertAlmostEqual(r['naps'], 2 * self.TEN, delta=10)
+                said, r = self.mend({0: '100000000', k: '0'}, holder=k)
+                self.assertEqual((said, r['all']), (self.given(0), ['1'] * 11))
+        said, r = self.mend({k: '0' for k in range(11)})
+        self.assertEqual((said, r['all']), (self.given(*range(11)), ['1'] * 11))
+        self.assertAlmostEqual(r['naps'], 2 * self.TEN, delta=10)
+
+    def test_mend_takes_away_one_too_many(self):
+        """Given back for one that was alive after all, and by that one too: two would be let in from then on."""
+        for k in range(11):
+            for many in (2, 3):
+                with self.subTest(which=self.NAMES[k], many=many):
+                    said, r = self.mend({k: str(many)})
+                    self.assertEqual(said, ['one turn too many, taken away: ' + self.NAMES[k]] * (many - 1)
+                                     + ['no turn is left taken'])
+                    self.assertEqual(r['all'], ['1'] * 11)
+
+    def test_mend_wakes_one_that_waits_for_a_free_turn(self):
+        """The one that gave it back was ended before it woke anybody."""
+        for k in range(11):
+            with self.subTest(which=self.NAMES[k]):
+                said, r = self.mend({k: '100000001'})
+                self.assertEqual((said, r['wakes']), (['no turn is left taken'], 1))
+                self.assertEqual(r['all'], ['1'] * k + ['100000001'] + ['1'] * (10 - k))
+
+    def test_mend_ends(self):
+        """Each time the access is given back the next one takes it and keeps it: three times, and no more."""
+        said, r = self.mend({0: '500000000'}, hungry=9)
+        self.assertEqual(said, self.given(0, 0, 0))
+        self.assertAlmostEqual(r['naps'], 3 * self.TEN, delta=10)
+
+    def test_mend_does_nothing_before_the_coprocessor_has_been_up_for_ten_minutes(self):
+        for up in (0, 42, 599):
+            r = self.play('turns', 'mend', moves=0, turns='0=0 1=0 4=2', up=up)
+            self.assertEqual((r['rc'], r['steps'], r['naps'], r['wakes'], r['held'], r['blocked']), (1, 0, 0, 0, '000', 0))
+            self.assertEqual(r['said'], 'the coprocessor started %d s ago: no turn is given back before 600\n' % up)
+            self.assertEqual((r['sem'], r['others']), (['0', '0', '1'], ['1', '2'] + ['1'] * 6))
+        said, r = self.mend({1: '0'}, up=600)
+        self.assertEqual((said, r['all']), (self.given(1), ['1'] * 11))
+
+    def test_turns_alone_gives_nothing_back(self):
+        r = self.play('turns', moves=0, turns='1=0 4=2')
+        self.assertEqual((r['said'].count('yes'), r['sem'], r['others']), (3, ['1', '0', '1'], ['1', '2'] + ['1'] * 6))
+        self.assertLess(r['naps'], 3)
+
     def test_an_agent_that_stops_with_its_turn(self):
         """It takes the turn between two accesses of the tool's: the tool ends, and says why."""
         r = self.play('stats', 1, 10, stuck=1)
@@ -783,7 +1015,11 @@ class BesideTheAgent(Built):
 @unittest.skipUnless(CC and LINUX and os.path.isdir('/dev/shm'), "the C library's semaphores as the coprocessor has them")
 class BesideARealAgent(Built):
     parts = (TWO, TWO_MAIN)
-    left = 200          # 30 ms and not 1.2 s, for the time this takes: the agent here has a turn for microseconds
+    # 30 ms and not 1.2 s, and 200 ms and not ten seconds, for the time this takes: the agent here has a turn for
+    # microseconds. And from the machine's start on: the one that builds this may have been started just now.
+    left = 200
+    dead = 200
+    start = 0
 
     def setUp(self):
         self.prefix = 'mvsw-test-%d' % os.getpid()
@@ -831,6 +1067,15 @@ class BesideARealAgent(Built):
 
     def test_killed_outright_its_child_ends_too_and_keeps_no_turn(self):
         self.assertEqual(self.killed('run')['left'], 0)
+
+    def test_mend_after_a_program_that_was_ended_with_its_turns(self):
+        """The agent waits without end for what the reader had when it was ended, until it is given back; and
+        nobody's turn is given back twice."""
+        r = self.play('reader')
+        self.assertGreater(r['hung'], 0, r)
+        self.assertGreater(r['left'], 0, r)
+        self.assertEqual((r['after'], r['wrong']), (0, 0), r)
+        self.assertGreater(r['agent'], 1000, r)
 
     def test_both_killed_outright_the_next_run_gives_back_what_they_had(self):
         self.assertGreater(self.killed('both')['left'], 0)
