@@ -139,31 +139,35 @@ write)
 	elif [ $dev -eq 31 ] && [ $reg -eq 0 ]; then
 		o=$(( (val >> 12) & 7 )); pg=$(( (val >> 10) & 3 )); e=$(( val & 0xff ))
 		case $o in
-		2) rm -f "$D"/t.$e.* ;;
-		3) if [ ! -f "$D/tstuck.$e" ]; then
-			g=2; while [ $g -le 27 ]; do get r.31.$g; set_ t.$e.$pg.$g $v; g=$(( g + 1 )); done
-			[ $pg -eq 0 ] && [ -f "$D/tmix.$e" ] && set_ t.$e.0.25 0xfc00
-			[ $pg -eq 0 ] && [ -f "$D/tmix0.$e" ] && set_ t.$e.0.6 0xff00
-			[ $pg -eq 1 ] && [ -f "$D/tmix1.$e" ] && set_ t.$e.1.2 0xff45
-			[ -f "$D/agent" ] && set_ t.4.0.3 0xff10
-		   fi ;;
-		4) nx=
-		   for t in "$D"/t.*.0.2; do
-			x=${t#"$D"/t.}; x=${x%.0.2}
-			[ -f "$t" ] && [ $x -gt $e ] && [ $x -lt ${nx:-256} ] || continue
-			get t.$x.0.2; [ "$v" = 0x00ff ] || nx=$x
-		   done
-		   if [ -f "$D/nextodd.$e" ] || [ -f "$D/nextflip.$e" ]; then
-			count nexts.$e; k=$v
-			get nextodd.$e 0
-			{ [ $k -eq $v ] || { [ -f "$D/nextflip.$e" ] && [ $(( k % 2 )) -eq 1 ]; }; } && nx=15
-		   fi
-		   e=${nx:-255} ;;
-		5) g=2
-		   while [ $g -le 27 ]; do
-			d=0x0000; [ $pg -eq 0 ] && [ $g -eq 2 ] && d=0x00ff
-			get t.$e.$pg.$g $d; set_ r.31.$g $v; g=$(( g + 1 ))
-		   done ;;
+		2)
+			rm -f "$D"/t.$e.* ;;
+		3)
+			if [ ! -f "$D/tstuck.$e" ]; then
+				g=2; while [ $g -le 27 ]; do get r.31.$g; set_ t.$e.$pg.$g $v; g=$(( g + 1 )); done
+				[ $pg -eq 0 ] && [ -f "$D/tmix.$e" ] && set_ t.$e.0.25 0xfc00
+				[ $pg -eq 0 ] && [ -f "$D/tmix0.$e" ] && set_ t.$e.0.6 0xff00
+				[ $pg -eq 1 ] && [ -f "$D/tmix1.$e" ] && set_ t.$e.1.2 0xff45
+				[ -f "$D/agent" ] && set_ t.4.0.3 0xff10
+			fi ;;
+		4)
+			nx=
+			for t in "$D"/t.*.0.2; do
+				x=${t#"$D"/t.}; x=${x%.0.2}
+				[ -f "$t" ] && [ $x -gt $e ] && [ $x -lt ${nx:-256} ] || continue
+				get t.$x.0.2; [ "$v" = 0x00ff ] || nx=$x
+			done
+			if [ -f "$D/nextodd.$e" ] || [ -f "$D/nextflip.$e" ]; then
+				count nexts.$e; k=$v
+				get nextodd.$e 0
+				{ [ $k -eq $v ] || { [ -f "$D/nextflip.$e" ] && [ $(( k % 2 )) -eq 1 ]; }; } && nx=15
+			fi
+			e=${nx:-255} ;;
+		5)
+			g=2
+			while [ $g -le 27 ]; do
+				d=0x0000; [ $pg -eq 0 ] && [ $g -eq 2 ] && d=0x00ff
+				get t.$e.$pg.$g $d; set_ r.31.$g $v; g=$(( g + 1 ))
+			done ;;
 		esac
 		set_ r.31.0 $(( (o << 12) | (pg << 10) | e ))
 	elif [ $dev -eq 27 ] && [ $reg -eq 29 ]; then
