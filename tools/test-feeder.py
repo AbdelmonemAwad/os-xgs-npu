@@ -20,7 +20,7 @@ logger goes on past a note it cannot write.
 
     python3 tools/test-feeder.py
 
-Regression tests for: #989, #1008, #1021, #1095, #1542
+Regression tests for: #989, #1008, #1021, #1095, #1542, #1546
 """
 
 import importlib.util
