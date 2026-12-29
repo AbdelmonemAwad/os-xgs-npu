@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-11-30 -->
+<!-- reviewed: 2026-12-29 -->
 # OPNsense's reload in a recovery in place, under a time limit of 300 s, the second XGS 3300, 2026-11-30
 
 On 2026-11-02 the second XGS 3300's recovery in place stopped in OPNsense's reload of its interfaces
@@ -37,11 +37,31 @@ processes' kernel stacks. The release was put back after each lab, the configura
 
 ![A recovery with no lock held: the reload ends in time and recover.sh says none of the new lines - taken up in place in 313 s](../images/measurements/recover-reload-limit-3300-2026-11-30/02-a-reload-in-time-says-none-of-it.png)
 
+## What the reload waits in, written down, 2026-12-29
+
+Since December 2026 `recover.sh` names each of its steps that can wait as it begins, and `scripts/xgs/waits.py` beside
+it writes to the project's log what a step that is late waits in, before anything is ended
+([984](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/984)). The two runs above again, on the same appliance with
+OPNsense 26.7.11, and a third in which the whole recovery reached its limit. `recover.sh`, `fastpath.py` and `waits.py`
+were the branch's. Each recovery was begun by hand, so none of them is one of the six a day.
+
+| | |
+|---|---|
+| **03:50 UTC**: Unbound's start lock held, as on 2026-11-30 | the driver up after 276 s, and the reload waited in the same place. After 120 s of it and again after 280 s the log had 14 lines more, the longest of 379 characters: the lock file, with the process that holds it and the one that waits for it; then the holder with its `sleep`, the recovery's processes down to the reload's `php` and its waiting `flock` (`lf_advlockasync`, `lf_advlock`, `sys_flock`), configd and its child, and Unbound with its eight threads, each with how long it has run, its wait channel and its kernel stack. The same 12 processes stood in the same places both times. The recovery's own lines were those of 2026-11-30: ended at 300 s, `taken up in place in 576 s`, no restart |
+| **04:02 UTC**: nothing held | not one line of it. The reload ended in 39 s, `taken up in place in 312 s`, and `waits.py` ended with the recovery |
+| **04:11 UTC**: the lock held, and the whole recovery given 430 s by `fastpath.py` instead of its 900 | the record at 120 s of the reload; then, before any process was ended, a second: `recover.sh has run for 430 s and is ended now, in this step: OPNsense's reload of its interfaces (rc.reload_all)`. It named the watcher beside the recovery as well, which it no longer does. In service the appliance is restarted after such an end; here the steps that were left were done by hand: the reload, the Intrusion Detection, the switch ports' frame limit |
+| what the lines hold of a command line | `flock /tmp/unbound_start.lock /bin/sleep`, not for how long; `lockf /var/run/xgs-recover.lock /bin/sh /usr/local/opnsense/scripts/xgs/recover.sh`; of the shell that began the recovery its name alone. The problem reporter made nothing of them |
+
+![The log after 120 seconds of a reload that waits for Unbound's start lock: the lock's holder first, then the recovery's processes, the waiting flock, configd and Unbound, each with its wait channel and its kernel stack](../images/measurements/recover-reload-limit-3300-2026-11-30/03-what-the-reload-waits-in-the-lock-s-holder-first-each-with-its-kernel-stack.png)
+
+![The same recovery's own lines, ended at 300 s and taken up in place in 576 s, and one with nothing held: no line of what it waits in, taken up in place in 312 s](../images/measurements/recover-reload-limit-3300-2026-11-30/04-the-recovery-s-own-lines-and-one-with-nothing-held.png)
+
 ## What it does not mean
 
 - **What held Unbound's start lock on 2026-11-02 is still not known.** The stall was made here by holding the
   lock on purpose; in two tries with Unbound restarted during the reload it did not happen on its own. If it
-  happens in service, the recovery's lines now name the holder.
+  happens in service, the recovery's lines name the holder, and since December 2026 the log also has what the
+  holder waits in itself ([what a recovery waits in](../octep/appliance-defaults.md#the-hardware-watchdog)).
 - Unbound's stop waits for its start lock with no limit (`unbound_service_stop()`, OPNsense's `unbound.inc`);
   that is OPNsense's code, not this plugin's. The limit only keeps the recovery from waiting with it.
 - A reload ended at the limit leaves its later steps undone until "Reload all services" or the next reload. In

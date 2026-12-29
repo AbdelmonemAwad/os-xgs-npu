@@ -39,12 +39,14 @@
 #
 # Both: the Intrusion Detection ended before the driver goes, where it reads the front ports alone, and
 # started again at the end (ids-ports.sh); OPNsense's interfaces reloaded (rc.reload_all), to its end or
-# for at most 300 s (#984); and the heartbeat waited for, where the driver asks one.
+# for at most 300 s (#984); and the heartbeat waited for, where the driver asks one. A step that runs far
+# longer than it should has what it waits in written to the log while it still waits (step, below).
 
 PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
 LIB=/usr/local/opnsense/scripts
 CON=/var/log/xgs/npu-console.log
 LOCK=/var/run/xgs-recover.lock
+STEP=/var/run/xgs-recover.step
 WAITING='Waiting for USFP application to connect'
 # Vendor version 21's coprocessor software has no such line (#1366): its boot says which build it is,
 # "Detected platform <name>, Assembly <part>, version <a git hash>", and then UP21 where 22's and
@@ -73,6 +75,16 @@ armada)		DRV=npuep; HOOK=/usr/local/etc/rc.syshook.d/early/07-npuep ;;
 octeontx)	DRV=octep ;;
 *)		say "not an XGS appliance this project knows; nothing done"; exit 1 ;;
 esac
+
+# A STEP THAT RUNS FAR LONGER THAN IT SHOULD (#984). What the reload of 2026-11-02 waited in was gone
+# once it had been ended, and so it would be for every step here that waits on the kernel, on configd or
+# on OPNsense's own scripts. So each of those is written to STEP as it begins, behind the seconds after
+# which it is late: well past what it was measured to take, or past the limits it has itself. waits.py,
+# beside this script from here to its end, writes to the log what the recovery, configd and Unbound
+# wait in, with their kernel stacks, when a step still runs then. It ends no step, and nothing here
+# waits for it: its output is its own. "step" alone: nothing runs that could be late - the waits below
+# that count their own time say themselves what they waited for.
+step() { { echo "$*" > "${STEP}"; } 2>/dev/null; }
 
 # Nothing resets the coprocessor while the driver still reads it (#964): a reset under a driver still
 # reading stops the host - on 2026-11-01 the first XGS 3300's, with this script run by hand while its
@@ -149,7 +161,9 @@ hb_alive() {
 # comes then is a restart of the appliance, or somebody who looks at it.
 IDS_AWAY=
 ids_away() {
+	step 90 "the Intrusion Detection's stop (ids-ports.sh stop)"
 	ids=$(/bin/sh ${LIB}/xgs/ids-ports.sh stop 2>/dev/null)
+	step
 	IDS_AWAY=1
 	[ -n "${ids}" ] && say "${ids}"
 	return 0
@@ -255,7 +269,9 @@ agent_or_again() {
 		exit 1
 	fi
 	say "the fast path answers, but the network agent has not come in ${AGENT_WAIT} s and no front port has a link without it: the driver unloaded and the coprocessor reset once more"
+	step 60 "the driver's unload (kldunload)"
 	kldunload "${ko##*/}" || { say "the driver did not unload (the kernel's log says why); no front port works"; exit 1; }
+	step
 	AGAIN=1
 	armada_up
 	agent_there || { say "the network agent did not come after the second reset either; no front port works"; exit 1; }
@@ -263,6 +279,12 @@ agent_or_again() {
 }
 
 say "taking the coprocessor up again in place (${FAMILY}, ${DRV}.ko)"
+step
+WAITS=
+if [ -f ${LIB}/xgs/waits.py ]; then
+	python3 ${LIB}/xgs/waits.py watch ${DRV} $$ "${STEP}" < /dev/null > /dev/null 2>&1 &
+	WAITS=$!
+fi
 
 # The ARMADA's round, from its reset to its front ports: run once, or twice (agent_or_again).
 armada_up() {
@@ -327,11 +349,13 @@ armada_up() {
 	# Refused (2) before the bridge is opened on a board whose reset values have run at no boot, 200
 	# and 224 (#1050): nothing was reset, and the datapath attaches once per coprocessor boot (07-npuep),
 	# so a driver loaded again without one takes nothing back. The driver is left as it is.
+	step 60 "the coprocessor's reset from the host (mcp2210.py)"
 	out=$(python3 ${LIB}/npuctl/mcp2210.py pulse 2>&1)
 	if [ $? -eq 2 ]; then
 		say "not reset: $(echo "${out}" | head -n 1)"
 		exit 1
 	fi
+	step
 	# a pulse that did not settle may still have reset it: the gate is taken as forgotten either way
 	gate_forgotten
 	i=0
@@ -352,9 +376,13 @@ armada_up() {
 	still_stopped
 	if kldstat -q -m pci/npuep; then
 		ids_away
+		step 60 "the driver's unload (kldunload)"
 		kldunload "${loaded}" || { say "the driver did not unload (the kernel's log says why); not taken up in place"; exit 1; }
 	fi
+	# late past the attach's own six minutes, below
+	step 420 "the driver's load (kldload)"
 	kldload "${ko}" || { say "the driver did not load"; exit 1; }
+	step
 	# kldload returns once the attach is done, and the attach makes the ports: it waits up to 120 s for
 	# the coprocessor's facility table, and for the GIU's DEV_READY 30 s and past them, while the
 	# coprocessor is still coming up, to the end of the driver's bring-up window, six minutes from its
@@ -380,7 +408,11 @@ armada_up() {
 if [ "${FAMILY}" = armada ]; then
 	armada_up
 	agent_or_again
+	# it waits by itself for the rpc channel, 120 s, and for the ports' addresses, 30 s
+	step 180 "the driver's settings (07-npuep settings)"
 	[ -x "${HOOK}" ] && "${HOOK}" settings > /dev/null 2>&1
+	# configctl gives up on a configd that does not answer after 120 s
+	step 60 "configd's bridges (configctl interface bridge configure)"
 	configctl interface bridge configure > /dev/null 2>&1 || true
 else
 	gone_or_refuse
@@ -399,6 +431,7 @@ else
 		# the console (one that had begun before the driver took it as gone), for up to a minute.
 		# What npu-run.sh says is kept for the log - on 2026-10-26 it was thrown away, and with it why
 		# the console had taken nothing. A reboot gives no end marker, so "did not answer" is its.
+		step 120 "the coprocessor's console asked to restart it (npu-run.sh)"
 		n=0
 		while :; do
 			said=$(NPU_RUN_RECOVER=1 /bin/sh ${LIB}/xgs/npu-run.sh 5 'busybox reboot -f || reboot -f || echo b > /proc/sysrq-trigger' 2>&1 > /dev/null | tail -3 | tr '\n' ' ')
@@ -406,6 +439,7 @@ else
 			case "${said}" in *"already locked"*) [ "${n}" -lt 6 ] && { sleep 5; continue; } ;; esac
 			break
 		done
+		step
 		[ -n "${said}" ] && say "its console, asked ${n} time(s): ${said}"
 		i=0
 		while [ "${i}" -lt 180 ] && ! console_waits; do
@@ -424,6 +458,7 @@ else
 	kldstat -q -n octep.ko.prev && ko=octep.ko.prev
 	still_stopped
 	ids_away
+	step 60 "the driver's unload, or its device's detach and attach"
 	if kldstat -q -m pci/octep && ! kldunload "${ko}" 2>/dev/null; then
 		# IPsec associations point into the module, which stays loaded: its device is detached and
 		# attached again instead (since 2026-10-26; until then this restarted the appliance). The
@@ -450,6 +485,7 @@ else
 	fi
 	# It binds the front ports last, once the network agent has answered: one that does not finish leaves
 	# none of them, and the heartbeat, off until there is one, says nothing of it.
+	step 300 "the driver's bring-up (bringup.sh)"
 	${LIB}/octep/bringup.sh > /dev/null 2>&1 || { say "the driver's bring-up did not finish; no front port works"; exit 1; }
 fi
 
@@ -511,8 +547,8 @@ reload_left() {
 	snap=$(mktemp "${TMPDIR:-/tmp}/xgs-recover.XXXXXX" 2>/dev/null) || return 0
 	ps -axww -o pid= -o ppid= -o sid= -o wchan= -o command= > "${snap}" 2>/dev/null
 	sid=$(awk -v me=$$ '$1 == me { print $3 }' "${snap}")
-	[ -n "${sid}" ] && awk -v me=$$ -v up="${PPID}" -v sid="${sid}" \
-	    '$3 == sid && $1 != me && $1 != up && $1 != sid && $2 != me' "${snap}" | head -n 5 |
+	[ -n "${sid}" ] && awk -v me=$$ -v up="${PPID}" -v sid="${sid}" -v waits="${WAITS:-0}" \
+	    '$3 == sid && $1 != me && $1 != up && $1 != sid && $2 != me && $2 != waits' "${snap}" | head -n 5 |
 	while read -r pid ppid s wchan cmd; do
 		say "  left running by it: ${pid} (${wchan}) ${cmd}"
 		set -f
@@ -536,8 +572,12 @@ reload_left() {
 	done
 	rm -f "${snap}"
 }
+# Late at 120 s: the reloads that ended by themselves took 36 to 51 s on the second XGS 3300. And looked
+# at once more shortly before the limit ends it: what waits in the same place at both is what held it.
+step 120 $((RELOAD_SECONDS - 20)) "OPNsense's reload of its interfaces (rc.reload_all)"
 timeout --foreground -k 10 "${RELOAD_SECONDS}" /usr/local/etc/rc.reload_all > "${reloadlog}" 2>&1
 rc=$?
+step
 reload_warning=
 if [ "${rc}" -eq 124 ]; then
 	say "warning: OPNsense's reload of its interfaces had not ended after ${RELOAD_SECONDS} s and was ended; the recovery goes on without the reload's steps after the one it waited in (#984)"
@@ -570,7 +610,9 @@ if [ "${hb}" -ne 1 ]; then
 	# errors a second at 98 % CPU and the traffic uninspected until restarted by hand (#1153, item M1,
 	# 2026-11-11). ids-ports.sh restarts it then, or starts the one ended above again (#1512), and only then;
 	# its line, if it has one, is said here.
+	step 90 "the Intrusion Detection's restart (ids-ports.sh)"
 	ids=$(/bin/sh ${LIB}/xgs/ids-ports.sh 2>/dev/null)
+	step
 	IDS_AWAY=
 	[ -n "${ids}" ] && say "${ids}"
 	# The management link last, in the background as at boot: the coprocessor's end lost its address
