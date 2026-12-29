@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-26 -->
+<!-- reviewed: 2026-12-27 -->
 # The boot screen and its records
 
 Since 0.2.0-alpha.4 (2026-12-18), the console shows a boot as eight stages instead of its scrolling
@@ -40,6 +40,17 @@ least 76 columns wide before the boot. A step that fails (`>>> Error in`, a PHP 
 `failed`, or the coprocessor hook's own words for a bring-up that did not finish: 07-npuep on the
 XGS 136, 08-octep on the XGS 3300) turns its stage to FAIL, with up to two of its lines under it; the
 boot goes on.
+
+One such line is not counted, and only at a start that finds no configuration and is given OPNsense's own
+factory file: that of an install medium, and the first after a factory reset. OPNsense then prints
+`Generating configuration: templates...failed` each time, for its templates for intrusion detection, the
+system log and Unbound need parts that its migrations add later in the same start; the appliance is as it
+should be ([#1491](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1491)). Such a start is known by the
+configuration in use, `/conf/config.xml`, being the factory's file, `/usr/local/etc/config.xml`, when the
+record begins. Its record says so (`factory`), and why the stage passed (the stage's `note`, shown under
+it on **XGS: Boot Records** and in every download). Anything else that fails at such a start is a FAIL,
+and so is this line at any other start. Up to 0.2.0-alpha.5 it was a FAIL at a first start too, and the
+record of such a boot still says it.
 
 Stage 2 is drawn as the coprocessor's own family goes, for each family brings its coprocessor up its
 own way, with its own hook, its own log and its own steps, and takes its own time: about 40 s on the

@@ -170,6 +170,16 @@
             plugins: "{{ lang._('Plugins') }}",
             ready: "{{ lang._('Ready') }}"
         };
+        /* what a record says of a stage besides its reasons, as bootscreen.py writes it (FACTORY_NOTE) */
+        const NOTES = {
+            'First start from the factory configuration: OPNsense prints templates...failed at every such start, so it is not counted.':
+                "{{ lang._('First start from the factory configuration: OPNsense prints templates...failed at every such start, so it is not counted.') }}"
+        };
+        /* The view escapes every word it prints, and each goes into the page as text: read back first,
+           or the apostrophe of a button's hint stands there as &#039; */
+        [WORDS, STAGE_NAMES, NOTES].forEach((words) => Object.keys(words).forEach((k) => {
+            words[k] = $('<textarea/>').html(words[k]).text();
+        }));
         const w = (k) => WORDS[k] || k;
         const fill = (k, map) => Object.keys(map).reduce((s, x) => s.split('{' + x + '}').join(map[x]), w(k));
         const stageName = (s) => STAGE_NAMES[s.key] || s.name || s.key;
@@ -379,6 +389,7 @@
                         : $('<span class="xb-muted"/>').text(w('skip'));
                     const $name = $('<td/>').append($('<b/>').text(stageName(s))).append(' ').append(icon(openStage[i] ? 'caret-up' : 'caret-down'));
                     (s.reason || []).forEach((x) => $name.append($('<div class="xb-reason" dir="ltr"/>').text(x)));
+                    if (s.note) { $name.append($('<div class="xb-muted"/>').text(NOTES[s.note] || s.note)); }
                     if (s.family) {
                         /* stage 2 by its family's own steps, each with the time into the stage it came at */
                         let word = fill('familySteps', {f: s.family, n: s.reached || 0, m: s.of || 0});

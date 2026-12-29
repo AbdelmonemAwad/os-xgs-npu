@@ -54,7 +54,9 @@ import subprocess
 import sys
 import tempfile
 import time
-import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import xgs_config  # noqa: E402
 
 NPU_RUN = '/usr/local/opnsense/scripts/xgs/npu-run.sh'
 STATE = '/var/db/os-xgs-npu/health.json'
@@ -138,10 +140,8 @@ def keep(point):
 
 def threshold():
     """XGS: Settings' ecc_alert: corrected errors that raise an alert, 0 for none."""
-    try:
-        value = ET.parse(CONFIG).getroot().findtext('OPNsense/XGS/general/ecc_alert')
-    except (OSError, ET.ParseError):
-        return DEFAULT_ALERT
+    root = xgs_config.root(CONFIG)
+    value = root.findtext('OPNsense/XGS/general/ecc_alert') if root is not None else None
     if value is None or not value.strip():
         return DEFAULT_ALERT
     try:

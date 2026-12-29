@@ -18,7 +18,9 @@ from the appliance.
     said; nothing armed where the setting says 0 (a watchdogd of the script's own stopped), or where no
     timer attached; once only - a second start, as an update's install makes, leaves the running
     watchdogd as it is; a timer another watchdogd holds - os-watchdog's, or one started by hand - left
-    to it, none started beside it; a watchdogd that did not start said. Each exits 0.
+    to it, none started beside it; a watchdogd that did not start said. Each exits 0. The setting is
+    read from a configuration that has its end: one being saved, empty or cut short, is waited for, so a
+    timer switched off is not armed; one that stays so is armed after five seconds, one not there at once.
   - status and stop name the other watchdogd that holds the timer, and stop leaves it running.
   - install.sh: watchdog.sh start once, after the script and both its hooks are in place and before
     every exit the run can end on after them; with descriptor 9 closed, which an update's lock is held
@@ -43,6 +45,8 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,7 +61,7 @@ STANDS_IN = ('/usr/sbin/watchdogd', '/sbin/kldstat', '/sbin/kldload', '/sbin/sys
 MOVED = {'/var/run/xgs-watchdogd.pid', '/var/run/os-watchdog.pid', '/conf/config.xml'}
 # What the copy may still run of the machine's own: the shell, reads, kill on the stand-ins' pids and rm
 # on the moved pidfile.
-LEFT = {'/bin/sh', '/bin/kill', '/bin/cat', '/bin/rm', '/usr/bin/sed', '/usr/bin/head', '/dev/null'}
+LEFT = {'/bin/sh', '/bin/kill', '/bin/cat', '/bin/rm', '/usr/bin/awk', '/dev/null'}
 PATHS = re.compile(r'(?<![\w.}$/-])(/(?:usr/)?s?bin/[\w.-]+|/(?:var|conf|dev|boot|etc)/[\w./-]*)')
 
 
@@ -259,6 +263,45 @@ class Script(Bench):
         self.assertEqual(self.run_script('start'),
                          ['the hardware watchdog is switched off in the settings', 'not armed'])
         self.assertEqual(self.called('watchdogd'), [])
+
+    def armed(self, said):
+        """`said` is the one line of a start that armed the timer, whatever its time."""
+        self.assertRegex('\n'.join(said), r'\Aarmed: %s, \d+ s, watchdogd %d\Z' % (re.escape(TIMER), self.ours()))
+
+    def test_the_setting_is_read_from_its_own_lines(self):
+        """One element a line, as OPNsense writes it, with an element of the same name in another plugin's."""
+        text = ('<?xml version="1.0"?>\n<opnsense>\n  <OPNsense>\n    <Before>\n      <watchdog>%d</watchdog>\n    </Before>\n'
+                '    <XGS version="1.3.0">\n      <general>\n        <watchdog>%d</watchdog>\n      </general>\n    </XGS>\n'
+                '    <After>\n      <watchdog>%d</watchdog>\n    </After>\n  </OPNsense>\n</opnsense>\n')
+        self.config(text % (1, 0, 1))
+        self.assertEqual(self.run_script('start')[-1], 'not armed')
+        self.config(text % (0, 1, 0))
+        self.armed(self.run_script('start'))
+        # its own never saved: the next plugin's is not taken for it
+        self.config(text.replace('        <watchdog>%d</watchdog>\n', '') % (0, 0))
+        self.assertEqual(self.run_script('start'), ['armed already, watchdogd %d' % self.ours()])
+
+    def test_a_save_under_way_is_waited_for(self):
+        for so_far in ('', '<opnsense><OPNsense><XGS version="1.3.0"><general>'):
+            self.config(so_far)
+            save = threading.Timer(0.5, self.setting, [0])
+            save.start()
+            said = self.run_script('start')
+            save.join()
+            self.assertEqual(said, ['the hardware watchdog is switched off in the settings', 'not armed'])
+        self.assertEqual(self.called('watchdogd'), [])
+
+    def test_a_configuration_that_stays_empty_arms_it_after_five_seconds(self):
+        self.config('')
+        began = time.monotonic()
+        self.armed(self.run_script('start'))
+        self.assertGreater(time.monotonic() - began, 4.5)
+
+    def test_a_configuration_that_is_not_there_is_not_waited_for(self):
+        os.unlink(self.path('config.xml'))
+        began = time.monotonic()
+        self.armed(self.run_script('start'))
+        self.assertLess(time.monotonic() - began, 4)
 
     def test_the_setting_off_stops_its_own(self):
         self.run_script('start')

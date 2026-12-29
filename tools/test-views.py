@@ -107,6 +107,19 @@ class Views(unittest.TestCase):
         self.assertEqual([tags[''][0], tags['en_US'][0], tags['q'][0]], ['en-GB', 'en-US', 'undefined'])
         self.assertTrue(all(date for _, date in tags.values()), tags)
 
+    def test_the_boot_records_words_are_read_back(self):
+        """The view escapes each word it prints into the script, and the page sets it as text: until 2026-12-29 the
+        apostrophe in the hint of the button that deletes a record was shown as &#039;."""
+        text = read(os.path.join(VIEWS, 'boot.volt'))
+        self.assertNotRegex(text, r'\.html\((?!words\[k\]\))', 'a word goes in as text only')
+        lists = re.findall(r"const (\w+) = \{\n(?:(?!\n        \};).)*?lang\._", text, re.S)
+        self.assertIn('WORDS', lists)
+        back = re.search(r"\[([\w, ]+)\]\.forEach\(\(words\) => Object\.keys\(words\)\.forEach\(\(k\) => \{\n"
+                         r"\s+words\[k\] = \$\('<textarea/>'\)\.html\(words\[k\]\)\.text\(\);", text)
+        self.assertTrue(back, 'the words are used as the view escaped them')
+        self.assertEqual(sorted(back.group(1).split(', ')), sorted(lists))
+        self.assertLess(back.start(), text.index('const w = '), 'read back before the first word is used')
+
     def test_the_section_s_icon_has_the_width_of_the_others(self):
         sections = list(xml.etree.ElementTree.parse(MENU).getroot())
         self.assertIn('XGS', [s.tag for s in sections])

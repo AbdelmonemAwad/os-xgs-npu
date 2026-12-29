@@ -103,6 +103,16 @@ FAILS = (
     re.compile(r'PHP Fatal error|^Fatal error:'),
     re.compile(r'\.\.\.\s*failed\.?\s*$', re.I),
 )
+# A start that finds no configuration - an install medium's, and the first after a factory reset - is given
+# OPNsense's factory file, and prints this one line each time: the templates for intrusion detection, the
+# system log and Unbound need parts that the migrations add later in the same start (#1491). It tells
+# nothing of the appliance there: it is not counted, and the stage's note says so. At any other start it is
+# a failure as the rest. Such a start is known by the configuration in use being the factory's own file,
+# which the importer has put in place just before the record begins.
+FACTORY_LINE = 'Generating configuration: templates...failed'
+FACTORY_NOTE = ('First start from the factory configuration: OPNsense prints templates...failed at every such start, '
+                'so it is not counted.')
+CONFIGS = ('/conf/config.xml', '/usr/local/etc/config.xml')     # the one in use, and the factory's
 # what the coprocessor's scripts and drivers say when the front ports are not brought up (07-npuep,
 # 08-octep, npunwa.c's 'stay down'); 'could not be put back' and 'did not get through' are kept for
 # lines none of them writes today
@@ -324,7 +334,7 @@ class Boot:
     """The stages of one boot, read line by line: from the console as it comes (render), or from a
     record afterwards (a boot shown with every line)."""
 
-    def __init__(self, coprocessor, previous=None, family=''):
+    def __init__(self, coprocessor, previous=None, family='', factory=False):
         self.stages = [{'key': k, 'name': n, 'state': 'wait', 'start': None, 'end': None, 'steps': 0,
                         'reason': [], 'fails': 0} for k, n in STAGES]
         self.stages[KERNEL].update(state='run', start=0.0)
@@ -333,6 +343,7 @@ class Boot:
         self.coproc_seen = False
         if not coprocessor:
             self.stages[COPROC]['state'] = 'none'
+        self.factory = factory                  # a start from the factory configuration (FACTORY_LINE)
         self.previous = previous or {}
         self.lines = [[] for _ in STAGES]       # (time, text) of each stage, for a FAIL shown in full
         self.last = ''
@@ -462,6 +473,8 @@ class Boot:
             s['steps'] += 1
             self.lines[self.cur].append((t, x))
         why = self.failure(x) if x else None
+        if why and self.factory and x == FACTORY_LINE:
+            s['note'], why = FACTORY_NOTE, None
         if why:
             s['fails'] += 1
             why = why if len(why) <= 66 else why[:63] + '...'
@@ -505,6 +518,8 @@ class Boot:
             stages.append({'key': s['key'], 'name': s['name'], 'state': s['state'], 'start': s['start'],
                            'end': s['end'], 'secs': secs, 'steps': s['steps'], 'reason': s['reason'],
                            'fails': s['fails']})
+            if s.get('note'):
+                stages[-1]['note'] = s['note']
         if self.family:
             stages[COPROC].update(family=self.family['name'], reached=self.reached, of=len(self.steps_of()),
                                   milestones=self.milestones, again=self.again, result=self.result)
@@ -977,7 +992,8 @@ def render(path, rc_pid):
     consoles, others = other_consoles()
     screen = Screen(conf['colour'], others)
     panel = Panel(without_panel())
-    boot = Boot(meta.get('coprocessor', False), previous_profile(os.path.basename(path)), meta.get('family', ''))
+    boot = Boot(meta.get('coprocessor', False), previous_profile(os.path.basename(path)), meta.get('family', ''),
+                meta.get('factory', False))
     own = Own(boot, path)
     log = open(os.path.join(path, 'console.log'), 'rb')
     timed = open(os.path.join(path, 'timed.log'), 'a', encoding='utf-8')
@@ -1152,7 +1168,7 @@ def timed_rows(path):
 def unfinished(rid, path):
     """A boot of before that never reached its end: what its record holds read again, and kept."""
     meta = json.loads(read(os.path.join(path, 'meta.json')) or '{}')
-    boot = Boot(meta.get('coprocessor', False), family=meta.get('family', ''))
+    boot = Boot(meta.get('coprocessor', False), family=meta.get('family', ''), factory=meta.get('factory', False))
     last = 0.0
     for t, where, line in timed_rows(path):
         last = max(last, t)
@@ -1163,6 +1179,12 @@ def unfinished(rid, path):
     boot.finish(last, False)
     doc = dict(meta, id=rid, result='unfinished', keep=True, total=last, stages=boot.doc())
     write(os.path.join(path, 'summary.json'), json.dumps(doc, indent=1, sort_keys=True), 0o600)
+
+
+def factory_config():
+    """Whether this start is from OPNsense's factory configuration (FACTORY_LINE)."""
+    used, factory = (read(p) for p in CONFIGS)
+    return bool(used) and used == factory
 
 
 def cmd_begin(rc_pid):
@@ -1183,7 +1205,7 @@ def cmd_begin(rc_pid):
     meta = {'id': rid, 'mode': mode, 'boottime': boottime(), 'model': name or product(), 'version': version(),
             'kernel': command(['/usr/bin/uname', '-r']), 'speed': speed, 'family': driven,
             'family_name': fam_name, 'xgs': bool(name),
-            'coprocessor': bool(driven), 'began': uptime(),
+            'coprocessor': bool(driven), 'began': uptime(), 'factory': factory_config(),
             'image': from_image(), 'origin': ORIGIN,
             'design': 'kept' if kept else 'altered: its credit, origin, stages or panel frame are not this '
                                           "project's, so the boot is shown with every line"}
@@ -1254,7 +1276,7 @@ def cmd_end():
     if not staged.get('stages'):
         # every line on the console this boot (or no screen): the stages read from the kernel's
         # buffer, which holds the console's lines with their uptime
-        boot = Boot(meta.get('coprocessor', False), family=meta.get('family', ''))
+        boot = Boot(meta.get('coprocessor', False), family=meta.get('family', ''), factory=meta.get('factory', False))
         rows, t = [], 0.0
         # from this boot's mark: a warm reboot keeps the end of the boot before it in the buffer, its
         # lines with that boot's uptimes, which would be sorted in among this one's (kernel_lines too)
@@ -1565,6 +1587,8 @@ def record_parts(rid):
         rows.append('%s %-20s %-5s %10s %5d steps' % (num, s['name'], s['state'].upper(),
                                                       seconds(s.get('secs')), s.get('steps') or 0))
         rows += ['          ' + r for r in s.get('reason') or []]
+        if s.get('note'):
+            rows.append('          ' + s['note'])
         if s.get('family'):
             # the family's steps, each with the time into the stage it came at
             start = s.get('start') or 0.0

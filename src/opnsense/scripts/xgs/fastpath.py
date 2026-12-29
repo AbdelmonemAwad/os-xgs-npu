@@ -61,7 +61,9 @@ import signal
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import xgs_config  # noqa: E402
 
 CONFIG = os.environ.get('XGS_FASTPATH_CONFIG', '/conf/config.xml')
 STATE = os.environ.get('XGS_FASTPATH_STATE', '/var/db/os-xgs-npu/fastpath.json')
@@ -144,11 +146,10 @@ def heartbeat():
 
 
 def setting():
-    """xgs.general.fastpath_restart: DEFAULT for a configuration without it, 0 for anything that is
-    not one of the choices."""
-    try:
-        root = ET.parse(CONFIG).getroot()
-    except (OSError, ET.ParseError):
+    """xgs.general.fastpath_restart: DEFAULT for a configuration without it and for one that cannot be
+    read, 0 for anything that is not one of the choices."""
+    root = xgs_config.root(CONFIG)
+    if root is None:
         return DEFAULT
     raw = root.findtext('OPNsense/XGS/general/fastpath_restart')
     if raw is None or raw.strip() == '':

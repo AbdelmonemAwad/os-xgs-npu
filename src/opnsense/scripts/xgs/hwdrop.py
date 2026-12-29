@@ -55,12 +55,13 @@ import re
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import flows  # noqa: E402
+import xgs_config  # noqa: E402
 
 CONFIG = '/conf/config.xml'
+CONFIG_WAIT = 2        # seconds a save of it is waited for, at most: a cut waits meanwhile
 SYSCTL = '/sbin/sysctl'
 
 # Each driver's table: what prints its first page, the verdict to write, how flows.py reads it, and
@@ -91,10 +92,8 @@ LOCK_WAIT = 30          # seconds, as offload.sh waits for the rpc lock
 
 def enabled(path=CONFIG):
     """On unless XGS: Settings has "Cut in hardware" off."""
-    try:
-        g = ET.parse(path).getroot().find('OPNsense/XGS/general')
-    except (OSError, ET.ParseError):
-        return True
+    root = xgs_config.root(path, CONFIG_WAIT)
+    g = root.find('OPNsense/XGS/general') if root is not None else None
     return g is None or (g.findtext('cut_in_hardware') or '1').strip() != '0'
 
 

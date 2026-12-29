@@ -69,6 +69,9 @@ check('a state line without "id" in it, and the status words, are not addresses'
 import tempfile
 with tempfile.TemporaryDirectory() as work:
     lc.STATE_DIR, lc.STATUS = work, os.path.join(work, 'status.json')
+    lc.CONFIG = os.path.join(work, 'config.xml')
+    with open(lc.CONFIG, 'w') as fh:
+        fh.write('<opnsense><OPNsense><XGS><general><flood_cut>0</flood_cut></general></XGS></OPNsense></opnsense>')
     lc.watched_lists = lambda path=None: ['blocked']
     lc.table_entries = lambda name: {'203.0.113.7/32'}
     lc.hwdrop.drop_addresses = lambda match: 0

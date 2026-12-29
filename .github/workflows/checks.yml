@@ -995,6 +995,16 @@ jobs:
       - name: The gateway quality alerts
         run: python3 tools/test-gw-probe.py
 
+      # config.xml read while OPNsense saves it, emptied and then written (scripts/xgs/xgs_config.py): looked
+      # at again until it is whole, with a bound, so that no script here acts on its defaults for that moment -
+      # a portal's clients taken out of hardware, a PoE port switched on, a list's connections cut anew. And no
+      # script that reads it by itself but those the test names. With PHP, the PoE hook's and reload.sh's own
+      # lines too. tools/test-config-read.py.
+      - name: The configuration read while it is saved
+        run: |
+          command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
+          python3 tools/test-config-read.py
+
       # The read-only privileges (models/OPNsense/XGS/ACL/ACL.xml): with OPNsense's own pattern matching,
       # each reaches the requests its page reads with on OPNsense 26.7 and none it saves with.
       # tools/test-readonly-acl.py.

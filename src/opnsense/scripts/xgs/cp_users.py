@@ -45,10 +45,10 @@ import sqlite3
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cp_overlay  # noqa: E402
+import xgs_config  # noqa: E402
 
 CONFIG = '/conf/config.xml'
 DB = '/var/captiveportal/captiveportal.sqlite'
@@ -96,11 +96,11 @@ def number(text):
 
 
 def settings():
-    """(the setting, [zone]): each enabled zone with what decides where it runs."""
-    try:
-        root = ET.parse(CONFIG).getroot()
-    except (OSError, ET.ParseError):
-        return False, []
+    """(the setting, [zone]): each enabled zone with what decides where it runs; None where config.xml
+    cannot be read."""
+    root = xgs_config.root(CONFIG)
+    if root is None:
+        return None
     on = (root.findtext('OPNsense/XGS/general/cp_hardware') or '1') == '1'
     # A RADIUS server sends the portal's accounting when it has an accounting port (Radius.php)
     accounting = {s.findtext('name'): s for s in root.findall('system/authserver')
@@ -213,6 +213,7 @@ class Users:
         self.state.setdefault('sessions', {})
         self.written = None
         self.config_mtime = None
+        self.known = False      # whether the settings have been read
         self.on, self.zones = False, []
         self.where = None
 
@@ -222,8 +223,11 @@ class Users:
         except OSError:
             m = None
         if m != self.config_mtime:
-            self.config_mtime = m
-            self.on, self.zones = settings()
+            found = settings()
+            if found:           # else what is known stands, and the next look reads it again
+                self.config_mtime = m
+                self.on, self.zones = found
+                self.known = True
 
     def number(self, key):
         known = self.state['sessions'].get(key)
@@ -241,6 +245,11 @@ class Users:
 
     def once(self):
         self.reload()
+        if not self.known:
+            # The table and the zones stay as they are: taken for a portal with no zone in hardware, every
+            # client's connections would leave it until the next minute.
+            return {'run': int(time.time()), 'zones_in_hardware': 0, 'listed': 0, 'sessions': 0,
+                    'error': 'config.xml could not be read, nothing changed'}
         try:
             overlay = cp_overlay.sync()
         except OSError as e:
@@ -406,7 +415,7 @@ def main(argv):
         until = time.monotonic() + seconds
         while True:
             summary = users.once()
-            if not users.on and seconds:
+            if users.known and not users.on and seconds:
                 break       # the table is empty now: the next minute's run looks again
             if time.monotonic() + EVERY > until:
                 break
