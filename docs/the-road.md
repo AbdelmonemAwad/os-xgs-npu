@@ -270,7 +270,7 @@ from, is on [hardware/xgs136.md](hardware/xgs136.md#the-board-photographed).
 
 | | |
 |---|---|
-| ![The CN9130](images/hardware/xgs136/cn9130.jpg) | **`Marvell CN9130-2200`** &mdash; the coprocessor, under its lid, with four SK hynix DDR4 chips around it. The kernel on it reports a CN9131, which is a CN9130 with a second CP115, and the part marked `88F8215-A0` beside it is that second CP: by its marking, and by the port map, which puts labels 9 to 12 on COMPHY lanes a bare CN9130 does not have. |
+| ![The CN9130](images/hardware/xgs136/cn9130.jpg) | **`Marvell CN9130-2200`** &mdash; the coprocessor, under its lid, with four SK hynix DDR4 chips around it. The kernel on it reports a CN9131, which is a CN9130 with a second CP115, and the part marked `88F8215-A0` beside it is that second CP: by its marking, and by the port map, which puts labels 10 to 12 on COMPHY lanes a bare CN9130 does not have (corrected 2026-12-29: label 9 is on the CN9130's own). |
 | ![The 88E6193X](images/hardware/xgs136/88e6193x.jpg) | **`Marvell 88E6193X-BXB2`** &mdash; the LinkStreet switch behind labels 1 to 8 and the two SFP cages, ports 9 and 10 on the switch, with port 0 as the one uplink to the coprocessor. The same part as the XGS 3300's, reached there over the coprocessor's MDIO; here it is the part behind ten of the fourteen ports. |
 | ![The host CPU](images/hardware/xgs136/ryzen.jpg) | **`AMD Ryzen Embedded`** &mdash; which FreeBSD reports as an R1606G, 4 CPUs and 8 GB: the x86 host, and the other end of the PCIe link, `11ab:7080`. Its lot code and matrix are pixelated; the model is the evidence and stays. |
 
