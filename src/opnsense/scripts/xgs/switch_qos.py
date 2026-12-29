@@ -188,8 +188,15 @@ A run refused - an entry or a limit not this tool's, port 0's pause not as the c
 value that never read the same - writes nothing.
 A run that sets things and cannot write all it set out to puts back what it changed, reads again, and
 says so. A run that puts things back - clear, or a reapply with no settings file - never sets again
-what it has put back: what it could not put back stays in the state for the next run. One run at a
-time, under switch.sh's lock.
+what it has put back: what it could not put back stays in the state for the next run.
+
+ONE RUN AT A TIME asks the switch anything, "show" and "check" among them, under switch.sh's lock: a TCAM
+entry, a pointer and a counter are read through the registers they are written through. "show" and
+"check" took no lock until 2026-12-29. On the second XGS 3300 that day, two "check" at once read one
+entry's words for the other's and said that the switch had changed, which it had not; and a run that
+set an entry while "show" read the TCAM found a register not as written, and put everything back. A run
+waits for the one before it for 60 seconds, and "check", which a page waits for, for 30: "ok" is null
+then, and nothing was read.
 
 THE STATE, /var/db/os-xgs-npu/switch-qos.state (JSON), one item for each thing this tool has a hand
 in: "found", what was there before this tool ever wrote it - what is put back; "set", what this tool
@@ -237,6 +244,8 @@ CONF = os.environ.get('XGS_SWITCH_QOS_CONF', '/var/db/os-xgs-npu/switch-qos.json
 STATE = os.environ.get('XGS_SWITCH_QOS_STATE', '/var/db/os-xgs-npu/switch-qos.state')
 HAND = os.environ.get('XGS_SWITCH_STATE', '/var/db/os-xgs-npu/switch.state')      # switch.sh's state
 LOCK = os.environ.get('XGS_SWITCH_LOCK', '/var/run/xgs-switch.lock')                # switch.sh's lock
+WAIT = int(os.environ.get('XGS_SWITCH_WAIT', '60'))                 # seconds the run before is waited for
+CHECK_WAIT = min(30, WAIT)
 LOGGER = os.environ.get('XGS_SWITCH_LOGGER', '/usr/bin/logger')
 # at boot, the coprocessor's link and the switch's frame limit go first: the processes waited for
 BOOT_WAIT = int(os.environ.get('XGS_SWITCH_QOS_BOOT_WAIT', '600'))
@@ -1215,20 +1224,22 @@ def read_conf():
     return conf
 
 
-def locked(fn):
+def locked(fn, wait=WAIT, say=warn):
+    """fn's exit status, the lock held while it runs (ONE RUN AT A TIME); 75 where another run keeps it for
+    longer than wait seconds: nothing asked of the switch then, and said."""
     import fcntl
     os.makedirs(os.path.dirname(LOCK), exist_ok=True)
     with open(LOCK, 'a') as handle:
-        deadline = time.time() + 60
+        deadline = time.monotonic() + wait
         while True:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except OSError:
-                if time.time() > deadline:
-                    warn('another run holds %s: nothing done' % LOCK)
+                if time.monotonic() > deadline:
+                    say('another run holds %s: nothing done' % LOCK)
                     return 75
-                time.sleep(1)
+                time.sleep(0.2)
         return fn()
 
 
@@ -1334,18 +1345,22 @@ def cmd_words():
 def cmd_check(as_json):
     """Whether entries 3 and 255 - every register written -, port 0's TCAM mode and its pause still
     hold what this tool set, for the caller's status. Nothing read when this tool keeps nothing, or on a
-    model it does not write."""
-    state = load_state()
-    items = state.get('items', {})
+    model it does not write; nor while another run has the switch, and ok is None then, not known."""
     out = {'ok': True, 'changed': [], 'read': False}
-    keys = [k for k in items if k.startswith('entry:') or k in ('mode', 'pause')]
-    assembly, family, ports = model() if keys else ('', '', {})
-    if keys and not writable(assembly, family, ports):
+
+    def kept():
+        return {k: item for k, item in load_state().get('items', {}).items()
+                if k.startswith('entry:') or k in ('mode', 'pause')}
+
+    def look():
+        # the state read here, not before: a run that was waited for may have changed it
+        items = kept()
+        if not items:
+            return 0
         try:
-            res = ask(60, read_cmds({k for k in keys if k == 'pause'}) + ' echo end=1')
+            res = ask(60, read_cmds({k for k in items if k == 'pause'}) + ' echo end=1')
             out['read'] = True
-            for key in sorted(keys):
-                item = items[key]
+            for key, item in sorted(items.items()):
                 cur = current(key, res)
                 if not same(key, cur, item.get('set')) and not same(key, cur, item.get('pending', item.get('set'))):
                     out['ok'] = False
@@ -1353,14 +1368,21 @@ def cmd_check(as_json):
         except (Refused, Failed) as exc:
             out['ok'] = False
             out['error'] = str(exc)
+        return 0 if out['ok'] else 1
+
+    rc = 0
+    if kept() and not writable(*model()):
+        rc = locked(look, CHECK_WAIT, lambda said: out.update(ok=None, error=said))
     if as_json:
         print(json.dumps(out, sort_keys=True))
+    elif 'error' in out:
+        print('not read: %s' % out['error'])
     elif not out['read']:
         print('nothing of this tool\'s to check')
     else:
         print('the switch holds what this tool set' if out['ok'] else
-              'changed since this tool set it: %s' % (', '.join(out['changed']) or out.get('error', '')))
-    return 0 if out['ok'] else 1
+              'changed since this tool set it: %s' % ', '.join(out['changed']))
+    return rc
 
 
 def cmd_show(as_json):
@@ -1520,7 +1542,7 @@ def main(argv):
         return usage()
     cmd, rest = argv[0], argv[1:]
     if cmd == 'show' and rest in ([], ['--json']):
-        return cmd_show(rest == ['--json'])
+        return locked(lambda: cmd_show(rest == ['--json']))
     if cmd == 'check' and rest in ([], ['--json']):
         return cmd_check(rest == ['--json'])
     if cmd == 'apply' and not rest:

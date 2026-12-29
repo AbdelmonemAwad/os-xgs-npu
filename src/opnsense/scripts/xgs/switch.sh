@@ -155,9 +155,10 @@ num() {
 	return 0
 }
 
-# One mutating run at a time: two would each keep what the other had just written as "found".
+# One run at a time, the reading ones too: two that set would each keep what the other had just written
+# as "found", and a pointer is read through the register it is written through.
 case ${1:-} in
-mirror|limit|reapply)
+show|vlan|mirror|limit|reapply)
 	if [ -z "${XGS_SWITCH_LOCKED:-}" ] && [ -x "${LOCKF}" ]; then
 		XGS_SWITCH_LOCKED=1 exec "${LOCKF}" -k -t 60 "${LOCK}" /bin/sh "$0" "$@"
 	fi
