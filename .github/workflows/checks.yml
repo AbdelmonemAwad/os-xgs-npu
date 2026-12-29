@@ -275,9 +275,17 @@ jobs:
       # heartbeat alone; and on the XGS 3300 a detach the driver refuses for a moment is asked again, six
       # times, where its first refusal restarted the appliance (the review of 2026-11-06, O8 and O9). And
       # on the XGS 136 its network agent's window waited for, the coprocessor reset once more without it,
-      # once, the driver unloaded first (#1297). tools/test-recover.py.
+      # once, the driver unloaded first (#1297). And each step that can wait is named while it runs, with
+      # the seconds after which it is late (#984). tools/test-recover.py.
       - name: The recovery in place, to its end
         run: python3 tools/test-recover.py
+
+      # What a late step of that recovery waits in, written to the log while it still waits: the recovery's
+      # processes, configd's and Unbound's, and what holds the lock they wait for, each with its kernel
+      # stack - bounded, with no argument of a command line, and ended with the recovery (#984).
+      # tools/test-waits.py.
+      - name: What a recovery waits in
+        run: python3 tools/test-waits.py
 
       # switch.sh against a made-up switch chip: every register it writes read first in the same run, a
       # value that never reads the same three times stopping the command before any write, off writing

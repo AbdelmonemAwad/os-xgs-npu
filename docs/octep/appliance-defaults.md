@@ -269,6 +269,24 @@ coprocessor, taken as stopped at 30 seconds, the appliance restarted with 158 se
 answer - the minute's check after the two minutes - its report queued and the heartbeat answering again
 after the boot ([the run](../measurements/heartbeat-2026-10-22.md#what-is-done-when-it-stops)).
 
+**What a recovery waits in is written down while it still waits** (#984). On 2026-11-02 a recovery was ended
+at its cap of 900 s, and which process held up the others, and what that one was waiting in itself, went
+with it. Now `recover.sh` names each of its steps that can wait as it begins - the coprocessor's reset or
+its console's, the driver's unload, load and settings, configd's bridges, the reload of the interfaces,
+the Intrusion Detection's restart - with the seconds after which it is late, and `scripts/xgs/waits.py`,
+which runs beside it until it ends, looks at a step that is: at the recovery's own processes, at configd
+and what it runs, at Unbound and its scripts, and at whatever holds the lock file one of them waits for.
+The project's log (XGS: Log File, the lines that begin `waits:`) then has a line for each, with its wait
+channel and its kernel stack (`procstat -kk`), at most 40 of them. The reload is looked at twice, at
+120 s and at 280 s, twenty seconds before its limit ends it; and a recovery that reaches its cap once
+more, before any of it is ended. No argument of a command line is written, since one can hold a password
+or an address: only the program, and of its words the system's own scripts, programs and lock files. A
+recovery whose steps end in time writes none of it, and none of it ends a step. Tried on the second XGS
+3300 on 2026-12-29, with the reload held on purpose, with nothing held, and with a whole recovery at a
+limit ([what it wrote](../measurements/recover-reload-limit-3300-2026-11-30.md#what-the-reload-waits-in-written-down-2026-12-29));
+for the XGS 87 to 138 with stand-ins alone (`tools/test-waits.py`, `tools/test-recover.py`,
+`tools/test-fastpath.py`).
+
 **The console's reboot, measured 2026-10-26** on the first XGS 3300 (vendor version 23): its fast
 path alone stopped and its watchdog feeder left running, so its own watchdog never resets it. The
 first four automatic tries failed - three ended in a clean restart of the appliance, the fourth left

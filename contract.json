@@ -26,6 +26,8 @@
     "/usr/local/opnsense/scripts/health/library/OPNsense/RRD/Stats/Base.php",
     "/usr/local/opnsense/scripts/health/library/OPNsense/RRD/Types/Base.php",
     "/usr/local/opnsense/scripts/routes/gateway_status.php",
+    "/usr/local/opnsense/scripts/unbound/start.sh",
+    "/usr/local/opnsense/service/configd.py",
     "/usr/local/sbin/opnsense-version"
   ],
   "runtime": [
@@ -181,6 +183,11 @@
     "OPNsense/TrafficShaper/rules/rule",
     "OPNsense/captiveportal/zones/zone"
   ],
+  "texts": {
+    "/usr/local/etc/inc/plugins.inc.d/unbound.inc": [
+      "/tmp/unbound_start.lock"
+    ]
+  },
   "unchecked": {
     "/boot/kernel.old/kernel": "FreeBSD's",
     "/boot/kernel/amdtemp.ko": "FreeBSD's",

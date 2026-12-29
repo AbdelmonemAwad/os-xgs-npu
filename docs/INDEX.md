@@ -190,7 +190,7 @@
 | 165 | [PPPoE through the second XGS 3300: carried by the host at the gigabit link's rate, none of it in hardware, 2026-11-14](measurements/pppoe-3300-2026-11-14.md) | | | 2026-11-14 | 2027-05-13 |
 | 166 | [The switch's queue scheduling: every frame from the coprocessor waits in queue 0, 2026-10-25](measurements/qsched-2026-10-25.md) | | | 2026-10-25 | 2027-04-23 |
 | 167 | [Eight receive-path and offload tries that gained nothing or met a limit, XGS 136 and XGS 3300, 2026-11-10 to 2026-11-11](measurements/receive-path-limits-2026-11-11.md) | | | 2026-11-11 | 2027-05-10 |
-| 168 | [OPNsense's reload in a recovery in place, under a time limit of 300 s, the second XGS 3300, 2026-11-30](measurements/recover-reload-limit-3300-2026-11-30.md) | | | 2026-11-30 | 2027-05-29 |
+| 168 | [OPNsense's reload in a recovery in place, under a time limit of 300 s, the second XGS 3300, 2026-11-30](measurements/recover-reload-limit-3300-2026-11-30.md) | | | 2026-12-29 | 2027-06-27 |
 | 169 | [Five recoveries in place on the XGS 3300: the Intrusion Detection's log, and a channel that was not open, 2026-12-28](measurements/recovery-3300-2026-12-28.md) | | | 2026-12-28 | 2027-06-26 |
 | 170 | [The XGS 3300's fail-to-wire relay: read, and driven on its failure path, 2026-11-11](measurements/relay-3300-2026-11-11.md) | | | 2026-11-11 | 2027-05-10 |
 | 171 | [The review before the next release, 2026-11-03](measurements/release-check-2026-11-03.md) | | | 2026-11-04 | 2027-05-03 |

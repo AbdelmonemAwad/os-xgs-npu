@@ -23,10 +23,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 985 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 987 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1183 images in all.
+1185 images in all.
 
 ## The web interface
 
@@ -1371,7 +1371,7 @@ The page: [receive-path-limits-2026-11-11.md](../measurements/receive-path-limit
 | [1ms-256.png](measurements/receive-poll-2026-10-17/1ms-256.png) | 1 ms and 256 frames: 704 Mbit/s | [a-hundred-polls-a-second-on-the-armada.md](../findings/a-hundred-polls-a-second-on-the-armada.md) |
 | [1ms-64.png](measurements/receive-poll-2026-10-17/1ms-64.png) | 1 ms and 64 frames: 185 Mbit/s | [a-hundred-polls-a-second-on-the-armada.md](../findings/a-hundred-polls-a-second-on-the-armada.md) |
 
-### measurements/recover-reload-limit-3300-2026-11-30/ (2)
+### measurements/recover-reload-limit-3300-2026-11-30/ (4)
 
 The page: [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-reload-limit-3300-2026-11-30.md).
 
@@ -1379,6 +1379,8 @@ The page: [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-relo
 |---|---|---|
 | [01-the-reload-ended-at-300-s-its-step-its-waiter-and-the-lock-holder-named.png](measurements/recover-reload-limit-3300-2026-11-30/01-the-reload-ended-at-300-s-its-step-its-waiter-and-the-lock-holder-named.png) | The reload held in Unbound's stop, ended at 300 s: recover.sh names the step it began (unbound_configure_do), the flock waiting in lockf, the process holding Unbound's start lock, the reload's last lines and what it left undone, then taken up in place in 573 s - and fstat of the lock with the waiter's kernel stack | [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-reload-limit-3300-2026-11-30.md) |
 | [02-a-reload-in-time-says-none-of-it.png](measurements/recover-reload-limit-3300-2026-11-30/02-a-reload-in-time-says-none-of-it.png) | A recovery with no lock held: the reload ends in time and recover.sh says none of the new lines - taken up in place in 313 s | [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-reload-limit-3300-2026-11-30.md) |
+| [03-what-the-reload-waits-in-the-lock-s-holder-first-each-with-its-kernel-stack.png](measurements/recover-reload-limit-3300-2026-11-30/03-what-the-reload-waits-in-the-lock-s-holder-first-each-with-its-kernel-stack.png) | The log after 120 seconds of a reload that waits for Unbound's start lock: the lock's holder first, then the recovery's processes, the waiting flock, configd and Unbound, each with its wait channel and its kernel stack | [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-reload-limit-3300-2026-11-30.md) |
+| [04-the-recovery-s-own-lines-and-one-with-nothing-held.png](measurements/recover-reload-limit-3300-2026-11-30/04-the-recovery-s-own-lines-and-one-with-nothing-held.png) | The same recovery's own lines, ended at 300 s and taken up in place in 576 s, and one with nothing held: no line of what it waits in, taken up in place in 312 s | [recover-reload-limit-3300-2026-11-30.md](../measurements/recover-reload-limit-3300-2026-11-30.md) |
 
 ### measurements/recovery-3300-2026-12-28/ (1)
 

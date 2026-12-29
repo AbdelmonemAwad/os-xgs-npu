@@ -22,7 +22,9 @@ done. Two things it did not count until 2026-11-06 (a review of the code):
     again now, every five seconds, six times in all.
 
 And since #984 a reload that does not end is ended at a limit of its own, and the recovery goes on with a
-warning that names the step it waited in, what it left waiting and what holds the lock it waits for.
+warning that names the step it waited in, what it left waiting and what holds the lock it waits for. And
+each step that can wait is named to waits.py while it runs, with the seconds after which it is late, so
+that what a late one waits in is in the log before anything is ended (waits.py itself: tools/test-waits.py).
 
 recover.sh runs as a copy whose paths point at stand-ins - the driver's sysctls, kldstat, kldunload,
 devctl, pciconf, the coprocessor's console log, the reset bridge, rc.reload_all, the system log, ps and
@@ -54,6 +56,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECOVER = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'recover.sh')
+WAITS = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'waits.py')
 POSIX = os.path.exists('/bin/sh') and sys.platform != 'win32'
 WAITING = 'Waiting for USFP application to connect'
 # vendor version 21's two lines for it, the names and numbers made up (bringup.sh, UP21)
@@ -142,6 +145,7 @@ class Appliance(unittest.TestCase):
         self.stub(os.path.join('..', 'rc.reload_all'),
                   'cat "%s/reload-said"\nexit $(cat "%s/reload-exit")' % (d, d))
         self.reload_seconds = 300
+        self.late = '120 $((RELOAD_SECONDS - 20))'
         self.env = dict(os.environ, PATH=self.bin + os.pathsep + '/usr/bin:/bin', XGS_RECOVER_LOCKED='1',
                         TMPDIR=os.path.join(d, 'tmp'))
 
@@ -171,6 +175,11 @@ class Appliance(unittest.TestCase):
         with open(os.path.join(self.dir, 'calls'), encoding='utf-8') as f:
             return [line.rstrip('\n') for line in f if line.split(' ', 1)[0] == name]
 
+    def said(self):
+        """Everything in calls, in its order."""
+        with open(os.path.join(self.dir, 'calls'), encoding='utf-8') as f:
+            return [line.rstrip('\n') for line in f]
+
     def recover(self):
         """A copy of recover.sh, its paths pointing at the stand-ins, run to its end."""
         d = self.dir
@@ -182,6 +191,8 @@ class Appliance(unittest.TestCase):
                 ('LIB=/usr/local/opnsense/scripts', 'LIB=%s' % os.path.join(d, 'scripts')),
                 ('CON=/var/log/xgs/npu-console.log', 'CON=%s' % os.path.join(d, 'npu-console.log')),
                 ('LOCK=/var/run/xgs-recover.lock', 'LOCK=%s' % os.path.join(d, 'recover.lock')),
+                ('STEP=/var/run/xgs-recover.step', 'STEP=%s' % os.path.join(d, 'recover.step')),
+                ('step 120 $((RELOAD_SECONDS - 20)) ', 'step %s ' % self.late),
                 ('/var/db/os-xgs-npu/switch-jumbo.state', os.path.join(d, 'switch-jumbo.state')),
                 ('/var/db/os-xgs-npu/switch-qos.json', os.path.join(d, 'switch-qos.json')),
                 ('/var/db/os-xgs-npu/switch-qos.state', os.path.join(d, 'switch-qos.state')),
@@ -351,6 +362,95 @@ class Reload(object):
                       'what waits for that lock waits until that ends\n', done.stdout)
         self.assertEqual(done.stdout.count('is held by'), 1, done.stdout)
         self.assertNotIn('Unbound', done.stdout)
+
+    # What it waited in, written down while it still waits: twice, the second time shortly before the limit
+    # ends it. waits.py is the real one, its ps, procstat, fstat and logger stand-ins; the reload's stand-in
+    # says when it is ended.
+    def test_a_late_reload_is_written_down_before_it_is_ended(self):
+        self.reload_seconds, self.late = 4, '1 $((RELOAD_SECONDS - 1))'
+        with open(WAITS, encoding='utf-8') as f:
+            text = f.read()
+        for real in ('/bin/ps', '/usr/bin/procstat', '/usr/bin/fstat', '/usr/bin/logger'):
+            self.assertIn("'%s'" % real, text)
+            text = text.replace("'%s'" % real, repr(os.path.join(self.bin, 'waits-' + os.path.basename(real))))
+        self.write(os.path.join('scripts', 'xgs', 'waits.py'), text)
+        self.script(os.path.join(self.bin, 'waits-ps'),
+                    'echo "  700     1   690 S 119 wait /usr/local/bin/flock -n -o /tmp/unbound_start.lock '
+                    '/usr/local/opnsense/scripts/unbound/start.sh"')
+        self.script(os.path.join(self.bin, 'waits-procstat'),
+                    'echo "  700 100700 flock               -                   mi_switch+0xc2 sys_wait4+0x7d"')
+        self.script(os.path.join(self.bin, 'waits-fstat'), 'exit 0')
+        self.script(os.path.join(self.bin, 'waits-logger'),
+                    'while IFS= read -r l; do echo "logged $2 $l"; done >> "%s/calls"' % self.dir)
+        if self.FAMILY == 'armada':		# where python3 is the reset bridge's stand-in
+            self.stub('python3', 'case $1 in */waits.py) exec "%s" "$@" ;; esac' % sys.executable)
+        self.stub(os.path.join('..', 'rc.reload_all'),
+                  "trap 'echo ended >> \"%s/calls\"; kill $!; exit 143' TERM\n/bin/sleep 60 &\nwait" % self.dir)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('had not ended after 4 s and was ended', done.stdout)
+        drv = 'octep' if self.FAMILY == 'octeontx' else 'npuep'
+        said = [line for line in self.said() if line.startswith('logged ') or line == 'ended']
+        reload_is = 'waits: OPNsense\'s reload of its interfaces (rc.reload_all) has run for %d s; what '
+        self.assertEqual([line.split('; what ')[0] + '; what ' for line in said if 'has run' in line],
+                         ['logged %s ' % drv + reload_is % 1, 'logged %s ' % drv + reload_is % 3], said)
+        stack = ('logged %s waits: 700 (under 1, for 119 s) flock /tmp/unbound_start.lock '
+                 '/usr/local/opnsense/scripts/unbound/start.sh [S wait] mi_switch+0xc2 sys_wait4+0x7d' % drv)
+        self.assertEqual(said.count(stack), 2, said)
+        self.assertEqual(said[-1], 'ended', said)
+        # and nothing of it in the recovery's own lines
+        self.assertNotIn('waits:', done.stdout)
+
+    # what waits.py asks while it writes is no process the reload left
+    def test_what_waits_py_runs_is_not_left_by_the_reload(self):
+        self.reload_seconds = 2
+        self.write(os.path.join('scripts', 'xgs', 'waits.py'),
+                   'import os, sys, time\nopen("%s/watch.pid", "w").write(str(os.getpid()))\n'
+                   'while os.getppid() == int(sys.argv[3]):\n    time.sleep(0.1)' % self.dir)
+        if self.FAMILY == 'armada':
+            self.stub('python3', 'case $1 in */waits.py) exec "%s" "$@" ;; esac' % sys.executable)
+        self.reload_that_waits([])
+        self.stub('ps', 'printf "%%s\\n" "$PPID   500   500 wait   /bin/sh recover.sh" '
+                        '"77777 $(cat "%s/watch.pid")   500 -      /usr/bin/fstat /tmp/made-up.lock" '
+                        '"70836     1   500 nanslp /bin/sleep 60"' % self.dir)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('left running by it: 70836 (nanslp) /bin/sleep 60', done.stdout)
+        self.assertNotIn('77777', done.stdout)
+
+    # Each step that waits on the kernel, on configd or on OPNsense's scripts is named while it runs, with
+    # the seconds after which it is late - and with none of them running, nothing is.
+    def test_each_step_that_can_wait_is_named_while_it_runs(self):
+        note = 'echo "%%s: $(cat "%s/recover.step")" >> "%s/steps"' % (self.dir, self.dir)
+        for name in self.CAN_WAIT:
+            path = os.path.normpath(os.path.join(self.bin, name))
+            with open(path, encoding='utf-8') as f:
+                was = f.read().split('\n', 1)[1]
+            self.script(path, note % os.path.basename(name) + '\n' + was)
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        with open(os.path.join(self.dir, 'steps'), encoding='utf-8') as f:
+            steps = [line.strip().split(': ', 1) for line in f]
+        for name, late in self.CAN_WAIT.items():
+            seen = {step for called, step in steps if called == os.path.basename(name)}
+            self.assertEqual(seen, {late} if isinstance(late, str) else set(late), name)
+        with open(os.path.join(self.dir, 'recover.step'), encoding='utf-8') as f:
+            self.assertEqual(f.read().strip(), '', 'a step named after the last one has ended')
+
+    # the wait for the fast path's answer counts its own time, and the reload before it is late no more
+    def test_a_step_that_has_ended_is_named_no_more(self):
+        beat = os.path.join(self.dir, 'sysctl', 'dev.%s.0.heartbeat.state' % (
+            'octep' if self.FAMILY == 'octeontx' else 'npuep'))
+        self.stub(os.path.join('..', 'rc.reload_all'), 'echo dead > "%s"' % beat)
+        with open(os.path.join(self.bin, 'sleep'), encoding='utf-8') as f:
+            was = f.read().split('\n', 1)[1]
+        self.script(os.path.join(self.bin, 'sleep'),
+                    was + '[ "$(cat "%s")" = dead ] || exit 0\ncat "%s/recover.step" >> "%s/steps"\necho alive > "%s"'
+                    % (beat, self.dir, self.dir, beat))
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        with open(os.path.join(self.dir, 'steps'), encoding='utf-8') as f:
+            self.assertEqual(f.read(), '\n')
 
     def test_a_reload_that_finishes_in_time_says_no_warning(self):
         done = self.recover()
@@ -525,6 +625,14 @@ class Octeon(Reload, Appliance):
     its device is detached and attached again."""
 
     FAMILY = 'octeontx'
+    CAN_WAIT = {
+        'kldunload': "60 the driver's unload, or its device's detach and attach",
+        'devctl': "60 the driver's unload, or its device's detach and attach",
+        '../scripts/octep/bringup.sh': "300 the driver's bring-up (bringup.sh)",
+        '../rc.reload_all': "120 280 OPNsense's reload of its interfaces (rc.reload_all)",
+        '../scripts/xgs/ids-ports.sh': ("90 the Intrusion Detection's stop (ids-ports.sh stop)",
+                                        "90 the Intrusion Detection's restart (ids-ports.sh)"),
+    }
 
     def detached(self):
         return [c for c in self.calls('devctl') if c.startswith('devctl detach')]
@@ -573,6 +681,18 @@ class Octeon(Reload, Appliance):
         self.script(os.path.join(self.bin, 'sleep'), 'echo "sleep $*" >> "%s/calls"\n'
                     'cat "%s/boot-lines" >> "%s/npu-console.log"' % (self.dir, self.dir, self.dir))
 
+    # one that has not restarted by itself is asked to by its console, a step that can wait as well
+    def test_a_coprocessor_that_has_not_restarted_is_asked_to(self):
+        self.console_prints('nothing of a boot')
+        self.stub(os.path.join('..', 'scripts', 'xgs', 'npu-run.sh'),
+                  'cat "%s/recover.step" >> "%s/steps"\necho "%s" >> "%s/npu-console.log"\n'
+                  'echo "npu-run: did not answer" >&2\nexit 1' % (self.dir, self.dir, WAITING, self.dir))
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('its console, asked 1 time(s): npu-run: did not answer', done.stdout)
+        with open(os.path.join(self.dir, 'steps'), encoding='utf-8') as f:
+            self.assertEqual(f.read(), "120 the coprocessor's console asked to restart it (npu-run.sh)\n")
+
     def test_a_vendor_21_boot_waits_with_its_build_and_its_handler_up(self):
         self.console_prints(*V21)
         done = self.recover()
@@ -609,6 +729,16 @@ class Armada(Reload, Appliance):
     IPsec association points into it (#1230), and then nothing is done at all."""
 
     FAMILY = 'armada'
+    CAN_WAIT = {
+        'python3': "60 the coprocessor's reset from the host (mcp2210.py)",
+        'kldunload': "60 the driver's unload (kldunload)",
+        'kldload': "420 the driver's load (kldload)",
+        '../07-npuep': "180 the driver's settings (07-npuep settings)",
+        'configctl': "60 configd's bridges (configctl interface bridge configure)",
+        '../rc.reload_all': "120 280 OPNsense's reload of its interfaces (rc.reload_all)",
+        '../scripts/xgs/ids-ports.sh': ("90 the Intrusion Detection's stop (ids-ports.sh stop)",
+                                        "90 the Intrusion Detection's restart (ids-ports.sh)"),
+    }
 
     def module(self, name, kernel):
         """A module in /boot/modules, with the stamp of the kernel it was built for (None: no stamp)."""

@@ -87,6 +87,8 @@ REPORTER = '/usr/local/opnsense/scripts/xgs/reporter.py'
 REBOOT = '/usr/local/etc/rc.reboot'
 RECOVER = os.environ.get('XGS_FASTPATH_RECOVER', '/usr/local/opnsense/scripts/xgs/recover.sh')
 RECOVER_LOCK = '/var/run/xgs-recover.lock'	# recover.sh's own, held while it runs
+RECOVER_STEP = '/var/run/xgs-recover.step'  # and the step it is in (its step())
+WAITS = os.environ.get('XGS_FASTPATH_WAITS', '/usr/local/opnsense/scripts/xgs/waits.py')
 # The last words of a line of recover.sh's that says the front ports are down though the fast path may
 # answer: the coprocessor's network agent, which gives them their links, did not come (#1297). The
 # heartbeat, all that decide() has, says then that nothing is wrong, and until 2026-12-27 such an
@@ -107,6 +109,9 @@ FIND_SECONDS = 30
 # How long the processes of a recovery ended at its cap have to go (end_recovery): a SIGKILL ends a
 # process at once, or one in a kernel call - kldunload, devctl - when that call returns.
 GROUP_GRACE = 30
+# How long a recovery at its cap is left as it is while what it waits in is written down (write_waits):
+# a second or two, and the outage goes on meanwhile.
+WAITS_SECONDS = 30
 
 
 def sysctl(name):
@@ -376,6 +381,19 @@ def end_recovery(group, grace=GROUP_GRACE):
             'lock let go with lockf all the same' % (' '.join(str(pid) for pid in left), grace)]
 
 
+def write_waits(group, why):
+    """What a recovery waits in written to the log while it still waits (waits.py, #984): its processes,
+    configd's and Unbound's, with their kernel stacks. Before end_recovery, which leaves none of them to
+    ask. recover.sh has the same written for a step of its that is late; this is for whatever kept the
+    whole of it past its cap. One that takes longer than WAITS_SECONDS is ended, and the recovery is
+    ended all the same."""
+    try:
+        subprocess.run([WAITS, 'now', TAG, str(group), RECOVER_STEP, why], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=WAITS_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def run_recover(seconds=None):
     """recover.sh run to its end, or for RECOVER_SECONDS: (the lines it said, whether it took the
     coprocessor up again). What it said before it was stopped is kept too (#985): on 2026-11-02 a run
@@ -400,6 +418,7 @@ def run_recover(seconds=None):
         try:
             said, _ = child.communicate(timeout=seconds or RECOVER_SECONDS)
         except subprocess.TimeoutExpired as failure:
+            write_waits(child.pid, 'recover.sh has run for %d s and is ended now' % (seconds or RECOVER_SECONDS))
             left = end_recovery(child.pid)
             try:
                 said, _ = child.communicate(timeout=5)

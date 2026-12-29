@@ -485,11 +485,12 @@ class RecoveryEndedWhole(unittest.TestCase):
                     'echo $! > "%s"\n'
                     'wait\n' % (sys.executable, lockf, self.lock, self.pidfiles[0], self.pidfiles[1]))
         os.chmod(script, 0o755)
-        self.real = fastpath.RECOVER
+        self.real = fastpath.RECOVER, fastpath.WAITS, fastpath.WAITS_SECONDS
         fastpath.RECOVER = script
+        fastpath.WAITS = os.path.join(here, 'none')
 
     def tearDown(self):
-        fastpath.RECOVER = self.real
+        fastpath.RECOVER, fastpath.WAITS, fastpath.WAITS_SECONDS = self.real
         for pid in self.pids():		# whatever the cap left running
             try:
                 os.kill(pid, signal.SIGKILL)
@@ -544,6 +545,50 @@ class RecoveryEndedWhole(unittest.TestCase):
         self.assertEqual([pid for pid in self.pids() if running(pid)], [])
         self.assertTrue(self.lock_free())
         self.assertEqual(free_while_running, [])
+
+    # #984: what a recovery at its cap waits in is written to the log while it still waits (waits.py): on
+    # 2026-11-02 the whole of it was ended first, and nothing could be asked of it
+    def waits(self, then='exit 0'):
+        """A stand-in for waits.py: how it was asked, the session of the process it was given, and which of the
+        recovery's processes ran then."""
+        said = os.path.join(self.tmp.name, 'waits.said')
+        fastpath.WAITS = os.path.join(self.tmp.name, 'waits.py')
+        with open(fastpath.WAITS, 'w') as f:
+            f.write('#!/bin/sh\nfor a; do echo "$a"; done > "%s"\ncut -d " " -f 6 "/proc/$3/stat" >> "%s"\n' % (said, said)
+                    + ''.join('kill -0 "$(cat "%s")" 2>/dev/null && echo "%s runs" >> "%s"\n'
+                              % (name, os.path.basename(name), said) for name in self.pidfiles) + then + '\n')
+        os.chmod(fastpath.WAITS, 0o755)
+        return said
+
+    def test_what_it_waits_in_is_written_before_any_of_it_is_ended(self):
+        said = self.waits()
+        lines, ok = fastpath.run_recover(2)
+        self.assertFalse(ok)
+        with open(said) as f:
+            asked = f.read().splitlines()
+        # the process it is given leads the recovery's session: recover.sh's lockf
+        leader = asked[2]
+        self.assertEqual(asked, ['now', fastpath.TAG, leader, '/var/run/xgs-recover.step',
+                                 'recover.sh has run for 2 s and is ended now', leader, 'shell.pid runs', 'step.pid runs'])
+        self.assertEqual([pid for pid in self.pids() if running(pid)], [])
+        self.assertTrue(self.lock_free())
+
+    def test_one_that_hangs_does_not_keep_the_recovery(self):
+        self.waits('exec sleep 60')
+        fastpath.WAITS_SECONDS = 1
+        begun = time.monotonic()
+        lines, ok = fastpath.run_recover(2)
+        self.assertLess(time.monotonic() - begun, 20)
+        self.assertFalse(ok)
+        self.assertEqual([pid for pid in self.pids() if running(pid)], [])
+        self.assertIn('did not finish', lines[-1])
+
+    def test_a_recovery_that_ends_by_itself_is_not_asked_about(self):
+        said = self.waits()
+        with open(fastpath.RECOVER, 'w') as f:
+            f.write('#!/bin/sh\necho "21:54:00 taken up in place in 231 s"\n')
+        self.assertEqual(fastpath.run_recover(10), (['21:54:00 taken up in place in 231 s'], True))
+        self.assertFalse(os.path.exists(said))
 
 
 @unittest.skipUnless(fcntl is not None, 'flock: a POSIX host, as CI runs it')
