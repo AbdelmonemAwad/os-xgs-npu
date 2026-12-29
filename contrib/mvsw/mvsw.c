@@ -70,6 +70,14 @@ typedef long ssize_t_;
 #define	O_CREAT		0100
 #define	SIG_BLOCK	0
 #define	SIG_SETMASK	2
+#define	SIGTERM		15
+#define	SIGCHLD		17
+#define	SEEK_END	2
+#define	PROT_BOTH	3		/* read and written */
+#define	MAP_SHARED	1
+#define	FUTEX_WAKE	1
+#define	CLOCK_MONOTONIC	1
+#define	PR_SET_PDEATHSIG 1		/* the signal at the parent's end */
 
 #define	SYS_ftruncate	46
 #define	SYS_openat	56
@@ -114,25 +122,25 @@ static long	sys_open(const char *p, int fl, int m) { return (syscall4(SYS_openat
 static void	sys_exit(int c)			 { syscall4(SYS_exit_group, c, 0, 0, 0); for (;;) ; }
 
 /* What a turn takes: a file's length, the file shared in memory, one woken, the time, a nap, signals, a child. */
-static long	sys_length(int fd)		 { return (syscall4(SYS_lseek, fd, 0, 2, 0)); }
+static long	sys_length(int fd)		 { return (syscall4(SYS_lseek, fd, 0, SEEK_END, 0)); }
 
 static u64 *
 sys_share(int fd)
 {
-	long p = syscall6(SYS_mmap, 0, 32, 3 /* read, write */, 1 /* shared */, fd, 0);
+	long p = syscall6(SYS_mmap, 0, 32, PROT_BOTH, MAP_SHARED, fd, 0);
 
 	return (p < 0 && p > -4096 ? 0 : (u64 *)p);
 }
 
 static long	sys_lengthen(int fd, long n)	 { return (syscall4(SYS_ftruncate, fd, n, 0, 0)); }
-static void	sys_wake(u64 *w)		 { (void)syscall4(SYS_futex, (long)w, 1 /* wake */, 1, 0); }
+static void	sys_wake(u64 *w)		 { (void)syscall4(SYS_futex, (long)w, FUTEX_WAKE, 1, 0); }
 
 static long
 sys_ms(void)
 {
 	long t[2] = { 0, 0 };
 
-	(void)syscall4(SYS_clock_gettime, 1 /* since the boot */, (long)t, 0, 0);
+	(void)syscall4(SYS_clock_gettime, CLOCK_MONOTONIC, (long)t, 0, 0);
 	return (t[0] * 1000 + t[1] / 1000000);
 }
 
@@ -145,13 +153,13 @@ sys_nap(void)
 }
 
 static long	sys_me(void)			 { return (syscall4(SYS_getpid, 0, 0, 0, 0)); }
-static long	sys_fork(void)			 { return (syscall4(SYS_clone, 17 /* as fork does */, 0, 0, 0)); }
+static long	sys_fork(void)			 { return (syscall4(SYS_clone, SIGCHLD, 0, 0, 0)); }
 
 /* A child's first step: it ends when its parent does, at the next moment it holds no signal back. */
 static void
 sys_with(long parent)
 {
-	(void)syscall4(SYS_prctl, 1 /* at the parent's end */, 15 /* SIGTERM */, 0, 0);
+	(void)syscall4(SYS_prctl, PR_SET_PDEATHSIG, SIGTERM, 0, 0);
 	if (syscall4(SYS_getppid, 0, 0, 0, 0) != parent)
 		sys_exit(1);
 }
