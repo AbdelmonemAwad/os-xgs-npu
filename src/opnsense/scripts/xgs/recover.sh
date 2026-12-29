@@ -235,8 +235,10 @@ npuep_interposed() {
 # explained by this. Until 2026-12-27 nothing here asked for the agent, and such a recovery was counted done.
 #
 # So its window is waited for, AGENT_WAIT seconds from the ports' return, and without it the coprocessor is
-# reset once more in the same recovery. Once: a fault that comes back at each of its boots would have it
-# reset without end. And only
+# reset once more in the same recovery. An agent whose window is there and that answers nothing (nwa.silent,
+# known thirty seconds after the window; #1503) is as good as none while no port is up: it is given those
+# seconds to answer, when it is asked for once more at the end. Once: a fault that comes back at each of its
+# boots would have it reset without end. And only
 #   - with the heartbeat alive: the agent was started before what answers it, and the coprocessor's Linux
 #     runs and feeds its watchdog - one that its watchdog resets part-way through the driver's unload
 #     freezes the host (armada_up, below);
@@ -252,7 +254,13 @@ AGAIN_WITHIN=360
 AGAIN=
 agent_there() {
 	i=0
-	until sysctl -n dev.npuep.0.nwa.ready > /dev/null 2>&1; do
+	while :; do
+		# nwa.ready and nwa.silent, one after the other: nothing without the window, 01 with no port up
+		# and no answer
+		case "$(sysctl -n dev.npuep.0.nwa.ready 2>/dev/null)$(sysctl -n dev.npuep.0.nwa.silent 2>/dev/null)" in
+		''|01) ;;
+		*) return 0 ;;
+		esac
 		[ "${i}" -lt "${AGENT_WAIT}" ] || return 1
 		i=$((i + 1))
 		sleep 1
@@ -601,7 +609,7 @@ if [ "${hb}" -ne 1 ]; then
 	[ "${hb}" -eq 2 ] && answers="this fast path is asked no heartbeat, and the driver's bring-up finished"
 	# a network agent that was not there above, before the fast path answered, is asked for again
 	if [ "${FAMILY}" = armada ] && ! agent_there; then
-		say "${answers}, but the network agent has not come; no front port works"
+		say "${answers}, but the network agent has not come, or answers nothing; no front port works"
 		exit 1
 	fi
 	say "${answers}: taken up in place in $(since) s${reload_warning}"

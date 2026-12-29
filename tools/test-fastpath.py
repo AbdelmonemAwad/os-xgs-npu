@@ -870,7 +870,7 @@ class NoFrontPort(unittest.TestCase):
             lines = [line.strip() for line in f if not line.lstrip().startswith('#')]
         ends = [line for line in lines if fastpath.NO_PORTS + '"' in line]
         self.assertEqual(len(ends), 5, ends)
-        for what in ('either; ', 'has not come; ', 'for a second reset; ', '(the kernel\'s log says why); ',
+        for what in ('either; ', 'has not come, or answers nothing; ', 'for a second reset; ', '(the kernel\'s log says why); ',
                      'the driver\'s bring-up did not finish; '):
             self.assertEqual(len([line for line in ends if what + fastpath.NO_PORTS + '"' in line]), 1, what)
 

@@ -567,8 +567,9 @@ class WaitMore(unittest.TestCase):
     # Where they are asked.
     def test_the_agent_s_look_asks_it_and_says_the_seconds_it_waited(self):
         text = read(NPUNWA)
-        step = function(text, 'npunwa_ready_step') or ''
+        step = function(text, 'npunwa_window_step') or ''
         self.assertRegex(step, r'\+\+sc->tries;\n\t\tif \(!npunwa_wait_more\(sc\)\) \{')
+        # and looked for on after that, every ten seconds (#1503): tools/test-agent-silent.py
         self.assertRegex(step, r'after "\n\t\t\t    "%d seconds\. The front ports stay down\.\\n",\n\t\t\t    cookie, '
                                r'sc->tries / 2\);')
         attach = function(text, 'npunwa_attach') or ''

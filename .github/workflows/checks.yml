@@ -528,6 +528,12 @@ jobs:
       - name: The ARMADA driver with a late coprocessor
         run: python3 tools/test-coprocessor-late.py
 
+      # The ARMADA driver with a network agent that answers nothing, refuses every port, stops later or
+      # comes after the wait for it: not called ready, said once, asked and looked for on, the ports up as
+      # soon as it answers, and no ioctl and no unload waiting for it (#1503). tools/test-agent-silent.py.
+      - name: The ARMADA driver with a silent network agent
+        run: python3 tools/test-agent-silent.py
+
       # The Overview's graphs: one sample per read of the coprocessor, seven days kept, a failed read
       # a gap. tools/test-health.py.
       - name: The Overview's graphs

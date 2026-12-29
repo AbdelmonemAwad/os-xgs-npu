@@ -118,12 +118,31 @@
 #define	NPUNWA_HEAL_NAME	1	/* name the port's address again now */
 #define	NPUNWA_HEAL_CURED	2	/* frames addressed to it came after it was named */
 
+/*
+ * THE AGENT SILENT (issue 1503): nothing answered for NPUNWA_REPLY_WAIT. An agent that had published its
+ * window and then answered nothing was asked three times for each port's address and once to bring it up,
+ * thirty seconds each, and called ready at the end whatever had come of it: with no port up, and none
+ * asked again before the next restart. Now the first request without an answer ends the round. It is said
+ * once, nwa.silent is 1 until something is answered, and the ports are asked again for as long as that
+ * takes; nwa.ready is 1 once one of them is up. Nothing else waits for a silent agent: an ioctl gets
+ * EAGAIN, which the link poll makes good, and an unload does not put the ports down.
+ *
+ * NPUNWA_NONE_RETRY is the pause where the agent answers and no port comes up, and between two looks for
+ * an agent that has not come by the end of the wait for it, which was the last look before the next
+ * restart until this change. A silent agent needs none, as each request waits its thirty seconds.
+ * NPUNWA_UP_TRIES is how often one port that refused is asked in all, the others being up.
+ */
+#define	NPUNWA_NONE_RETRY	(10 * hz)
+#define	NPUNWA_UP_TRIES		3
+
 struct npunwa_port {
 	uint32_t	id;
 	int		link;		/* last carrier we read, -1 if never read */
 	int		speed;		/* megabits, from the agent, 0 when dark */
 	int		media;		/* 3 fibre, 0 copper, -1 unknown */
 	int		up;		/* we commanded it up */
+	int		up_fail;	/* times it refused to come up (NPUNWA_UP_TRIES) */
+	int		named;		/* the switch took its own address as it came up */
 	/*
 	 * What the switch was last SUCCESSFULLY told about this port's catch-all. Starts at 0
 	 * because that is the state UMSD leaves entry 1 in - written dead, matching nothing - so
@@ -201,6 +220,8 @@ struct npunwa_softc {
 	int			 tries;
 	int			 ready_tries;	/* NPUNWA_READY_TRIES, or more in the bring-up window */
 	int			 said_more;	/* the wait past NPUNWA_READY_TRIES said */
+	time_t			 gave_up;	/* when the wait for the agent ended without it, 0 not */
+	int			 said_none;	/* and that the agent refused every port */
 	/*
 	 * Two flags, not one, and the difference matters. running says the driver is alive and a
 	 * mailbox wait is allowed to wait. stop says the periodic task must not run again and must
@@ -211,7 +232,10 @@ struct npunwa_softc {
 	 */
 	int			 running;
 	int			 stop;
-	int			 ready;		/* the mailbox has been found and validated */
+	int			 ready;		/* nwa.ready: a front port is up, the link poll runs */
+	int			 silent;	/* nwa.silent: the last request got no answer */
+	time_t			 silent_since;	/* when the first request without an answer was sent, 0 none */
+	uint64_t		 silences;	/* nwa.silences */
 	int			 busy;		/* a transaction is in the window */
 	int			 sweep;		/* which port the link poll looks at next */
 
@@ -283,7 +307,7 @@ nwa_wait(struct npunwa_softc *sc, bus_size_t off, uint32_t want, int ticks)
 			npuep_set_gone("the NetAgent window read all ones");
 			return (ENXIO);		/* the endpoint stopped decoding */
 		}
-		if (!sc->running)
+		if (!sc->running || (sc->stop && sc->silent))
 			return (ENXIO);		/* detach is waiting; do not make it wait */
 
 		/*
@@ -296,6 +320,43 @@ nwa_wait(struct npunwa_softc *sc, bus_size_t off, uint32_t want, int ticks)
 		msleep(&sc->busy, &sc->mtx, 0, "npunwa", hz / 100);
 	}
 	return (ETIMEDOUT);
+}
+
+/*
+ * A request without an answer, after secs. The agent is silent once nothing has been answered for as long
+ * as one answer is waited for: at the first request it never answers, and after thirty that find the
+ * window still held, a second each. Said once, until something is answered.
+ */
+static void
+npunwa_unanswered(struct npunwa_softc *sc, int secs)
+{
+
+	if (sc->silent)
+		return;
+	if (sc->silent_since == 0)
+		sc->silent_since = time_uptime - secs;
+	secs = (int)(time_uptime - sc->silent_since);
+	if (secs < NPUNWA_REPLY_WAIT / 100)
+		return;
+	sc->silent = 1;
+	sc->silences++;
+	if (sc->ready)
+		device_printf(sc->fac.dev, "nwa: the network agent stopped answering (nothing in %d s) - a "
+		    "front port's link that comes or goes is not seen until it answers\n", secs);
+	else
+		device_printf(sc->fac.dev, "nwa: the network agent is there, but a request to it timed out "
+		    "after %d s - the front ports not up yet stay down until it answers\n", secs);
+}
+
+static void
+npunwa_answered(struct npunwa_softc *sc)
+{
+
+	if (sc->silent)
+		device_printf(sc->fac.dev, "nwa: the network agent answers again, after %jd s\n",
+		    (intmax_t)(time_uptime - sc->silent_since));
+	sc->silent = 0;
+	sc->silent_since = 0;
 }
 
 /*
@@ -328,13 +389,20 @@ npunwa_xfer(struct npunwa_softc *sc, const uint32_t *req, int nreq, uint32_t *re
 	if (nreq <= 0 || reqlen > (int)sc->max_req)
 		return (EINVAL);
 
+again:
 	err = nwa_wait(sc, NWA_STATUS, NWA_STATUS_IDLE, NPUNWA_IDLE_WAIT);
 	if (err != 0) {
 		/*
 		 * Something is still in the window. Do NOT clear the status and barge in: the far
 		 * side may be mid-reply, and a host that resets the other end's register to get
-		 * its own turn is how two drivers end up writing the same slot.
+		 * its own turn is how two drivers end up writing the same slot. The acknowledgement
+		 * is ours to give: a reply nobody waits for any more is let go of by it.
 		 */
+		if (err == ETIMEDOUT) {
+			nwa_wr(sc, NWA_TURN, NWA_TURN_ACK);
+			nwa_barrier(sc);
+			npunwa_unanswered(sc, NPUNWA_IDLE_WAIT / 100);
+		}
 		sc->timeouts++;
 		return (err);
 	}
@@ -351,8 +419,30 @@ npunwa_xfer(struct npunwa_softc *sc, const uint32_t *req, int nreq, uint32_t *re
 
 	err = nwa_wait(sc, NWA_STATUS, NWA_STATUS_REPLY, NPUNWA_REPLY_WAIT);
 	if (err != 0) {
+		/*
+		 * Taken back, as the vendor's host does after its own thirty seconds. Left standing,
+		 * it would be answered by an agent that comes back between two requests, which would
+		 * then wait for an acknowledgement nobody gives, the window held for good.
+		 */
+		if (err == ETIMEDOUT) {
+			nwa_wr(sc, NWA_TURN, NWA_TURN_ACK);
+			nwa_barrier(sc);
+			npunwa_unanswered(sc, NPUNWA_REPLY_WAIT / 100);
+		}
 		sc->timeouts++;
 		return (err);
+	}
+	if (sc->silent_since != 0) {
+		/*
+		 * The first answer since a request was given up may be that one's, come late: the
+		 * window does not say which request an answer is for. Taken for this one's, a port
+		 * would count as brought up that the agent was never asked for. So it says that the
+		 * agent is back, and no more, and this request is made again: every one can be.
+		 */
+		npunwa_answered(sc);
+		nwa_wr(sc, NWA_TURN, NWA_TURN_ACK);
+		nwa_barrier(sc);
+		goto again;
 	}
 	nwa_barrier(sc);
 
@@ -634,26 +724,27 @@ int
 npunwa_set_promisc(int idx, int on)
 {
 	struct npunwa_softc *sc = npunwa_sc;
-	int err;
+	int err, ask;
 
 	if (sc == NULL || idx < 0 || idx >= npuep_nfront)
 		return (ENXIO);
 
+	/*
+	 * Before the ports are up, and of a silent agent, nothing is asked: this is an ioctl, and may not wait.
+	 * Nor is it said for each port: the driver has said that the agent does not answer, and asks by itself.
+	 */
 	mtx_lock(&sc->mtx);
-	err = npunwa_promisc_apply(sc, idx, on);
+	ask = sc->ready && !sc->silent;
+	err = ask ? npunwa_promisc_apply(sc, idx, on) : EAGAIN;
 	mtx_unlock(&sc->mtx);
 
-	if (err != 0)
+	if (ask && err != 0)
 		device_printf(sc->fac.dev,
 		    "nwa: %s would not %s its catch-all (%d) - retrying from the link poll\n",
 		    npuep_front_ports[idx].label, on ? "open" : "close", err);
 	return (err);
 }
 
-/*
- * Bring every port we know about up, and read back what came of it. A port that refuses is
- * reported and skipped: one dead port is not a reason to leave the other nine dark.
- */
 /*
  * Each port's own address, asked of the agent (issue 730).
  *
@@ -669,7 +760,9 @@ npunwa_set_promisc(int idx, int on)
  *
  * Read here, under the lock, before anything is told; taken by the interfaces outside it
  * (npunwa_take_macs), because changing an interface's address sleeps. An answer that is zero, a
- * group address or one another port already has is not taken, and that port keeps its address.
+ * group address or one another port already has is not taken, and that port keeps its address. From an
+ * agent that falls silent none is taken: OPNsense has gone on with the addresses made at attach by the
+ * time it answers, and a lagg or an address of the owner's own may rest on them (#1503).
  */
 static int
 npunwa_read_macs(struct npunwa_softc *sc)
@@ -695,6 +788,8 @@ npunwa_read_macs(struct npunwa_softc *sc)
 			if (npunwa_command(sc, NWA_OP_GET, NWA_SUB_MAC, npuep_front_ports[n].tag,
 			    0, r, 2) == 0 && (r[0] | r[1]) != 0)
 				break;
+			if (sc->silent)
+				return (0);
 		}
 		if (t == 3)
 			continue;
@@ -745,11 +840,93 @@ npunwa_take_macs(struct npunwa_softc *sc)
 	    took, npuep_nfront, took < npuep_nfront ? " - the rest keep the one made at attach" : "");
 }
 
-static void
+/* Bring one port up, and read back what came of it. EIO or EBADMSG: refused, said at the first. */
+static int
+npunwa_port_up(struct npunwa_softc *sc, int n)
+{
+	struct npunwa_port *p = &sc->port[n];
+	uint32_t v;
+	int err;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+
+	p->id = npuep_front_ports[n].tag;
+	p->link = -1;		/* unknown, so the first sweep always reports */
+	p->media = -1;
+	p->promisc = 0;		/* the switch's own state after a reset */
+	p->allmulti = 0;
+	p->allmulti_fail = 0;
+
+	err = npunwa_port_set_state(sc, n, 1);
+	if (err != 0) {
+		if ((err == EIO || err == EBADMSG) && ++p->up_fail == 1)
+			device_printf(sc->fac.dev, "nwa: %s refused to come up\n",
+			    npuep_front_ports[n].label);
+		return (err);
+	}
+	p->up = 1;
+
+	/*
+	 * And name its address, without which the switch drops every unicast frame the
+	 * port receives. A port that refuses is still up and still carries broadcast, so
+	 * this is reported and not fatal.
+	 */
+	if (npunwa_port_set_mac(sc, n) != 0)
+		device_printf(sc->fac.dev,
+		    "nwa: %s would not take its own address - it will "
+		    "receive broadcast only\n", npuep_front_ports[n].label);
+	else {
+		p->named = 1;
+		(void)npugiu_front_mac(n, p->told_mac);
+	}
+
+	/*
+	 * Read as down whatever it answers, so that the link poll's first look at a port
+	 * with its carrier says it came up. Until issue 1238 a port that answered up here was
+	 * taken as known to be up: its first look saw no change, so the stack was never told
+	 * its link (ifconfig's "no carrier", by npugiu_media_status) and its address was not
+	 * named again at carrier up as every other port's is - told once, a moment after the
+	 * port was commanded up.
+	 */
+	if (npunwa_port_get(sc, n, NWA_SUB_STATE, &v) == 0)
+		p->link = 0;
+	p->heal_open = 0;
+	p->heal_tries = 0;
+	if (npunwa_port_get(sc, n, NWA_SUB_MEDIA, &v) == 0)
+		p->media = (int)v;
+	return (0);
+}
+
+/* How many front ports are up, and the line that says it: install/verify.sh reads the last one. */
+static int
+npunwa_ports_up(struct npunwa_softc *sc)
+{
+	int n, up = 0, named = 0;
+
+	for (n = 0; n < npuep_nfront; n++) {
+		up += sc->port[n].up;
+		named += sc->port[n].named;
+	}
+	/*
+	 * Do not report carrier here. A port that has just been commanded up has not finished
+	 * autonegotiating, so this reads zero on a cable that is plugged in and working - which is
+	 * exactly what the first version did, and it looked like a fault. The link poll below says
+	 * what is actually connected, a moment later.
+	 */
+	if (up != 0)
+		device_printf(sc->fac.dev, "nwa: %d of %d ports up, %d told their own address\n",
+		    up, npuep_nfront, named);
+	return (up);
+}
+
+/*
+ * Bring every port we know about up. A port that refuses is reported and skipped: one dead port is not a
+ * reason to leave the others dark. Returns how many are up.
+ */
+static int
 npunwa_bring_up(struct npunwa_softc *sc)
 {
-	uint32_t v;
-	int n, up = 0, linked = 0, addressed = 0;
+	int n;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 
@@ -763,66 +940,10 @@ npunwa_bring_up(struct npunwa_softc *sc)
 	 * that was ever missing was the request. This loop is also what lights them: a port comes up
 	 * because it is commanded up, and nothing else here does that.
 	 */
-	for (n = 0; n < npuep_nfront; n++) {
-		struct npunwa_port *p = &sc->port[n];
-
-		p->id = npuep_front_ports[n].tag;
-		p->link = -1;		/* unknown, so the first sweep always reports */
-		p->media = -1;
-		p->promisc = 0;		/* the switch's own state after a reset */
-		p->allmulti = 0;
-		p->allmulti_fail = 0;
-
-		if (npunwa_port_set_state(sc, n, 1) != 0) {
-			device_printf(sc->fac.dev, "nwa: %s refused to come up\n",
-			    npuep_front_ports[n].label);
-			continue;
-		}
-		p->up = 1;
-		up++;
-
-		/*
-		 * And name its address, without which the switch drops every unicast frame the
-		 * port receives. A port that refuses is still up and still carries broadcast, so
-		 * this is reported and not fatal.
-		 */
-		if (npunwa_port_set_mac(sc, n) != 0)
-			device_printf(sc->fac.dev,
-			    "nwa: %s would not take its own address - it will "
-			    "receive broadcast only\n", npuep_front_ports[n].label);
-		else {
-			addressed++;
-			(void)npugiu_front_mac(n, p->told_mac);
-		}
-
-		/*
-		 * Read as down whatever it answers, so that the link poll's first look at a port
-		 * with its carrier says it came up. Until issue 1238 a port that answered up here was
-		 * taken as known to be up: its first look saw no change, so the stack was never told
-		 * its link (ifconfig's "no carrier", by npugiu_media_status) and its address was not
-		 * named again at carrier up as every other port's is - told once, a moment after the
-		 * port was commanded up.
-		 */
-		if (npunwa_port_get(sc, n, NWA_SUB_STATE, &v) == 0) {
-			p->link = 0;
-			if (v != 0)
-				linked++;
-		}
-		p->heal_open = 0;
-		p->heal_tries = 0;
-		if (npunwa_port_get(sc, n, NWA_SUB_MEDIA, &v) == 0)
-			p->media = (int)v;
-	}
-
-	/*
-	 * Do not report carrier here. A port that has just been commanded up has not finished
-	 * autonegotiating, so this reads zero on a cable that is plugged in and working - which is
-	 * exactly what the first version did, and it looked like a fault. The link poll below says
-	 * what is actually connected, a moment later.
-	 */
-	device_printf(sc->fac.dev, "nwa: %d of %d ports up, %d told their own address\n",
-	    up, npuep_nfront, addressed);
-	(void)linked;
+	for (n = 0; n < npuep_nfront; n++)
+		if (npunwa_port_up(sc, n) != 0 && sc->silent)
+			break;		/* and asked again from the first: npunwa_ready_step, npunwa_link_step */
+	return (npunwa_ports_up(sc));
 }
 
 /*
@@ -943,7 +1064,21 @@ npunwa_link_step(struct npunwa_softc *sc)
 	n = sc->sweep;
 	if (n < 0 || n >= npuep_nfront)
 		n = 0;
+	sc->sweep = (n + 1 >= npuep_nfront) ? 0 : n + 1;
 	p = &sc->port[n];
+
+	/*
+	 * A port that is not up beside others that are: asked again at its turn - as often as it takes
+	 * where the agent fell silent before it was asked, NPUNWA_UP_TRIES times in all where it refused
+	 * (#1503).
+	 */
+	if (!p->up && p->up_fail < NPUNWA_UP_TRIES) {
+		if (npunwa_port_up(sc, n) == 0)
+			(void)npunwa_ports_up(sc);
+		else if (p->up_fail == NPUNWA_UP_TRIES)
+			device_printf(sc->fac.dev, "nwa: %s refused to come up three times - not asking "
+			    "again\n", npuep_front_ports[n].label);
+	}
 
 	if (p->up && npunwa_port_get(sc, n, NWA_SUB_STATE, &v) == 0) {
 		int link = (v != 0);
@@ -997,6 +1132,9 @@ npunwa_link_step(struct npunwa_softc *sc)
 			npugiu_link_change(n, link, p->speed);
 		}
 	}
+	/* Nothing more in this turn from a silent agent: each request would wait its thirty seconds. */
+	if (sc->silent)
+		return (NPUNWA_LINK_TICK);
 
 	/*
 	 * Reconcile the catch-all, because asking once is not enough.
@@ -1200,8 +1338,6 @@ npunwa_link_step(struct npunwa_softc *sc)
 				    "asking again\n", npuep_front_ports[n].label);
 		}
 	}
-
-	sc->sweep = (n + 1 >= npuep_nfront) ? 0 : n + 1;
 	return (NPUNWA_LINK_TICK);
 }
 
@@ -1463,7 +1599,13 @@ npunwa_add_sysctls(struct npunwa_softc *sc)
 	SYSCTL_ADD_U64(ctx, child, OID_AUTO, "timeouts", CTLFLAG_RD, &sc->timeouts, 0,
 	    "transactions the agent never answered");
 	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "ready", CTLFLAG_RD, &sc->ready, 0,
-	    "the mailbox has been found and validated");
+	    "1 once the agent has brought a front port up. 0 while its window is found and no port is up "
+	    "yet: for some seconds at a start, and for as long as the agent answers nothing (nwa.silent)");
+	SYSCTL_ADD_INT(ctx, child, OID_AUTO, "silent", CTLFLAG_RD, &sc->silent, 0,
+	    "1 while the agent answers nothing: a request stayed without an answer for 30 seconds, and none "
+	    "has been answered since. The ports are asked again until it answers");
+	SYSCTL_ADD_U64(ctx, child, OID_AUTO, "silences", CTLFLAG_RD, &sc->silences, 0,
+	    "times the agent fell silent since the driver was loaded");
 	SYSCTL_ADD_PROC(ctx, child, OID_AUTO, "probe",
 	    CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_MPSAFE, sc, 0, npunwa_sysctl_probe, "A",
 	    "write a request as hex words, read back what the agent answered");
@@ -1536,13 +1678,13 @@ npunwa_wait_more(struct npunwa_softc *sc)
 }
 
 /*
- * Poll for the far side, then do the whole of the once-only setup and stop.
+ * Poll for the far side's window, and read what it says of itself, once.
  *
  * Everything here reads a value the coprocessor published, so it all belongs on this side of the
  * wait rather than at attach: the cookie, the version gate, and the maximum request length.
  */
 static int
-npunwa_ready_step(struct npunwa_softc *sc)
+npunwa_window_step(struct npunwa_softc *sc)
 {
 	uint32_t cookie, body, maxreq;
 
@@ -1550,13 +1692,21 @@ npunwa_ready_step(struct npunwa_softc *sc)
 
 	cookie = nwa_rd(sc, NWA_COOKIE);
 	if (cookie != NWA_COOKIE_VALUE) {
+		if (sc->gave_up != 0)
+			return (NPUNWA_NONE_RETRY);
 		++sc->tries;
 		if (!npunwa_wait_more(sc)) {
 			device_printf(sc->fac.dev,
 			    "nwa: the network agent never appeared - cookie still 0x%08x after "
 			    "%d seconds. The front ports stay down.\n",
 			    cookie, sc->tries / 2);
-			return (0);
+			/*
+			 * Until it comes: looked for on, and the ports brought up then (#1503), with the
+			 * addresses made at attach, which OPNsense has gone on with.
+			 */
+			sc->gave_up = time_uptime;
+			sc->macs_taken = 0;
+			return (NPUNWA_NONE_RETRY);
 		}
 		if (sc->tries == 1)
 			device_printf(sc->fac.dev,
@@ -1576,7 +1726,6 @@ npunwa_ready_step(struct npunwa_softc *sc)
 		    body, NWA_BODY_EXPECTED);
 		return (0);
 	}
-	sc->body = body;
 
 	maxreq = nwa_rd(sc, NWA_MAX_REQ);
 	if (maxreq < NWA_REQ_SIZE || maxreq > sc->fac.size) {
@@ -1585,33 +1734,70 @@ npunwa_ready_step(struct npunwa_softc *sc)
 		    maxreq, (uintmax_t)sc->fac.size);
 		return (0);
 	}
+	sc->body = body;
 	sc->max_req = maxreq;
 
-	device_printf(sc->fac.dev,
-	    "nwa: mailbox ready after %d ms, body at +0x%x, requests up to %u bytes\n",
-	    sc->tries * (1000 / 2), sc->body, sc->max_req);
+	if (sc->gave_up == 0)
+		device_printf(sc->fac.dev,
+		    "nwa: mailbox ready after %d ms, body at +0x%x, requests up to %u bytes\n",
+		    sc->tries * (1000 / 2), sc->body, sc->max_req);
+	else
+		device_printf(sc->fac.dev,
+		    "nwa: mailbox ready after all, %jd s after the wait for it ended, body at +0x%x, requests "
+		    "up to %u bytes\n", (intmax_t)(time_uptime - sc->gave_up), sc->body, sc->max_req);
 
 	npunwa_add_sysctls(sc);
+	return (0);
+}
+
+/*
+ * The window, then the ports. Over once a port is up, and from there the same task is the link poll. Where
+ * none is, the ports are asked again: at once with a silent agent, which holds each request thirty
+ * seconds, and after NPUNWA_NONE_RETRY with one that refused them all (#1503).
+ */
+static int
+npunwa_ready_step(struct npunwa_softc *sc)
+{
+	int delay;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+
+	if (sc->body == 0) {
+		delay = npunwa_window_step(sc);
+		if (sc->body == 0)
+			return (delay);
+	}
 
 	/*
 	 * The ports' own addresses first, so that the agent is told them and nothing is told the
 	 * placeholder twice. The lock is dropped while the interfaces take them; detach may have
 	 * decided to stop meanwhile, and then nothing is brought up.
 	 */
-	if (npunwa_read_macs(sc) > 0) {
-		mtx_unlock(&sc->mtx);
-		npunwa_take_macs(sc);
-		mtx_lock(&sc->mtx);
-		if (sc->stop || !sc->running)
-			return (0);
-	} else {
-		sc->macs_taken = 0;
-		if (sc->mac_from_agent)
-			device_printf(sc->fac.dev, "nwa: the agent gave no port an address of its "
-			    "own - the ports keep the ones made at attach\n");
+	if (sc->macs_taken < 0) {
+		if (npunwa_read_macs(sc) > 0) {
+			mtx_unlock(&sc->mtx);
+			npunwa_take_macs(sc);
+			mtx_lock(&sc->mtx);
+			if (sc->stop || !sc->running)
+				return (0);
+		} else {
+			sc->macs_taken = 0;
+			if (sc->mac_from_agent)
+				device_printf(sc->fac.dev, "nwa: the agent gave no port an address of its "
+				    "own - the ports keep the ones made at attach\n");
+		}
 	}
 
-	npunwa_bring_up(sc);
+	if (npunwa_bring_up(sc) == 0) {
+		if (sc->silent || sc->port[0].up_fail == 0)
+			return (NPUNWA_READY_RETRY);
+		if (!sc->said_none) {
+			device_printf(sc->fac.dev, "nwa: 0 of %d ports up: the network agent refused each - "
+			    "asked again every %d s\n", npuep_nfront, NPUNWA_NONE_RETRY / hz);
+			sc->said_none = 1;
+		}
+		return (NPUNWA_NONE_RETRY);
+	}
 
 	/* From here the same task is the link poll. */
 	sc->ready = 1;
@@ -1731,10 +1917,13 @@ npunwa_detach(void)
 	taskqueue_free(sc->tq);
 	sc->tq = NULL;
 
-	/* Nothing else can reach the mailbox now, and this context is allowed to sleep. */
+	/*
+	 * Nothing else can reach the mailbox now, and this context is allowed to sleep. A silent agent is
+	 * not asked: fourteen ports would be seven minutes of an unload.
+	 */
 	mtx_lock(&sc->mtx);
 	if (sc->body != 0 && nwa_rd(sc, NWA_COOKIE) == NWA_COOKIE_VALUE) {
-		for (n = 0; n < npuep_nfront; n++)
+		for (n = 0; n < npuep_nfront && !sc->silent; n++)
 			if (sc->port[n].up)
 				(void)npunwa_port_set_state(sc, n, 0);
 	}

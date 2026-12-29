@@ -325,6 +325,35 @@ understand, which is what the module's `HOST-TARGET MailBox versions are differe
 before the window is touched. `+0x0c` and `+0x10` describe an event buffer that the host module
 reads once, logs, and then never uses again.
 
+### An agent that answers nothing, or comes late
+
+Nothing in the window says that the agent has stopped. `+0x20` stays at `IDLE` while nobody touches
+it, so each request looks taken and costs the whole thirty seconds. Until 2026-12-29 `npuep` asked
+such an agent three times for each port's address and once to bring each port up, 28 minutes by its
+own limits, then set `nwa.ready` to 1 with no port up and asked for none again before the next restart
+([#1503](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1503)). Since then:
+
+- a request without an answer is taken back with `+0x18 = 2`, as the vendor's host module does after its
+  own thirty seconds. Left standing, it would be answered by an agent that comes back between two
+  requests, which would then wait for good for an acknowledgement nobody gives. A reply found in the
+  window with nobody waiting for it is let go of in the same way;
+- the first request without an answer ends the round. The driver says so once, `nwa.silent` is 1 until
+  something is answered, and `nwa.ready` is 1 only once a port is up;
+- the ports are asked for again for as long as it takes. The first answer after a silence may be the one
+  to the request that was given up, and nothing in it says which, so it says that the agent is back and
+  no more: the request in the window is made again;
+- an ioctl gets `EAGAIN` from a silent agent at once, and the link poll makes good for it. An unload
+  leaves the ports as they are instead of asking fourteen times;
+- an agent whose window has not come by the end of the wait for it is looked for every ten seconds. Its
+  ports, like those of an agent that was silent from the start, keep the addresses made at attach:
+  OPNsense has configured itself with them by then, and a lagg may rest on them.
+
+What a stop costs was measured on the lab's XGS 136 on 2026-12-29, with the driver as it was before:
+the agent's process stopped by a signal on the coprocessor, once for 40 seconds and fourteen times for
+32, and let go on. Each stop cost one request, and in the six seconds after each of the fourteen 54 or
+55 requests went through and none timed out. A start, a recovery and an unload with such an agent, with
+the driver as it was and as it is: [the page](../measurements/agent-silent-2026-12-29.md).
+
 ## Confirmed on the hardware
 
 Ten ports, ten replies, `status = 0` on every one:

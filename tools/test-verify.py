@@ -17,7 +17,9 @@ release installed, the last update, the installer's files against their digests 
 answers its heartbeat, or the driver has taken the coprocessor as gone - a failure of the chain, which
 until 2026-11-08 it did not look at; where the ARMADA driver's datapath did not come up, and so no
 heartbeat node, that said for what it is and not counted: releases up to 0.2.0-alpha.5 call it a driver
-from before the heartbeat (#1303, #1432). And the coprocessor family the machine does not have, said for
+from before the heartbeat (#1303, #1432). And the ARMADA's network agent, live: with no front port up
+because it answers nothing, has not come or refused each, that is the failure it says, whatever count an
+earlier boot of the same day left in the log (#1503). And the coprocessor family the machine does not have, said for
 information and not counted as worth a look, which until 2026-12-07 it was on every appliance - but
 still worth a look where neither family's endpoint is on the bus. And plain FreeBSD, with no OPNsense:
 the boot hooks only OPNsense's boot runs are said not to apply and count for nothing in the chain, and a
@@ -40,7 +42,7 @@ Updates named (issue 1229).
 
     python3 tools/test-verify.py
 
-Regression tests for: #959, #1328, #1329, #1330, #1331, #1447
+Regression tests for: #959, #1328, #1329, #1330, #1331, #1447, #1537
 """
 import hashlib
 import json
@@ -97,7 +99,8 @@ STUBS = {
                'heartbeat.state) v="${FAKE_HB_STATE}" ;; heartbeat.deaths) v="${FAKE_HB_DEATHS}" ;; '
                'heartbeat.dead_ms) v="${FAKE_HB_DEAD_MS}" ;; heartbeat.since_answer_ms) v="${FAKE_HB_SINCE}" ;; '
                'heartbeat.on) v="${FAKE_HB_ON}" ;; rpc.sfos) v="${FAKE_SFOS}" ;; '
-               'gone) v="${FAKE_GONE}" ;; gone_at) v="${FAKE_GONE_AT}" ;; esac ;; esac; '
+               'gone) v="${FAKE_GONE}" ;; gone_at) v="${FAKE_GONE_AT}" ;; '
+               'nwa.ready) v="${FAKE_NWA_READY}" ;; nwa.silent) v="${FAKE_NWA_SILENT}" ;; esac ;; esac; '
                '[ -n "$v" ] && { echo "$v"; exit 0; }; exit 1'),
     # OPNsense's configuration as config.inc gives it (amdtemp unless the case says otherwise), and
     # defaults.php's line; each run is written down, as plain FreeBSD has neither
@@ -740,6 +743,33 @@ with tempfile.TemporaryDirectory() as tmp:
           ('ok    06-npuctl present and executable' in out, 'ok    07-npuep present and executable' in out,
            'not OPNsense' in out, all(line in out for line in LIVE), rc, out.rstrip().endswith('The chain is intact.')),
           (True, True, False, True, 0, True))
+    # The network agent, live (#1503). The count in the log is an earlier boot's of the same day in each case,
+    # which says that all fourteen are up.
+    COUNT = 'all 14 ports were commanded up'
+    NEVER = ('npuep0: nwa: the network agent never appeared - cookie still 0x00000000 after 60 seconds. '
+             'The front ports stay down.')
+    rc, out = run(tmp, **dict(XGS136, FAKE_NWA_READY='1', FAKE_NWA_SILENT='0'))
+    check('an agent that answers, its ports up: said as before', (COUNT in out, 'network agent' in out, rc),
+          (True, False, 0))
+    for name, said, env in (
+            ('answers nothing', 'answers nothing. The driver goes on asking, and brings them up when it answers',
+             dict(FAKE_NWA_READY='0', FAKE_NWA_SILENT='1')),
+            ('refused each port', 'refused each of them. The driver goes on asking',
+             dict(FAKE_NWA_READY='0', FAKE_NWA_SILENT='0', FAKE_DMESG=XGS136['FAKE_DMESG'] +
+                  '\nnpuep0: nwa: 0 of 14 ports up: the network agent refused each - asked again every 10 s')),
+            ('has not come', 'has not come. The driver goes on looking for it, and brings them up when it comes',
+             dict(FAKE_DMESG=XGS136['FAKE_DMESG'] + '\n' + NEVER))):
+        rc, out = run(tmp, **dict(XGS136, **env))
+        check('an agent that %s: the failure of the chain, and not the count of an earlier boot' % name,
+              ("  FAIL  no front port is up: the coprocessor's network agent %s\n" % said in out, COUNT in out,
+               out.count('  FAIL  '), PORTS_FAIL in out, rc), (True, False, 1, True, 1))
+    rc, out = run(tmp, **dict(XGS136, FAKE_NWA_READY='0', FAKE_NWA_SILENT='0'))
+    check('an agent still being asked: worth a look, and no count of an earlier boot',
+          ('  note  no front port is up yet: ' in out, COUNT in out, rc), (True, False, 0))
+    rc, out = run(tmp, **dict(XGS136, FAKE_NWA_READY='1', FAKE_NWA_SILENT='1'))
+    check('an agent that stopped with the ports up: worth a look, the chain intact',
+          (COUNT in out, "  note  the coprocessor's network agent answers nothing: the front ports that are up go on" in out,
+           'FAIL' in out, rc), (True, True, False, 0))
     # An install.sh run on plain FreeBSD puts the hooks in place; nothing there runs them, so they stay unchecked.
     rc, out = run(tmp, opnsense=False, **XGS136)
     check('plain FreeBSD with the hooks there: still not checked',

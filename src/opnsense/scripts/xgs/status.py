@@ -479,6 +479,7 @@ def npuep_report(out):
     }
     out["netagent"] = {
         "ready": sysctl_int("%s.nwa.ready" % NPUEP),
+        "silent": sysctl_int("%s.nwa.silent" % NPUEP),
         "commands": sysctl_int("%s.nwa.commands" % NPUEP),
         "timeouts": sysctl_int("%s.nwa.timeouts" % NPUEP),
     }

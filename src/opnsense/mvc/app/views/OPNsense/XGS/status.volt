@@ -571,7 +571,7 @@
             $('#xgs_fastpath_head').toggle(fp_rows.length > 0);
             rows($('#xgs_rpc'), [
                 ["{{ lang._('Control facility ready') }}", badge(rpc.ready === 1, "{{ lang._('yes') }}", "{{ lang._('no') }}")],
-                ["{{ lang._('Port control ready') }}", badge(nwa.ready === 1, "{{ lang._('yes') }}", "{{ lang._('no') }}")],
+                ["{{ lang._('Port control ready') }}", badge(nwa.ready === 1 && nwa.silent !== 1, "{{ lang._('yes') }}", "{{ lang._('no') }}")],
                 ["{{ lang._('Port commands issued') }}", nwa.commands],
                 ["{{ lang._('Port command timeouts') }}", nwa.timeouts],
                 ["{{ lang._('Last command') }}", rpc.last]

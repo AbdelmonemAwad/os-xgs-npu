@@ -132,6 +132,12 @@ after_ports() {
     done
     MSG="the ports' own addresses after ${k}s: ${M:-not asked} of $(/sbin/ifconfig -l | /usr/bin/tr ' ' '\n' | /usr/bin/grep -c '^npup') taken from the network agent"
     log "${MSG}"
+    # No front port is up before the agent has answered; the driver goes on asking it (issue 1503). By its
+    # "stay down" the boot's record counts the coprocessor's stage as failed, and gives the beginning of this
+    # line for why.
+    if [ "${M}" = -1 ]; then
+        log "no front port is up: the network agent has not answered in ${k}s - they stay down until it does"
+    fi
     # What the owner keeps with the host (XGS: Settings, "Never offloaded"), before the flow
     # maker can make anything: the driver starts with no exclusion whatever the page says.
     if [ -f /usr/local/opnsense/scripts/xgs/flow_exclude.php ]; then

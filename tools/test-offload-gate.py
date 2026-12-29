@@ -32,6 +32,9 @@ On both families, what becomes of the connections in hardware as the gate is shu
 let go of them, once the coprocessor has accepted the word and not before. One that kept its entry stood
 still once the gate was open again (measured 2026-12-27, class GateShut).
 
+And the boot hook's own word of a network agent that has not answered: no front port is up then, which the
+boot's record did not say (#1503).
+
 Each script runs as a copy whose paths point at stand-ins - the driver's sysctls, ifconfig, pciconf,
 the loader, the reset bridge - under /bin/sh, so on Linux. sleep is a stand-in that does not sleep,
 so a second of the scripts' is one read of the channel here. What the page would show is status.py's
@@ -39,7 +42,7 @@ own reader's answer. Nothing here comes from an appliance.
 
     python3 tools/test-offload-gate.py
 
-Regression tests for: #1231, #1450, #1452, #1501
+Regression tests for: #1231, #1450, #1452, #1501, #1537
 """
 import importlib.util
 import os
@@ -82,6 +85,7 @@ class Appliance(unittest.TestCase):
         self.write('polls', '0')
         self.channel_opens_after(0)
         self.write('pulse', '0')
+        self.write('macs', '14')
         self.write('config-space', '708011ab')
         for name in ('calls', 'logged', 'commands'):
             self.write(name, None)
@@ -98,7 +102,7 @@ if [ "$1" = -n ]; then
 		printf '%%s  magic 0x00000000  revision 351  hi_rings 1  reconfig_done 1\n' "$word"
 		printf '  low ring:  posted 0 done 0 (this driver has posted 0)\n' ;;
 	dev.npuep.0.rpc_channel.command) cat "$D/answer" 2>/dev/null || echo 'nothing sent yet' ;;
-	dev.npuep.0.nwa.macs_from_agent) echo 14 ;;
+	dev.npuep.0.nwa.macs_from_agent) cat "$D/macs" ;;
 	dev.npuep.0.nwa.ready) echo 1 ;;
 	dev.npuep.0.gone) echo 1 ;;
 	dev.npuep.0.heartbeat.state) echo alive ;;
@@ -362,6 +366,35 @@ class GateWait(Appliance):
         self.write('iftable', self.STILL)
         self.channel_opens_after(NEVER)
         self.assertEqual(self.gate('settings'), ['offload gate after 120s: {"applied":false}'])
+
+    # The network agent's first answer: the boot waits thirty seconds for it, for the ports' own addresses.
+    def agent(self, macs):
+        self.write('macs', macs)
+        self.boot()
+        logged = self.lines('logged')
+        return ([line for line in logged if line.startswith("the ports' own addresses")],
+                [line for line in logged if 'network agent has not answered' in line])
+
+    def test_an_agent_that_has_not_answered_is_told(self):
+        said, warned = self.agent('-1')
+        self.assertEqual(said, ["the ports' own addresses after 30s: -1 of 2 taken from the network agent"])
+        self.assertEqual(warned, ['no front port is up: the network agent has not answered in 30s - they stay '
+                                  'down until it does'])
+
+    def test_an_agent_that_has_answered_is_not(self):
+        for macs in ('14', '0'):
+            with self.subTest(macs=macs):
+                self.write('logged', None)
+                said, warned = self.agent(macs)
+                self.assertEqual(said, ["the ports' own addresses after 0s: %s of 2 taken from the network agent"
+                                        % macs])
+                self.assertEqual(warned, [])
+
+    def test_nor_a_driver_that_does_not_say(self):
+        """An older one, without that sysctl."""
+        said, warned = self.agent(None)
+        self.assertEqual(said, ["the ports' own addresses after 30s: not asked of 2 taken from the network agent"])
+        self.assertEqual(warned, [])
 
     def test_at_boot_a_driver_without_its_datapath_is_not_waited_for(self):
         """kldload returns once the attach is done: no datapath then, no port later. Until #1432 the hook

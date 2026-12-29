@@ -141,6 +141,16 @@ class Families(unittest.TestCase):
         self.assertEqual(doc['coprocessor']['state'], 'fail')
         self.assertIn('did not finish', doc['coprocessor']['reason'][0])
 
+    def test_no_front_port_is_a_failure_in_stage_two(self):
+        """07-npuep's own words for a network agent that has not answered: the record said "pass" (#1503)."""
+        with open(os.path.join(ROOT, 'src', 'etc', 'rc.syshook.d', 'early', '07-npuep'), encoding='utf-8') as f:
+            said = re.search(r'log "(no front port is up[^"]*)"', f.read()).group(1).replace('${k}', '30')
+        doc = run(bs.Boot(True, family='armada'), ARMADA[:9] + [('console', 'npuep: ' + said)] + ARMADA[9:])
+        self.assertEqual(doc['coprocessor']['state'], 'fail')
+        self.assertEqual(doc['coprocessor']['reason'],         # as much of it as a line of the screen holds
+                         ['npuep: no front port is up: the network agent has not answered ...'])
+        self.assertEqual(doc['system']['state'], 'pass')
+
     def test_label(self):
         self.assertEqual(bs.family_label({'family': 'armada'}), 'ARMADA')
         self.assertEqual(bs.family_label({'family': 'octeontx', 'family_name': 'OCTEON TX'}), 'OCTEON TX')
