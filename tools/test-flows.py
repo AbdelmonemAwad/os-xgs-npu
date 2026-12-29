@@ -16,7 +16,7 @@ written alone, exactly as before. Nothing here comes from an appliance.
 
     python3 tools/test-flows.py
 
-Regression tests for: #1199, #1489
+Regression tests for: #1199, #1516
 """
 import contextlib
 import importlib.util

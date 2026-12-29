@@ -19,7 +19,7 @@ is in its replies alone, a source translation's inside machine in its opener's f
 
     python3 tools/test-hwdrop.py
 
-Regression tests for: #1489
+Regression tests for: #1516
 """
 import importlib.util
 import os

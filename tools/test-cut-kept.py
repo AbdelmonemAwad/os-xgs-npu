@@ -22,7 +22,7 @@ every receive ring waits for: 37 ms for each line on a serial console of 38,400 
 
 The functions are cut out of both drivers and compiled with stand-ins for the kernel, every warning fatal.
 
-Regression tests for: #1509
+Regression tests for: #1522
 
     python3 tools/test-cut-kept.py
 """

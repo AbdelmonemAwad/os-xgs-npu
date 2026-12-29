@@ -180,7 +180,7 @@ class Helper(Bench):
             with open(path, 'r+b') as handle:
                 text = handle.read()
                 print('ready', flush=True)
-                for _ in range(15):
+                while True:
                     fcntl.flock(handle, fcntl.LOCK_EX)
                     handle.seek(0)
                     handle.truncate(0)
@@ -194,8 +194,11 @@ class Helper(Bench):
                     fcntl.flock(handle, fcntl.LOCK_UN)
                     time.sleep(0.03)
             ''')
-        met, answers = 0, set()
-        while child.poll() is None:
+        # It saves until this test has met three saves half done, or for 30 s: on a busy machine fifteen saves could
+        # pass without one look of this process.
+        met, answers, began = 0, set(), time.monotonic()
+        while met < 3 and time.monotonic() - began < 30:
+            self.assertIsNone(child.poll(), 'the process that saves has ended')
             with open(self.config, 'rb') as handle:
                 met += not handle.read().rstrip().endswith(b'</opnsense>')
             root = xgs_config.root(self.config)

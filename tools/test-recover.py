@@ -46,7 +46,7 @@ failed whatever it had done (#1502).
 
     python3 tools/test-recover.py
 
-Regression tests for: #966, #1231, #1370, #1502, #1512, #1537
+Regression tests for: #966, #1231, #1370, #1517, #1537
 """
 import os
 import subprocess

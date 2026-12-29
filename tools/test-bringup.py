@@ -47,7 +47,7 @@ vendor version 21's coprocessor never prints (#1366).
 
     python3 tools/test-bringup.py
 
-Regression tests for: #1370, #1421, #1515
+Regression tests for: #1370, #1421, #1517
 """
 import contextlib
 import importlib.util
