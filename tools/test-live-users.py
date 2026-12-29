@@ -19,7 +19,7 @@ so scripts/xgs/cp_users.py finds it missing and writes the table again.
 The handlers of both drivers are cut out and compiled with stand-ins for the kernel and the coprocessor,
 every warning fatal; and cp_users.py runs against a driver that takes some and not others.
 
-Regression tests for: #1510
+Regression tests for: #1522
 
     python3 tools/test-live-users.py
 """

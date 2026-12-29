@@ -29,7 +29,7 @@ What is not had here: a coprocessor.
 
     python3 tools/test-port-forward.py
 
-Regression tests for: #1489
+Regression tests for: #1516
 """
 import json
 import os

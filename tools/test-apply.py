@@ -26,7 +26,7 @@ whole of apply.php parses.
 
     python3 tools/test-apply.py
 
-Regression tests for: #1509"""
+Regression tests for: #1511"""
 import json
 import os
 import shutil

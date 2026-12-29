@@ -31,7 +31,7 @@ Of two functions too large for that, parts are cut out by their text: the three 
 octep_dp_flow_make, and SIOCSIFMTU in octep_dp_if_ioctl. That they stand where they have to is read from
 the source. And offload.sh, which writes the setting's word, says so when it was held back.
 
-Regression tests for: #1493
+Regression tests for: #1516
 
     python3 tools/test-copies-gate.py
 """
