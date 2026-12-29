@@ -23,10 +23,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 984 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 985 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1182 images in all.
+1183 images in all.
 
 ## The web interface
 
@@ -1784,6 +1784,14 @@ The page: [switch-frame-limit-2026-10-24.md](../measurements/switch-frame-limit-
 | [01-136-boot-frame-limit-by-the-agent.png](measurements/switch-frame-limit-2026-10-24/01-136-boot-frame-limit-by-the-agent.png) | A clean boot: the agent sets the frame limit from each port's MTU, carrier changes only while the links came up, 8,000 bytes across Port8 | [switch-frame-limit-2026-10-24.md](../measurements/switch-frame-limit-2026-10-24.md) |
 | [02-136-the-old-hooks-reads-alone.png](measurements/switch-frame-limit-2026-10-24/02-136-the-old-hooks-reads-alone.png) | The old hook's reads alone: 300 reads, Port7 reported down for two seconds while its far end stayed up | [switch-frame-limit-2026-10-24.md](../measurements/switch-frame-limit-2026-10-24.md) |
 | [03-136-a-read-and-a-port-taken-down.png](measurements/switch-frame-limit-2026-10-24/03-136-a-read-and-a-port-taken-down.png) | The boot before: a read of the switch at second 130, Port7 reported down at second 131 | [switch-frame-limit-2026-10-24.md](../measurements/switch-frame-limit-2026-10-24.md) |
+
+### measurements/switch-readers-2026-12-29/ (1)
+
+The page: [switch-readers-2026-12-29.md](../measurements/switch-readers-2026-12-29.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [3300.png](measurements/switch-readers-2026-12-29/3300.png) | The XGS 3300: with the tool as it was, 8 of 18 answers to three readings at once said that the switch had changed, and five of six Applies with a reading beside them were refused and put back; with the tool as it is now, no answer said so and all six were set | [switch-readers-2026-12-29.md](../measurements/switch-readers-2026-12-29.md) |
 
 ### measurements/tacacs-2026-11-15/ (2)
 

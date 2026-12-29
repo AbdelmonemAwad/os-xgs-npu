@@ -27,13 +27,16 @@ what it has to put back.
   - PORT 0'S PAUSE: a limit leaves it as found, and says that with it on a full limited port slows the
     coprocessor's traffic to the other ports;
   - THE SHARED BUS: on the XGS 87 to 138 a run that asks the chip says first, once, what that can do to
-    the network agent's port states (#1240); a run that asks nothing, and the XGS 3300, say nothing.
+    the network agent's port states (#1240); a run that asks nothing, and the XGS 3300, say nothing;
+  - ONE RUN AT A TIME: every command runs under the lock switch_qos.py takes, the reading ones too (#1530).
 
 npu-run.sh is a stand-in that runs the command with /bin/sh; mvsw is a stand-in that keeps each register
 in a file and acts as the chip's PIRL, policy-pointer and VLAN-table engines do; models.py is the real
 one, told the model through XGS_PLANAR_SERIAL. Nothing here comes from an appliance.
 
     python3 tools/test-switch.py
+
+Regression tests for: #1531
 """
 import os
 import re
@@ -476,6 +479,19 @@ class Chip(unittest.TestCase):
         for args in (['limit', 'off', 'Port3'], ['mirror', 'off']):
             self.assertEqual(self.run_sw(*args), 0, (args, self.err))
         self.assertEqual(self.state_lines(), [])
+
+    def test_every_command_runs_under_the_lock(self):
+        # a stand-in for lockf: what it was given written down, and the command run as lockf runs it
+        lockf = os.path.join(self.dir, 'lockf')
+        self.script(lockf, '#!/bin/sh\necho "$@" >> "$FAKE_SW/lockf"\nshift 4\nexec "$@"\n')
+        self.env['XGS_SWITCH_LOCKF'] = lockf
+        for args in (['show', 'Port3'], ['vlan', 'show'], ['mirror', 'on', 'Port3', 'Port5'], ['mirror', 'off'],
+                     ['limit', 'set', 'Port3', '100'], ['reapply'], ['limit', 'off', 'Port3']):
+            self.assertEqual(self.run_sw(*args), 0, (args, self.err))
+            with open(os.path.join(self.sw, 'lockf')) as f:
+                said = f.read().split('\n')[:-1]
+            os.remove(os.path.join(self.sw, 'lockf'))
+            self.assertEqual(said, ['-k -t 60 /var/run/xgs-switch.lock /bin/sh %s %s' % (SWITCH, ' '.join(args))])
 
     def test_coprocessor_not_answering(self):
         open(os.path.join(self.sw, 'npu-down'), 'w').close()

@@ -55,6 +55,9 @@ and that only 0x88 or 0x8c, no TCAM entry but 3 and 255 ever flushed or loaded. 
   - a load mixed in a register the seven of 2026-11-17 leave out - a frame octet on page 0 or page
     1 - flushed in its own session, and check saying so of an entry changed there;
   - check reads entries 3 and 255, port 0's mode and its pause again;
+  - one run at a time asks the switch anything, show and check among them (#1530): every session of every
+    run here with the lock held; while another run has it, nothing asked, and check says not known; and
+    a run that waited goes on from the state as the one before it left it;
   - show counts an entry's hits from its counter as read before the load, kept in the state;
   - after a coprocessor boot, reapply sets it all again, port 0's pause last, and keeps the found
     values;
@@ -67,14 +70,16 @@ Nothing here comes from an appliance.
 
     python3 tools/test-switch-qos.py
 
-Regression tests for: #1287
+Regression tests for: #1287, #1531
 """
+import fcntl
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -166,9 +171,11 @@ write)
 esac
 '''
 
-# npu-run.sh: each session counted; with a file "cut" holding N, sessions after the Nth do not answer
+# npu-run.sh: each session counted, and written down when nobody holds the switch's lock while it runs; with a
+# file "cut" holding N, sessions after the Nth do not answer
 FAKE_NPU_RUN = r'''#!/bin/sh
 echo call >> "$FAKE_SW/npu-calls"
+{ flock -n "$XGS_SWITCH_LOCK" true || lockf -k -s -t 0 "$XGS_SWITCH_LOCK" true; } 2>/dev/null && echo "$2" >> "$FAKE_SW/unlocked"
 n=$(wc -l < "$FAKE_SW/npu-calls")
 [ -f "$FAKE_SW/npu-down" ] && { echo "the coprocessor did not answer" >&2; exit 1; }
 [ -f "$FAKE_SW/cut" ] && [ $n -gt $(cat "$FAKE_SW/cut") ] && { echo "the link went down" >&2; exit 1; }
@@ -470,7 +477,7 @@ class Chip(unittest.TestCase):
         self.flag('cut', '%d\n' % sessions)
 
     def run_q(self, *args):
-        self.unflag('log', 'npu-calls', 'nreads')
+        self.unflag('log', 'npu-calls', 'nreads', 'unlocked')
         p = subprocess.run([sys.executable, TOOL] + list(args), env=self.env, capture_output=True, text=True,
                            timeout=900)
         self.out, self.err, self.rc = p.stdout, p.stderr, p.returncode
@@ -586,6 +593,7 @@ class Chip(unittest.TestCase):
 
     # ---- the rules every run is held to ----
     def check_the_rules(self):
+        self.assertFalse(os.path.exists(os.path.join(self.sw, 'unlocked')), 'the switch asked without its lock')
         read = set()
         pointer = {}
         read_pointer = set()
@@ -1203,6 +1211,38 @@ class Chip(unittest.TestCase):
         self.assertEqual(self.run_q('check', '--json'), 1)
         self.assertEqual(json.loads(self.out)['changed'], ['entry:3', 'mode'])
         self.assertEqual(self.changes(), [])
+
+    def test_one_run_at_a_time_asks_the_switch(self):
+        self.want(self.ONE)
+        self.assertEqual(self.run_q('apply'), 0, self.err)
+        self.env['XGS_SWITCH_WAIT'] = '1'
+        with open(self.env['XGS_SWITCH_LOCK'], 'a') as other:
+            fcntl.flock(other, fcntl.LOCK_EX)
+            # another run has the switch for longer than it is waited for: nothing asked, and nothing changed
+            begun = time.monotonic()
+            self.assertEqual(self.run_q('check', '--json'), 75)
+            self.assertLess(time.monotonic() - begun, 15, 'waited for as long as was said, and no longer')
+            said = json.loads(self.out)
+            self.assertEqual((said['ok'], said['changed'], said['read']), (None, [], False))
+            self.assertIn('another run holds', said['error'])
+            self.assertEqual(self.run_q('check'), 75)
+            self.assertIn('not read: another run holds', self.out)
+            for cmd in ('show', 'apply', 'reapply', 'clear'):
+                self.assertEqual(self.run_q(cmd), 75, cmd)
+                self.assertIn('another run holds', self.err, cmd)
+                self.assertEqual((self.npu_calls(), self.log()), (0, []), cmd)
+            self.assertTrue(os.path.exists(self.conf), 'the settings file goes with a clear that has the switch')
+            # one that waits: it goes on when the other ends, from the state as that one left it
+            self.env['XGS_SWITCH_WAIT'] = '30'
+            page = subprocess.Popen([sys.executable, TOOL, 'check', '--json'], env=self.env, stdout=subprocess.PIPE,
+                                    text=True)
+            time.sleep(1.5)
+            self.assertIsNone(page.poll(), 'the run before is waited for')
+            self.assertEqual(self.npu_calls(), 0)
+            os.remove(self.state)
+            fcntl.flock(other, fcntl.LOCK_UN)
+            self.assertEqual(json.loads(page.communicate(timeout=60)[0]), {'ok': True, 'changed': [], 'read': False})
+            self.assertEqual((page.returncode, self.npu_calls()), (0, 0))
 
     def test_reads_that_never_agree_write_nothing(self):
         self.flag('flicker', '3\n')
