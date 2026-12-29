@@ -70,7 +70,7 @@ Nothing here comes from an appliance.
 
     python3 tools/test-switch-qos.py
 
-Regression tests for: #1287, #1531
+Regression tests for: #1287, #1531, #1536
 """
 import fcntl
 import json
@@ -187,6 +187,13 @@ while [ $# -gt 1 ]; do shift; done
 echo "$1" >> "$FAKE_SW/syslog"
 '''
 
+# switch-jumbo.sh --tool: written down, and answered as the test says - the tool put there, 0, unless told else
+FAKE_JUMBO = r'''#!/bin/sh
+echo "$*" >> "$FAKE_SW/tool-calls"
+cat "$FAKE_SW/tool-says" 2>/dev/null
+exit "$(cat "$FAKE_SW/tool-rc" 2>/dev/null || echo 0)"
+'''
+
 SERIAL = {'3300': 'X AMDA0202-0004 Y', '3100': 'X AMDA0202-0003 Y', '136': 'X AMDA0201-0003 Y'}
 
 
@@ -277,7 +284,7 @@ class Words(unittest.TestCase):
         # is down; a Linux terminal takes 4095 characters of a line at most. The load with its read-back
         # of every register, and the plan's reads with every item, stay under it.
         meta = {'dscp': 46, 'mask': 63, 'queue': 7}
-        start = len(sq.PRE) + len('if [ -x $M ]; then ; else echo nomvsw=1; fi') + 64
+        start = len(sq.session('', 32 * '0')) + 64
         for e in sq.ENTRIES:
             self.assertLess(start + len(sq.entry_cmds(e, meta) + ' echo done=1'), 4095, e)
         keys = {'entry:3', 'entry:255', 'mode', 'pause', 'weights'} | {'sched:%d' % p for p in range(1, 11)} | \
@@ -434,6 +441,7 @@ class Chip(unittest.TestCase):
             os.makedirs(sub)
         shutil.copy(MODELS, os.path.join(lib, 'xgs', 'models.py'))
         self.script(os.path.join(lib, 'xgs', 'npu-run.sh'), FAKE_NPU_RUN)
+        self.script(os.path.join(lib, 'xgs', 'switch-jumbo.sh'), FAKE_JUMBO)
         self.mvsw = os.path.join(d, 'mvsw')
         self.script(self.mvsw, FAKE_MVSW)
         self.logger = os.path.join(d, 'logger')
@@ -443,6 +451,7 @@ class Chip(unittest.TestCase):
         self.state = os.path.join(d, 'db', 'switch-qos.state')
         self.hand = os.path.join(d, 'db', 'switch.state')
         self.env = dict(os.environ, XGS_LIB=lib, XGS_PYTHON=sys.executable, XGS_SWITCH_MVSW=self.mvsw,
+                        XGS_SWITCH_TOOL=self.mvsw,
                         XGS_SWITCH_QOS_CONF=self.conf, XGS_SWITCH_QOS_STATE=self.state, XGS_SWITCH_STATE=self.hand,
                         XGS_SWITCH_LOCK=os.path.join(d, 'run', 'lock'), XGS_SWITCH_LOGGER=self.logger,
                         XGS_SWITCH_QOS_BOOT_WAIT='0', XGS_SWITCH_QOS_BOOT_PAUSE='0', XGS_SWITCH_QOS_BOOT_TRIES='1',
@@ -1267,13 +1276,48 @@ class Chip(unittest.TestCase):
         self.assertIn('did not answer', self.err)
         self.assertIsNone(self.kept())
 
+    def tool_calls(self):
+        try:
+            with open(os.path.join(self.sw, 'tool-calls')) as f:
+                return f.read().split('\n')[:-1]
+        except FileNotFoundError:
+            return []
+
     def test_no_switch_tool_on_the_coprocessor(self):
+        # it is asked for once; where it cannot be put there, or is not there all the same, nothing is asked
         self.env['XGS_SWITCH_MVSW'] = os.path.join(self.dir, 'nothing-here')
         self.want(self.ONE)
+        for rc, says in (('1', 'and could not be put there: no link'), ('0', 'on the coprocessor (%s) - nothing read'
+                                                                        % self.env['XGS_SWITCH_MVSW'])):
+            self.flag('tool-rc', rc)
+            self.flag('tool-says', 'putting it there\nno link\n')
+            self.unflag('tool-calls')
+            self.assertEqual(self.run_q('apply'), 1)
+            self.assertIn('the switch tool is not on the coprocessor', self.err)
+            self.assertIn(says, self.err)
+            self.assertEqual(self.tool_calls(), ['--tool'])
+            self.assertEqual(self.log(), [])
+            self.assertIsNone(self.kept())
+
+    def test_another_switch_tool_is_replaced_before_anything_is_asked(self):
+        # the one of an earlier release, which takes no turns on the bus (#1504): not one register by it
+        there = os.path.join(self.dir, 'there')
+        self.script(there, '#!/bin/sh\necho "by the old tool" >> "$FAKE_SW/log"\n')
+        self.script(os.path.join(self.dir, 'lib', 'xgs', 'switch-jumbo.sh'),
+                    FAKE_JUMBO.replace('cat ', 'cp "%s" "%s"\ncat ' % (self.mvsw, there), 1))
+        self.env['XGS_SWITCH_MVSW'] = there
+        self.want(self.ONE)
+        self.assertEqual(self.run_q('apply'), 0, self.err)
+        self.assertEqual(self.entry(3)[1], self.EF3)
+        self.assertEqual(self.tool_calls(), ['--tool'])
+        self.assertNotIn(['by', 'the', 'old', 'tool'], [list(line) for line in self.log()])
+
+    def test_no_switch_tool_on_this_host(self):
+        self.env['XGS_SWITCH_TOOL'] = os.path.join(self.dir, 'nothing-here')
+        self.want(self.ONE)
         self.assertEqual(self.run_q('apply'), 1)
-        self.assertIn('the switch tool is not on the coprocessor', self.err)
-        self.assertEqual(self.log(), [])
-        self.assertIsNone(self.kept())
+        self.assertIn('the switch tool is not on this host', self.err)
+        self.assertEqual((self.npu_calls(), self.log(), self.tool_calls()), (0, [], []))
 
     # ---- after a coprocessor boot ----
     def test_reapply_after_a_boot(self):
@@ -1423,14 +1467,29 @@ class Chip136(Chip):
     def test_show_reads_port_registers_alone(self):
         self.assertEqual(self.run_q('show'), 0, self.err)
         self.assertIn('port 0: 0x04 0x017f, 0x08 0x2080, 0x0d 0x0000', self.out)
-        # and says first what even these reads can do to the agent's port states (#1240), not among the
-        # answer; the system log has it too
-        self.assertEqual(self.err.strip(), sq.SHARED)
-        self.assertNotIn(sq.SHARED, self.out)
-        self.assertIn(sq.SHARED, self.syslog())
+        # the tool takes turns with the agent (#1504): nothing to say of the ports
+        self.assertEqual((self.err, self.tool_calls()), ('', ['--tool']))
+        self.assertNotIn(sq.SHARED, self.syslog())
         self.assertIn('the TCAM is not read here', self.out)
         self.assertEqual(self.writes(), [], 'show wrote a register - a TCAM operation among them')
         self.assertEqual({(int(d), int(r)) for op, d, r, v in self.log()}, {(0, 4), (0, 8), (0, 13)})
+
+    def test_show_says_what_it_can_do_where_nobody_takes_turns(self):
+        # what even these reads can do to the agent's port states (#1240), not among the answer; the system
+        # log has it too
+        self.flag('tool-rc', '3')
+        self.assertEqual(self.run_q('show'), 0, self.err)
+        self.assertIn('port 0: 0x04 0x017f, 0x08 0x2080, 0x0d 0x0000', self.out)
+        self.assertEqual(self.err.strip(), sq.SHARED)
+        self.assertNotIn(sq.SHARED, self.out)
+        self.assertIn(sq.SHARED, self.syslog())
+
+    def test_show_without_the_tool_asks_nothing(self):
+        self.flag('tool-rc', '1')
+        self.flag('tool-says', 'no link\n')
+        self.assertEqual(self.run_q('show'), 1)
+        self.assertIn('could not be put there: no link', self.err)
+        self.assertEqual((self.npu_calls(), self.log()), (0, []))
 
 
 for name in [n for n in dir(Chip) if n.startswith('test_')]:

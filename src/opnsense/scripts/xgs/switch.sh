@@ -74,20 +74,21 @@
 #           the box. Whether to offer that at all - an explicit option, off, with a warning, TCAM off -
 #           is still open (D7); until it is settled nothing here writes the table or the TCAM mode.
 #
-# CAREFUL READS. The coprocessor's network agent polls the same MDIO bus, and on the XGS 136 about one
-# read in ten returns another transaction's data. So every value is read three times in a row and used
-# only when the three agree, in up to four rounds; a value that never agrees stops the command before
-# anything is written. That is done on the coprocessor itself (the helper "t" below), so it holds over
-# the management link and over the console alike. Registers reached through a pointer or a command
-# register - the policy register's pointer 0x30, PIRL's, the VLAN table - are read by writing that
-# pointer or command, as the chip has it; "show" writes nothing else. The command engines are shared
-# with the network agent and unlocked (the register cookbook's risk 1); each sequence here is short.
+# TURNS ON THE BUS. The coprocessor's network agent follows the ports' links on the same MDIO bus. The
+# switch tool takes turns with it, access by access (contrib/mvsw/mvsw.c, #1504), and every run here first
+# makes sure that the tool on the coprocessor is this host's, which does (switch-jumbo.sh --tool). Until
+# 2026-12-29 it took none: on the XGS 136 about one read in ten returned another transaction's data, and
+# the agent took an answer of ours for a port's state - Port8 reported down for 4 min 27 s while linked
+# and receiving, F2's empty cage up for 3 min 10 s (#639, #706, #1240). Where the coprocessor has nothing
+# to take turns by, that is so still, and a run says so first, to whoever runs it and in the system log.
 #
-# AND WHAT THE AGENT TAKES FROM US. The mix goes the other way too: on the XGS 136 the agent, which
-# follows the ports' links on that bus, has taken an answer of ours for a port's state - Port8 reported
-# down for 4 min 27 s while linked and receiving, F2's empty cage up for 3 min 10 s (#639, #706, #1240).
-# The three reads here do not help the agent. So on that family every run that asks the chip, "show"
-# among them, says so first, to whoever runs it and in the system log.
+# CAREFUL READS. Every value is read three times in a row and used only when the three agree, in up to
+# four rounds; a value that never agrees stops the command before anything is written. That is done on
+# the coprocessor itself (the helper "t" below), so it holds over the management link and over the
+# console alike. Registers reached through a pointer or a command register - the policy register's
+# pointer 0x30, PIRL's, the VLAN table - are read by writing that pointer or command, as the chip has it;
+# "show" writes nothing else. A turn is one access, not a sequence of them, so a command engine could
+# still change hands within one (the register cookbook's risk 1); each sequence here is short.
 #
 # PUT BACK. Each "on"/"set" keeps what it found, in the state file, BEFORE it writes - a command cut
 # short still leaves what to put back. "off" reads the register again first, writes the kept value
@@ -176,23 +177,29 @@ trap 'rm -f "${TMP}".*' EXIT
 #   q port ptr                      a policy register 0x0e pointer: (ptr << 8) | data
 PRE="M=${NPU_MVSW};"' r(){ $M 0 2 read $1 $2;}; w(){ $M 0 2 write $1 $2 $3 >/dev/null;}; h(){ case $1 in 0x[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) return 0;; esac; return 1;}; b(){ _i=0; while [ $_i -lt 50 ]; do _v=$(r $1 $2); h "$_v" && [ $((_v & 0x8000)) -eq 0 ] && return 0; _i=$((_i+1)); done; return 1;}; t(){ _n=0; while [ $_n -lt 4 ]; do _a=$("$@"); _c=$("$@"); _d=$("$@"); h "$_a" && [ "$_a" = "$_c" ] && [ "$_c" = "$_d" ] && { echo $_a; return 0;}; _n=$((_n+1)); done; echo bad; return 1;}; p(){ b 0x1c 0x09 || { echo busy; return;}; w 0x1c 0x09 $(printf 0x%04x $((0x8000 | ($1 << 8) | ($2 << 5) | $3))); b 0x1c 0x09 || { echo busy; return;}; r 0x1c 0x0a;}; q(){ w $1 0x0e $(printf 0x%04x $(($2 << 8))); r $1 0x0e;};'
 
-# Before the chip is first asked on the XGS 87 to 138, what that can do to the ports there (AND WHAT THE
-# AGENT TAKES FROM US, above). Once a run, kept in a file: reapply asks in subshells.
-bus_note() {
-	[ -e "${TMP}.noted" ] && return 0
-	: > "${TMP}.noted"
-	case "$("${PY}" "${LIB}/xgs/models.py" 2>/dev/null)" in
-	*" armada "*) ;;
-	*) return 0 ;;
+# Before the chip is first asked: the tool on the coprocessor is this host's, or is put there (TURNS ON THE
+# BUS, above); and where it has nobody to take turns with, what asking can do to the ports. Once a run,
+# kept in a file: reapply asks in subshells.
+tool_there() {
+	[ -e "${TMP}.tool" ] && return 0
+	_t=$(/bin/sh "${LIB}/xgs/switch-jumbo.sh" --tool 2>&1)
+	case $? in
+	0) ;;
+	3)
+		_t="note: the coprocessor's network agent follows the front ports' links on the bus this asks the switch on, takes no turns on it here, and may now report a linked port down, or an empty one up, for minutes. A port that says 'no carrier' with its cable in: ifconfig <port> media autoselect (or the medium it is set to) has put it right, a restart does"
+		echo "${_t}" >&2
+		/usr/bin/logger -t xgs-switch -p daemon.notice "switch.sh asks the switch by hand; ${_t}" 2>/dev/null
+		;;
+	*)
+		echo "the switch tool is not on the coprocessor, and could not be put there: $(echo "${_t}" | tail -1)" >&2
+		return 1
+		;;
 	esac
-	_t="note: on this model the coprocessor's network agent follows the front ports' links on the bus this asks the switch on, and may now report a linked port down, or an empty one up, for minutes. A port that says 'no carrier' with its cable in: ifconfig <port> media autoselect (or the medium it is set to) has put it right, a restart does"
-	echo "${_t}" >&2
-	/usr/bin/logger -t xgs-switch -p daemon.notice "switch.sh asks the switch by hand; ${_t}" 2>/dev/null
-	return 0
+	: > "${TMP}.tool"
 }
 # ask <seconds> <commands>: run on the coprocessor, its key=value lines kept in RES
 ask() {
-	bus_note
+	tool_there || return 1
 	/bin/sh "${NPU}" "$1" "${PRE} $2" < /dev/null > "${TMP}.raw" 2> "${TMP}.err"
 	_rc=$?
 	tr -d '\r' < "${TMP}.raw" > "${RES}"

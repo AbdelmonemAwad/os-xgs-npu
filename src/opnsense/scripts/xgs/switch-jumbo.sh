@@ -15,6 +15,11 @@
 #
 #   switch-jumbo.sh            each of the ten switch ports to 10,240 bytes; says what it found
 #   switch-jumbo.sh --check    read only
+#   switch-jumbo.sh --tool     only the switch tool (HOW, below): put on the coprocessor where it is missing
+#                              or not this host's, for switch.sh and switch_qos.py. Nothing is asked of the
+#                              switch. 0: it is there, and takes turns on the bus with the coprocessor's
+#                              network agent; 3: it is there, and there is nobody it takes turns with;
+#                              anything else: it is not there, and the last line says why
 #
 # WHY. The front ports behind the 88E6193X - Port1 to Port8 and the two cages beside them, on both
 # appliances - take their frame limit from that chip, not from the host or the coprocessor: Port
@@ -35,10 +40,12 @@
 # still giving it (#1018) - and its root console otherwise, the host's UART at I/O port 0x3e8
 # (console-dev.sh: /dev/cuau2 on the XGS 136 r1 and the XGS 3300).
 #
-# CAREFUL READS. The coprocessor's network agent polls the same MDIO bus, and about one read in ten
-# returns another transaction's data. So every port is read three times and only a value two reads
-# agree on is used; a port with no majority is left alone and tried again; the write keeps every
-# other bit of the register as read; and the result is read three times again.
+# CAREFUL READS. The coprocessor's network agent follows the ports' links on the same MDIO bus. The tool
+# and the agent take turns on it (contrib/mvsw/mvsw.c, #1504); until 2026-12-29 the tool took none, and
+# up to one read in ten returned another transaction's data - and the agent could be handed one of ours.
+# Every port is still read three times and only a value two reads agree on is used; a port with no
+# majority is left alone and tried again; the write keeps every other bit of the register as read; and
+# the result is read three times again.
 #
 # THE CONSOLE IS ALSO THE BOOT FIRMWARE'S. Until the coprocessor's own Linux runs, its console is
 # answered by its boot firmware, whose menus take what is typed as choices; a keystroke can also
@@ -59,7 +66,13 @@ BY=$?
 [ -n "${DEV}" ] || DEV=/dev/cuau2
 TMP=/var/run/switch-jumbo.$$
 CHECK=0
-[ "${1:-}" = "--check" ] && CHECK=1
+TOOL=0
+case "${1:-}" in
+--check) CHECK=1 ;;
+--tool) TOOL=1 ;;
+esac
+# A run that did not get to what it is for: never fatal to the boot, and said to the one who asked for the tool.
+quit() { exit ${TOOL}; }
 
 log() {
 	/usr/bin/logger -t xgs-switch -p daemon.notice "$1"
@@ -69,6 +82,7 @@ log() {
 # coprocessor itself, a question that costs seconds on one family and a console session on the other.
 STATE=/var/db/os-xgs-npu/switch-jumbo.state
 state() {
+	[ ${TOOL} = 1 ] && return 0	# that run is not about the ports
 	mkdir -p "$(dirname "${STATE}")"
 	echo "$(date -u '+%Y-%m-%d %H:%M UTC') $1" > "${STATE}"
 }
@@ -80,7 +94,7 @@ linux_prompt() { clean | grep -v '^[[:space:]]*$' | tail -1 | grep -q -E 'login:
 FAMILY=$(/bin/sh ${LIB}/xgs/board.sh 2>/dev/null | /usr/bin/awk '{print $2}')
 case ${FAMILY} in
 armada|octeontx) ;;
-*) log "not an XGS appliance this project knows - nothing to do"; exit 0 ;;
+*) log "not an XGS appliance this project knows - nothing to do"; quit ;;
 esac
 # THE XGS 136: THE NETWORK AGENT SETS IT (#706). Its driver gives each front port's MTU to the agent,
 # as the vendor's host does (nwa_port_mtu_set), and the agent sets the switch port's frame limit from
@@ -97,7 +111,7 @@ esac
 # (dev.npuep.0.boot_wait; a minute with a driver that has none), and without it nothing is asked of the
 # switch: its ports are down then, whatever their frame limit. --check does not wait. The state's words
 # leave out the agent's name, which XGS: Ports and XGS: Overview take for "Follows the MTU".
-if [ "${FAMILY}" = armada ] && /sbin/sysctl -n dev.npuep.0.%driver > /dev/null 2>&1; then
+if [ ${TOOL} = 0 ] && [ "${FAMILY}" = armada ] && /sbin/sysctl -n dev.npuep.0.%driver > /dev/null 2>&1; then
 	agent() { [ "$(/sbin/sysctl -n dev.npuep.0.nwa.ready 2>/dev/null)" = 1 ]; }
 	MOST=$(/sbin/sysctl -n dev.npuep.0.boot_wait 2>/dev/null)
 	case "${MOST}" in
@@ -116,16 +130,17 @@ if [ "${FAMILY}" = armada ] && /sbin/sysctl -n dev.npuep.0.%driver > /dev/null 2
 		exit 0
 	fi
 fi
-if [ "${FAMILY}" = armada ] && [ "$(/sbin/sysctl -n dev.npuep.0.nwa.mtu_follow 2>/dev/null)" = 1 ]; then
+if [ ${TOOL} = 0 ] && [ "${FAMILY}" = armada ] && \
+    [ "$(/sbin/sysctl -n dev.npuep.0.nwa.mtu_follow 2>/dev/null)" = 1 ]; then
 	log "the network agent sets each switch port's frame limit from its MTU - nothing read or written here ($(/sbin/sysctl -n dev.npuep.0.nwa.mtu 2>/dev/null))"
 	[ ${CHECK} = 0 ] && state "set by the network agent from each port's MTU"
 	exit 0
 fi
-[ -f "${MVSW}" ] || { log "no ${MVSW} - the switch tool is not installed"; exit 0; }
+[ -f "${MVSW}" ] || { log "no ${MVSW} - the switch tool is not installed"; quit; }
 
 # The settings page can turn it off (switch_jumbo); it is on unless it says 0.
 JUMBO=$(/usr/local/bin/php -r 'require_once("config.inc"); $g = $config["OPNsense"]["XGS"]["general"] ?? []; echo (isset($g["switch_jumbo"]) && $g["switch_jumbo"] === "0") ? "0" : "1";' 2>/dev/null)
-if [ "${JUMBO}" = "0" ] && [ ${CHECK} = 0 ]; then
+if [ "${JUMBO}" = "0" ] && [ ${CHECK} = 0 ] && [ ${TOOL} = 0 ]; then
 	log "jumbo frames on the switch ports turned off on the settings page - the coprocessor's 2,048 stands"
 	state "off on the settings page: the switch ports stay at 2,048 bytes"
 	exit 0
@@ -180,12 +195,12 @@ npu_up() {
 if [ ${USE_SSH} = 0 ] && [ ${BY} = 2 ]; then
 	log "no UART at I/O port 0x3e8 - ${DEV} is not the coprocessor's console, and the link does not answer; the ports stay as they were"
 	[ ${CHECK} = 0 ] && state "not set: no UART at I/O port 0x3e8 for the coprocessor's console"
-	exit 0
+	quit
 fi
 if [ ${USE_SSH} = 0 ] && ! npu_up; then
 	log "the coprocessor has not come up on this boot - its console is left alone"
 	[ ${CHECK} = 0 ] && state "not set: the coprocessor did not come up on this boot"
-	exit 0
+	quit
 fi
 
 # THE WATCH FIRST, as npu-run.sh keeps it (#1002, #1012): feeder.py marks URGENT when it has to ask
@@ -299,7 +314,7 @@ if [ "${HAVE}" != "${WANT}" ]; then
 		openssl base64 -A -in "${MVSW}" > "${B64}"
 		TXT=$(md5 -q "${B64}")
 		N=$(( $(fold -w 500 "${B64}" | wc -l) + 1 ))
-		pgrep -f "cat ${DEV}" > /dev/null 2>&1 && { log "a reader holds ${DEV}; not shipped"; exit 0; }
+		pgrep -f "cat ${DEV}" > /dev/null 2>&1 && { log "a reader holds ${DEV}; not shipped"; quit; }
 		timeout $(( N + 30 )) cat "${DEV}" > "${TMP}" 2>/dev/null &
 		rd=$!
 		sleep 1; printf '\r' > "${DEV}"; sleep 1
@@ -307,7 +322,7 @@ if [ "${HAVE}" != "${WANT}" ]; then
 			kill ${rd} 2> /dev/null; wait; rm -f "${TMP}" "${B64}"
 			log "the coprocessor's console shows no Linux prompt; the switch tool was not sent"
 			state "not set: no Linux prompt on the coprocessor's console"
-			exit 0
+			quit
 		fi
 		in=0
 		if clean | grep -q 'login:'; then
@@ -328,15 +343,22 @@ if [ "${HAVE}" != "${WANT}" ]; then
 		GOT=$(npu_run "md5sum ${NPU_MVSW}.b64" 6 | awk '{print $1}' | tail -1)
 		if [ "${GOT}" != "${TXT}" ]; then
 			log "the switch tool arrived garbled (text md5 ${GOT:-none}, want ${TXT}); not used"
-			exit 0
+			quit
 		fi
 		npu_run "base64 -d ${NPU_MVSW}.b64 > ${NPU_MVSW} && chmod 755 ${NPU_MVSW} && rm -f ${NPU_MVSW}.b64" 6 > /dev/null
 	fi
 	HAVE=$(npu_run "md5sum ${NPU_MVSW} 2>/dev/null" 6 | awk '{print $1}' | tail -1)
 	if [ "${HAVE}" != "${WANT}" ]; then
 		log "the switch tool on the coprocessor does not match this host's (${HAVE:-none}); nothing written"
-		exit 0
+		quit
 	fi
+fi
+if [ ${TOOL} = 1 ]; then
+	case "$(npu_run "${NPU_MVSW} 0 2 turns" 6)" in
+	*'bus yes'*) exit 0 ;;
+	esac
+	log "the switch tool on the coprocessor finds nobody there to take turns with on the switch's bus"
+	exit 3
 fi
 
 # Port Control 2 of ports 1 to 10, three reads each, in one call.

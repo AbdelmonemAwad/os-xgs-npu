@@ -19,8 +19,8 @@ it, and on the XGS 3300 the coprocessor's own MACs for the ports that are not.
 WHY THE SWITCH. Port1 to Port8 and two of the cages hang off the 88E6193X on both families, and a
 frame the switch takes in with a bad checksum, too short, too long or dropped for want of room is
 never handed on: neither the host's interface counters nor the coprocessor's see it. The switch's
-RMON counters do, read on the coprocessor by contrib/mvsw ("mvsw 0 2 stats"), which reads every
-counter twice because the network agent shares the MDIO bus.
+RMON counters do, read on the coprocessor by contrib/mvsw ("mvsw 0 2 stats"), which takes turns on the
+MDIO bus with the coprocessor's network agent (#1504) and reads every counter twice all the same.
 
 WHICH PORT IS WHICH is the model's, from scripts/xgs/models.py - the vendor's board file for each
 assembly, the table the bring-up names the ports by: the switch's ports 1 to 8 are Port1 to Port8;

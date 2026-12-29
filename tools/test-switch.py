@@ -26,8 +26,10 @@ what it has to put back.
     refused before the coprocessor is asked anything;
   - PORT 0'S PAUSE: a limit leaves it as found, and says that with it on a full limited port slows the
     coprocessor's traffic to the other ports;
-  - THE SHARED BUS: on the XGS 87 to 138 a run that asks the chip says first, once, what that can do to
-    the network agent's port states (#1240); a run that asks nothing, and the XGS 3300, say nothing;
+  - THE SHARED BUS: a run that asks the chip first has this host's switch tool put on the coprocessor,
+    once, and asks nothing where that cannot be done (#1504); where the tool has nobody to take turns with
+    it says first, once, what asking can do to the network agent's port states (#1240); a run that asks
+    nothing does and says neither;
   - ONE RUN AT A TIME: every command runs under the lock switch_qos.py takes, the reading ones too (#1530).
 
 npu-run.sh is a stand-in that runs the command with /bin/sh; mvsw is a stand-in that keeps each register
@@ -36,7 +38,7 @@ one, told the model through XGS_PLANAR_SERIAL. Nothing here comes from an applia
 
     python3 tools/test-switch.py
 
-Regression tests for: #1531
+Regression tests for: #1531, #1536
 """
 import os
 import re
@@ -137,6 +139,13 @@ echo call >> "$FAKE_SW/npu-calls"
 exec /bin/sh -c "$2"
 '''
 
+# switch-jumbo.sh --tool: written down, and answered as the test says - the tool put there, 0, unless told else
+FAKE_JUMBO = r'''#!/bin/sh
+echo "$*" >> "$FAKE_SW/tool-calls"
+cat "$FAKE_SW/tool-says" 2>/dev/null
+exit "$(cat "$FAKE_SW/tool-rc" 2>/dev/null || echo 0)"
+'''
+
 SERIAL = {'3300': 'X AMDA0202-0004 Y', '136': 'X AMDA0201-0003 Y'}
 NOTE = 'may now report a linked port down, or an empty one up'
 
@@ -172,6 +181,7 @@ class Chip(unittest.TestCase):
             os.makedirs(sub)
         shutil.copy(MODELS, os.path.join(lib, 'xgs', 'models.py'))
         self.script(os.path.join(lib, 'xgs', 'npu-run.sh'), FAKE_NPU_RUN)
+        self.script(os.path.join(lib, 'xgs', 'switch-jumbo.sh'), FAKE_JUMBO)
         self.mvsw = os.path.join(d, 'mvsw')
         self.script(self.mvsw, FAKE_MVSW)
         chip_defaults(self.sw)
@@ -199,7 +209,7 @@ class Chip(unittest.TestCase):
         return p.returncode
 
     def clear_log(self):
-        for f in ('log', 'npu-calls', 'nreads'):
+        for f in ('log', 'npu-calls', 'nreads', 'tool-calls'):
             try:
                 os.remove(os.path.join(self.sw, f))
             except FileNotFoundError:
@@ -244,6 +254,18 @@ class Chip(unittest.TestCase):
                 return len(f.readlines())
         except FileNotFoundError:
             return 0
+
+    def tool_calls(self):
+        try:
+            with open(os.path.join(self.sw, 'tool-calls')) as f:
+                return f.read().split('\n')[:-1]
+        except FileNotFoundError:
+            return []
+
+    def tool(self, rc, says=''):
+        for name, text in (('tool-rc', '%d\n' % rc), ('tool-says', says)):
+            with open(os.path.join(self.sw, name), 'w') as f:
+                f.write(text)
 
     def state_lines(self):
         try:
@@ -509,6 +531,22 @@ class Chip136(Chip):
     """The XGS 136: its cages are switch ports 9 and 10, its Port9 to Port12 on the coprocessor's MACs."""
     MODEL = '136'
 
+    def test_the_tool_that_takes_turns_first(self):
+        # once a run, and with it there nothing is said: neither the ports nor the answer are at risk
+        for args in (['show'], ['limit', 'set', 'Port3', '100'], ['reapply'], ['limit', 'off', 'Port3']):
+            self.assertEqual(self.run_sw(*args), 0, self.err)
+            self.assertEqual(self.tool_calls(), ['--tool'], args)
+            self.assertNotIn(NOTE, self.err, args)
+
+    def test_without_the_tool_nothing_is_asked(self):
+        self.tool(1, 'putting the switch tool on the coprocessor (/persistent/os-xgs-npu/mvsw)\nno link, no prompt\n')
+        for args in (['show'], ['limit', 'set', 'Port3', '100'], ['mirror', 'on', 'Port5', 'Port6']):
+            self.assertEqual(self.run_sw(*args), 1, args)
+            self.assertIn('the switch tool is not on the coprocessor, and could not be put there: no link, no prompt',
+                          self.err)
+            self.assertEqual((self.npu_calls(), self.log()), (0, []), args)
+        self.assertEqual(os.listdir(os.path.join(self.dir, 'run')), [])
+
     def test_names_are_case_blind_and_map_to_switch_ports(self):
         self.assertEqual(self.run_sw('limit', 'set', 'F1', '100'), 0, self.err)
         self.assertEqual(self.reg('r.9.10'), 0x8005)
@@ -518,11 +556,13 @@ class Chip136(Chip):
     def test_unknown_ports_refused_before_anything(self):
         for args in (['limit', 'set', 'Port13', '100'], ['limit', 'set', 'Port10', '100'], ['show', '9']):
             self.assertEqual(self.run_sw(*args), 64, args)
-            self.assertEqual(self.npu_calls(), 0, args)
+            self.assertEqual((self.npu_calls(), self.tool_calls()), (0, []), args)
             self.assertNotIn(NOTE, self.err, args)
 
     def test_a_run_that_asks_the_chip_says_what_it_can_do_to_the_ports(self):
-        # once a run, on stderr: what show prints stays what it was, and reapply asks in subshells
+        # where the tool has nobody to take turns with. Once a run, on stderr: what show prints stays what it
+        # was, and reapply asks in subshells
+        self.tool(3)
         self.assertEqual(self.run_sw('show'), 0, self.err)
         self.assertEqual(self.err.count(NOTE), 1, self.err)
         self.assertNotIn(NOTE, self.out)
@@ -541,6 +581,7 @@ class Chip136(Chip):
 
     def test_the_system_log_has_it_too(self):
         # for whoever finds a port down later: this script with a stand-in for logger
+        self.tool(3)
         with open(SWITCH, encoding='utf-8') as f:
             text = f.read()
         self.assertIn('/usr/bin/logger', text)
@@ -558,7 +599,7 @@ class Chip136(Chip):
         for args in (['mirror', 'off'], ['limit', 'off', 'Port3'], ['reapply'], ['limit', 'set', 'Port3', '600'],
                      ['vlan', 'add', '300', 'Port3']):
             self.run_sw(*args)
-            self.assertEqual(self.npu_calls(), 0, args)
+            self.assertEqual((self.npu_calls(), self.tool_calls()), (0, []), args)
             self.assertNotIn(NOTE, self.err, args)
 
 

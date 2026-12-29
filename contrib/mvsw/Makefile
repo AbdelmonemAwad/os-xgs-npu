@@ -29,8 +29,9 @@ CC=	$(CROSS)gcc
 endif
 STRIP?=	$(CROSS)strip
 # What makes the build freestanding and reproducible, always there; CFLAGS and LDFLAGS go after it.
+# The compare-and-swap of the bus's lock is built in line: gcc would call a helper of libgcc's for it.
 MVSW_CFLAGS=	-Os -ffreestanding -fno-builtin -nostdlib -static -fno-stack-protector \
-	-fno-asynchronous-unwind-tables -Wall -Wextra
+	-fno-asynchronous-unwind-tables -mno-outline-atomics -Wall -Wextra
 MVSW_LDFLAGS=	-Wl,--build-id=none
 MVSW_DEBUG=	$(filter-out -g0,$(filter -g -g%,$(CFLAGS)))
 
