@@ -23,10 +23,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 994 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1000 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1192 images in all.
+1198 images in all.
 
 ## The web interface
 
@@ -1524,6 +1524,19 @@ The page: [release-check-2026-11-03.md](../measurements/release-check-2026-11-03
 | [97-first-3300-w2-l0.png](measurements/release-check-2026-11-03/97-first-3300-w2-l0.png) | The first XGS 3300 after the install, 11:19-11:25: feeder.py 44b17f7e, npu-run.sh 1aaed7e5 and octep 4adb8488 in place before the boot, feeder.py with two threads, looks at +12, +32 and +54 s, the link answering | [release-check-2026-11-03.md](../measurements/release-check-2026-11-03.md) |
 | [98-first-3300-w2-l9-a.png](measurements/release-check-2026-11-03/98-first-3300-w2-l9-a.png) | The first XGS 3300, 11:27-11:32: npu-run.sh on the box - the console's mark, a stopped getty (exit 69), the coprocessor's sshd stopped, a continuation prompt cleared by the Ctrl-C (the console's log shows "> ^C" and then "~#"), and the look of feeder.py that met one; the password prompt could not be made | [release-check-2026-11-03.md](../measurements/release-check-2026-11-03.md) |
 | [99-first-3300-w2-l6-plain-stop-1.png](measurements/release-check-2026-11-03/99-first-3300-w2-l6-plain-stop-1.png) | The first XGS 3300, 11:33: #768's plain stop - found silent at 19 s and again at 31 s, octep told at 33 s, taken up in place in 170 s | [release-check-2026-11-03.md](../measurements/release-check-2026-11-03.md) |
+
+### measurements/release-check-2026-12-29/ (6)
+
+The page: [release-check-2026-12-29.md](../measurements/release-check-2026-12-29.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [gate136.png](measurements/release-check-2026-12-29/gate136.png) | The same in four downloads through the XGS 136: each went on | [release-check-2026-12-29.md](../measurements/release-check-2026-12-29.md) |
+| [gate3300.png](measurements/release-check-2026-12-29/gate3300.png) | Hardware offloading switched off for three seconds in four downloads through the XGS 3300: each went on | [release-check-2026-12-29.md](../measurements/release-check-2026-12-29.md) |
+| [loads.png](measurements/release-check-2026-12-29/loads.png) | The XGS 3300 loses 30.6 and 26.4 inspected frames a second with 0.2.0-alpha.5 and none with the candidate, and its slowest echoes come after 17 to 34 ms instead of 154 and 160; the XGS 136 loses 36.3 and 44.3 a second with 0.2.0-alpha.5 and 0.0 to 1.2 with the candidate | [release-check-2026-12-29.md](../measurements/release-check-2026-12-29.md) |
+| [losses.png](measurements/release-check-2026-12-29/losses.png) | Seven stops of the coprocessor, five on the XGS 3300 and two on the XGS 136: taken up in place each time, no appliance restarted; the front ports back after 141 to 213 seconds on the XGS 3300 and 103 and 104 on the XGS 136 | [release-check-2026-12-29.md](../measurements/release-check-2026-12-29.md) |
+| [soaks.png](measurements/release-check-2026-12-29/soaks.png) | Two soaks of 30 minutes, both passed: 21,594,565 connections through the XGS 136 and 17,547,369 through the XGS 3300, no closing refused wrongly and no front port that stopped | [release-check-2026-12-29.md](../measurements/release-check-2026-12-29.md) |
+| [speeds.png](measurements/release-check-2026-12-29/speeds.png) | 0.2.0-alpha.5 and the candidate side by side on both appliances: in all fourteen rows each median lies within the other release's own scatter | [release-check-2026-12-29.md](../measurements/release-check-2026-12-29.md) |
 
 ### measurements/release-check-alpha15-1-2026-11-07/ (5)
 
