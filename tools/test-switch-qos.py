@@ -108,61 +108,74 @@ import switch_qos as sq  # noqa: E402
 # the agent arming a port would; "nextodd.<entry>" holding K: the Kth get-next after that entry
 # answers 15, as one census did on 2026-11-30 (#1239), "nextflip.<entry>": every other one does - each
 # counted in "nexts.<entry>".
+# It is started for each read and each write of the chip, and until 2026-12-30 that was most of this test's fifteen
+# minutes: so it starts no other program but rm, and get leaves what it read in v, for $( ) is one process more.
 FAKE_MVSW = r'''#!/bin/sh
 D=${FAKE_SW:?}
 [ "$1" = 0 ] && [ "$2" = 2 ] || { echo "usage"; exit 1; }
 op=$3; dev=$(( $4 )); reg=$(( $5 ))
-get() { cat "$D/$1" 2>/dev/null || echo ${2:-0x0000}; }
+get() { v=; [ -f "$D/$1" ] && read -r v < "$D/$1"; v=${v:-${2:-0x0000}}; }
 set_() { printf '0x%04x\n' $(( $2 )) > "$D/$1"; }
+count() { get $1 0; v=$(( $v + 1 )); echo $v > "$D/$1"; }
 case $op in
 read)
-	n=$(( $(cat "$D/nreads" 2>/dev/null || echo 0) + 1 )); echo $n > "$D/nreads"
-	v=$(get r.$dev.$reg)
-	f=$(cat "$D/flicker" 2>/dev/null || echo 0)
+	count nreads; n=$v
+	get flicker 0; f=$v
+	get r.$dev.$reg
 	[ "$f" -gt 0 ] && [ $(( n % f )) -eq 0 ] && v=0x7bad
 	echo "R $dev $reg $v" >> "$D/log"
 	echo $v
 	;;
 write)
 	val=$(( $6 ))
-	echo "W $dev $reg $(printf 0x%04x $val)" >> "$D/log"
+	printf 'W %d %d 0x%04x\n' $dev $reg $val >> "$D/log"
 	[ -f "$D/stuck.$dev.$reg" ] && exit 0
 	[ $(( val & 0x8000 )) -ne 0 ] && [ -f "$D/once.$dev.$reg" ] && { rm -f "$D/once.$dev.$reg"; : > "$D/stuck.$dev.$reg"; }
 	if { [ $dev -le 10 ] || [ $dev -eq 28 ]; } && [ $reg -eq 28 ]; then
 		ptr=$(( (val >> 8) & 0x7f ))
 		[ $(( val & 0x8000 )) -ne 0 ] && set_ p.$dev.$ptr $(( val & 0xff ))
-		set_ r.$dev.28 $(( (ptr << 8) | $(get p.$dev.$ptr) ))
+		get p.$dev.$ptr
+		set_ r.$dev.28 $(( (ptr << 8) | $v ))
 	elif [ $dev -eq 31 ] && [ $reg -eq 0 ]; then
 		o=$(( (val >> 12) & 7 )); pg=$(( (val >> 10) & 3 )); e=$(( val & 0xff ))
 		case $o in
 		2) rm -f "$D"/t.$e.* ;;
 		3) if [ ! -f "$D/tstuck.$e" ]; then
-			for g in $(seq 2 27); do set_ t.$e.$pg.$g $(get r.31.$g); done
+			g=2; while [ $g -le 27 ]; do get r.31.$g; set_ t.$e.$pg.$g $v; g=$(( g + 1 )); done
 			[ $pg -eq 0 ] && [ -f "$D/tmix.$e" ] && set_ t.$e.0.25 0xfc00
 			[ $pg -eq 0 ] && [ -f "$D/tmix0.$e" ] && set_ t.$e.0.6 0xff00
 			[ $pg -eq 1 ] && [ -f "$D/tmix1.$e" ] && set_ t.$e.1.2 0xff45
 			[ -f "$D/agent" ] && set_ t.4.0.3 0xff10
 		   fi ;;
-		4) nx=$(ls "$D" | sed -n 's/^t\.\([0-9]*\)\.0\.2$/\1/p' | sort -n | while read x; do
-			[ "$x" -gt $e ] && [ "$(get t.$x.0.2)" != 0x00ff ] && { echo $x; break; }; done)
+		4) nx=
+		   for t in "$D"/t.*.0.2; do
+			x=${t#"$D"/t.}; x=${x%.0.2}
+			[ -f "$t" ] && [ $x -gt $e ] && [ $x -lt ${nx:-256} ] || continue
+			get t.$x.0.2; [ "$v" = 0x00ff ] || nx=$x
+		   done
 		   if [ -f "$D/nextodd.$e" ] || [ -f "$D/nextflip.$e" ]; then
-			k=$(( $(cat "$D/nexts.$e" 2>/dev/null || echo 0) + 1 )); echo $k > "$D/nexts.$e"
-			{ [ -f "$D/nextodd.$e" ] && [ $k -eq $(cat "$D/nextodd.$e") ]; } ||
-			    { [ -f "$D/nextflip.$e" ] && [ $(( k % 2 )) -eq 1 ]; } && nx=15
+			count nexts.$e; k=$v
+			get nextodd.$e 0
+			{ [ $k -eq $v ] || { [ -f "$D/nextflip.$e" ] && [ $(( k % 2 )) -eq 1 ]; }; } && nx=15
 		   fi
 		   e=${nx:-255} ;;
-		5) for g in $(seq 2 27); do d=0x0000; [ $pg -eq 0 ] && [ $g -eq 2 ] && d=0x00ff; set_ r.31.$g $(get t.$e.$pg.$g $d); done ;;
+		5) g=2
+		   while [ $g -le 27 ]; do
+			d=0x0000; [ $pg -eq 0 ] && [ $g -eq 2 ] && d=0x00ff
+			get t.$e.$pg.$g $d; set_ r.31.$g $v; g=$(( g + 1 ))
+		   done ;;
 		esac
 		set_ r.31.0 $(( (o << 12) | (pg << 10) | e ))
 	elif [ $dev -eq 27 ] && [ $reg -eq 29 ]; then
 		p=$(( ((val >> 5) & 0x1f) - 1 )); c=$(( val & 0x1f )); bk=$(( (val >> 10) & 1 ))
-		v=$(cat "$D/ctr.$p.$c.$bk" 2>/dev/null || echo 0)
-		set_ r.27.30 $(( (v >> 16) & 0xffff )); set_ r.27.31 $(( v & 0xffff ))
+		get ctr.$p.$c.$bk 0
+		set_ r.27.30 $(( ($v >> 16) & 0xffff )); set_ r.27.31 $(( $v & 0xffff ))
 		set_ r.27.29 $(( val & 0x7fff ))
 	elif [ $dev -le 10 ] && [ $reg -eq 2 ]; then
 		ptr=$(( (val >> 8) & 0x7f ))
 		[ $(( val & 0x8000 )) -ne 0 ] && [ ! -f "$D/fcstuck.$dev.$ptr" ] && set_ fc.$dev.$ptr $(( val & 0xff ))
-		set_ r.$dev.2 $(( (ptr << 8) | $(get fc.$dev.$ptr) ))
+		get fc.$dev.$ptr
+		set_ r.$dev.2 $(( (ptr << 8) | $v ))
 	else
 		set_ r.$dev.$reg $val
 	fi

@@ -22,7 +22,7 @@ any test fails, after running the rest.
 |---|---|
 | `make list` | what would run, and what is left to the runner, with each reason |
 | `make check ARGS="--only fastpath"` | the steps whose line holds `fastpath` |
-| `make check ARGS="--skip test-switch-qos"` | all but those; `test-switch-qos.py` took 14 minutes on GitHub's runner on 2026-12-10 |
+| `make check ARGS="--skip test-switch-qos"` | all but those |
 | `make check ARGS="--shard 2/4"` | every fourth step from the second, to share the run between four machines |
 | `make check ARGS="--orphans"` | names a `tools/test-*.py` that has no step in checks.yml, and fails |
 | `make coverage` | the same run under coverage.py, a report in `coverage/` |

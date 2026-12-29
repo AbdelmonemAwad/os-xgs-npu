@@ -543,8 +543,13 @@ def hooks_changed(snapshot):
 
 
 def green(sha):
-    """True when every check run on the commit has finished and none failed."""
-    runs = get('%s/commits/%s/check-runs?per_page=100' % (API, sha)).get('check_runs', [])
+    """True when every workflow that the commit's push to the branch started has finished and none failed.
+
+    These runs alone: GitHub hangs those of an issue, a comment or a schedule on the branch's newest commit too, and
+    those say nothing of what is in it. Until 2026-12-30 every check run on the commit counted, and one of them that
+    was cancelled or failed kept a commit from being offered whose own checks had all passed."""
+    runs = get('%s/actions/runs?head_sha=%s&branch=%s&event=push&per_page=100'
+               % (API, sha, BRANCH)).get('workflow_runs', [])
     if not runs:
         return False
     return all(run.get('status') == 'completed' and
