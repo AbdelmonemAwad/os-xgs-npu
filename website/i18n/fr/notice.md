@@ -13,8 +13,8 @@ fait foi.*
 
 os-xgs-npu et ses plugins sont des logiciels libres, et ils sont faits pour être réutilisés. Cette page
 dit ce que leur licence demande à quiconque les réutilise, ce qui s'est passé là où elle n'a pas été
-respectée, et comment garder un appareil sûr. Sa forme courte figure en tête du README de chaque dépôt
-du projet, et son texte complet dans le fichier NOTICE de chaque dépôt.
+respectée, et comment garder un appareil sûr. Le README de chaque dépôt du projet y mène, et son
+texte complet est dans le fichier NOTICE de chaque dépôt.
 
 ## Le travail qui est derrière
 

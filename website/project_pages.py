@@ -74,6 +74,12 @@ def remainder(page):
 
 # -- where the project stands -----------------------------------------------------------------------
 
+def completion(name, written):
+    """An appliance's completion with its one decimal, as a language writes it: '0,0 %' for 96,9 %."""
+    number = '%.1f' % readme_art.tenth(readme_art.weighed(readme_art.WEIGHED[name]))
+    return re.sub(r'0([.,])0', lambda m: number.replace('.', m.group(1)), written)
+
+
 def status_md(t, lang, base, reports, issues, releases, devices):
     w = t['project']
     md = [front_matter(w['status_title'], w['status_description'], lang), '# %s\n' % w['status_title'], w['status_lede'] + '\n']

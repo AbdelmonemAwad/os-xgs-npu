@@ -19,13 +19,15 @@
 -#}
 {% extends "base.html" %}
 
-{#- The bar above every page while there is a security alert (PHP2Shell, 2026-10-25): one line in
-    the page's language, to the news post that says what to do. announce.dismiss lets a reader close
-    it; it comes back when its words change. #}
+{#- The bar above every page while there is a security alert: one line in the page's language, to the
+    news post that says what to do, from the catalogues' "alert" (bar, link). There is none while no
+    catalogue has it: what every owner has to know stands on the page "Before you install" since
+    2026-12-29. announce.dismiss lets a reader close it; it comes back when its words change. The
+    theme draws the bar for anything in this block, a line end too, so without an alert it is empty. #}
 {% block announce %}
-  {%- if t and t.alert %}
+  {%- if t and t.alert -%}
   <a class="nf-announce" href="{{ t.alert.link }}" dir="{{ t.meta.dir }}">{{ t.alert.bar }}</a>
-  {%- endif %}
+  {%- endif -%}
 {% endblock %}
 
 {#- A title of its own where hooks.py gives one (the news' lists and their further pages). #}

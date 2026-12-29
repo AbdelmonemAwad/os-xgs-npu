@@ -309,9 +309,7 @@ def readme_block():
            '|---|---|---|---|---|---|']
     every = pages()
     out += [readme_row(p) for p in every if p['driver']]
-    out += ['', '> [!NOTE]', '> **Appliances of these models will be bought to test on.** Until then, each model '
-            'marked untested is confirmed or corrected by its first owner\'s report.',
-            '', 'Every other model of the range - %s with a page, %s waiting for one: '
+    out += ['', 'Every other model of the range - %s with a page, %s waiting for one: '
             '[families-and-hardware.md](docs/guide/families-and-hardware.md#every-other-model) · '
             '[npuforge.org/devices](%s/devices/).' % (
                 in_words(len([p for p in every if not p['driver']])), in_words(len(others())), SITE),

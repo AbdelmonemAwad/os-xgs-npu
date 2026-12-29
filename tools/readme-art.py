@@ -98,9 +98,12 @@ def check():
         m = re.search(r'((?:~~\*\*[\d.]+%\*\*~~ )*\*\*[\d.]+%\*\*) for the ' + re.escape(name), parity)
         if m:
             places.append(('parity.md', stated(m.group(1))))
+        before = (DOCS / 'guide' / 'before-you-install.md').read_text(encoding='utf-8')
+        m = re.search(r'\*\*' + re.escape(name) + r': ([\d.]+%)\*\*', before)
+        places.append(('guide/before-you-install.md', stated(m.group(1)) if m else 0))
         for where, got in places:
             if got != want:
-                bad.append('%s: %s says %g%%, its table weighs %.1f%%' % (page if where != 'parity.md' else name, where, got, want))
+                bad.append('%s: %s says %g%%, its table weighs %.1f%%' % (page if where.startswith('its') else name, where, got, want))
     bad += check_figures() + check_people()
     for b in bad:
         print(b)

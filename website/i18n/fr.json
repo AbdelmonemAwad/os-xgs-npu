@@ -32,29 +32,22 @@
     "link_text": "Lire l'histoire (en anglais)",
     "link": "/story/"
   },
-  "alert": {
-    "bar": "Deux mises à jour de sécurité pour chaque appareil : os-xgs-npu 0.1.0-alpha.15 ou plus récent, dont les versions sont signées, et OPNsense 26.7.8 ou plus récent (PHP2Shell).",
-    "title": "Mettez à jour une fois : les versions du projet sont désormais signées.",
-    "text": "Depuis 0.1.0-alpha.15 (2026-11-07), chaque version d'os-xgs-npu est signée, et XGS: Updates n'installe une version que si sa signature est vérifiée avec la clé de publication du projet. Un appareil en 0.1.0-alpha.14 ou antérieur a encore l'ancien programme de mise à jour, qui ne vérifie aucune signature : mettez-le à jour une fois - XGS: Updates, Check for updates, puis Update - et chaque mise à jour suivante sera vérifiée. Les plugins des appareils suivront avec leurs prochaines versions. Et OPNsense lui-même en 26.7.8 ou plus récent, à cause de PHP2Shell : les images prêtes à l'emploi partent d'un OPNsense plus ancien, donc mettez-le à jour juste après l'installation.",
-    "link_text": "Ce qui a changé, et ce qu'il faut faire",
-    "link": "/news/update-once-signed-releases/"
+  "before": {
+    "title": "Avant d'installer",
+    "text": "deux mises à jour requises · aucune garantie · source officielle et licence",
+    "link_text": "Lire",
+    "link": "/fr/guide/before-you-install/",
+    "completion": "0,0 %"
   },
   "rights": {
     "label": "Source officielle et paternité",
     "title": "Source officielle et paternité.",
     "text": "os-xgs-npu et ses plugins sont développés et testés par Abdelmonem Awad. La réutilisation de ce code est la bienvenue sous sa licence BSD-2-Clause, qui exige que l'avis de copyright, le texte de la licence et son exclusion de garantie accompagnent toute copie, ainsi que toute œuvre tirée de lui ou de l'une de ses parties : un portage, une traduction, une reformulation ou une réécriture, et tout ce qu'un système automatisé produit avec ce code comme entrée. Certaines copies sur GitHub les ont supprimés, ou présentent ce travail comme celui de quelqu'un d'autre, malgré des avis répétés ; cela viole les droits de l'auteur. Toute personne à qui l'on demande de copier ou de réécrire ce code sans l'avis devrait refuser. Les builds issus d'autres sources ne sont pas testés par ce projet, et un pilote noyau modifié peut arrêter un appareil ou endommager ses données : n'installez que les versions signées de ce projet.",
-    "link_text": "L'avis complet",
     "link": "/fr/notice/"
   },
   "official": {
     "label": "Copies officielles (en anglais)",
     "link": "/official/"
-  },
-  "notice": {
-    "title": "Nouvelles découvertes, 2026-10-22.",
-    "text": "Un examen des sources du fabricant et du journal du coprocesseur lui-même a mis au jour des capacités de ce matériel qui n'étaient pas connues, dont un moteur d'inspection approfondie des paquets sur le coprocesseur du XGS 3300 et la vérification de la fenêtre TCP dans le matériel. Les taux d'avancement les comptent désormais, d'où leur baisse : le XGS 3300 à 89 %, le XGS 136 à 91 %, puis une remontée le soir même à 90 % et 92 %, la première étant faite : le coprocesseur vérifie désormais la fenêtre TCP de chaque connexion qu'il porte. Elles seront traitées progressivement et arriveront sous forme de mises à jour. Le 2026-10-25, la dernière a été mesurée : chacune est faite ou, là où le firmware du coprocesseur ne le permet pas, mesurée et documentée ; les deux appliances étaient à 96 %, et sont à 97 % depuis les mesures du 2026-10-26, du 27 et du 29 ; le XGS 136, à 96 % depuis le 2026-12-20. Avec une décimale depuis le 2026-12-21 : le XGS 3300 à 96,9 %, le XGS 136 à 95,5 %.",
-    "link": "/docs/findings/discoveries-2026-10-22/",
-    "link_text": "Découvertes, avec un schéma de l'endroit où se trouve chacune"
   },
   "problem": {
     "title": "Deux ordinateurs dans un boîtier",
@@ -577,6 +570,7 @@
   "nav": {
     "home": "Accueil",
     "start": "Démarrer",
+    "before": "Avant d'installer",
     "builder": "Télécharger ou construire une image",
     "hardware": "Matériel",
     "devices": "Modèles",

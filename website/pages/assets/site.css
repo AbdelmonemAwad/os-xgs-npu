@@ -105,9 +105,14 @@
 .nf-brand__npu { color: #39c2c6; }
 .nf-brand__forge { color: #e8834a; }
 /* The top bar's sections, each with its icon and a menu of its pages under it (partials/tabs.html).
-   The theme's bar scrolls sideways and clips what hangs below it; with seven sections it need not. */
+   The theme's bar scrolls sideways and clips what hangs below it; here every section has its room. */
 .md-tabs.nf-tabs, .nf-tabs .md-tabs__list { overflow: visible; contain: none; }
 .nf-tab { position: relative; }
+/* Ten sections on one line, in every language: German, Spanish, French and Russian words are longer. */
+.nf-tabs .md-tabs__item { padding-inline: .42rem; }
+.nf-tab__en { font-size: .46rem; font-weight: 600; letter-spacing: .04em; opacity: .65; }
+.nf-tabs:is(:lang(de), :lang(es), :lang(fr), :lang(ru)) .md-tabs__item { padding-inline: .26rem; }
+.nf-tabs:is(:lang(de), :lang(es), :lang(fr), :lang(ru)) .md-tabs__link { font-size: .66rem; }
 .nf-tabs .md-tabs__link { align-items: center; gap: .35rem; }
 .nf-tabs .md-tabs__link svg { margin: 0; height: 1.05rem; width: 1.05rem; flex: none; }
 .nf-tab--menu > .md-tabs__link::after {
@@ -349,8 +354,20 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .nf-home { max-width: 61rem; margin: 0 auto; }
 .md-typeset .nf-home h2 { margin: 0 0 .6rem; font-weight: 600; letter-spacing: -.015em; font-size: 1.35rem; }
 .md-typeset .nf-home h3 { margin: .5rem 0 .3rem; font-size: .86rem; font-weight: 600; }
-/* A security alert: the bar above every page and the block above the home page's sections - what
-   every owner has to do now (PHP2Shell, 2026-10-25). Red in both schemes, unlike the notice. */
+/* What to know before installing: one quiet line under the home page's tabs, to its page (2026-12-29). */
+.nf-before { border-bottom: 1px solid var(--xgs-line);
+  background: color-mix(in srgb, var(--md-default-fg-color) 4%, var(--md-default-bg-color)); }
+.nf-before a { display: flex; align-items: center; gap: .5rem; max-width: 61rem; margin: 0 auto; padding: .55rem .8rem;
+  font-size: .72rem; line-height: 1.4; color: var(--md-default-fg-color); }
+.nf-before svg { flex: none; width: .95rem; height: .95rem; fill: var(--xgs-caution); }
+.nf-before b, .nf-before i { white-space: nowrap; }
+.nf-before span { color: var(--md-default-fg-color--light); }
+.nf-before i { margin-inline-start: auto; font-style: normal; color: var(--md-typeset-a-color); }
+.nf-before i span { color: inherit; }
+.nf-before a:hover b, .nf-before a:focus b { text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 44em) { .nf-before i span { display: none; } }
+/* A security alert: the bar above every page while there is one, and the block above the build page's
+   steps - what every owner has to do now. Red in both schemes. */
 :root { --nf-alert: #cf222e; }
 [data-md-color-scheme="slate"] { --nf-alert: #f85149; }
 .md-banner { background-color: var(--nf-alert); color: #fff; }
@@ -364,10 +381,10 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 /* A note rather than a warning (the build page's vendor version, #1303): the same box in blue. */
 .nf-alert--info { --nf-alert: #0969da; }
 [data-md-color-scheme="slate"] .nf-alert--info { --nf-alert: #58a6ff; }
-/* Official source and credit (2026-12-02): the short notice - above the home page's sections and at the
-   top of its own page - in red, in a red frame, the theme's triangle with an exclamation mark at its
-   start (hooks.py, rights_block); and its page linked in the header and the footer of every page, in a
-   lighter red that reads on their carbon in both schemes. Logical sides, so Arabic mirrors it. */
+/* Official source and credit (2026-12-02): the short notice at the top of its own page, in red, in a red
+   frame, the theme's triangle with an exclamation mark at its start (hooks.py, rights_block); and its
+   page linked in the header and the footer of every page, in a quiet white that reads on their carbon
+   in both schemes. Logical sides, so Arabic mirrors it. */
 .nf-rights { display: flex; align-items: flex-start; gap: .8rem; margin: 1.6rem 0 0; padding: .9rem 1.2rem;
   border: 2px solid var(--nf-alert); border-radius: var(--nf-radius); color: var(--nf-alert);
   background: color-mix(in srgb, var(--nf-alert) 7%, transparent); }
@@ -377,15 +394,13 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .nf-rights__text { min-width: 0; }
 .md-typeset .nf-rights p { color: var(--nf-alert); font-size: .82rem; line-height: 1.7; margin: .2rem 0; max-width: 52rem; }
 .md-typeset .nf-rights strong { color: var(--nf-alert); }
-.md-typeset .nf-rights a { color: var(--nf-alert); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
-.md-typeset .nf-rights a:hover, .md-typeset .nf-rights a:focus { opacity: .85; }
 .md-typeset h1 + .nf-rights { margin-top: 0; margin-bottom: 1.4rem; }
 .nf-rights-button { display: inline-flex; align-items: center; gap: .3rem; flex: none; margin: 0 .3rem; padding: .3rem .55rem;
-  border: 1px solid #ff7b72; border-radius: 6px; color: #ff7b72; font-size: .62rem; font-weight: 600; line-height: 1.2;
+  border: 1px solid #ffffff2e; border-radius: 6px; color: #ffffffb8; font-size: .62rem; font-weight: 600; line-height: 1.2;
   white-space: nowrap; }
 .nf-rights-button svg, .nf-rights-link svg { display: block; flex: none; width: 1rem; height: 1rem; fill: currentColor; }
 .nf-rights-button:hover, .nf-rights-button:focus,
-.nf-rights-link:hover, .nf-rights-link:focus { color: #fff; background: #cf222e; border-color: #cf222e; }
+.nf-rights-link:hover, .nf-rights-link:focus { color: #fff; background: #ffffff14; border-color: #ffffff6b; }
 @media screen and (max-width: 76.1875em) {
   .nf-rights-button { padding: .3rem; }
   .nf-rights-button__text { display: none; }
@@ -393,12 +408,7 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .nf-rights-bar { background: var(--md-footer-bg-color); border-top: 1px solid #ffffff14; }
 .nf-rights-bar__inner { display: flex; flex-wrap: wrap; gap: .6rem; padding: .8rem; }
 .nf-rights-link { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .7rem;
-  border: 1px solid #ff7b72; border-radius: 6px; color: #ff7b72; font-size: .7rem; font-weight: 600; }
-/* A notice above the home page's sections: what changed in what the project knows (2026-10-22). */
-.nf-notice { margin: 1.6rem 0 0; padding: .8rem 1.1rem; border: 1px solid var(--xgs-line);
-  border-inline-start: 4px solid var(--xgs-caution); border-radius: var(--nf-radius);
-  background: color-mix(in srgb, var(--xgs-caution) 9%, transparent); }
-.md-typeset .nf-notice p { font-size: .8rem; line-height: 1.7; margin: .3rem 0; max-width: 52rem; }
+  border: 1px solid #ffffff2e; border-radius: 6px; color: #ffffffb8; font-size: .7rem; font-weight: 600; }
 .nf-section { padding: 2.2rem 0 1.2rem; border-bottom: 1px solid var(--xgs-line); }
 .nf-section:last-of-type { border-bottom: 0; }
 .md-typeset .nf-section__lede { color: var(--xgs-muted); margin-top: 0; max-width: 46rem; }

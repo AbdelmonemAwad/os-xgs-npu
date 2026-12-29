@@ -29,7 +29,6 @@ import sys
 import time
 from urllib.parse import urljoin
 
-from markupsafe import Markup
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -178,10 +177,10 @@ def github_markdown(markdown):
 # ------------------------------------------------------------------- official source and credit
 #
 # The short notice (2026-12-02) in a red frame, the theme's triangle with an exclamation mark at its
-# start: above the home page's sections, and at the top of its own page (pages/notice.md and its
-# translations), where a line "<!-- rights -->" stands for it. Its words are each catalogue's
-# "rights"; the header and the footer of every page link the page with the same catalogue's label
-# (overrides/partials/header.html, footer.html).
+# start, at the top of its own page (pages/notice.md and its translations), where a line
+# "<!-- rights -->" stands for it. Its words are each catalogue's "rights"; the header and the footer
+# of every page link the page with the same catalogue's label (overrides/partials/header.html,
+# footer.html), and the page "Before you install" names it.
 
 RIGHTS_MARK = re.compile(r'^<!-- rights -->$', re.M)
 _icons = {}
@@ -196,25 +195,23 @@ def theme_icon(name):
     return _icons[name]
 
 
-def rights_block(lang, more=True):
-    """The short notice in the language's words, as HTML, or '' where its catalogue has none; with a
-    link to the whole notice unless it stands on that page itself."""
+def rights_block(lang):
+    """The short notice in the language's words, as HTML, or '' where its catalogue has none."""
     cat = catalogues.get(lang) or catalogues.get('en', {})
     r = cat.get('rights')
     if not r:
         return ''
     esc = html.escape
-    link = ('<p><a class="nf-rights__more" href="%s">%s</a></p>' % (esc(r['link']), esc(r['link_text']))) if more else ''
     return ('<aside class="nf-rights" role="note" dir="%s" lang="%s">'
             '<span class="nf-rights__icon" aria-hidden="true">%s</span>'
-            '<div class="nf-rights__text"><p><strong>%s</strong> %s</p>%s</div></aside>'
+            '<div class="nf-rights__text"><p><strong>%s</strong> %s</p></div></aside>'
             % (esc(cat.get('meta', {}).get('dir', 'ltr')), esc(lang), theme_icon('material/alert'),
-               esc(r['title']), esc(r['text']), link))
+               esc(r['title']), esc(r['text'])))
 
 
 def on_page_markdown(markdown, page, config, files):
     if RIGHTS_MARK.search(markdown):
-        block = rights_block(page.meta.get('lang', 'en'), more=False)
+        block = rights_block(page.meta.get('lang', 'en'))
         markdown = RIGHTS_MARK.sub(lambda m: block, markdown)
     return github_markdown(plugins.fallback(markdown, plugin_pages))
 
@@ -231,8 +228,6 @@ def on_page_context(context, page, config, nav):
     context['t'] = catalogues.get(lang, catalogues.get('en', {}))
     context['lang'] = lang
     context['seo'] = seo(page, config, lang)
-    # the short notice, for the home page (overrides/home.html)
-    context['rights'] = Markup(rights_block(lang))
     return context
 
 
@@ -446,8 +441,25 @@ def sized(html, page, config):
     return IMG.sub(one, html)
 
 
+# After an Arabic letter a browser sets a number's parts from the right: 2026-11-07 was read there as
+# 07-11-2026, and #1397 as 1397#. Each is kept in one piece, in the order it is written; code, links'
+# addresses and what a page isolates itself are left alone.
+ONE_PIECE = re.compile(r'(?<![\w.:/#-])(\d{4}-\d{2}-\d{2}|#\d+)(?![\w-])')
+NOT_TEXT = re.compile(r'(<(code|pre|script|style|svg|bdi)\b.*?</\2>|<[^>]+>)', re.S)
+
+
+def in_one_piece(html):
+    out, at = [], 0
+    for m in NOT_TEXT.finditer(html):
+        out += [ONE_PIECE.sub(r'<bdi dir="ltr">\1</bdi>', html[at:m.start()]), m.group(0)]
+        at = m.end()
+    return ''.join(out) + ONE_PIECE.sub(r'<bdi dir="ltr">\1</bdi>', html[at:])
+
+
 def on_page_content(html, page, config, files):
     html = sized(html, page, config)
+    if page.meta.get('lang') == 'ar':
+        html = in_one_piece(html)
     if not page.meta.get('description'):
         d = describe(html)
         if d:
