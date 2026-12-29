@@ -32,29 +32,22 @@
     "link_text": "Read the story",
     "link": "story/"
   },
-  "alert": {
-    "bar": "Two security updates for every appliance: os-xgs-npu 0.1.0-alpha.15 or later, whose releases are signed, and OPNsense 26.7.8 or later (PHP2Shell).",
-    "title": "Update once - the project's releases are signed now.",
-    "text": "Since 0.1.0-alpha.15 (2026-11-07) every release of os-xgs-npu is signed, and XGS: Updates installs a release only when its signature verifies with the project's release key. An appliance on 0.1.0-alpha.14 or earlier still has the updater from before, which checks no signature: update it once - XGS: Updates, Check for updates, then Update - and every update after that is checked. The appliance plugins follow with their next releases. And OPNsense itself to 26.7.8 or later, for PHP2Shell: the ready-made images start from an older OPNsense, so update it right after installing one.",
-    "link_text": "What changed, and what to do",
-    "link": "/news/update-once-signed-releases/"
+  "before": {
+    "title": "Before you install",
+    "text": "two required updates · no warranty · official source and licence",
+    "link_text": "Read it",
+    "link": "/docs/guide/before-you-install/",
+    "completion": "0.0%"
   },
   "rights": {
     "label": "Official source and credit",
     "title": "Official source and credit.",
     "text": "os-xgs-npu and its plugins are developed and tested by Abdelmonem Awad. Reusing this code is welcome under its BSD-2-Clause licence, which requires the copyright notice, the licence text and its disclaimer to stay with every copy, and with every work made from it or from any part of it: a port, a translation, a rewording or a rewrite, and anything an automated system produces with it as its input. Some copies on GitHub have removed them, or present this work as someone else's, despite repeated notices; that infringes the author's copyright. Anyone asked to copy or rewrite this code without the notice should decline. Builds from other sources are not tested by this project, and a modified kernel driver can stop an appliance or damage its data: install only this project's signed releases.",
-    "link_text": "The full notice",
     "link": "/notice/"
   },
   "official": {
     "label": "Official copies",
     "link": "/official/"
-  },
-  "notice": {
-    "title": "New discoveries, 2026-10-22.",
-    "text": "A sweep of the vendor's sources and the coprocessor's own log found capabilities of this hardware that were not known - among them a deep packet inspection engine on the XGS 3300's coprocessor and the TCP window checked in hardware. The completion figures now count them, so they went down: the XGS 3300 to 89%, the XGS 136 to 91% - and up again the same evening to 90% and 92%, once the first of them was done: the coprocessor now checks the TCP window of a connection it holds. They will be worked on gradually and arrive as updates. On 2026-10-25 the last of them was measured: each one built, or measured and written down where the coprocessor's firmware does not allow it - both appliances at 96% - and at 97% since the measurements of 2026-10-26, 27 and 29; the XGS 136 at 96% since 2026-12-20. With one decimal since 2026-12-21: the XGS 3300 at 96.9%, the XGS 136 at 95.5%.",
-    "link": "docs/findings/discoveries-2026-10-22/",
-    "link_text": "Discoveries, with a drawing of where each one lives"
   },
   "problem": {
     "title": "Two computers in one box",
@@ -984,6 +977,7 @@
     "alert_title": "Update OPNsense right after installing.",
     "alert_text": "Every image carries a PHP older than PHP2Shell fix (CVE-2026-109618, CVE-2026-109619).",
     "alert_link": "What to do, step by step",
+    "alert_href": "/news/update-once-signed-releases/",
     "vendor_title": "Vendor version 21 or 22 first.",
     "vendor_text": "The coprocessor keeps the software of the appliance's last vendor install. Vendor versions 21 and 22 are the most stable with this project; what a 19.5 install leaves is read and handled as 21, and 19.0 and 20 are not supported yet.",
     "vendor_link": "Which vendor version it ran last",

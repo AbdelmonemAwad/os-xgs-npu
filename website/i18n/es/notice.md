@@ -13,8 +13,8 @@ inglés.*
 
 os-xgs-npu y sus plugins son software libre, y están pensados para reutilizarse. Esta página dice qué
 pide su licencia a quien los reutilice, qué ha ocurrido donde no se respetó y cómo mantener seguro un
-equipo. Su versión corta está al principio del README de cada repositorio del proyecto, y su texto
-completo, en el archivo NOTICE de cada repositorio.
+equipo. El README de cada repositorio del proyecto lleva hasta ella, y su texto completo está en el
+archivo NOTICE de cada repositorio.
 
 ## El trabajo que hay detrás
 

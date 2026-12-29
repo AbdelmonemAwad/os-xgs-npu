@@ -130,6 +130,7 @@ WIKI_ELSEWHERE = {
 # numbers, the documentation, the story, the project. The guide's pages a new reader wants first are
 # Get started's, in that order; the rest of the guide is the documentation's, in the order after.
 START_PAGES = ['step-by-step', 'installing', 'updating', 'the-pages', 'limitations', 'faq']
+BEFORE = 'docs/guide/before-you-install.md'
 GUIDE_ORDER = ['what-works', 'how-it-works', 'families-and-hardware', 'background', 'measured']
 # The image builder's page, on this site since 2026-11-01 (overrides/build.html); build.npuforge.org
 # sends its readers here (worker/hosts.js).
@@ -166,6 +167,10 @@ SWITCH_ONLY = 'port by port: the coprocessor answered, and lists only its link t
 # pages, and #819's and #834's stopped fast path was counted under that label.
 NOT_A_KIND = ('problem report', 'sent automatically', 'sent by hand', 'seen again after a fix',
               'answered', 'unanswered', 'no auto reply', 'waiting for reply')
+
+
+# In a translated page, where an appliance's completion stands: <!-- weighed: XGS 3300 -->.
+WEIGHED_MARK = re.compile(r'<!-- weighed: ([\w ]+) -->')
 
 
 def problem_kind(names, model):
@@ -691,6 +696,8 @@ class Site:
             out = src / rel
             out.parent.mkdir(parents=True, exist_ok=True)
             body = body.lstrip('\n')
+            # an appliance's completion as its family page's table weighs it now, in the language's way
+            body = WEIGHED_MARK.sub(lambda m: project_pages.completion(m.group(1), cat['before']['completion']), body)
             if notice and body.startswith('# '):
                 h1, rest = body.split('\n', 1)
                 body = h1 + '\n\n' + notice + rest
@@ -740,6 +747,8 @@ class Site:
         nav.append('  - %s:' % n['start'])
         nav += [guide(p) for p in START_PAGES]
         nav.append(page('build.md', 'builder', '/build/'))
+        nav.append('  - %s: %s' % (n['before'], 'guide/before-you-install.md' if (src / 'guide' / 'before-you-install.md').exists()
+                                   else '/docs/guide/before-you-install/'))
         nav.append('  - %s:' % n['hardware'])
         nav.append('    - %s:' % n['devices'])
         nav += ['      - ' + sp for sp in made['devices']]
@@ -762,6 +771,7 @@ class Site:
         nav.append('    - %s: /news/' % n['news'])
         nav.append('  - %s: %s' % (n['forms'], 'forms.md' if (src / 'forms.md').exists() else '/forms/'))
         nav.append('  - %s: %s' % (n['contact'], 'contact.md' if (src / 'contact.md').exists() else '/contact/'))
+        icon_for_each_tab(text, nav)
         cfg = HERE / ('mkdocs.%s.gathered.yml' % lang)
         cfg.write_text(text + '\n' + '\n'.join(nav) + '\n', encoding='utf-8', newline='\n')
         return cfg
@@ -905,6 +915,10 @@ class Site:
         nav.append('  - Get started:')
         nav += ['    - ' + sp for sp in start]
         nav.append('    - Download or build an image: ' + IMAGE_BUILDER)
+        # what to know before it, in a tab of its own (2026-12-29)
+        if BEFORE in self.sources:
+            nav.append('  - Before you install: ' + BEFORE)
+            placed.add(BEFORE)
         # the hardware: every model, every module, owners' reports, the families, the two appliances
         nav.append('  - Hardware:')
         group('Models', self.device_pages)
@@ -979,8 +993,19 @@ class Site:
         # MkDocs takes the paths in a configuration from the file's own folder, so the gathered
         # one sits beside the original, the navigation added to it.
         cfg = HERE / 'mkdocs.gathered.yml'
-        cfg.write_text(text + '\n' + self.nav(), encoding='utf-8', newline='\n')
+        nav = self.nav()
+        icon_for_each_tab(text, nav.splitlines())
+        cfg.write_text(text + '\n' + nav, encoding='utf-8', newline='\n')
         return cfg
+
+
+def icon_for_each_tab(text, nav):
+    """Every section of the menu has its icon in mkdocs.yml's tab_icons, which are taken in order: one
+    section more than icons, and every icon after it is its neighbour's."""
+    icons = re.search(r'\n  tab_icons:\n((?:    - .*\n)+)', text).group(1).count('\n')
+    tabs = sum(line.startswith('  - ') for line in nav)
+    if icons != tabs:
+        sys.exit('mkdocs.yml has %d tab_icons and the menu %d sections' % (icons, tabs))
 
 
 def check_built(site_dir):
@@ -1033,7 +1058,9 @@ def titles(site_dir):
 
 # Addresses that moved, old and new: the site's assets answer them with a 301, from _redirects.
 # The news' category "The project" became "Project" on 2026-10-25, and its address with it.
-MOVED = [('/news/category/the-project/', '/news/category/project/')]
+# And a short address for the page every repository's README names at its top.
+MOVED = [('/news/category/the-project/', '/news/category/project/'),
+         ('/before-you-install/', '/docs/guide/before-you-install/')]
 
 
 def redirects(site_dir):

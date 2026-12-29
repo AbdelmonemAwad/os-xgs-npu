@@ -9,8 +9,8 @@ hide: [navigation]
 
 os-xgs-npu and its plugins are free software, and they are meant to be reused. This page says what
 their licence asks of anyone who reuses them, what has happened where it was not respected, and how
-to keep an appliance safe. Its short form is at the top of the README of every repository of the
-project, and its whole text in each repository's NOTICE file.
+to keep an appliance safe. The README of every repository of the project leads to it, and its whole
+text is in each repository's NOTICE file.
 
 ## The work behind it
 

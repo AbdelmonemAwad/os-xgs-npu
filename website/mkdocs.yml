@@ -95,11 +95,13 @@ extra:
   tab_icons:
     - material/home-outline
     - material/rocket-launch-outline
+    - material/alert-outline
     - material/chip
     - material/speedometer
     - material/book-open-page-variant-outline
     - material/feather
     - material/account-group-outline
+    - material/file-chart-outline
     - material/email-outline
   social:
     - icon: fontawesome/brands/github

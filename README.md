@@ -6,17 +6,7 @@
   <img src="https://npuforge.org/readme/top/os-xgs-npu-light.svg" alt="os-xgs-npu turns two, December 2024 to December 2026. It began with one Sophos XGS 136, taken apart on the day it arrived. Thank you to everyone who tested, reported and contributed. Happy New Year 2027." width="100%">
 </picture>
 
-> [!CAUTION]
-> ⚠️ **Official source and credit.** os-xgs-npu and its plugins are developed and tested by
-> Abdelmonem Awad. Reusing this code is welcome under its BSD-2-Clause licence, which requires the
-> copyright notice, the licence text and its disclaimer to stay with every copy, and with every work
-> made from it or from any part of it: a port, a translation, a rewording or a rewrite, and anything
-> an automated system produces with it as its input. Some copies on GitHub have removed them, or
-> present this work as someone else's, despite repeated notices; that infringes the author's
-> copyright. Anyone asked to copy or rewrite this code without the notice should decline. Builds
-> from other sources are not tested by this project, and a modified kernel driver can stop an
-> appliance or damage its data: install only this project's signed releases. Full notice:
-> [npuforge.org/notice](https://npuforge.org/notice/).
+<p align="center">⚠️ <a href="docs/guide/before-you-install.md"><b>Before you install</b></a>: two required updates &middot; no warranty &middot; official source and licence</p>
 
 <p align="center">
   <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/actions/workflows/checks.yml"><img alt="checks: syntax, nothing private, docs" src="https://github.com/AbdelmonemAwad/os-xgs-npu/actions/workflows/checks.yml/badge.svg"></a>
@@ -44,25 +34,11 @@ an OPNsense plugin around them. They hand the front ports back - and then hand t
 firewall's own connections and IPsec associations, so its fast path forwards them without the host.
 Two of the six coprocessor families answer now, on silicon that shares nothing.
 
-> [!CAUTION]
-> **Two updates every appliance needs once.** os-xgs-npu **0.1.0-alpha.15 or later**, the first whose releases are
-> signed and checked (2026-11-07), and OPNsense **26.7.8 or later**, for PHP2Shell (2026-10-21) - on a test appliance
-> too, and right after installing a ready-made image. How to check each:
-> [update once](https://npuforge.org/news/update-once-signed-releases/) ·
-> [PHP2Shell](https://npuforge.org/news/update-opnsense-php2shell/) · [updating, step by step](docs/guide/updating.md).
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/status-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/status-light.svg">
   <img src="https://npuforge.org/readme/status-light.svg" alt="os-xgs-npu status: the stage it is at, one card per appliance with what has been tested and measured on it and its weighted completion, the families without hardware, and the figures that keep it honest" width="100%">
 </picture>
-
-> [!NOTE]
-> **Still being completed.** The main part of the work is done; what is left arrives as updates, through the
-> [releases](https://github.com/AbdelmonemAwad/os-xgs-npu/releases). Completion, weighed by each family's table:
-> [**XGS 3300 96.9%**](docs/families/octeon-tx-reference.md#where-this-stands) ·
-> [**XGS 136 95.5%**](docs/families/armada.md#where-this-stands) - each gap is on [parity.md](docs/families/parity.md);
-> why the figures went down on 2026-10-22 and came back: [the discoveries of 2026-10-22](docs/findings/discoveries-2026-10-22.md).
 
 <p align="center"><b>Contents:</b> <a href="#at-a-glance">At a glance</a> &middot; <a href="#pages">Pages</a> &middot; <a href="#families">Families</a> &middot; <a href="#getting-it-onto-an-appliance">Getting it onto an appliance</a> &middot; <a href="#measured">Measured</a> &middot; <a href="#documentation">Documentation</a> &middot; <a href="#forms">Forms</a> &middot; <a href="#contributors">Contributors</a> &middot; <a href="#licence">Licence</a><br>
 <b>Also:</b> <a href="https://npuforge.org"><b>npuforge.org</b>, the site</a> &middot; <a href="docs/README.md">the documentation</a> &middot; <a href="docs/images/README.md">every image</a> &middot; <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/wiki">the wiki</a> &middot; <a href="https://www.youtube.com/@npuforge">videos on YouTube</a> &middot; <a href="CHANGELOG.md">what changed</a></p>
@@ -130,9 +106,6 @@ The two families with a driver, model by model - the table the drivers and the f
 | [XGS 3100](https://npuforge.org/devices/xgs-3100/) | OCTEON TX | `AMDA0202-0003` | CN8365 | 12: 8 RJ45, 2 SFP, 2 SFP+ | added, untested |
 | [**XGS 3300**](https://npuforge.org/devices/xgs-3300/) | OCTEON TX | `AMDA0202-0004` | CN8365 | 12: 8 RJ45, 2 SFP, 2 SFP+ | **run here** |
 
-> [!NOTE]
-> **Appliances of these models will be bought to test on.** Until then, each model marked untested is confirmed or corrected by its first owner's report.
-
 Every other model of the range - sixteen with a page, five waiting for one: [families-and-hardware.md](docs/guide/families-and-hardware.md#every-other-model) · [npuforge.org/devices](https://npuforge.org/devices/).
 
 <!-- /devices -->
@@ -160,26 +133,16 @@ the driver and the front panel, and the build hands you one of your own. Either 
 **newest release**, its plugins, the Arabic translation and the right-to-left layout already inside -
 a ready image, the newest of the day it was published; XGS: Updates brings what came after it.
 
-> [!IMPORTANT]
-> **Vendor version 21 or 22 as the appliance's last vendor install is best**: the most stable with this
-> project. The coprocessor keeps the software its last vendor install put there, and the drivers know
-> what vendor versions 21, 22 and 23 leave; what a vendor 19.5 install leaves is read by the drivers as
-> vendor version 21 and handled as 21 ([#1397](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1397),
-> [#1237](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1237)). **Vendor versions 19.0 and 20's are
-> not supported yet** - support for both is coming ([#1303](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1303)) - so an
-> appliance whose last vendor install was one of them takes vendor version 21 or 22 once before the image
-> ([which vendor version it ran last](docs/guide/step-by-step.md#which-vendor-version-it-ran-last)).
+**Vendor version it ran last: 21 or 22.** 19.0 and 20 are not supported yet
+([which one it ran](docs/guide/step-by-step.md#which-vendor-version-it-ran-last)).
 
 Write it to a USB stick, boot the appliance from it and install to the disk. At the first boot from
 the disk a thirty-second countdown on the console assigns the front ports by the names on the chassis:
 **WAN** on Port2 (XGS 3300, XGS 87) or Port1 (XGS 136), every other front port in one bridge as **LAN** on
 192.168.1.1, and the management port, where there is one, as **MGMT** on 192.168.100.1.
 
-> [!CAUTION]
-> **Keep MGMT apart from the coprocessor's ports, always**: a subnet of its own, its default 192.168.100.1/24 - never
-> LAN's, never in a bridge with them, or the interface set up last answers nothing
-> ([measured](docs/measurements/subnets-check-2026-10-31.md)). Several ports in one network are one bridge, the
-> address on the bridge. Why, and the rest: [installing.md](docs/guide/installing.md#the-first-boot-assigns-the-front-ports).
+**MGMT stays on a subnet of its own**, never in a bridge with the front ports
+([why](docs/guide/installing.md#the-first-boot-assigns-the-front-ports)).
 
 From then on, **XGS - Updates** brings each new release.
 
@@ -231,12 +194,6 @@ Then **XGS** in the menu: the fifteen pages of the XGS section
 not from every change merged. Everything about installing, the boot hooks, the pages, updating
 and the first boot is in [docs/guide/installing.md](docs/guide/installing.md) - read its note on DNS
 before blaming the driver for a network with no internet.
-
-> [!IMPORTANT]
-> **Your appliance, your decision.** Whichever road you take, nothing here carries a warranty of any
-> kind, and no one else is answerable for what it does to your hardware, your network or your data.
-> If you load it, that decision and its consequences are yours. Try a release on an appliance you can
-> reach before you trust it with a network you depend on.
 
 ## Measured
 

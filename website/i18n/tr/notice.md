@@ -13,8 +13,8 @@ hide: [navigation]
 
 os-xgs-npu ve eklentileri özgür yazılımdır ve yeniden kullanılmaları amaçlanmıştır. Bu sayfa,
 lisanslarının onları yeniden kullanan herkesten ne istediğini, buna uyulmayan yerlerde neler
-olduğunu ve bir cihazın nasıl güvende tutulacağını anlatır. Kısa biçimi projenin her deposundaki
-README'nin en üstünde, tam metni ise her deponun NOTICE dosyasındadır.
+olduğunu ve bir cihazın nasıl güvende tutulacağını anlatır. Projenin her deposundaki README buraya
+götürür, tam metni ise her deponun NOTICE dosyasındadır.
 
 ## Arkasındaki emek
 

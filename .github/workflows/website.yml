@@ -84,6 +84,8 @@ jobs:
 
       # The anniversary's banner: on its week's days alone, in every language, and at the top of every
       # repository's README the usual one on every other day.
+      - name: The menu's icons, an appliance's completion, dates in Arabic (website/test-pages.py)
+        run: .venv/bin/python website/test-pages.py
       - name: The anniversary's week (website/test-anniversary.py)
         run: .venv/bin/python website/test-anniversary.py
 

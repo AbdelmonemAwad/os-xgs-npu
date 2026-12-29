@@ -65,7 +65,7 @@
 
   <aside class="nf-alert" role="alert">
     <p><strong>{{ b.alert_title }}</strong> {{ b.alert_text }}
-      <a class="nf-more" href="{{ href(t.alert.link) }}">{{ b.alert_link }}</a></p>
+      <a class="nf-more" href="{{ href(b.alert_href) }}">{{ b.alert_link }}</a></p>
   </aside>
 
   {#- The vendor version the coprocessor's software comes from (#1303): 21 and 22 preferred, 19.0 and 20 not

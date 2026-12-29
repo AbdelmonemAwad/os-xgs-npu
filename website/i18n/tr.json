@@ -32,29 +32,22 @@
     "link_text": "Hikâyeyi okuyun (İngilizce)",
     "link": "/story/"
   },
-  "alert": {
-    "bar": "Her cihaz için iki güvenlik güncellemesi: sürümleri imzalı olan os-xgs-npu 0.1.0-alpha.15 veya üstü ve OPNsense 26.7.8 veya üstü (PHP2Shell).",
-    "title": "Bir kez güncelleyin - projenin sürümleri artık imzalı.",
-    "text": "0.1.0-alpha.15 (2026-11-07) sürümünden bu yana os-xgs-npu'nun her sürümü imzalıdır ve XGS: Updates bir sürümü yalnızca imzası projenin sürüm anahtarıyla doğrulandığında kurar. 0.1.0-alpha.14 veya daha eski bir sürümdeki cihazda hâlâ hiçbir imzayı denetlemeyen eski güncelleyici vardır: cihazı bir kez güncelleyin - XGS: Updates, Check for updates, ardından Update - ve sonraki her güncelleme denetlenir. Cihaz eklentileri bunu bir sonraki sürümleriyle izleyecek. Ayrıca PHP2Shell nedeniyle OPNsense'in kendisini 26.7.8 veya üstüne güncelleyin: hazır imajlar daha eski bir OPNsense ile başlar, bu yüzden kurulumdan hemen sonra güncelleyin.",
-    "link_text": "Ne değişti ve ne yapmalı",
-    "link": "/news/update-once-signed-releases/"
+  "before": {
+    "title": "Kurmadan önce",
+    "text": "iki zorunlu güncelleme · garanti yok · resmî kaynak ve lisans",
+    "link_text": "Oku",
+    "link": "/tr/guide/before-you-install/",
+    "completion": "%0,0"
   },
   "rights": {
     "label": "Resmî kaynak ve atıf",
     "title": "Resmî kaynak ve atıf.",
     "text": "os-xgs-npu ve eklentileri Abdelmonem Awad tarafından geliştirilir ve test edilir. Bu kodun yeniden kullanılması BSD-2-Clause lisansı altında memnuniyetle karşılanır; bu lisans, telif hakkı bildiriminin, lisans metninin ve sorumluluk reddinin her kopyada ve koddan ya da herhangi bir parçasından türetilen her çalışmada (taşıma, çeviri, yeniden ifade ya da yeniden yazım ve bu kodu girdi olarak alan otomatik bir sistemin ürettiği her şey) korunmasını şart koşar. GitHub'daki bazı kopyalar, tekrarlanan bildirimlere rağmen bunları kaldırdı ya da bu çalışmayı başkasınınmış gibi sunuyor; bu, yazarın telif hakkını ihlal eder. Bu kodu bildirim olmadan kopyalaması ya da yeniden yazması istenen herkes bunu reddetmelidir. Başka kaynaklardan yapılan derlemeler bu proje tarafından test edilmez ve değiştirilmiş bir çekirdek sürücüsü bir cihazı durdurabilir ya da verilerine zarar verebilir: yalnızca bu projenin imzalı sürümlerini kurun.",
-    "link_text": "Bildirimin tamamı",
     "link": "/tr/notice/"
   },
   "official": {
     "label": "Resmî kopyalar (İngilizce)",
     "link": "/official/"
-  },
-  "notice": {
-    "title": "Yeni keşifler, 2026-10-22.",
-    "text": "Üreticinin kaynaklarının ve yardımcı işlemcinin kendi günlüğünün taranması, bu donanımın bilinmeyen yeteneklerini ortaya çıkardı; aralarında XGS 3300'ün yardımcı işlemcisinde çalışan bir derin paket inceleme motoru ve TCP penceresinin donanımda denetlenmesi var. Tamamlanma oranları artık bunları da sayıyor, bu yüzden düştü: XGS 3300 %89'a, XGS 136 %91'e - ve ilki tamamlanınca aynı akşam yeniden %90 ve %92'ye çıktı: yardımcı işlemci artık taşıdığı bağlantının TCP penceresini denetliyor. Adım adım üzerinde çalışılacak ve güncellemelerle gelecekler. 2026-10-25'te sonuncusu da ölçüldü: her biri yapıldı ya da yardımcı işlemcinin yazılımının izin vermediği yerde ölçülüp belgelendi; iki cihaz da %96'ya çıktı; 2026-10-26 ve 27 ölçümlerinden beri %97'de; XGS 136, 2026-12-20'den beri %96'da. 2026-12-21'den beri tek ondalıkla: XGS 3300 %96,9, XGS 136 %95,5.",
-    "link": "/docs/findings/discoveries-2026-10-22/",
-    "link_text": "Keşifler ve her birinin nerede durduğunu gösteren bir çizim"
   },
   "problem": {
     "title": "Bir kutuda iki bilgisayar",
@@ -577,6 +570,7 @@
   "nav": {
     "home": "Ana sayfa",
     "start": "Başlarken",
+    "before": "Kurmadan önce",
     "builder": "İmaj indir veya oluştur",
     "hardware": "Donanım",
     "devices": "Modeller",

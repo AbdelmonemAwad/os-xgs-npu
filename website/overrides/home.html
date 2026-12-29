@@ -34,6 +34,11 @@
 
 {% block tabs %}
   {{ super() }}
+  {#- What to know before installing, in one quiet line (2026-12-29); its page is the tab of the same name. #}
+  <div class="nf-before" dir="{{ t.meta.dir }}">
+    <a href="{{ href(t.before.link) }}">{% include ".icons/material/alert-outline.svg" %}<b>{{ t.before.title }}</b>
+      <span>{{ t.before.text }}</span><i><span>{{ t.before.link_text }}</span> {{ "←" if t.meta.dir == "rtl" else "→" }}</i></a>
+  </div>
   {#- The project's anniversary, over everything else for its week (anniversary.py, which says when). #}
   {%- set party = config.extra.anniversary.get(page.meta.lang or "en") if config.extra.anniversary else none %}
   {%- if party and t.anniversary %}
@@ -96,26 +101,6 @@
 
 {% block content %}
 <div class="nf-home" dir="{{ t.meta.dir }}" lang="{{ page.meta.lang or "en" }}">
-
-  {#- official source and credit (2026-12-02), above everything else: the short notice hooks.py makes
-      from the catalogue's "rights", with a link to the whole notice #}
-  {{ rights or "" }}
-
-  {#- what every owner has to do now - a security alert, PHP2Shell (2026-10-25) - above everything else #}
-  {%- if t.alert %}
-  <aside class="nf-alert" role="alert">
-    <p><strong>{{ t.alert.title }}</strong> {{ t.alert.text }}</p>
-    <p><a class="nf-more" href="{{ href(t.alert.link) }}">{{ t.alert.link_text }}</a></p>
-  </aside>
-  {%- endif %}
-
-  {#- what changed in what the project knows - the discoveries of 2026-10-22 #}
-  {%- if t.notice %}
-  <aside class="nf-notice" role="note">
-    <p><strong>{{ t.notice.title }}</strong> {{ t.notice.text }}</p>
-    <p><a class="nf-more" href="{{ href(t.notice.link) }}">{{ t.notice.link_text }}</a></p>
-  </aside>
-  {%- endif %}
 
   <section class="nf-section nf-problem">
     <h2>{{ t.problem.title }}</h2>

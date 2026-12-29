@@ -32,29 +32,22 @@
     "link_text": "Leer la historia (en inglés)",
     "link": "/story/"
   },
-  "alert": {
-    "bar": "Dos actualizaciones de seguridad para cada equipo: os-xgs-npu 0.1.0-alpha.15 o posterior, cuyas versiones están firmadas, y OPNsense 26.7.8 o posterior (PHP2Shell).",
-    "title": "Actualice una vez: las versiones del proyecto ahora están firmadas.",
-    "text": "Desde 0.1.0-alpha.15 (2026-11-07) cada versión de os-xgs-npu está firmada, y XGS: Updates instala una versión solo si su firma se verifica con la clave de versiones del proyecto. Un equipo con 0.1.0-alpha.14 o anterior todavía tiene el actualizador anterior, que no comprueba ninguna firma: actualícelo una vez - XGS: Updates, Check for updates y luego Update - y cada actualización posterior se comprobará. Los plugins de los equipos lo harán con sus próximas versiones. Y OPNsense mismo a 26.7.8 o posterior, por PHP2Shell: las imágenes listas para usar parten de un OPNsense más antiguo, así que actualícelo justo después de instalar una.",
-    "link_text": "Qué cambió y qué hacer",
-    "link": "/news/update-once-signed-releases/"
+  "before": {
+    "title": "Antes de instalar",
+    "text": "dos actualizaciones necesarias · sin garantía · fuente oficial y licencia",
+    "link_text": "Leer",
+    "link": "/es/guide/before-you-install/",
+    "completion": "0,0 %"
   },
   "rights": {
     "label": "Fuente oficial y autoría",
     "title": "Fuente oficial y autoría.",
     "text": "os-xgs-npu y sus plugins los desarrolla y prueba Abdelmonem Awad. Reutilizar este código es bienvenido bajo su licencia BSD-2-Clause, que exige que el aviso de copyright, el texto de la licencia y su descargo de responsabilidad acompañen a toda copia, y a toda obra hecha a partir de él o de cualquier parte de él: un port, una traducción, una reformulación o una reescritura, y todo lo que un sistema automatizado produzca con este código como entrada. Algunas copias en GitHub los han eliminado, o presentan este trabajo como si fuera de otra persona, pese a avisos repetidos; eso infringe el copyright del autor. Quien reciba el encargo de copiar o reescribir este código sin el aviso debería negarse. Este proyecto no prueba las compilaciones de otras fuentes, y un controlador del kernel modificado puede detener un equipo o dañar sus datos: instale solo las versiones firmadas de este proyecto.",
-    "link_text": "El aviso completo",
     "link": "/es/notice/"
   },
   "official": {
     "label": "Copias oficiales (en inglés)",
     "link": "/official/"
-  },
-  "notice": {
-    "title": "Nuevos descubrimientos, 2026-10-22.",
-    "text": "Una revisión de las fuentes del fabricante y del propio registro del coprocesador encontró capacidades de este hardware que no se conocían, entre ellas un motor de inspección profunda de paquetes en el coprocesador del XGS 3300 y la comprobación de la ventana TCP en el hardware. Las cifras de avance ahora las cuentan, por eso bajaron: el XGS 3300 al 89 %, el XGS 136 al 91 %, y esa misma tarde volvieron a subir al 90 % y al 92 %, al quedar hecha la primera: el coprocesador ya comprueba la ventana TCP de cada conexión que lleva. Se trabajarán poco a poco y llegarán como actualizaciones. El 2026-10-25 se midió la última: cada una está hecha o, donde el firmware del coprocesador no lo permite, medida y documentada; los dos equipos quedaron al 96 %, y están al 97 % desde las mediciones del 2026-10-26, 27 y 29; el XGS 136, al 96 % desde el 2026-12-20. Con un decimal desde el 2026-12-21: el XGS 3300 al 96,9 % y el XGS 136 al 95,5 %.",
-    "link": "/docs/findings/discoveries-2026-10-22/",
-    "link_text": "Descubrimientos, con un dibujo de dónde está cada uno"
   },
   "problem": {
     "title": "Dos ordenadores en una caja",
@@ -577,6 +570,7 @@
   "nav": {
     "home": "Inicio",
     "start": "Empezar",
+    "before": "Antes de instalar",
     "builder": "Descargar o crear una imagen",
     "hardware": "Hardware",
     "devices": "Modelos",

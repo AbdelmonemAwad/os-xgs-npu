@@ -13,8 +13,8 @@ Text.*
 
 os-xgs-npu und seine Plugins sind freie Software, und sie sind dazu gedacht, wiederverwendet zu
 werden. Diese Seite sagt, was ihre Lizenz von jedem verlangt, der sie wiederverwendet, was geschehen
-ist, wo sie nicht beachtet wurde, und wie ein Gerät sicher bleibt. Ihre Kurzfassung steht oben in der
-README jedes Repositorys des Projekts, ihr vollständiger Text in der Datei NOTICE jedes Repositorys.
+ist, wo sie nicht beachtet wurde, und wie ein Gerät sicher bleibt. Die README jedes Repositorys des
+Projekts führt hierher, und ihr vollständiger Text steht in der Datei NOTICE jedes Repositorys.
 
 ## Die Arbeit dahinter
 

@@ -17,6 +17,9 @@
   more than one page - a menu of what it holds, which opens under it when the pointer is on it or the
   keyboard is in it. A sub-section in the menu leads to its own first page. No script: the menu is
   CSS's, and on a phone the theme's drawer holds the same sections.
+
+  A section whose pages are in English alone says so in its name, "Geschichte (Englisch)"; the bar has
+  no room for that ten times over, so it stands there as a small EN, and the whole name is the link's.
 -#}
 {% macro first_url(nav_item) -%}
   {%- if nav_item.children -%}{{ first_url(nav_item.children | first) }}{%- else -%}{{ nav_item.url | url }}{%- endif -%}
@@ -28,10 +31,13 @@
     {% set class = class ~ " md-tabs__item--active" %}
   {% endif %}
   {% set many = nav_item.children and (nav_item.children | length) > 1 %}
+  {% set english = nav_item.title.endswith(")") or nav_item.title.endswith("）") %}
+  {% set name = nav_item.title.replace("（", "(").rsplit("(", 1)[0] | trim if english else nav_item.title %}
   <li class="{{ class }}{% if many %} nf-tab--menu{% endif %}">
-    <a href="{{ first_url(nav_item) }}" class="md-tabs__link"{% if many %} aria-haspopup="true"{% endif %}>
+    <a href="{{ first_url(nav_item) }}" class="md-tabs__link"{% if many %} aria-haspopup="true"{% endif %}{% if english %} aria-label="{{ nav_item.title }}"{% endif %}>
       {%- if icon %}{% include ".icons/" ~ icon ~ ".svg" %}{% endif -%}
-      <span>{{ nav_item.title }}</span>
+      <span>{{ name }}</span>
+      {%- if english %}<small class="nf-tab__en" title="{{ nav_item.title }}">EN</small>{% endif %}
     </a>
     {%- if many %}
     <ul class="nf-tab__menu">
