@@ -128,8 +128,8 @@ with tempfile.TemporaryDirectory() as tmp:
           ['end identity', 'end flash', 'end health', 'end fastpath', 'end mmcblk0p1', 'end mmcblk0p3'])
     longest = max(seconds for seconds, _ in asks)
     check('no session reads the console for more than 20 s (until 2026-11-06: 60 and 90)', longest <= 20, True)
-    check('each session with its seven seconds fits in the watch\'s wait for a session under way',
-          longest + 7 <= feeder.URGENT_WAIT, True)
+    check('each session with the nine and a half seconds around it fits in the watch\'s wait for one under way',
+          longest + 9.5 <= feeder.URGENT_WAIT, True)
     check('the reading is whole', (got['software']['sfversion'], got['software']['fastpath'],
                                    got['health']['fed_by'] is not None), ('23.0.0.329', {'build': '3f430ea4', 'kind': 'PROD'}, True))
     inside = {r['partition']: r.get('inside') for r in got['emmc'][0]['partitions']}

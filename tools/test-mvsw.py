@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -550,6 +551,23 @@ ours_beside(int turns)
 	printf("ours %ld bad %ld ", n, bad);
 }
 
+/*
+ * Started here and ended with this program, however that ends: some of these go on without end, and those of a test
+ * that was cut off had eight processors to themselves for fifteen hours on 2026-12-29.
+ */
+static pid_t
+tied(void)
+{
+	pid_t me = getpid(), p = fork();
+
+	if (p == 0) {
+		prctl(PR_SET_PDEATHSIG, SIGKILL);
+		if (getppid() != me)
+			_exit(1);
+	}
+	return (p);
+}
+
 /* A run ended by a signal at any moment, over and over: term, or killed outright - its child, itself, or both. */
 static void
 kill_runs(const char *how, sem_t **s)
@@ -560,7 +578,7 @@ kill_runs(const char *how, sem_t **s)
 
 	for (i = 0; i < 250; i++) {
 		told->child = 0;
-		if ((p = fork()) == 0) {		/* one run after the other, until one ends otherwise */
+		if ((p = tied()) == 0) {		/* one run after the other, until one ends otherwise */
 			int rc = 0;
 
 			for (p = getpid(); getpid() == p && rc == 0; )
@@ -595,7 +613,7 @@ kill_runs(const char *how, sem_t **s)
 			left += n == 0;
 		}
 		said[0] = '\0';
-		if ((p = fork()) == 0)			/* the run after it finds everything as on any day */
+		if ((p = tied()) == 0)			/* the run after it finds everything as on any day */
 			_exit(run(6, words) != 0 || strchr(said, '?') != NULL);
 		waitpid(p, &status, 0);
 		wrong += status != 0;
@@ -636,7 +654,7 @@ end_readers(sem_t **s)
 	pid_t p;
 
 	for (i = 0; i < 40; i++) {
-		if ((p = fork()) == 0)
+		if ((p = tied()) == 0)
 			the_reader(s);
 		usleep((unsigned)(500 + i * 37 % 900));
 		kill(p, SIGTERM);
@@ -646,7 +664,7 @@ end_readers(sem_t **s)
 		hung += told->reads == reads;		/* the agent waits, and would for ever */
 		sem_getvalue(s[1], &n);
 		left += n == 0;
-		if ((p = fork()) == 0)
+		if ((p = tied()) == 0)
 			_exit(run(5, words));
 		waitpid(p, &status, 0);
 		wrong += status != 0;
@@ -679,7 +697,8 @@ main(int argc, char **argv)
 	s[1] = named("phy");
 	s[2] = named("stats");
 	fflush(stdout);
-	if ((agent = fork()) == 0) {
+	prctl(PR_SET_PDEATHSIG, SIGKILL);
+	if ((agent = tied()) == 0) {
 		the_agent(s[0], strcmp(argv[1], "both") != 0);
 		_exit(0);
 	}
@@ -689,7 +708,7 @@ main(int argc, char **argv)
 		/* a run's child that has lost its run comes to this process, to be waited for; the agent is another's */
 		prctl(PR_SET_CHILD_SUBREAPER, 1);
 		fflush(stdout);
-		if (fork() == 0) {
+		if (tied() == 0) {
 			prctl(PR_SET_CHILD_SUBREAPER, 1);
 			if (strcmp(argv[1], "reader") == 0)
 				end_readers(s);
@@ -1076,6 +1095,41 @@ class BesideARealAgent(Built):
         self.assertGreater(r['left'], 0, r)
         self.assertEqual((r['after'], r['wrong']), (0, 0), r)
         self.assertGreater(r['agent'], 1000, r)
+
+    def test_what_it_starts_ends_with_it(self):
+        """The program of these tests killed at its work: of its processes, some of which go on without end, none is
+        left. Every one of them has the program's name and this test's in its command line."""
+        def running():
+            found = []
+            for pid in filter(str.isdigit, os.listdir('/proc')):
+                try:
+                    with open('/proc/%s/cmdline' % pid, 'rb') as handle:
+                        words = handle.read().split(b'\0')
+                    with open('/proc/%s/stat' % pid, encoding='utf-8', errors='replace') as handle:
+                        state = handle.read().rpartition(')')[2].split()[0]
+                except OSError:
+                    continue
+                if words[0] == self.exe.encode() and self.prefix.encode() in words and state != 'Z':
+                    found.append(int(pid))
+            return found
+        for words in (('killed', self.prefix, 'both'), ('killed', self.prefix, 'run'), ('reader', self.prefix)):
+            with self.subTest(words[0] + ' ' + words[-1]):
+                child = subprocess.Popen([self.exe] + list(words), stdout=subprocess.DEVNULL)
+                try:
+                    seen, began = 0, time.monotonic()
+                    while seen < 4 and time.monotonic() - began < 20:
+                        seen = max(seen, len(running()))    # itself, the agent, the one that ends the runs, a run
+                    self.assertGreaterEqual(seen, 4)
+                finally:
+                    child.kill()
+                    child.wait()
+                began = time.monotonic()
+                while running() and time.monotonic() - began < 10:
+                    time.sleep(0.05)
+                left = running()
+                for pid in left:
+                    os.kill(pid, 9)
+                self.assertEqual(left, [])
 
     def test_both_killed_outright_the_next_run_gives_back_what_they_had(self):
         self.assertGreater(self.killed('both')['left'], 0)

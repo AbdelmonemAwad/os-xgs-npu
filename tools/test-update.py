@@ -33,7 +33,7 @@ And the fixes whose cases came later: a branch build downloaded by the commit th
 a tag (#521); a diverged build offered the newer release or commit, a branch's too (#541); and a reboot
 asked for when a boot step changed and the driver did not (#802).
 
-Regression tests for: #521, #541, #802, #1300, #1420
+Regression tests for: #521, #541, #802, #1300, #1420, #1546
 """
 import datetime
 import hashlib
@@ -219,10 +219,11 @@ BRANCH_SHA = 'c' * 40
 
 
 def branch_github(compare_status):
-    """GitHub's answers to a branch's check: the branch's commits, their check runs, the comparison."""
+    """GitHub's answers to a branch's check: the branch's commits, the workflow runs their pushes started, the
+    comparison."""
     def get(url, direct=False):
-        if '/check-runs' in url:
-            return {'check_runs': [{'status': 'completed', 'conclusion': 'success'}]}
+        if '/actions/runs?' in url:
+            return {'workflow_runs': [{'status': 'completed', 'conclusion': 'success'}]}
         if '/compare/' in url:
             return {'status': compare_status, 'ahead_by': 3, 'behind_by': 5, 'commits': []}
         if '/commits?sha=main' in url:
@@ -242,6 +243,43 @@ up.installed = build('2026-10-22T01:00:00+00:00')
 r = up.run_check()
 check('#541, main: diverged, built after it: not offered, said to be newer',
       (r.get('update_available'), r.get('newer_than_target')), (False, True))
+
+# Which of a commit's runs count: those its own push to the branch started, as GitHub picks them by the request's
+# words. The run of an issue's or a comment's workflow, or a schedule's, is hung on the branch's newest commit too,
+# and one that a later comment had cancelled kept the commit from being offered.
+RUNS = [
+    {'event': 'push', 'head_branch': 'main', 'status': 'completed', 'conclusion': 'success'},
+    {'event': 'push', 'head_branch': 'main', 'status': 'completed', 'conclusion': 'skipped'},
+    {'event': 'push', 'head_branch': 'v0.2.0', 'status': 'completed', 'conclusion': 'failure'},
+    {'event': 'issue_comment', 'head_branch': 'main', 'status': 'completed', 'conclusion': 'cancelled'},
+    {'event': 'schedule', 'head_branch': 'main', 'status': 'completed', 'conclusion': 'failure'},
+    {'event': 'issues', 'head_branch': 'main', 'status': 'queued', 'conclusion': None},
+]
+asked = []
+
+
+def runs_github(runs):
+    """GitHub's answer to a request for a commit's workflow runs, those that its words ask for."""
+    def get(url, direct=False):
+        asked.append(url)
+        path, _, words = url.partition('?')
+        want = dict(word.split('=', 1) for word in words.split('&'))
+        if not path.endswith('/actions/runs') or want.get('head_sha') != BRANCH_SHA:
+            raise AssertionError('unexpected request ' + url)
+        return {'workflow_runs': [run for run in runs if want.get('event') in (None, run['event']) and
+                                  want.get('branch') in (None, run['head_branch'])]}
+    return get
+
+
+up.get = runs_github(RUNS)
+check('a commit of main whose own runs passed, beside others that did not', up.green(BRANCH_SHA), True)
+check('one question to GitHub for a commit', len(asked), 1)
+for status, conclusion in (('completed', 'failure'), ('completed', 'cancelled'), ('completed', 'timed_out'),
+                           ('in_progress', None), ('queued', None)):
+    up.get = runs_github(RUNS + [{'event': 'push', 'head_branch': 'main', 'status': status, 'conclusion': conclusion}])
+    check('a run of its own %s: not yet' % (conclusion or status), up.green(BRANCH_SHA), False)
+up.get = runs_github(RUNS[2:])
+check('none of its own: not yet', up.green(BRANCH_SHA), False)
 up.BRANCH = ''
 
 # apply() after a check that failed: an earlier answer offered an update, the check made now fails,

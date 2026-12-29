@@ -20,12 +20,13 @@ logger goes on past a note it cannot write.
 
     python3 tools/test-feeder.py
 
-Regression tests for: #989, #1008, #1021, #1095, #1542
+Regression tests for: #989, #1008, #1021, #1095, #1542, #1546
 """
 
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -1038,10 +1039,10 @@ class SilentLink(unittest.TestCase):
         self.assertEqual(self.retold, 1)
 
     def test_the_first_ask_outwaits_a_twenty_second_session(self):
-        """A console session holds the console about its seconds and seven more, and portstats.py and
-        os-fanctl's board curve ask for 20: the watch's first ask waits for all of one, which 25 s did not
+        """A console session holds the console its seconds and nine and a half more at most, and portstats.py
+        and os-fanctl's board curve ask for 20: the watch's first ask waits for all of one, which 25 s did not
         (finding 6 of a review of the watch, 2026-11-04)."""
-        self.assertGreaterEqual(feeder.URGENT_WAIT, 20 + 7)
+        self.assertGreaterEqual(feeder.URGENT_WAIT, 20 + 9.5)
         self.run_until(self.silent_since(0), [10])
         self.assertEqual(self.waits, [feeder.URGENT_WAIT])
 
@@ -1819,18 +1820,20 @@ class TheConsoleSession(unittest.TestCase):
 
     def run_script(self, first='', again='', interrupted='', ssh=1, mark=None, queued=False, gone=False,
                    reloaded=False, busy=False, seconds='4', answer=None, reader=60, by=0, irq=True,
-                   command='echo alive', cut='', **env):
+                   command='echo alive', cut='', login='', **env):
         """npu-run.sh <seconds> 'echo alive', the console printing first at its first read, and at a later
         one interrupted after a Ctrl-C and a carriage return, or again after a carriage return alone; the
         link's ssh exiting ssh; the watch's mark made mark seconds before (None: no mark), or while this
         caller queued for the lock (queued). While it queued, too: the coprocessor taken as gone (gone),
         the driver loaded again, its handshake not made (reloaded), or the wait for the lock run out
         (busy). With answer, the console prints that once the command is typed, and its reader runs for
-        reader seconds unless it is stopped, as the cat does - and cut after a Ctrl-C that ends the command.
+        reader seconds unless it is stopped, as the cat does - and cut after a Ctrl-C that ends the command,
+        and login after "root". What it prints once the seconds slept since its reader was started are more than
+        that reader has is read by nobody.
         console-dev.sh exits by for the console's
         device; with irq False the UART's interrupts do not move; command in place of 'echo alive'. What it
         did, and the keys it typed."""
-        for name in ('reads', 'irq', 'kept', 'urgent', 'gone', 'reloaded', 'sleeps'):
+        for name in ('reads', 'irq', 'kept', 'urgent', 'gone', 'reloaded', 'sleeps', 'limit', 'since'):
             if os.path.exists(self.path(name)):
                 os.unlink(self.path(name))
         open(self.dev, 'w').close()
@@ -1871,18 +1874,22 @@ class TheConsoleSession(unittest.TestCase):
                                           '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' % self.path('logged')),
         }
         self.write(os.path.join(bin_, 'stty'), '#!/bin/sh\nexit 0\n')
-        self.write(os.path.join(bin_, 'sleep'), '#!/bin/sh\necho "$1" >> "%s"\nexit 0\n' % self.path('sleeps'))
+        self.write(os.path.join(bin_, 'sleep'), '#!/bin/sh\necho "$1" | tee -a "%s" >> "%s"\nexit 0\n'
+                   % (self.path('sleeps'), self.path('since')))
         # the console: what it prints when read, after the keys typed so far - a Ctrl-C and a carriage
         # return last, or not; the command's answer once the command has been typed
         self.write(os.path.join(bin_, 'console'),
                    '#!/bin/sh\nn=$(( $(cat "{reads}" 2>/dev/null || echo 0) + 1 ))\necho "$n" > "{reads}"\n'
+                   '[ -e "{limit}" ] && awk -v limit="$(cat "{limit}")" \'{{s += $1}} END {{exit !(s > limit)}}\' '
+                   '"{since}" && exit 0\n'
+                   '[ "${{1:-}}" = login ] && {{ printf \'%b\' "$CONSOLE_LOGIN"; exit 0; }}\n'
                    'case "$(od -An -tx1 "{dev}" | tr -d \' \\n\')" in *03) printf \'%b\' "$CONSOLE_CUT"; exit 0 ;; esac\n'
                    'grep -q \'NPU""END\' "{dev}" && {{ printf \'%b\' "$CONSOLE_ANSWER"; exit 0; }}\n'
                    'case "$(od -An -tx1 "{dev}" | tr -d \' \\n\')" in\n'
                    '*030d) printf \'%b\' "$CONSOLE_INTERRUPTED" ;;\n'
                    '*) if [ "$n" = 1 ]; then printf \'%b\' "$CONSOLE_FIRST"; '
-                   'else printf \'%b\' "$CONSOLE_AGAIN"; fi ;;\nesac\n'.format(reads=self.path('reads'),
-                                                                               dev=self.dev))
+                   'else printf \'%b\' "$CONSOLE_AGAIN"; fi ;;\nesac\n'
+                   .format(reads=self.path('reads'), dev=self.dev, limit=self.path('limit'), since=self.path('since')))
         self.write(self.path('lib', 'xgs', 'board.sh'), 'echo "XGS3300 octeontx"\n', 0o644)
         self.write(self.path('lib', 'xgs', 'console-dev.sh'),
                    '#!/bin/sh\necho "%s"\n[ "$1" = -v ] && echo "%s"\nexit %d\n'
@@ -1891,6 +1898,8 @@ class TheConsoleSession(unittest.TestCase):
                    '#!/bin/sh\n[ "$2" = true ] && exit %d\necho "over ssh: $2"\n' % ssh)
         with open(self.SCRIPT, encoding='utf-8') as f:
             text = f.read()
+        cat = re.search(r'/usr/bin/timeout \$\(\( (SECS \+ \d+) \)\) cat "\$\{DEV\}" > "\$\{TMP\}" 2>/dev/null &', text)
+        self.assertIsNotNone(cat)
         swaps = [('LIB=/usr/local/opnsense/scripts', 'LIB=' + self.path('lib')),
                  ('LOCK=/var/run/xgs-npu-console.lock', 'LOCK=' + self.path('lock')),
                  ('URGENT=/var/run/xgs-npu-console.urgent', 'URGENT=' + self.urgent),
@@ -1900,8 +1909,8 @@ class TheConsoleSession(unittest.TestCase):
                  ('[ -c "${DEV}" ]', '[ -e "${DEV}" ]'),
                  # read at once, after the keys of its turn (below), not by a cat beside them - or, with
                  # an answer, by a reader that runs until it is stopped, as the cat does
-                 ('/usr/bin/timeout $(( SECS + 6 )) cat "${DEV}" > "${TMP}" 2>/dev/null &',
-                  'true &' if answer is None else '/bin/sleep %d &' % reader),
+                 (cat.group(0), 'true &' if answer is None else 'echo $(( %s )) > "%s"; : > "%s"; /bin/sleep %d &'
+                  % (cat.group(1), self.path('limit'), self.path('since'), reader)),
                  ('> "${DEV}"', '>> "${DEV}"'),
                  ('printf \'\\r\' >> "${DEV}"; sleep 1',
                   'printf \'\\r\' >> "${DEV}"; sleep 1; console > "${TMP}"')]
@@ -1910,6 +1919,8 @@ class TheConsoleSession(unittest.TestCase):
                      ' >> "${DEV}"')
             swaps.append((typed, typed + '; console > "${TMP}"'))
             swaps.append(('sleep 1\n\t\t\tprompt &&', 'sleep 1; console >> "${TMP}"\n\t\t\tprompt &&'))
+            swaps.append(('printf \'root\\r\' >> "${DEV}"; sleep 2', 'printf \'root\\r\' >> "${DEV}"; sleep 2; '
+                                                                    'console login >> "${TMP}"'))
         for real, fake in swaps + list(stubs.items()):
             self.assertIn(real, text)
             text = text.replace(real, fake)
@@ -1917,7 +1928,7 @@ class TheConsoleSession(unittest.TestCase):
         environ = {name: value for name, value in os.environ.items() if not name.startswith('NPU_RUN')}
         environ.update(PATH=bin_ + os.pathsep + os.environ.get('PATH', ''), NPU_RUN_TWICE='1',
                        CONSOLE_FIRST=first, CONSOLE_AGAIN=again, CONSOLE_INTERRUPTED=interrupted,
-                       CONSOLE_ANSWER=answer or '', CONSOLE_CUT=cut, **env)
+                       CONSOLE_ANSWER=answer or '', CONSOLE_CUT=cut, CONSOLE_LOGIN=login, **env)
         done = subprocess.run(['/bin/sh', script, seconds, command], env=environ, capture_output=True,
                               text=True, errors='replace', timeout=60)
         with open(self.dev, 'rb') as f:
@@ -2035,8 +2046,8 @@ class TheConsoleSession(unittest.TestCase):
         self.assertEqual(self.sleeps(), [1, 1, 2, 1])
 
     def test_a_command_without_its_end_is_read_as_long_as_before(self):
-        """No end marker: read as before - the logout typed at <seconds> after the command, and the reader
-        read to its own end - what came printed, and the exit 1 that says so. Nothing is typed later than
+        """No end marker: read as before - the logout typed at <seconds> after the command, and the reader stopped
+        two seconds later - what came printed, and the exit 1 that says so. Nothing is typed later than
         it was: after recover.sh's reboot the console may be the boot firmware's by then."""
         done, keys = self.run_script(first='\r\nlogin: ', seconds='4', answer='\r\n---NPUBEGIN---\r\nalive\r\n',
                                      reader=1, NPU_RUN_RECOVER='1')
@@ -2045,8 +2056,9 @@ class TheConsoleSession(unittest.TestCase):
         # a Ctrl-C with the logout, so that a '}' the console dropped leaves no continuation prompt
         # behind it, where 'exit' would be one more line of the command (a review, 2026-11-22)
         self.assertTrue(keys.endswith(b'\x03exit\r'), keys)
-        # the first read's two and the login's two; then the command's four, one a second
-        self.assertEqual(self.sleeps(), [1, 1, 2] + [1] * 4)
+        # the first read's two and the login's two; then the command's four, one a second, and two for what
+        # the logout brings
+        self.assertEqual(self.sleeps(), [1, 1, 2] + [1] * 4 + [2])
 
     MEND = b'setsid /persistent/os-xgs-npu/mvsw 0 2 turns mend > /dev/null 2>&1 < /dev/null &\r'
     RUNNING = '\r\n---NPUBEGIN---\r\nalive\r\n'
@@ -2064,7 +2076,23 @@ class TheConsoleSession(unittest.TestCase):
                 self.assertEqual((done.returncode, done.stdout.splitlines()[0]), (1, 'alive'))
                 self.assertTrue(keys.endswith(b'\r\x03\x03\x03' + self.MEND + last), keys)
                 self.assertEqual(keys.count(b'\x03'), 3)
-                self.assertEqual(self.sleeps(), [1, 1] + login + [1] * 4 + [0.2, 0.2, 1])
+                self.assertEqual(self.sleeps(), [1, 1] + login + [1] * 4 + [0.2, 0.2, 1, 2])
+
+    def test_the_reader_is_there_to_the_end_of_the_longest_session(self):
+        """Asked twice, a login that asks for a password, and a command that is still running at its last second: the
+        prompt behind the Ctrl-C is read, and the turn is given back. The console's reader had six seconds more than
+        the command until 2026-12-30, and was over by then: nine of them were gone in such a session, seven and a
+        half without the second ask. The reader is stopped here, not waited for: it would hold this for its minute."""
+        cut = '^C\r\n~# '
+        for name, first, before in (('asked once', {'first': '\r\nlogin: '}, [1, 1]),
+                                    ('asked twice', {'first': '\r\nPassword: ', 'interrupted': '\r\nlogin: '},
+                                     [1, 1, 3, 1, 0.2, 0.2, 1, 1])):
+            with self.subTest(name):
+                done, keys = self.run_script(seconds='4', answer=self.RUNNING, cut=cut, login='\r\nPassword: ', **first)
+                self.assertEqual((done.returncode, done.stdout.splitlines()[0]), (1, 'alive'), done.stderr)
+                self.assertTrue(keys.endswith(b'\r\x03\x03\x03' + self.MEND + b'exit\r'), keys)
+                self.assertIn(b'root\r\recho "---NPU""BEGIN---"', keys)
+                self.assertEqual(self.sleeps(), before + [2, 2] + [1] * 4 + [0.2, 0.2, 1, 2])
 
     def test_and_is_asked_for_in_no_other_case(self):
         """No prompt after the Ctrl-C: the coprocessor may have gone down in the middle of the command. No begin

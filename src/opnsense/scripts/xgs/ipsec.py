@@ -54,9 +54,13 @@ Read-only: sysctl reads, kenv, setkey -D, ifconfig, swanctl.conf and config.xml.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import xgs_config  # noqa: E402
 
 # The XGS 3300's ipsec.table prints an IPv4 association's ends as two hex words and an IPv6 one's as
 # text, and "no interface" where the port is gone (octep_ipsec.c); until 2026-11-14 only the hex form
@@ -342,14 +346,11 @@ def swanctl_blocks(text):
 
 
 def descriptions():
-    """The descriptions OPNsense keeps for its IPsec connections and children, {uuid: text}."""
+    """The descriptions OPNsense keeps for its IPsec connections and children, {uuid: text}; none where config.xml
+    cannot be read. A save under way is waited for: until 2026-12-30 the page then showed each one's ends instead."""
     found = {}
-    try:
-        import xml.etree.ElementTree as ET
-        tree = ET.parse(CONFIG)
-    except Exception:
-        return found
-    for node in tree.iter():
+    root = xgs_config.root(CONFIG)
+    for node in root.iter() if root is not None else ():
         if node.tag.lower() != 'swanctl':
             continue
         for item in node.iter():

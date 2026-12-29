@@ -24,7 +24,7 @@
 # again if this logged in. <seconds> is how long the console is read for at most, so it has to cover the
 # command: a command that has to outlast it is started in the background on the coprocessor. The session
 # ends once the end marker has come (since 2026-11-06), and holds the console no longer than its command
-# takes and some seven seconds - <seconds> and those seven when the marker does not come.
+# takes and some seven seconds - <seconds> and nine and a half at most when the marker does not come.
 #
 # ONE AT A TIME on the console. A second caller waits for the first, up to a few seconds
 # (NPU_RUN_WAIT, 5), and then gives up with exit 75; the start hook's switch-jumbo.sh, which reads the
@@ -236,7 +236,11 @@ interrupt() {
 listen() {
 	stty -f "${DEV}.init" speed 115200 raw -echo > /dev/null 2>&1
 	stty -f "${DEV}" speed 115200 raw -echo > /dev/null 2>&1
-	/usr/bin/timeout $(( SECS + 6 )) cat "${DEV}" > "${TMP}" 2>/dev/null &
+	# Twelve seconds more than the command has: what comes before it and after it takes up to nine, with a login
+	# that asks for a password, and this stops the reader when it is done. It was six until 2026-12-30, and in such
+	# a session the reader had ended when the prompt behind the last Ctrl-C was looked for (below): never seen, so
+	# the switch's bus was not given back (#1534).
+	/usr/bin/timeout $(( SECS + 12 )) cat "${DEV}" > "${TMP}" 2>/dev/null &
 	rd=$!
 	n0=$(irqs)
 	sleep 1
@@ -298,9 +302,9 @@ printf 'echo "---NPU""BEGIN---"; {\r%s\r}; echo "---NPU""END---"\r' "${CMD}" > "
 # whole <seconds> were slept however soon the command answered, and the reader waited for after them: every
 # session held the console its seconds and some seven more, and coprocessor.py's 60 and 90 held it
 # longer than the watch over the coprocessor waits for a session under way (feeder.py's URGENT_WAIT,
-# 30 s). A command that does not answer is read as long as before - the logout typed at <seconds>, and
-# the reader read to its own end - so that nothing typed comes later than it did, to a coprocessor that
-# may be restarting into its boot firmware by then (recover.sh's reboot).
+# 30 s). A command that does not answer is read for all of them, and for two seconds after what is typed then:
+# nothing typed comes later than it did, to a coprocessor that may be restarting into its boot firmware by then
+# (recover.sh's reboot).
 t=0
 while [ ${t} -lt ${SECS} ] && ! clean | grep -q '^---NPUEND---'; do
 	sleep 1
@@ -331,10 +335,12 @@ if ! clean | grep -q '^---NPUEND---'; then
 fi
 [ ${in} = 1 ] && printf 'exit\r' > "${DEV}"
 if clean | grep -q '^---NPUEND---'; then
-	# answered: a second for the logout's own lines if this logged in, and the reader stopped
+	# answered: a second for the logout's own lines if this logged in
 	[ ${in} = 1 ] && sleep 1
-	kill ${rd} 2> /dev/null
+else
+	sleep 2
 fi
+kill ${rd} 2> /dev/null
 wait
 OUT=$(clean | awk '/^---NPUBEGIN---/ {on=1; seen=1; next} /^---NPUEND---/ {on=0; done=1} on; END {exit !done}')
 rc=$?

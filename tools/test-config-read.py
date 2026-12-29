@@ -244,6 +244,20 @@ class Settings(Bench):
             self.clock.saving(XML % '<OPNsense>\n<XGS>\n<reporting>\n<mode>%s</mode>\n</reporting>\n</XGS>\n</OPNsense>' % mode)
             self.assertEqual(module.settings()['mode'], mode)
 
+    def test_the_ipsec_pages_names(self):
+        """A connection and its child by the descriptions OPNsense keeps, not by their ends."""
+        module = script('ipsec')
+        module.CONFIG = self.config
+        kept = XML % ('<OPNsense>\n<Swanctl>\n<Connections>\n<Connection uuid="c1">\n<description>Branch office</description>\n'
+                      '</Connection>\n<Connection uuid="c2">\n<description/>\n</Connection>\n</Connections>\n<children>\n'
+                      '<child uuid="k1">\n<description>Its network</description>\n</child>\n</children>\n</Swanctl>\n</OPNsense>')
+        self.clock.saving(kept)
+        self.assertEqual(module.descriptions(), {'c1': 'Branch office', 'k1': 'Its network'})
+        self.clock.write(EMPTIED)
+        self.assertEqual(module.descriptions(), {})
+        os.unlink(self.config)
+        self.assertEqual(module.descriptions(), {})
+
     def test_a_reports_names_are_withheld(self):
         module = script('reporter')
         module.CONFIG, module.ROOT = self.config, ''
@@ -593,7 +607,6 @@ class Readers(unittest.TestCase):
         'src/opnsense/scripts/xgs/failclose.py': 'the knob is left as it is; asked again in two seconds',
         'src/opnsense/scripts/xgs/gw_probe.py': 'no look at the gateways that minute, its state kept',
         'src/opnsense/scripts/xgs/ids_mtu.py': 'a warning left out',
-        'src/opnsense/scripts/xgs/ipsec.py': "the connections' names left out of the page once",
         'src/opnsense/scripts/xgs/portmap.py': "the interfaces' names left out of the page once",
         'src/opnsense/scripts/xgs/status.py': "the Intrusion Detection's line left out of the page once",
         'src/opnsense/scripts/xgs/watchdog.sh': 'its own wait, tools/test-watchdog.py',

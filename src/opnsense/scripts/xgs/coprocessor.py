@@ -35,7 +35,7 @@ another runs waits for it, and takes its answer when that answer covers what was
 
 IN SESSIONS OF SESSION SECONDS AT MOST (since 2026-11-06). The watch over the coprocessor (feeder.py)
 has to have its console within URGENT_WAIT, 30 s, once the management link goes silent, and a session
-holds the console its seconds and some seven more at most (npu-run.sh). Until then a read was one
+holds the console its seconds and nine and a half more at most (npu-run.sh). Until then a read was one
 session of 60 s and the closed partitions one of 90; now each piece of PIECES is a session of its own,
 and so is each closed partition. A session refused the console - another caller's, or kept for the
 watch - is asked again a little later. A piece that does not answer is left out of the reading, not

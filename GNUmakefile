@@ -18,7 +18,7 @@
 # `gmake check`.
 #
 #   make check                          everything, as checks.yml has it
-#   make check ARGS='--skip switch-qos' everything but the switch queues' test, which takes minutes
+#   make check ARGS='--skip switch-qos' everything but the switch queues' test
 #   make check ARGS='--only reporter'   the steps whose command names the reporter
 #   make list                           what runs here, and what is left to CI and why
 #   make coverage                       the same run under coverage.py, into coverage/
