@@ -16,10 +16,13 @@ one of the tool's own error lines ("switch command register stayed busy"). What 
 logged and what the Ports page's state file says. Until 2026-11-06 two error lines for a port were its
 majority, and the shell stopped on the word: nothing logged, and the state left at an earlier boot's
 "confirmed". On the XGS 87 to 138, whose network agent sets the limit, that nothing is asked of the
-switch at all, before the agent is there least of all (#1240). In a copy of the script whose paths point
-at the stand-ins; /bin/sh, so on Linux.
+switch at all, before the agent is there least of all (#1240). And --tool, which switch.sh and
+switch_qos.py call: the tool put there and nothing else, and whether it takes turns on the bus (#1504).
+In a copy of the script whose paths point at the stand-ins; /bin/sh, so on Linux.
 
     python3 tools/test-switch-jumbo.py
+
+Regression tests for: #1536
 """
 import json
 import os
@@ -42,7 +45,13 @@ with open(path) as f:
 cmd = sys.argv[2] if len(sys.argv) > 2 else ''
 st['calls'].append(cmd)
 if 'md5sum' in cmd:
-    print('%s  /persistent/os-xgs-npu/mvsw' % st['md5'])
+    if st['md5']:
+        print('%s  /persistent/os-xgs-npu/mvsw' % st['md5'])
+elif 'cat > ' in cmd:
+    st['shipped'].append(sys.stdin.read())
+    st['md5'] = st['arrives']
+elif cmd.endswith(' turns'):
+    print(st['turns'])
 elif 'for p in' in cmd:
     for p in range(1, 11):
         for i in range(3):
@@ -91,10 +100,15 @@ class SwitchJumbo(unittest.TestCase):
         except FileNotFoundError:
             return 0
 
-    def run_script(self, regs, errors=None, refuse=(), check=False):
+    # the tool on the coprocessor when a run begins, what it is once it has been sent, and what it says of turns
+    THERE, ARRIVES = MD5, MD5
+    TURNS = "turns with the coprocessor's own programs: bus yes, PHYs yes, counters yes"
+
+    def run_script(self, regs, errors=None, refuse=(), check=False, tool=False):
         switch = os.path.join(self.dir, 'switch.json')
         with open(switch, 'w') as f:
-            json.dump({'regs': {str(p): v for p, v in regs.items()}, 'errors': errors or {}, 'md5': MD5,
+            json.dump({'regs': {str(p): v for p, v in regs.items()}, 'errors': errors or {}, 'md5': self.THERE,
+                       'arrives': self.ARRIVES, 'turns': self.TURNS, 'shipped': [],
                        'refuse': [str(p) for p in refuse], 'calls': [], 'writes': []}, f)
         link = self.file('link.py', LINK, 0o644)
         self.file('lib/xgs/board.sh', '#!/bin/sh\necho "%s"\n' % self.BOARD)
@@ -125,10 +139,39 @@ class SwitchJumbo(unittest.TestCase):
         script = self.file('switch-jumbo.sh', text)
         env = dict(os.environ, PATH=os.path.join(self.dir, 'bin') + os.pathsep + os.environ.get('PATH', ''),
                    MVSW=mvsw, FAKE_SWITCH=switch)
-        done = subprocess.run(['/bin/sh', script] + (['--check'] if check else []), env=env,
+        done = subprocess.run(['/bin/sh', script] + (['--check'] if check else ['--tool'] if tool else []), env=env,
                               capture_output=True, text=True, errors='replace', timeout=60)
         with open(switch) as f, open(self.state) as g, open(self.log) as h:
             return done, json.load(f), g.read().strip(), h.read()
+
+    def tool_alone(self, switch, state):
+        """What --tool may not do: ask the switch, write it, or say anything of its ports."""
+        self.assertEqual([c for c in switch['calls'] if ' read ' in c or ' write ' in c], [])
+        self.assertEqual((switch['writes'], state), ([], EARLIER))
+
+    def test_the_tool_alone(self):
+        """Already there: looked at. Missing or another: sent once, then looked at again."""
+        for there, sent in ((MD5, 0), ('', 1), ('f' * 32, 1)):
+            for turns, rc in ((self.TURNS, 0), (self.TURNS.replace('yes', 'no'), 3), ('usage: mvsw <bus>', 3), ('', 3)):
+                with self.subTest(there=there, turns=turns):
+                    self.THERE, self.TURNS = there, turns
+                    done, switch, state, log = self.run_script({p: '0x1480' for p in range(1, 11)}, tool=True)
+                    self.assertEqual(done.returncode, rc, done.stdout + done.stderr)
+                    self.assertEqual(switch['shipped'], ['not the tool\n'] * sent)
+                    self.assertEqual('nobody there to take turns with' in done.stdout, rc == 3)
+                    self.tool_alone(switch, state)
+            del self.THERE, self.TURNS
+
+    def test_the_tool_alone_that_does_not_arrive(self):
+        self.THERE, self.ARRIVES = '', 'e' * 32
+        done, switch, state, log = self.run_script({p: '0x1480' for p in range(1, 11)}, tool=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('does not match', done.stdout.splitlines()[-1])
+        self.tool_alone(switch, state)
+        # and the boot's run: said, nothing written, no failure of the boot
+        done, switch, state, log = self.run_script({p: '0x1480' for p in range(1, 11)})
+        self.assertEqual((done.returncode, switch['writes']), (0, []))
+        self.assertIn('does not match', log)
 
     def test_ports_at_2048_are_written_and_confirmed(self):
         done, switch, state, log = self.run_script({p: '0x1480' for p in range(1, 11)})
@@ -190,6 +233,16 @@ class SwitchOfTheXgs136(SwitchJumbo):
 
     def nothing_asked(self, switch):
         self.assertEqual((switch['calls'], switch['writes']), ([], []))
+
+    def test_the_tool_alone_whatever_the_agent_does(self):
+        """Put there for switch.sh with the agent setting the limits, and with none that answers: at once."""
+        for there in (True, False):
+            with self.subTest(agent=there):
+                self.agent() if there else setattr(self, 'SYSCTL', dict(self.DRIVER))
+                self.THERE = ''
+                done, switch, state, log = self.run_script(self.AT_2048, tool=True)
+                self.assertEqual((done.returncode, len(switch['shipped']), self.slept()), (0, 1, 0), done.stdout)
+                self.tool_alone(switch, state)
 
     def test_the_agent_sets_it_and_nothing_is_asked(self):
         self.agent()

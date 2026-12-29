@@ -12,6 +12,8 @@ mvsw 0 2 phyr  <phy> <page> <reg>    an internal PHY register
 mvsw 0 2 phyw  <phy> <page> <reg> <val>
 mvsw 0 2 up    <port>                bring a copper port up
 mvsw 0 2 down  <port>
+mvsw 0 2 stats [first last]          each port's counters, one line a port
+mvsw 0 2 turns                       whether the coprocessor's programs take turns with it on the bus
 ```
 
 `0 2` is the MDIO bus and the switch's SMI address, and they are not a guess: the board file says
@@ -41,6 +43,41 @@ request out of it before doing anything. That is why this cannot be `dd`, a shel
 coprocessor's Lua: each of them hands the kernel a buffer whose contents it does not control. It
 has to be a program.
 
+## Turns on the bus
+
+An access is two steps: a command, and then its data. The coprocessor's network agent follows the front
+ports' links through the same two registers, all the time. Unless the two take turns, each can be handed
+the other's answer. For this tool that is a wrong value, which reading three times finds out. For the agent
+it is a wrong state of a port, which it tells the host and keeps, for seconds or for minutes.
+
+The coprocessor's own programs take turns by named semaphores: one for a single access, and one for each
+group of registers that is itself reached by a command and its data, the PHYs' and the counters' among them.
+Since 2026-12-29 the tool takes the same ones, in the same order
+([#1504](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1504)):
+
+- for one access, or for the few that make up one of a PHY's or a counter's;
+- where the semaphores are not there, nobody is there to take turns with, and it works as it did before;
+- a turn that is not free is waited for, three seconds at most. Then nothing more is read or written, the
+  tool says "the switch's bus stayed taken by the coprocessor's own programs" and ends with 1.
+
+**A run must not go away with a turn**, because most of the coprocessor's programs wait for theirs without
+end. A run that was killed outright in the middle of an access, on an XGS 3300 on the same day, stopped the
+switch's agent and three more programs, and the network agent answered the host no more until the turn was
+given back by hand. So signals are held back while the tool has one. For the signal that nothing holds back,
+the work is done by a child: the run waits for its end and gives back what a killed one has left, and when
+the run is killed its child ends too, once it has given back what it has. Who has a turn is noted in
+`/dev/shm/os-xgs-npu.mvsw`, so what a run left that was killed together with its child is given back by the
+next one, once it has stayed taken for 1.2 seconds: in eleven minutes on each of two appliances nobody had a
+turn for longer than 50 ms.
+
+`turns` says which of the three it found. `switch.sh` and `switch_qos.py` see to it, before they ask the
+switch, that the tool on the coprocessor is the one this host carries; an older one takes no turns.
+
+Measured on 2026-12-29, 18,000 reads of one register that never changes by each tool, in turn: on an XGS 136 the
+tool of before read 1,403 wrong and this one none, and the agent called two ports without a cable "up" beside
+the first and none beside the second; on an XGS 3300 it was 9 and none
+([the page](../../docs/measurements/switch-bus-2026-12-29.md)).
+
 ## Building it, and why it is freestanding
 
 The coprocessor has a `cc` with no `cc1`, so nothing can be built there. It runs **glibc 2.27**,
@@ -48,7 +85,7 @@ while the cross toolchain to hand targets a far newer one - so a dynamically lin
 load, and a statically linked one is seven hundred kilobytes. The only way onto the box is base64
 through the same 115200 console.
 
-With no libc at all it is sixty-odd kilobytes, uses five system calls and its own hex printer, and
+With no libc at all it is sixty-odd kilobytes, uses seventeen system calls and its own hex printer, and
 runs on any aarch64 Linux:
 
 ```
@@ -64,7 +101,7 @@ stripped, and `make STRIP=` keeps the symbols of an ordinary build. With none of
 command is the one it always was and so is the binary: checked by `checks.yml`, which also builds it
 with `CFLAGS=-g` and finds its DWARF and its symbol table there.
 
-**The binary is in the repository** since 2026-10-17, because the appliances need it and cannot build it: the host is FreeBSD on amd64 and the coprocessor has a `cc` with no `cc1`. `scripts/xgs/switch-jumbo.sh` puts it on the coprocessor's `/persistent` and runs it at every boot. The one committed was built with `make` in WSL (Ubuntu's gcc-aarch64-linux-gnu): ~~66,128 bytes, md5 `29afcdb5a328aaa82f30a3f0fef602ca`, the same file that has run on both coprocessors since 2026-09-30~~ - that was the first build; the per-port counters of 2026-10-20 (#614) made the one committed now, 66,200 bytes, md5 `5b81de69b23de1da7ed7883d35725f04`, sha256 `7518303b80929e74b4f5bb63a16c6e3f015f7296f652ed6190cc757cec5d6685`. A rebuild with another compiler may differ byte for byte; the script compares the copy on the coprocessor with whatever the host carries, so a new build replaces the old one at the next boot.
+**The binary is in the repository** since 2026-10-17, because the appliances need it and cannot build it: the host is FreeBSD on amd64 and the coprocessor has a `cc` with no `cc1`. `scripts/xgs/switch-jumbo.sh` puts it on the coprocessor's `/persistent` and runs it at every boot. The one committed was built with `make` in WSL (Ubuntu's gcc-aarch64-linux-gnu): 66,280 bytes, md5 `bf96e0e56376740b2e86bbf8a905c1f8`, sha256 `63971f57e4a54c83f13cd4d320e24872b73b381554481d311d7014e4d1cbbd65`. A rebuild with another compiler may differ byte for byte; the script compares the copy on the coprocessor with whatever the host carries, so a new build replaces the old one at the next boot, or before `switch.sh` or `switch_qos.py` next asks the switch.
 
 **It is what its source builds, and every pull request checks it** (since 2026-11-02). Freestanding, with no build id and stripped, the build is reproducible: `make` with aarch64-linux-gnu-gcc 15.2.0 (Ubuntu 26.04) gives this file again, byte for byte, and `checks.yml` builds it so in an Ubuntu 26.04 container on every pull request and fails when the two differ. A change to `mvsw.c` therefore comes with its rebuilt binary, made the same way.
 
@@ -79,30 +116,21 @@ assembly block instead.
 
 The same binary runs on the ARMADA appliance's coprocessor (2026-10-14): the same 88E6193X at
 bus 0, SMI address 2, `id` 0x0193 revision 0, the same port isolation and the same jumbo modes
-as the 3300. One thing differs there: **about one read in ten returns the data of another
-transaction** - the coprocessor's network agent polls the same MDIO bus, and the multi-chip
-access is a command write followed by a data read, so an access of its own between the two steps
-hands this tool the other one's answer. Read a register three times and take the majority; never
-write on the strength of a single read on that box. Shipping it over the console there: 500
-characters a line, not 1,000 (those arrived with a garbled byte), and mind that `fold` leaves the
-last line without a newline, which `read` then skips.
+as the 3300. Shipping it over the console there: 500 characters a line, not 1,000 (those arrived with a
+garbled byte), and mind that `fold` leaves the last line without a newline, which `read` then skips.
 
-**On that family, do not run it on an appliance in use: it can take a linked port down.** The mix goes
-the other way too, and there three reads do not help: the network agent takes an answer meant for this
-tool for the state of a port, and keeps it until that port's link changes. Reads alone are enough, and
-it is rare: 300 of them in 26 seconds took one port down for two seconds, and two runs before that
-none ([2026-10-24](../../docs/measurements/switch-frame-limit-2026-10-24.md)). In a test that read and
-wrote the switch by hand on 2026-11-30 the agent reported Port8 down for 4 min 27 s while it was
-linked and frames kept arriving on it, and later F2's empty cage up for 3 min 10 s, during a pass that
-only read ([#1240](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1240)). On 2026-12-28 one read in
-sixteen by this tool came back wrong, 182 of 3,000, and none of 3,000 by the coprocessor's own register
-tool, which takes its turn on the bus
-([measured](../../docs/measurements/coprocessor-agent-2026-12-28.md#the-switchs-bus)). OPNsense goes by what
-the agent reports, and takes such a port for one without a cable. After such a run compare every
-port's `ifconfig` with its cable: `ifconfig <port> media autoselect` - or the medium the port is set
-to - put Port8 right that day, and a restart of the appliance puts all of them right. Nothing that
-os-xgs-npu or its plugins run by themselves uses this tool on the XGS 87 to 138; `switch.sh` and
-`switch_qos.py show`, which are run by hand, say this before they ask the switch.
+**The tool of before 2026-12-29 can take a linked port down there.** It took no turns, and the network
+agent took an answer meant for it for the state of a port. 300 reads in 26 seconds took one port down for
+two seconds, and two runs before that none
+([2026-10-24](../../docs/measurements/switch-frame-limit-2026-10-24.md)). In a test that read and wrote the
+switch by hand on 2026-11-30 the agent reported Port8 down for 4 min 27 s while it was linked and frames
+kept arriving on it, and later F2's empty cage up for 3 min 10 s, during a pass that only read
+([#1240](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1240)). OPNsense goes by what the agent
+reports, and takes such a port for one without a cable. After a run of that tool compare every port's
+`ifconfig` with its cable: `ifconfig <port> media autoselect` - or the medium the port is set to - put Port8
+right that day, and a restart of the appliance puts all of them right. Nothing that os-xgs-npu or its
+plugins run by themselves uses the tool on the XGS 87 to 138: `switch.sh` and `switch_qos.py show`, which
+are run by hand, put this one there first.
 
 ## What it knows about the switch
 

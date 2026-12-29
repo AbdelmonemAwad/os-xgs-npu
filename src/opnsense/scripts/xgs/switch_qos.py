@@ -83,8 +83,9 @@ an entry of its own; not offered. An entry in use by anything else is never touc
 refused.
 
 THE TCAM ENGINE IS SHARED. The coprocessor's network agent loads entries through the same command
-engine, with no lock between it and this host (the agent arms a port's address with one), so an
-operation of the agent's between two of these could mix two entries' words. So, in the same session as
+engine (it arms a port's address with one). The switch tool takes turns with it, but access by access
+(contrib/mvsw/mvsw.c), not for the several that load an entry, so an operation of the agent's between
+two of these could mix two entries' words. So, in the same session as
 each load, the entry is read back - every register written - and flushed at once when it does not read
 as written; the vendor's entries beside ours - 0, 1, 2, 4 and 254 - and the TCAM's get-next after 2
 and after 3 are read before anything is written and again after, and a run that finds them changed is
@@ -212,7 +213,8 @@ again.
 ONE MODEL WRITES. Only the XGS 3300 (assembly AMDA0202-0004), the model all of this was measured on,
 takes writes. The others of its family - the XGS 2100, 2300 and 3100 - read only, until they are run.
 The XGS 136's family is read only as well: its switch is the same chip, but its network agent shares the
-bus, and reads of the host's have taken ports down there (#639, #706). Its TCAM was read and loaded
+bus, and reads of the host's took ports down there (#639, #706) until the switch tool took turns with
+it (2026-12-29, #1504); only reads have been tried on that family since. Its TCAM was read and loaded
 once, by hand, on 2026-11-30 (vendor version 21): the vendor's entries in the XGS 3300's layout, 3 and
 255 free, and entry 3 as above classified every EF frame of a window (53,570, TCAMCounter1 the same).
 But in that hour the agent took two ports' state wrongly again. It reported Port8 down for 4 min 27 s,
@@ -222,12 +224,14 @@ until the agent answered up again, two seconds after a medium request that found
 in place; and it reported F2's empty cage up for 3 min 10 s during a read-only pass over the vendor's
 entries (its status read 0x0249, no link, five times).
 So "show" there reads port registers alone - port 0's 0x04, 0x08 and 0x0d - and no TCAM operation at
-all, and says first, on stderr and in the system log, what even those reads can do to the agent's
-port states (SHARED); apply, reapply and clear refuse before anything is asked, and check asks nothing.
+all, and where the coprocessor has nothing to take turns by it says first, on stderr and in the system
+log, what even those reads can do to the agent's port states (SHARED); apply, reapply and clear refuse
+before anything is asked, and check asks nothing.
 A limit asked there is refused with the rest, before port 0's pause is ever in question (A LIMIT AND
 THE PAUSE, above).
 """
 
+import hashlib
 import json
 import os
 import re
@@ -240,6 +244,8 @@ PY = os.environ.get('XGS_PYTHON', '/usr/local/bin/python3')
 NPU_RUN = os.path.join(LIB, 'xgs', 'npu-run.sh')
 MODELS = os.path.join(LIB, 'xgs', 'models.py')
 MVSW = os.environ.get('XGS_SWITCH_MVSW', '/persistent/os-xgs-npu/mvsw')
+TOOL = os.environ.get('XGS_SWITCH_TOOL', '/usr/local/share/os-xgs-npu/mvsw')          # this host's copy of it
+PUT_TOOL = os.path.join(LIB, 'xgs', 'switch-jumbo.sh')                                # and what puts it there
 CONF = os.environ.get('XGS_SWITCH_QOS_CONF', '/var/db/os-xgs-npu/switch-qos.json')
 STATE = os.environ.get('XGS_SWITCH_QOS_STATE', '/var/db/os-xgs-npu/switch-qos.state')
 HAND = os.environ.get('XGS_SWITCH_STATE', '/var/db/os-xgs-npu/switch.state')      # switch.sh's state
@@ -254,10 +260,11 @@ BOOT_PAUSE = int(os.environ.get('XGS_SWITCH_QOS_BOOT_PAUSE', '30'))
 BEFORE_US = ('mgmt-link.sh coprocessor', 'switch-jumbo.sh')
 # the one model all of this was measured on, and the only one that takes writes
 WRITES = 'AMDA0202-0004'
-# said before the switch of the XGS 136's family is read (ONE MODEL WRITES, above; switch.sh says the same)
-SHARED = ("note: on this model the coprocessor's network agent follows the front ports' links on the bus "
-          'this reads the switch on, and may now report a linked port down, or an empty one up, for '
-          "minutes. A port that says 'no carrier' with its cable in: ifconfig <port> media autoselect (or "
+# said before the switch of the XGS 136's family is read where nobody takes turns on its bus (ONE MODEL
+# WRITES, above; switch.sh says the same)
+SHARED = ("note: the coprocessor's network agent follows the front ports' links on the bus this reads the "
+          'switch on, takes no turns on it here, and may now report a linked port down, or an empty one up, '
+          "for minutes. A port that says 'no carrier' with its cable in: ifconfig <port> media autoselect (or "
           'the medium it is set to) has put it right, a restart does')
 
 ENTRIES = (3, 255)
@@ -539,13 +546,37 @@ PRE = ('M=%s; ' % MVSW +
        'echo $(( ($(r 0x1b 0x1e) << 16) | $(r 0x1b 0x1f) ));};')
 
 
-def ask(seconds, commands):
-    """Run on the coprocessor; its key=value lines as a dict. Failed when it does not answer, or when
-    the switch tool is not there (nothing at all is asked of the switch then)."""
+def put_tool():
+    """This host's switch tool put on the coprocessor where it is missing or another one is (switch-jumbo.sh
+    --tool). True where it takes turns on the switch's bus with the network agent. Failed without it."""
     try:
-        body = commands.strip().rstrip(';')
-        done = subprocess.run(['/bin/sh', NPU_RUN, str(seconds),
-                               '%s if [ -x $M ]; then %s; else echo nomvsw=1; fi' % (PRE, body)],
+        done = subprocess.run(['/bin/sh', PUT_TOOL, '--tool'], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, errors='replace', timeout=900)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Failed('the switch tool could not be put on the coprocessor: %s' % exc)
+    if done.returncode not in (0, 3):
+        raise Failed('the switch tool is not on the coprocessor, and could not be put there: %s - nothing read '
+                     'or written' % (done.stdout.strip().splitlines() or ['exit %d' % done.returncode])[-1])
+    return done.returncode == 0
+
+
+def session(commands, md5):
+    """The one line that runs on the coprocessor: the commands, if the switch tool there is this host's."""
+    return '%s X=$(md5sum $M 2>/dev/null); if [ "${X%%%% *}" = %s ]; then %s; else echo nomvsw=1; fi' % (
+        PRE, md5, commands.strip().rstrip(';'))
+
+
+def ask(seconds, commands, put=False):
+    """Run on the coprocessor; its key=value lines as a dict. Failed when it does not answer. The switch
+    tool there has to be this host's, which takes turns on the bus: another one, or none, is replaced
+    first, and nothing at all is asked of the switch where that cannot be done."""
+    try:
+        with open(TOOL, 'rb') as handle:
+            md5 = hashlib.md5(handle.read(), usedforsecurity=False).hexdigest()
+    except OSError:
+        raise Failed('the switch tool is not on this host (%s): nothing read or written' % TOOL)
+    try:
+        done = subprocess.run(['/bin/sh', NPU_RUN, str(seconds), session(commands, md5)],
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, errors='replace',
                               timeout=seconds + 60)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -559,8 +590,10 @@ def ask(seconds, commands):
             key, value_ = line.split('=', 1)
             out.setdefault(key.strip(), value_.strip())
     if out.get('nomvsw') == '1':
-        raise Failed('the switch tool is not on the coprocessor (%s): switch-jumbo.sh puts it there at every '
-                     'boot, and it has not yet - nothing read or written' % MVSW)
+        if put:
+            raise Failed('the switch tool is not on the coprocessor (%s) - nothing read or written' % MVSW)
+        put_tool()
+        return ask(seconds, commands, put=True)
     return out
 
 
@@ -1393,8 +1426,14 @@ def cmd_show(as_json):
     if family == 'armada':
         # port registers alone: no TCAM operation at all - the engine is shared with the network agent
         cmd = 'echo p4=$(t r 0 0x04); echo p8=$(t r 0 0x08); echo m0=$(t r 0 0x0d); echo end=1'
-        syslog('switch-qos: show, by hand; ' + SHARED)
-        print(SHARED, file=sys.stderr)
+        try:
+            turns = put_tool()
+        except Failed as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        if not turns:
+            syslog('switch-qos: show, by hand; ' + SHARED)
+            print(SHARED, file=sys.stderr)
     else:
         cmd = 'echo m0=$(t r 0 0x0d); echo p0=$(t f 0 %d);' % FC
         for e in ENTRIES:

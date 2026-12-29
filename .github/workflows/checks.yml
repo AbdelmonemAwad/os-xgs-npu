@@ -314,6 +314,14 @@ jobs:
       - name: The switch's queues, set and put back
         run: python3 tools/test-switch-qos.py
 
+      # The tool that both of these run on the coprocessor reads and writes the switch beside the
+      # coprocessor's own programs, through the same two registers. Without taking turns each is handed
+      # the other's answer (#1504); a run that goes away with a turn stops those programs for good. The
+      # tool's code is compiled here against a made-up switch, and beside a second process with the C
+      # library's own semaphores. tools/test-mvsw.py.
+      - name: The switch tool's turns on the bus
+        run: python3 tools/test-mvsw.py
+
       # Which connections a block list cuts is decided from pf's own text: a state matched wrongly
       # is a connection cut for nothing, one missed stays open to a listed address.
       - name: The block lists' cut

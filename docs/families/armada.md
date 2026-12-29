@@ -240,12 +240,11 @@ What the console gives on this appliance, all of it read-only:
   2026-10-17 a start hook wrote 10,240 into ports 1 to 10 at every boot (`scripts/xgs/switch-jumbo.sh`);
   since 2026-10-24 the network agent sets each port's limit from the port's MTU, and the host no
   longer touches the bus ([the measurement](../measurements/switch-frame-limit-2026-10-24.md)). It went over the console in base64, 500 characters
-  a line, verified by checksum at both ends. One difference from the 3300: **about one read in
-  ten returns another transaction's data** here - the coprocessor's own network agent polls the
-  same MDIO bus, and the multi-chip access is a command write followed by a data read - so a
-  register is read three times and the majority taken, and nothing here writes on the strength
-  of a single read. **And such reads can take a linked port down**: the agent can take an answer
-  meant for the tool for a port's state, and has reported a linked port down for more than four
-  minutes and an empty cage up ([what to do about it](../../contrib/mvsw/README.md#on-the-xgs-136-as-well)),
-  so nothing here runs the tool on this family by itself, and by hand it is for an appliance that
-  carries no traffic.
+  a line, verified by checksum at both ends. One difference from the 3300: until 2026-12-29 up to one
+  read in ten returned another transaction's data here - the coprocessor's own network agent follows the
+  ports' links on the same MDIO bus, and the multi-chip access is a command write followed by a data
+  read. The agent could take an answer meant for the tool as well, for a port's state: it has reported a
+  linked port down for more than four minutes and an empty cage up. Since then the tool
+  [takes turns with it](../../contrib/mvsw/README.md#turns-on-the-bus). A register is still read three
+  times and the majority taken, nothing here writes on the strength of a single read, and nothing here
+  runs the tool on this family by itself.
