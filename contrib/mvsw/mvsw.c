@@ -583,6 +583,104 @@ turn_watch(int *ended)
 	return (1);
 }
 
+/*
+ * A TURN LEFT BY ONE OF THE COPROCESSOR'S OWN PROGRAMS. Nobody there gives back what one had that was ended:
+ * whoever asks for that turn next waits without end, and the network agent answers the host no more. On an
+ * XGS 3300 on 2026-12-29 the coprocessor's own reader of the PHYs' temperatures, ended by a signal, left one
+ * 13 times of 34 (issue 1534). "turns mend" gives back a turn that stays taken for ten seconds without a
+ * break. In eleven minutes on each of two appliances nobody had one for longer than 50 ms.
+ *
+ * The turn for an access alone at first, and then ten seconds more for the others: a program that has a
+ * group's may only be waiting for that one. And a count above one is taken down to one: that is what is left
+ * when the one that had a turn was alive after all, and has given it back as well.
+ *
+ * Nothing in the first ten minutes after the coprocessor's start: how long its programs have a turn while they
+ * set the ports up has not been measured.
+ */
+#define	TURN_DEAD	10000		/* ms */
+#define	TURN_START	600		/* s */
+#define	TURN_NAMES	11
+
+static const struct {
+	const char	*path, *what;
+} turn_names[TURN_NAMES] = {
+	{ "/dev/shm/sem.mvmdio-uio-genRdWr", "an access" },
+	{ "/dev/shm/sem.mvmdio-uio-phy", "the PHYs" },
+	{ "/dev/shm/sem.mvmdio-uio-stats", "the counters" },
+	{ "/dev/shm/sem.mvmdio-uio-atu", "the addresses" },
+	{ "/dev/shm/sem.mvmdio-uio-vtu", "the VLANs" },
+	{ "/dev/shm/sem.mvmdio-uio-tbl", "the trunks" },
+	{ "/dev/shm/sem.mvmdio-uio-pirl", "the rate limits" },
+	{ "/dev/shm/sem.mvmdio-uio-eeprom", "the EEPROM" },
+	{ "/dev/shm/sem.mvmdio-uio-ptp", "the time stamps" },
+	{ "/dev/shm/sem.mvmdio-uio-ptpMode", "the time stamps' mode" },
+	{ "/dev/shm/sem.mvmdio-uio-ptpTod", "the time of day" },
+};
+
+static int
+turns_mend(void)
+{
+	u64 *sem[TURN_NAMES], v;
+	long since;
+	int f, given = 0, k, left, round, there = 0;
+
+	if (sys_ms() / 1000 < TURN_START) {
+		out("the coprocessor started ");
+		outdec((int)(sys_ms() / 1000));
+		out(" s ago: no turn is given back before ");
+		outdec(TURN_START);
+		out("\n");
+		return (-1);
+	}
+	for (k = 0; k < TURN_NAMES; k++) {
+		sem[k] = 0;
+		if ((f = (int)sys_open(turn_names[k].path, O_RDWR, 0)) < 0)
+			continue;
+		if (sys_length(f) >= (long)sizeof(u64))
+			sem[k] = sys_share(f);
+		(void)sys_close(f);
+		if (sem[k] != 0)
+			there |= 1 << k;
+	}
+	for (round = 0; round < 3; round++) {
+		left = there;
+		for (since = sys_ms(); left != 0 && sys_ms() - since < TURN_DEAD; sys_nap())
+			for (k = 0; k < TURN_NAMES; k++) {
+				if (sem[k] == 0 || (u32)(v = __atomic_load_n(sem[k], __ATOMIC_RELAXED)) == 0)
+					continue;
+				left &= ~(1 << k);
+				while ((u32)v > 1)
+					if (__atomic_compare_exchange_n(sem[k], &v, v - 1, 0, __ATOMIC_ACQ_REL,
+					    __ATOMIC_RELAXED)) {
+						out("one turn too many, taken away: ");
+						out(turn_names[k].what);
+						out("\n");
+						v--;
+					}
+			}
+		if (left == 0)
+			break;
+		if ((left & 1) != 0)
+			left = 1;
+		for (k = 0; k < TURN_NAMES; k++)
+			if ((left & 1 << k) != 0) {
+				if ((__atomic_fetch_add(sem[k], 1, __ATOMIC_RELEASE) >> 32) != 0)
+					sys_wake(sem[k]);
+				out("a turn that was left taken, given back: ");
+				out(turn_names[k].what);
+				out("\n");
+				given++;
+			}
+	}
+	if (given == 0)
+		out("no turn is left taken\n");
+	/* One that waits for a turn that is free: whoever gave it back ended before it woke anybody. */
+	for (k = 0; k < TURN_NAMES; k++)
+		if (sem[k] != 0 && (u32)(v = __atomic_load_n(sem[k], __ATOMIC_RELAXED)) != 0 && (v >> 32) != 0)
+			sys_wake(sem[k]);
+	return (0);
+}
+
 static int
 mdio_read(int phy, int reg, u16 *outv)
 {
@@ -1088,6 +1186,8 @@ usage(void)
 	    "  sdown <port>                   and put it back to sleep\n"
 	    "  stats [first last]             each port's counters, one line a port\n"
 	    "  turns                          whether the coprocessor's programs take turns with it\n"
+	    "  turns mend                     and gives back one that a program of theirs left taken;\n"
+	    "                                 not in the first ten minutes after the coprocessor's start\n"
 	    "\n"
 	    "On an XGS 3300 the switch is bus 0, SMI address 2 - the board file's\n"
 	    "npu0.device1.mdio entry reads mdio22:0:2.\n");
@@ -1134,7 +1234,10 @@ run(int argc, char **argv)
 			out("\n");
 		}
 	} else if (streq(argv[3], "turns")) {
-		turns();
+		if (argc > 4 && streq(argv[4], "mend"))
+			rc = turns_mend();
+		else
+			turns();
 	} else if (streq(argv[3], "stats")) {
 		stats(argc > 5 ? parse(argv[4]) : 1, argc > 5 ? parse(argv[5]) : 10);
 	} else if (streq(argv[3], "dump")) {

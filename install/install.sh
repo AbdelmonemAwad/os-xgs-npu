@@ -265,6 +265,8 @@ for f in apply.php portmap.py ipsec.py reassign.sh defaults.php npu-run.sh conso
 done
 # What a recovery in place waits in, written to the log for recover.sh and fastpath.py while it waits.
 install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/waits.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/waits.py"
+# A turn on the switch's bus that a program of the coprocessor's left taken, given back: fastpath.py's.
+install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/turns.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/turns.py"
 # Jumbo frames through the coprocessor's switch chip at every boot, on both families: the script,
 # its start hook, and the switch tool it puts on the coprocessor (an aarch64 binary for the
 # coprocessor, not for this host - contrib/mvsw).

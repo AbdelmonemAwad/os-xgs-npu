@@ -20,7 +20,7 @@ logger goes on past a note it cannot write.
 
     python3 tools/test-feeder.py
 
-Regression tests for: #989, #1008, #1021, #1095
+Regression tests for: #989, #1008, #1021, #1095, #1542
 """
 
 import importlib.util
@@ -1809,7 +1809,7 @@ class TheConsoleSession(unittest.TestCase):
         if not os.path.exists(self.path('sleeps')):
             return []
         with open(self.path('sleeps'), encoding='utf-8') as f:
-            return [int(line) for line in f.read().split()]
+            return [float(line) for line in f.read().split()]
 
     # What console-dev.sh says of the console's device, by its exit (-v's second line)
     FOUND = {0: 'uart2 at I/O port 0x3e8-0x3ef (devinfo -rv)',
@@ -1819,14 +1819,15 @@ class TheConsoleSession(unittest.TestCase):
 
     def run_script(self, first='', again='', interrupted='', ssh=1, mark=None, queued=False, gone=False,
                    reloaded=False, busy=False, seconds='4', answer=None, reader=60, by=0, irq=True,
-                   command='echo alive', **env):
+                   command='echo alive', cut='', **env):
         """npu-run.sh <seconds> 'echo alive', the console printing first at its first read, and at a later
         one interrupted after a Ctrl-C and a carriage return, or again after a carriage return alone; the
         link's ssh exiting ssh; the watch's mark made mark seconds before (None: no mark), or while this
         caller queued for the lock (queued). While it queued, too: the coprocessor taken as gone (gone),
         the driver loaded again, its handshake not made (reloaded), or the wait for the lock run out
         (busy). With answer, the console prints that once the command is typed, and its reader runs for
-        reader seconds unless it is stopped, as the cat does. console-dev.sh exits by for the console's
+        reader seconds unless it is stopped, as the cat does - and cut after a Ctrl-C that ends the command.
+        console-dev.sh exits by for the console's
         device; with irq False the UART's interrupts do not move; command in place of 'echo alive'. What it
         did, and the keys it typed."""
         for name in ('reads', 'irq', 'kept', 'urgent', 'gone', 'reloaded', 'sleeps'):
@@ -1875,6 +1876,7 @@ class TheConsoleSession(unittest.TestCase):
         # return last, or not; the command's answer once the command has been typed
         self.write(os.path.join(bin_, 'console'),
                    '#!/bin/sh\nn=$(( $(cat "{reads}" 2>/dev/null || echo 0) + 1 ))\necho "$n" > "{reads}"\n'
+                   'case "$(od -An -tx1 "{dev}" | tr -d \' \\n\')" in *03) printf \'%b\' "$CONSOLE_CUT"; exit 0 ;; esac\n'
                    'grep -q \'NPU""END\' "{dev}" && {{ printf \'%b\' "$CONSOLE_ANSWER"; exit 0; }}\n'
                    'case "$(od -An -tx1 "{dev}" | tr -d \' \\n\')" in\n'
                    '*030d) printf \'%b\' "$CONSOLE_INTERRUPTED" ;;\n'
@@ -1907,6 +1909,7 @@ class TheConsoleSession(unittest.TestCase):
             typed = ('printf \'echo "---NPU""BEGIN---"; {\\r%s\\r}; echo "---NPU""END---"\\r\' "${CMD}"'
                      ' >> "${DEV}"')
             swaps.append((typed, typed + '; console > "${TMP}"'))
+            swaps.append(('sleep 1\n\t\t\tprompt &&', 'sleep 1; console >> "${TMP}"\n\t\t\tprompt &&'))
         for real, fake in swaps + list(stubs.items()):
             self.assertIn(real, text)
             text = text.replace(real, fake)
@@ -1914,18 +1917,20 @@ class TheConsoleSession(unittest.TestCase):
         environ = {name: value for name, value in os.environ.items() if not name.startswith('NPU_RUN')}
         environ.update(PATH=bin_ + os.pathsep + os.environ.get('PATH', ''), NPU_RUN_TWICE='1',
                        CONSOLE_FIRST=first, CONSOLE_AGAIN=again, CONSOLE_INTERRUPTED=interrupted,
-                       CONSOLE_ANSWER=answer or '', **env)
+                       CONSOLE_ANSWER=answer or '', CONSOLE_CUT=cut, **env)
         done = subprocess.run(['/bin/sh', script, seconds, command], env=environ, capture_output=True,
-                              text=True, timeout=60)
+                              text=True, errors='replace', timeout=60)
         with open(self.dev, 'rb') as f:
             return done, f.read()
 
     def test_asked_again_a_ctrl_c_goes_before_the_carriage_return(self):
         """A shell left in a continuation prompt - a quote of a command line lost on the way - answers a
         carriage return with its continuation prompt again, and a Ctrl-C with its prompt: a console that is
-        alive, which a carriage return alone took for a stopped Linux (finding 2 of the review)."""
+        alive, which a carriage return alone took for a stopped Linux (finding 2 of the review). Three of them,
+        for the console drops one now and then while a program prints (#1534)."""
         done, keys = self.run_script(first='\r\n> ', again='\r\n> ', interrupted='^C\r\nroot@marvell:~# ')
-        self.assertTrue(keys.startswith(b'\r\x03\r'), keys)
+        self.assertTrue(keys.startswith(b'\r\x03\x03\x03\r'), keys)
+        self.assertEqual(self.sleeps()[:7], [1, 1, 3, 1, 0.2, 0.2, 1])
         self.assertIn(b'echo "---NPU""BEGIN---"; {\recho alive\r};', keys)
         self.assertNotEqual(done.returncode, feeder.NO_PROMPT)
 
@@ -1937,7 +1942,8 @@ class TheConsoleSession(unittest.TestCase):
         portcheck = load('portcheck', os.path.join(XGS, 'portcheck.py'))
         command = portcheck.ARMADA_READ % self.path('no-such-table')
         done, keys = self.run_script(first='\r\nroot@marvell:~# ', command=command)
-        typed = keys[keys.index(b'echo "---NPU""BEGIN'):].replace(b'\r', b'\n').decode()
+        # without the Ctrl-C of a session that had no answer, as this console gives none
+        typed = keys[keys.index(b'echo "---NPU""BEGIN'):].rstrip(b'\x03').replace(b'\r', b'\n').decode()
         shell = subprocess.run(['/bin/sh', '-c', typed], capture_output=True, text=True, timeout=60,
                                env={'PATH': '/usr/bin:/bin'})
         self.assertEqual(shell.returncode, 0, shell.stderr)
@@ -1951,7 +1957,7 @@ class TheConsoleSession(unittest.TestCase):
         """The second read took TMP over, and the first - the evidence behind a no prompt, and so behind a
         quiesce - was lost to the console's log (finding 8 of the review; #819)."""
         done, keys = self.run_script(first='\r\nPassword: ', interrupted='^C\r\n')
-        self.assertEqual((done.returncode, keys), (feeder.NO_PROMPT, b'\r\x03\r'))
+        self.assertEqual((done.returncode, keys), (feeder.NO_PROMPT, b'\r\x03\x03\x03\r'))
         self.assertIn('no Linux prompt', done.stderr)
         kept = self.kept_text()
         self.assertIn('Password: ', kept)
@@ -2033,7 +2039,7 @@ class TheConsoleSession(unittest.TestCase):
         read to its own end - what came printed, and the exit 1 that says so. Nothing is typed later than
         it was: after recover.sh's reboot the console may be the boot firmware's by then."""
         done, keys = self.run_script(first='\r\nlogin: ', seconds='4', answer='\r\n---NPUBEGIN---\r\nalive\r\n',
-                                     reader=1)
+                                     reader=1, NPU_RUN_RECOVER='1')
         self.assertEqual((done.returncode, done.stdout), (1, 'alive\n'))
         self.assertIn('did not answer within 4s', done.stderr)
         # a Ctrl-C with the logout, so that a '}' the console dropped leaves no continuation prompt
@@ -2041,6 +2047,84 @@ class TheConsoleSession(unittest.TestCase):
         self.assertTrue(keys.endswith(b'\x03exit\r'), keys)
         # the first read's two and the login's two; then the command's four, one a second
         self.assertEqual(self.sleeps(), [1, 1, 2] + [1] * 4)
+
+    MEND = b'setsid /persistent/os-xgs-npu/mvsw 0 2 turns mend > /dev/null 2>&1 < /dev/null &\r'
+    RUNNING = '\r\n---NPUBEGIN---\r\nalive\r\n'
+
+    def test_a_program_that_was_cut_short_has_its_turn_given_back(self):
+        """The Ctrl-C ends a command that still runs, and a program of the coprocessor's own that had a turn on the
+        switch's bus leaves it taken: the network agent answered the host no more (#1534). The switch tool is
+        started for it at the shell's prompt, a second later, and the console is given up as before. Three Ctrl-C:
+        the console dropped the one of before once. And in a root shell that was found there too, where no logout
+        is typed: its command went on, and no later session found a prompt."""
+        for first, login, last in (('\r\nlogin: ', [2], b'exit\r'), ('\r\nroot@marvell:~# ', [], b'')):
+            with self.subTest(first):
+                done, keys = self.run_script(first=first, seconds='4', answer=self.RUNNING, reader=1,
+                                             cut='^C\r\n\x1b[?2004h~# ')
+                self.assertEqual((done.returncode, done.stdout.splitlines()[0]), (1, 'alive'))
+                self.assertTrue(keys.endswith(b'\r\x03\x03\x03' + self.MEND + last), keys)
+                self.assertEqual(keys.count(b'\x03'), 3)
+                self.assertEqual(self.sleeps(), [1, 1] + login + [1] * 4 + [0.2, 0.2, 1])
+
+    def test_and_is_asked_for_in_no_other_case(self):
+        """No prompt after the Ctrl-C: the coprocessor may have gone down in the middle of the command. No begin
+        marker: nothing ran, a brace or a quote was lost. The recovery's command: it restarts the coprocessor, and
+        in a root shell that was found it types nothing more. An answer."""
+        cut = '^C\r\n~# '
+        for name, end, more in (
+                ('no prompt', b'\r\x03\x03\x03exit\r', {'cut': '\r\nHit any key to stop autoboot:  2'}),
+                ('nothing ran', b'\r\x03\x03\x03exit\r', {'answer': '\r\n> ', 'cut': cut}),
+                ('the recovery', b'\r\x03exit\r', {'cut': cut, 'NPU_RUN_RECOVER': '1'}),
+                ('answered', b'---NPU""END---"\rexit\r', {'answer': self.ANSWERED, 'cut': cut}),
+                ('nothing ran in a root shell', b'\r\x03\x03\x03',
+                 {'first': '\r\nroot@marvell:~# ', 'answer': '\r\n> ', 'cut': cut}),
+                ('the recovery in a root shell', b'---NPU""END---"\r',
+                 {'first': '\r\nroot@marvell:~# ', 'cut': cut, 'NPU_RUN_RECOVER': '1'})):
+            with self.subTest(name):
+                done, keys = self.run_script(**dict(dict(first='\r\nlogin: ', seconds='4', answer=self.RUNNING, reader=1),
+                                                    **more))
+                self.assertTrue(keys.endswith(end), keys)
+                self.assertNotIn(b'mend', keys)
+
+    def test_bytes_that_are_no_text_do_not_hide_the_prompt(self):
+        """A NUL, and bytes that are no character, among what the coprocessor printed, in cron's locale: the prompt
+        behind them is seen all the same, and so is the end of the command's answer (#1534)."""
+        for dirt in ('\\0000', '\\0377\\0303'):
+            with self.subTest(dirt):
+                done, keys = self.run_script(first='a%s\r\nlogin: ' % dirt, seconds='4', LC_ALL='C.UTF-8',
+                                             answer='%s\r\n%s' % (dirt, self.ANSWERED.lstrip()))
+                self.assertEqual((done.returncode, done.stdout, done.stderr), (0, 'alive\n', ''))
+                self.assertEqual(self.sleeps(), [1, 1, 2, 1])
+                done, keys = self.run_script(first='\r\nlogin: ', seconds='4', LC_ALL='C.UTF-8', reader=1,
+                                             answer=self.RUNNING, cut='^C%s\r\n~# ' % dirt)
+                self.assertTrue(keys.endswith(b'\r\x03\x03\x03' + self.MEND + b'exit\r'), keys)
+
+    def test_every_script_that_reads_the_console_reads_bytes(self):
+        with open(self.path('read'), 'wb') as f:
+            f.write(b'before\x00\xff\xc3 it\r\n\x1b[?2004hbehind it\r\n')
+        for name in ('npu-run.sh', 'npu-sysrq.sh', 'switch-jumbo.sh'):
+            with self.subTest(name), open(os.path.join(XGS, name), encoding='utf-8') as f:
+                lines = [line for line in f if line.startswith(('export LC_ALL=C', 'clean() {', "tr -d '\\r"))]
+                self.assertEqual(len(lines), 2, lines)
+                lines += ['clean\n'] if lines[1].startswith('clean') else []
+                done = subprocess.run(['/bin/sh', '-c', ''.join(['TMP=%s\n' % self.path('read')] + lines)],
+                                      env=dict(os.environ, LC_ALL='C.UTF-8'), capture_output=True, timeout=60)
+                self.assertEqual((done.returncode, done.stderr), (0, b''))
+                self.assertEqual(done.stdout, b'before\xff\xc3 it\nbehind it\n')
+
+    def test_what_is_typed_for_it_goes_on_when_the_shell_has_gone(self):
+        tool = self.write(self.path('mvsw'), '#!/bin/sh\nsleep 1\necho "$*" > "%s"\necho said\n' % self.path('mended'))
+        typed = (self.MEND + b'exit\r').replace(b'\r', b'\n').decode().replace('/persistent/os-xgs-npu/mvsw', tool)
+        began = time.monotonic()
+        shell = subprocess.run(['/bin/sh'], input=typed, capture_output=True, text=True, timeout=60)
+        self.assertEqual((shell.returncode, shell.stdout, shell.stderr), (0, '', ''))
+        self.assertLess(time.monotonic() - began, 0.9)
+        for _ in range(100):
+            if os.path.exists(self.path('mended')) and os.path.getsize(self.path('mended')):
+                break
+            time.sleep(0.1)
+        with open(self.path('mended'), encoding='ascii') as f:
+            self.assertEqual(f.read(), '0 2 turns mend\n')
 
     def devctl(self):
         """What devctl was asked, one line a call."""

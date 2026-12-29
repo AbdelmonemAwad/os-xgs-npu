@@ -44,6 +44,10 @@ Nothing else brings a stopped fast path back: every frame through the front port
 so the host has no connection it could take back and carry on its own. The vendor's host panics the
 box after 120 seconds, with that switched off by default.
 
+While the fast path does answer, a turn on the switch's bus that a program of the coprocessor's has left taken
+is looked for, whatever the setting says: at once when the network agent there answers nothing, for that may
+be what it waits for, and every ten minutes otherwise (turns.py, #1534).
+
 NEVER A LOOP: at most RECOVERIES_PER_DAY recoveries and RESTARTS_PER_DAY automatic restarts in any
 24 hours, kept in STATE; a recovery that failed is not tried again for the same stop, which is
 restarted for instead. Past the restarts it says so, once a boot, and leaves the appliance up for
@@ -63,6 +67,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import turns  # noqa: E402
 import xgs_config  # noqa: E402
 
 CONFIG = os.environ.get('XGS_FASTPATH_CONFIG', '/conf/config.xml')
@@ -494,6 +499,8 @@ def check():
         restart(kept, now, reason, boot)
         return 0
     if action != 'recover':
+        if hb and not hb.get('gone') and hb.get('state') in ('alive', 'off'):
+            turns.look(TAG)
         return 0
     kept['recoveries'] = [t for t in kept.get('recoveries', []) if now - t < DAY] + [now]
     kept.pop('recover_failed', None)

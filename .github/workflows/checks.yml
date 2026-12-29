@@ -265,6 +265,12 @@ jobs:
       - name: The fast path's watcher
         run: python3 tools/test-fastpath.py
 
+      # A turn on the switch's bus that a program of the coprocessor's left taken, given back: from when on the
+      # network agent counts as silent, over hours of made-up minutes on both families, how often it is then
+      # looked at, and what is asked of the coprocessor and written to the log (#1534). tools/test-turns.py.
+      - name: A turn on the switch's bus that was left taken
+        run: python3 tools/test-turns.py
+
       # The fast path's share of the frames that arrived on the front ports, from each driver's counters
       # in a made-up sysctl tree. tools/test-fastpath-share.py.
       - name: The fast path's share

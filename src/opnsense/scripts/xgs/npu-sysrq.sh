@@ -90,5 +90,7 @@ os.close(fd)' "${DEV}" "${key}"
 	sleep "${SECS}"
 done
 kill ${rd} 2> /dev/null; wait 2> /dev/null
-tr -d '\r' < "${TMP}" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g'
+# as bytes, as npu-run.sh reads its console (#1534)
+export LC_ALL=C
+tr -d '\r\000' < "${TMP}" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g'
 exit 0

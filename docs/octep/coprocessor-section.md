@@ -116,7 +116,11 @@ two markers, and logs out again. It sends nothing to a console that shows no Lin
 silent, it asks the console first: every other caller gives the console up at once with 75 until the
 silence is decided, so that the answer comes before the coprocessor's own watchdog resets it. It is
 what os-linkhealth's port identify needs on the XGS 3300, where the management link script it used
-is not installed.
+is not installed. A command that still runs on the console when its seconds are over is ended with Ctrl-C;
+since 2026-12-29 also where a root shell was found there, for its command went on and no later caller found
+a prompt. A program that is ended like that can leave a turn on the switch's bus taken, so the switch tool is
+then asked to give it back
+([measured](../measurements/switch-bus-2026-12-29.md#a-turn-that-a-program-of-the-coprocessors-has-left)).
 
 Tested on 2026-10-17: on the XGS 3300 over the console (`uname`, `pidof`, the coprocessor's
 startup script read back, `xgs-led-identify -l 4 5` answering 0), on the XGS 136 over the link, and

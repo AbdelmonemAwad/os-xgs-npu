@@ -23,10 +23,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 991 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 994 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1189 images in all.
+1192 images in all.
 
 ## The web interface
 
@@ -1785,7 +1785,7 @@ The page: [switch-3300-2026-11-11.md](../measurements/switch-3300-2026-11-11.md)
 | [18-egress-limit-top-bits-00.png](measurements/switch-3300-2026-11-11/18-egress-limit-top-bits-00.png) | The top bits at 00: 0x0064 (N = 100) 939 Mbit/s, 0x03e8 (1000) 726, 0x0fa0 (4000) 183 | [switch-3300-2026-11-11.md](../measurements/switch-3300-2026-11-11.md) |
 | [19-egress-limit-top-bits-00-more.png](measurements/switch-3300-2026-11-11/19-egress-limit-top-bits-00-more.png) | The top bits at 00: 0x0320 (N = 800) 847 Mbit/s, 0x07d0 (2000) 364; then 0x8000 left on port 8 | [switch-3300-2026-11-11.md](../measurements/switch-3300-2026-11-11.md) |
 
-### measurements/switch-bus-2026-12-29/ (3)
+### measurements/switch-bus-2026-12-29/ (6)
 
 The page: [switch-bus-2026-12-29.md](../measurements/switch-bus-2026-12-29.md).
 
@@ -1793,6 +1793,9 @@ The page: [switch-bus-2026-12-29.md](../measurements/switch-bus-2026-12-29.md).
 |---|---|---|
 | [136.png](measurements/switch-bus-2026-12-29/136.png) | The XGS 136: in six rounds of 3,000 reads each the tool as it was read 1,403 of 18,000 values wrong and the tool as it is now none; eight lines about a link came meanwhile with the first and none with the second | [switch-bus-2026-12-29.md](../measurements/switch-bus-2026-12-29.md) |
 | [3300.png](measurements/switch-bus-2026-12-29/3300.png) | The XGS 3300: 9 of 18,000 values wrong with the tool as it was, none with the tool as it is now; and after 120 runs killed outright while they had a turn, each next run read right, 1.3 seconds later at the most | [switch-bus-2026-12-29.md](../measurements/switch-bus-2026-12-29.md) |
+| [console.png](measurements/switch-bus-2026-12-29/console.png) | The XGS 3300 with a root shell left open on the coprocessor's console, eight rounds: after a command was ended at its limit the next caller was not answered with the script of 0.2.0-alpha.5, the watch's second ask freed the console each time in nine or ten seconds, and with the script as it is now the next caller was answered in three or four seconds each time | [switch-bus-2026-12-29.md](../measurements/switch-bus-2026-12-29.md) |
+| [left-136.png](measurements/switch-bus-2026-12-29/left-136.png) | The XGS 136, three rounds: a turn for an access and the PHYs' turn stay taken, are free again after 72, 52 and 51 seconds, and the project's log says what was given back | [switch-bus-2026-12-29.md](../measurements/switch-bus-2026-12-29.md) |
+| [left-3300.png](measurements/switch-bus-2026-12-29/left-3300.png) | The XGS 3300, three rounds: all turns are free again after 30, 68 and 27 seconds, and the project's log says what was given back | [switch-bus-2026-12-29.md](../measurements/switch-bus-2026-12-29.md) |
 | [turns.png](measurements/switch-bus-2026-12-29/turns.png) | Eleven minutes on each appliance: on the XGS 136 62,715 turns for an access, the longest 49.5 ms, on the XGS 3300 219, the longest 20.1 ms; the reading program itself was away for 25.1 and 39.7 ms at the most | [switch-bus-2026-12-29.md](../measurements/switch-bus-2026-12-29.md) |
 
 ### measurements/switch-frame-limit-2026-10-24/ (3)

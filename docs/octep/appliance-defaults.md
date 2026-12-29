@@ -262,7 +262,19 @@ Each case is tested with stand-ins (`tools/test-recover.py`, `tools/test-fastpat
 tried on an XGS 136 on 2026-12-28
 ([a recovery without the agent](../measurements/coprocessor-agent-2026-12-28.md#a-recovery-without-the-agent)).
 An appliance that starts without its agent is not reset again: XGS: Overview says "Port
-control ready: no" there, and a restart is what brings its ports up.
+control ready: no" there, and ~~a restart is what brings its ports up~~ since 2026-12-29 the driver goes on
+asking: the ports come up when the agent answers, and a restart is needed only where it never does
+([measured](../measurements/agent-silent-2026-12-29.md)).
+
+**A turn on the switch's bus that nobody gives back** (#1534). The coprocessor's programs take turns on the bus
+of the switch and of the PHYs, and one that is ended while it has a turn leaves it taken. Where the network
+agent then waits for it, the driver's requests are answered no more: traffic goes on, but no port's link,
+address or frame limit is followed, until 2026-12-29 for as long as the coprocessor ran. Where it is the PHYs'
+turn alone, each program that reads a PHY's temperature stays there for good. Now the same check each minute
+has `scripts/xgs/turns.py` give it back while the fast path answers: by the second minute of an agent that
+answers nothing, three times at most for one silence, and every ten minutes otherwise. It asks over the
+management link alone, and nothing is restarted. What it did is a notice in the project's log, tag `xgs-switch`
+([measured](../measurements/switch-bus-2026-12-29.md#a-turn-that-a-program-of-the-coprocessors-has-left)).
 
 Measured 2026-10-22 on the second XGS 3300, set to 2 minutes: the fast path's process stopped on the
 coprocessor, taken as stopped at 30 seconds, the appliance restarted with 158 seconds without an
