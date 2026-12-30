@@ -618,6 +618,7 @@
     "owned": "lo usa un propietario",
     "owned_title": "Lo usa un propietario",
     "owned_text": "No se ha usado aquí: un propietario usa el {model} con este proyecto y ha informado de lo que funciona - [#{number}]({url}), {date}, con los informes de abajo. La página sigue basada en el archivo de placa y el device tree del fabricante; el informe de un propietario la confirma o la corrige.",
+    "owned_word": "No se ha usado aquí: un propietario usa el {model} con este proyecto y lo cuenta en [#{number}]({url}), {date}. La página sigue basada en el archivo de placa y el device tree del fabricante; el informe de un propietario la confirma o la corrige.",
     "note_title": "Se comprarán equipos de estos modelos para probarlos",
     "note": "Hasta entonces, cada modelo marcado sin probar lo confirma o corrige el informe de su primer propietario.",
     "others_title": "Familias sin controlador",

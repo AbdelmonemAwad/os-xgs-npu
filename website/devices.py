@@ -490,12 +490,13 @@ def nodriver_kind(page):
 
 
 def owner_report(page, reports):
-    """The first owner's report of this model that ticks something working, or None: a report that
-    works for nobody does not make the model run by an owner."""
+    """The first owner's report of this model that ticks something working - a report that works for
+    nobody does not make the model run by an owner - or an owner's word that stands elsewhere
+    (tools/device_facts.py, OWNERS), or None."""
     for c in ((reports or {}).get(page['slug'], {}).get('compat') or []):
         if c.get('works'):
             return c
-    return None
+    return next((v.get('owner') for v in page['variants'] if v['model'] == page['model']), None)
 
 
 def front_matter(title, description, lang, extra=''):
@@ -655,7 +656,8 @@ def page_md(page, data, t, lang, base, reports=None):
         if twins:
             md.append('    %s\n' % w['run_twins'].format(twins=b(', '.join(twins))))
     elif owner:
-        md.append('!!! info "%s"\n\n    %s\n' % (w['owned_title'], w['owned_text'].format(
+        # an appliance report has its ticks in the table below; an owner's word that stands elsewhere is linked alone
+        md.append('!!! info "%s"\n\n    %s\n' % (w['owned_title'], w['owned_text' if owner.get('works') else 'owned_word'].format(
             model=page['model'], number=owner['number'], url=owner['url'], date=b(owner['date']))))
     elif page['driver'] is None:
         kind = nodriver_kind(page)
@@ -669,8 +671,9 @@ def page_md(page, data, t, lang, base, reports=None):
     md.append('| %s |' % ' | '.join(w['variants_head']))
     md.append('|' + '---|' * len(w['variants_head']))
     for v in page['variants']:
-        md.append('| %s | `%s` | %s |' % (b(v['model']), v['assembly'],
-                                          state(page, w, v['run'], owner if v['model'] == page['model'] else None)))
+        said = None if v['run'] else (owner if v['model'] == page['model'] else v.get('owner'))
+        md.append('| %s | `%s` | %s%s |' % (b(v['model']), v['assembly'], state(page, w, v['run'], said),
+                                            ' [#%d](%s)' % (said['number'], said['url']) if said else ''))
     md.append('')
     family_link = site('docs/families/%s.md' % FAMILY_DOC[page['family_key']])
     if page['driver'] is None:

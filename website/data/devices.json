@@ -8,12 +8,18 @@
     {
      "model": "XGS 87",
      "assembly": "AMDA0200-0001",
-     "run": false
+     "run": false,
+     "owner": {
+      "number": 1204,
+      "url": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1204",
+      "date": "2026-11-20"
+     }
     },
     {
      "model": "XGS 87w",
      "assembly": "AMDA0200-0002",
-     "run": false
+     "run": false,
+     "owner": null
     }
    ],
    "family": "ARMADA",
@@ -171,12 +177,22 @@
     {
      "model": "XGS 107",
      "assembly": "AMDA0200-0003",
-     "run": false
+     "run": false,
+     "owner": {
+      "number": 1159,
+      "url": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1159",
+      "date": "2026-11-14"
+     }
     },
     {
      "model": "XGS 107w",
      "assembly": "AMDA0200-0004",
-     "run": false
+     "run": false,
+     "owner": {
+      "number": 952,
+      "url": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/952",
+      "date": "2026-11-01"
+     }
     }
    ],
    "family": "ARMADA",
@@ -382,12 +398,22 @@
     {
      "model": "XGS 116",
      "assembly": "AMDA0208-0001",
-     "run": false
+     "run": false,
+     "owner": {
+      "number": 1037,
+      "url": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1037",
+      "date": "2026-11-05"
+     }
     },
     {
      "model": "XGS 116w",
      "assembly": "AMDA0208-0002",
-     "run": false
+     "run": false,
+     "owner": {
+      "number": 1549,
+      "url": "https://github.com/AbdelmonemAwad/os-xgs-npu/discussions/1549",
+      "date": "2026-12-30"
+     }
     }
    ],
    "family": "ARMADA",
@@ -596,12 +622,18 @@
     {
      "model": "XGS 126",
      "assembly": "AMDA0201-0001",
-     "run": false
+     "run": false,
+     "owner": {
+      "number": 729,
+      "url": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/729",
+      "date": "2026-10-24"
+     }
     },
     {
      "model": "XGS 126w",
      "assembly": "AMDA0201-0002",
-     "run": false
+     "run": false,
+     "owner": null
     }
    ],
    "family": "ARMADA",
@@ -888,12 +920,14 @@
     {
      "model": "XGS 136",
      "assembly": "AMDA0201-0003",
-     "run": true
+     "run": true,
+     "owner": null
     },
     {
      "model": "XGS 136w",
      "assembly": "AMDA0201-0004",
-     "run": false
+     "run": false,
+     "owner": null
     }
    ],
    "family": "ARMADA",
@@ -1190,7 +1224,8 @@
     {
      "model": "XGS 138",
      "assembly": "AMDA0224-0001",
-     "run": false
+     "run": false,
+     "owner": null
     }
    ],
    "family": "ARMADA",
@@ -1380,7 +1415,12 @@
     {
      "model": "XGS 2100",
      "assembly": "AMDA0202-0001",
-     "run": false
+     "run": false,
+     "owner": {
+      "number": 1193,
+      "url": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1193",
+      "date": "2026-11-18"
+     }
     }
    ],
    "family": "OCTEON TX",
@@ -1602,7 +1642,12 @@
     {
      "model": "XGS 2300",
      "assembly": "AMDA0202-0002",
-     "run": false
+     "run": false,
+     "owner": {
+      "number": 972,
+      "url": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/972",
+      "date": "2026-11-02"
+     }
     }
    ],
    "family": "OCTEON TX",
@@ -1824,7 +1869,12 @@
     {
      "model": "XGS 3100",
      "assembly": "AMDA0202-0003",
-     "run": false
+     "run": false,
+     "owner": {
+      "number": 929,
+      "url": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/929",
+      "date": "2026-10-31"
+     }
     }
    ],
    "family": "OCTEON TX",
@@ -2070,7 +2120,8 @@
     {
      "model": "XGS 3300",
      "assembly": "AMDA0202-0004",
-     "run": true
+     "run": true,
+     "owner": null
     }
    ],
    "family": "OCTEON TX",

@@ -618,6 +618,7 @@
     "owned": "bir sahibi çalıştırıyor",
     "owned_title": "Bir sahibi çalıştırıyor",
     "owned_text": "Burada çalıştırılmadı: bir sahibi {model} cihazını bu projeyle çalıştırıyor ve neyin çalıştığını bildirdi - [#{number}]({url}), {date}, aşağıdaki raporlarda. Sayfa hâlâ üreticinin kart dosyasından ve aygıt ağacından çiziliyor; bir sahibinin raporu onu doğrular ya da düzeltir.",
+    "owned_word": "Burada çalıştırılmadı: bir sahibi {model} cihazını bu projeyle çalıştırıyor ve bunu [#{number}]({url}) içinde yazıyor, {date}. Sayfa hâlâ üreticinin kart dosyasından ve aygıt ağacından çiziliyor; bir sahibinin raporu onu doğrular ya da düzeltir.",
     "note_title": "Bu modellerden cihazlar test için satın alınacak",
     "note": "O zamana kadar, test edilmedi olarak işaretlenen her model ilk sahibinin raporuyla doğrulanır ya da düzeltilir.",
     "others_title": "Sürücüsü olmayan aileler",

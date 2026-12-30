@@ -41,6 +41,7 @@ README = os.path.join(ROOT, 'README.md')
 FAMILIES_PAGE = os.path.join(ROOT, 'docs', 'guide', 'families-and-hardware.md')
 DATA = os.path.join(ROOT, 'website', 'data', 'devices.json')
 SITE = 'https://npuforge.org'
+GH = 'https://github.com/AbdelmonemAwad/os-xgs-npu'
 START, END = '<!-- devices: written by tools/devices-table.py -->', '<!-- /devices -->'
 OTHERS_START, OTHERS_END = '<!-- every other model: written by tools/devices-table.py -->', '<!-- /every other model -->'
 # Where the families page takes the block when it has no markers yet: before its hardware section.
@@ -113,6 +114,14 @@ def page_ports(assembly):
     return out
 
 
+def owner(model):
+    """Where an owner of the model has written that it runs with this project (device_facts.OWNERS), or None."""
+    if model not in facts.OWNERS:
+        return None
+    where, number, date = facts.OWNERS[model]
+    return {'number': number, 'url': '%s/%s/%d' % (GH, where, number), 'date': date}
+
+
 def pages():
     """A page a model: the wired model with its Wi-Fi twin, each of them with its own state - the two
     families with a driver from models.py's table, and then every model of the others that the
@@ -134,7 +143,8 @@ def pages():
         physical = facts.PHYSICAL.get(base)
         out.append({
             'slug': slug(base), 'model': base, 'run': run,
-            'variants': [{'model': models.MODELS[a][0], 'assembly': a, 'run': models.MODELS[a][3]} for a in assemblies],
+            'variants': [{'model': models.MODELS[a][0], 'assembly': a, 'run': models.MODELS[a][3],
+                          'owner': owner(models.MODELS[a][0])} for a in assemblies],
             'family': FAMILY[family], 'family_key': family, 'driver': DRIVER[family], 'wan': models.wan(first),
             'board': board, 'platform': facts.PLATFORM[board],
             'chip': models.chip(first), 'chip_parts': facts.CHIP_PARTS.get(models.chip(first)),
@@ -260,13 +270,23 @@ UNKNOWN = {'assembly': 'its board', 'chip': 'its coprocessor', 'path': 'what eac
 
 
 def state_cell(page):
+    """The state of a page's models: run here, run by an owner with a link to the owner's words, or added and
+    untested - the models of one page told apart by their numbers where their states differ."""
     if not page['driver']:
         return 'no driver'
-    run = [v['model'] for v in page['variants'] if v['run']]
-    rest = [v['model'].split(' ')[1] for v in page['variants'] if not v['run']]
-    if not run:
+    run = [v for v in page['variants'] if v['run']]
+    owned = [v for v in page['variants'] if not v['run'] and v['owner']]
+    rest = [v['model'].split(' ')[1] for v in page['variants'] if not v['run'] and not v['owner']]
+    if not run and not owned:
         return 'added, untested'
-    return '**run here**' + ((' (%s: added, untested)' % ', '.join(rest)) if rest else '')
+    cell = ['**run here**'] if run else []
+    if owned:
+        links = ', '.join('%s[#%d](%s)' % ('' if v is page['variants'][0] else v['model'].split(' ')[1] + ' ',
+                                           v['owner']['number'], v['owner']['url']) for v in owned)
+        cell.append('run by %s (%s)' % ('an owner' if len(owned) == 1 else 'owners', links))
+    if rest:
+        cell.append('%s: added, untested' % ', '.join(rest))
+    return '; '.join(cell) if owned else '%s%s' % (cell[0], ' (%s)' % cell[1] if rest else '')
 
 
 def readme_row(p):
@@ -298,10 +318,11 @@ def readme_block():
            '### Every model', '',
            'The two families with a driver, model by model - the table the drivers and the first boot read '
            '([`models.py`](src/opnsense/scripts/xgs/models.py), [front-ports-by-model.md](docs/families/front-ports-by-model.md)). '
-           '**Run here** is an appliance this project has been run on; every other model is **added, '
-           'untested** - from the vendor\'s board files and device trees, research and development, because '
-           'there is no such appliance here to test on. It installs, its status page says so, and its first '
-           'boot checks its ports against what its coprocessor reports '
+           '**Run here** is an appliance this project has been run on. **Run by an owner** is a model whose '
+           'owner runs one with this project and has said so, where the link leads. Every other model is '
+           '**added, untested**: from the vendor\'s board files and device trees, with nobody\'s word yet that '
+           'it runs. Neither of the two is in this project\'s lab: each installs, its status page says so, and '
+           'its first boot checks its ports against what its coprocessor reports '
            '([portcheck.py](src/opnsense/scripts/xgs/portcheck.py)). **Each model has a page on the site** - '
            'its ports drawn where they sit, the board drawn, every port\'s path, the vendor\'s figures - '
            '[every model on npuforge.org](%s/devices/).' % SITE, '',

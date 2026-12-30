@@ -13,8 +13,9 @@ fallbacks against it.
 in the lab are the same assembly, `AMDA0202-0004`, system version `3300r1`, and report revisions 17
 and 09. A table keyed on the revision named one of them and not the other. Nothing here reads it.
 
-**Only the XGS 3300 and the XGS 136 have been run.** Every other row is what the code does on that
-model, from the vendor's board file, not something seen working on it. What was run, 2026-10-21:
+**Only the XGS 3300 and the XGS 136 have been run here.** Every other row is what the code does on that
+model, from the vendor's board file, not something seen working on it here; the last column links what an
+owner who runs the model has written (since 2026-12-30). What was run, 2026-10-21:
 
 | | XGS 136 | first XGS 3300 | second XGS 3300 |
 |---|---|---|---|
@@ -97,20 +98,20 @@ version names: a mismatch is printed, and the assembly is taken.
 
 | model | assembly | ports | label and interface, in unit order | WAN | run here |
 |---|---|--:|---|---|:-:|
-| XGS 87 | `AMDA0200-0001` | 5 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, F1 `npup5` | **Port2** | no |
+| XGS 87 | `AMDA0200-0001` | 5 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, F1 `npup5` | **Port2** | no; by [an owner](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1204) |
 | XGS 87w | `AMDA0200-0002` | 5 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, F1 `npup5` | **Port2** | no |
-| XGS 107 | `AMDA0200-0003` | 9 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, F1 `npup9` | Port1 | no |
-| XGS 107w | `AMDA0200-0004` | 9 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, F1 `npup9` | Port1 | no |
-| XGS 126 | `AMDA0201-0001` | 14 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, Port9 `npup9`, Port10 `npup10`, Port11 `npup11`, Port12 `npup12`, F1 `npup13`, F2 `npup14` | Port1 | no |
+| XGS 107 | `AMDA0200-0003` | 9 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, F1 `npup9` | Port1 | no; by [an owner](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1159) |
+| XGS 107w | `AMDA0200-0004` | 9 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, F1 `npup9` | Port1 | no; by [an owner](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/952) |
+| XGS 126 | `AMDA0201-0001` | 14 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, Port9 `npup9`, Port10 `npup10`, Port11 `npup11`, Port12 `npup12`, F1 `npup13`, F2 `npup14` | Port1 | no; by [an owner](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/729) |
 | XGS 126w | `AMDA0201-0002` | 14 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, Port9 `npup9`, Port10 `npup10`, Port11 `npup11`, Port12 `npup12`, F1 `npup13`, F2 `npup14` | Port1 | no |
 | XGS 136 | `AMDA0201-0003` | 14 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, Port9 `npup9`, Port10 `npup10`, Port11 `npup11`, Port12 `npup12`, F1 `npup13`, F2 `npup14` | Port1 | **yes** |
 | XGS 136w | `AMDA0201-0004` | 14 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, Port9 `npup9`, Port10 `npup10`, Port11 `npup11`, Port12 `npup12`, F1 `npup13`, F2 `npup14` | Port1 | no |
-| XGS 116 | `AMDA0208-0001` | 9 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, F1 `npup9` | Port1 | no |
-| XGS 116w | `AMDA0208-0002` | 9 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, F1 `npup9` | Port1 | no |
+| XGS 116 | `AMDA0208-0001` | 9 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, F1 `npup9` | Port1 | no; by [an owner](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1037) |
+| XGS 116w | `AMDA0208-0002` | 9 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, Port7 `npup7`, Port8 `npup8`, F1 `npup9` | Port1 | no; by [an owner](https://github.com/AbdelmonemAwad/os-xgs-npu/discussions/1549) |
 | XGS 138 | `AMDA0224-0001` | 8 | Port1 `npup1`, Port2 `npup2`, Port3 `npup3`, Port4 `npup4`, Port5 `npup5`, Port6 `npup6`, F1 `npup7`, F2 `npup8` | Port1 | no |
-| XGS 2100 | `AMDA0202-0001` | 10 | Port1 `oxp0`, Port2 `oxp1`, Port3 `oxp2`, Port4 `oxp3`, Port5 `oxp4`, Port6 `oxp5`, Port7 `oxp6`, Port8 `oxp7`, F1 `oxp8`, F2 `oxp9` | Port2 | no |
-| XGS 2300 | `AMDA0202-0002` | 10 | Port1 `oxp0`, Port2 `oxp1`, Port3 `oxp2`, Port4 `oxp3`, Port5 `oxp4`, Port6 `oxp5`, Port7 `oxp6`, Port8 `oxp7`, F1 `oxp8`, F2 `oxp9` | Port2 | no |
-| XGS 3100 | `AMDA0202-0003` | 12 | F1 `oxp0`, F2 `oxp1`, Port1 `oxp2`, Port2 `oxp3`, Port3 `oxp4`, Port4 `oxp5`, Port5 `oxp6`, Port6 `oxp7`, Port7 `oxp8`, Port8 `oxp9`, F3 `oxp10`, F4 `oxp11` | Port2 | no |
+| XGS 2100 | `AMDA0202-0001` | 10 | Port1 `oxp0`, Port2 `oxp1`, Port3 `oxp2`, Port4 `oxp3`, Port5 `oxp4`, Port6 `oxp5`, Port7 `oxp6`, Port8 `oxp7`, F1 `oxp8`, F2 `oxp9` | Port2 | no; by [an owner](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1193) |
+| XGS 2300 | `AMDA0202-0002` | 10 | Port1 `oxp0`, Port2 `oxp1`, Port3 `oxp2`, Port4 `oxp3`, Port5 `oxp4`, Port6 `oxp5`, Port7 `oxp6`, Port8 `oxp7`, F1 `oxp8`, F2 `oxp9` | Port2 | no; by [an owner](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/972) |
+| XGS 3100 | `AMDA0202-0003` | 12 | F1 `oxp0`, F2 `oxp1`, Port1 `oxp2`, Port2 `oxp3`, Port3 `oxp4`, Port4 `oxp5`, Port5 `oxp6`, Port6 `oxp7`, Port7 `oxp8`, Port8 `oxp9`, F3 `oxp10`, F4 `oxp11` | Port2 | no; by [an owner](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/929) |
 | XGS 3300 | `AMDA0202-0004` | 12 | F1 `oxp0`, F2 `oxp1`, Port1 `oxp2`, Port2 `oxp3`, Port3 `oxp4`, Port4 `oxp5`, Port5 `oxp6`, Port6 `oxp7`, Port7 `oxp8`, Port8 `oxp9`, F3 `oxp10`, F4 `oxp11` | Port2 | **yes** |
 
 ## How a port is tagged

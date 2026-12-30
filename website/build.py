@@ -354,10 +354,10 @@ class Site:
         # The models an owner runs, for the home page's table, which hooks.py fills from devices.json and
         # this file; the model pages have them from self.reports.
         owners = {}
-        for slug in self.reports:
-            c = devices.owner_report({'slug': slug}, self.reports)
+        for page in devices.load()['pages']:
+            c = devices.owner_report(page, self.reports)
             if c:
-                owners[slug] = {'number': c['number'], 'url': c['url'], 'date': c['date']}
+                owners[page['slug']] = {'number': c['number'], 'url': c['url'], 'date': c['date']}
         BUILD.mkdir(parents=True, exist_ok=True)
         (BUILD / 'owners.json').write_text(json.dumps(owners, sort_keys=True), encoding='utf-8')
         # devices/: every model, and a page for each, from website/data/devices.json
