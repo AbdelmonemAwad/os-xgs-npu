@@ -45,8 +45,10 @@ routes out of the association's own port never reaches the transform: the kernel
 port's transmit as it is. The OCTEON TX driver meets that in `octep_ipsec_tx_prepare`; this one now
 does the same at the port's transmit, wrapped around the stack's own (`npuipsec_tx_prepare`, called
 without the driver lock, since resolving the next hop can send an ARP request back through the same
-transmit): a tagged frame becomes the envelope - the tunnel's next hop, an outer IPv4 header the
-engine replaces with its template, the ESP header with the SPI and a zero sequence, the IV's room,
+transmit): a tagged frame becomes the envelope - the tunnel's next hop, an outer IPv4 header ~~the
+engine replaces with its template~~ that leaves as the driver writes it
+([measured on 2026-12-30](../measurements/flow-dscp-tunnel-2026-12-30.md#the-tunnels-own-header)), the ESP
+header with the SPI and a zero sequence, the IV's room,
 the inner packet, the trailer, the ICV's room - or, when its association is not here, is dropped and
 counted (`tx_nosa`), never sent in the clear. The envelope carries a tag that `npugiu_encap` turns
 into the four metadata fields above.

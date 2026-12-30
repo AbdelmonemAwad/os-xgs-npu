@@ -1590,14 +1590,40 @@ npuipsec_inner_max(const struct npuipsec_tx *t, uint32_t mtu)
 }
 
 /*
+ * What a tunnel's own header takes from the packet m it carries: the DSCP, the ECN bits clear, as the
+ * kernel's ipsec_encap has it (net.inet.ipsec.ecn 0). The packet's version says where it stands.
+ */
+static uint8_t
+npuipsec_outer_tos(struct mbuf *m)
+{
+	uint8_t h[2];
+
+	m_copydata(m, 0, sizeof(h), (caddr_t)h);
+	if ((h[0] >> 4) == (IPV6_VERSION >> 4))
+		h[1] = (uint8_t)((h[0] << 4) | (h[1] >> 4));
+	return (h[1] & (uint8_t)~IPTOS_ECN_MASK);
+}
+
+/*
  * Lay the ESP frame out for the engine to encrypt in place, from the inner packet m (not consumed):
- * the tunnel's next hop, an outer IPv4 or IPv6 header (the engine replaces it with the association's own
- * template), the NAT-T header when the association has one, the ESP header with the SPI and a zero
- * sequence, the IV's room, the inner packet, the RFC 4303 trailer aligned to the cipher's block, the
- * ICV's room - as the OCTEON TX driver lays it out. GCM: the engine writes its counter into the IV's
- * room, and the sequence and the ICV. CBC: the IV is random and explicit, written here as the
- * kernel's own esp_output writes it. The tag npugiu_encap turns into the fast path's metadata rides
- * on the frame. NULL with *errp set when the envelope would not fit or there is no buffer.
+ * the tunnel's next hop, an outer IPv4 or IPv6 header, the NAT-T header when the association has one,
+ * the ESP header with the SPI and a zero sequence, the IV's room, the inner packet, the RFC 4303
+ * trailer aligned to the cipher's block, the ICV's room - as the OCTEON TX driver lays it out. GCM:
+ * the engine writes its counter into the IV's room, and the sequence and the ICV. CBC: the IV is
+ * random and explicit, written here as the kernel's own esp_output writes it. The tag npugiu_encap
+ * turns into the fast path's metadata rides on the frame. NULL with *errp set when the envelope
+ * would not fit or there is no buffer.
+ *
+ * The outer header leaves as it is written here (2026-12-30,
+ * docs/measurements/flow-dscp-tunnel-2026-12-30.md), so it is the kernel's own: the DSCP of the
+ * packet inside, and an id for each frame, by which the far end puts together what a router on the
+ * way had to fragment. A connection in hardware gets the association's header instead: TTL 63, id 0,
+ * a DSCP of 0.
+ *
+ * The id is the kernel's next one, as ipsec_encap has it while net.inet.ipsec.random_id is 0, its
+ * default. The knob itself is ipsec.ko's, and this module does not declare ipsec.ko: the linker looks
+ * for a symbol in the kernel and in the modules a module declares, and nowhere else, so with the
+ * knob's name in here the driver did not load at all, and no front port was there (2026-12-30).
  */
 static struct mbuf *
 npuipsec_wrap(const struct npuipsec_tx *t, const struct npuep_nhop *nh, struct mbuf *m, int *errp)
@@ -1660,6 +1686,7 @@ npuipsec_wrap(const struct npuipsec_tx *t, const struct npuep_nhop *nh, struct m
 		be16enc(f + 2 * ETHER_ADDR_LEN, ETHERTYPE_IPV6);
 		bzero(&o6, sizeof(o6));
 		o6.ip6_vfc = IPV6_VERSION;
+		o6.ip6_flow |= htonl((uint32_t)npuipsec_outer_tos(m) << 20);
 		o6.ip6_plen = htons((uint16_t)(flen - ETHER_HDR_LEN - ohl));
 		o6.ip6_nxt = udp ? IPPROTO_UDP : IPPROTO_ESP;
 		o6.ip6_hlim = IPV6_DEFHLIM;
@@ -1671,7 +1698,9 @@ npuipsec_wrap(const struct npuipsec_tx *t, const struct npuep_nhop *nh, struct m
 		bzero(&oip, sizeof(oip));
 		oip.ip_v = IPVERSION;
 		oip.ip_hl = sizeof(oip) >> 2;
+		oip.ip_tos = npuipsec_outer_tos(m);
 		oip.ip_len = htons((uint16_t)(flen - ETHER_HDR_LEN));
+		ip_fillid(&oip, false);
 		oip.ip_ttl = 64;
 		oip.ip_p = udp ? IPPROTO_UDP : IPPROTO_ESP;
 		oip.ip_src.s_addr = t->src;
@@ -1921,7 +1950,7 @@ npuipsec_xf_output(struct mbuf *m, struct secpolicy *sp, struct secasvar *sav, u
 		goto out;
 	}
 	key_sa_recordxfer(sav, m);
-	m_adj(m, skip);		/* the outer header the kernel built goes: the engine writes its own */
+	m_adj(m, skip);		/* the kernel's outer header goes; npuipsec_wrap writes it again, as it was */
 	err = npuipsec_send_inner(ifp, s, &t, &nh, m);
 	m = NULL;
 	if (err == 0)

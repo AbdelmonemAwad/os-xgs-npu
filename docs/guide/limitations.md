@@ -118,6 +118,17 @@ is in [installing.md](installing.md#in-the-web-interface). Through an XGS 136 th
 with a capture running, and nothing is kept back there; with **Copies for packet capture** on it was not
 tried.
 
+**An IPsec tunnel's own header has a DSCP of 0 while its connection is in hardware.** The fast path writes 0
+there whatever the packet inside carries. So a connection that a rule, or a class of os-trafficpriority,
+gives a DSCP other than 0 stays with the host while it leaves through a tunnel, at the host's speed: the
+host writes the mark into the packet and into the tunnel's header, and a provider, or a class's queue in the
+switch, can go by it. A connection without a mark, or with a mark of 0, goes into hardware
+([measured on both](../measurements/flow-dscp-tunnel-2026-12-30.md)). That holds for one whose sender set a
+DSCP itself, too: its packets keep it inside the tunnel, and the tunnel's header does not show it. Where a
+network between the two ends has to see that one as well, give the connection its mark by a rule, or name it
+in **Never offloaded**. Up to v0.2.0-alpha.6 no connection with a mark went into hardware through a tunnel,
+and the tunnel's header had a DSCP of 0 whenever the coprocessor encrypted.
+
 ## Suricata sees how a connection starts, not all of it
 
 *Both families. Added 2026-10-24.*

@@ -23,10 +23,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1005 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1011 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1203 images in all.
+1209 images in all.
 
 ## The web interface
 
@@ -610,6 +610,19 @@ The page: [flow-dscp-2026-10-24.md](../measurements/flow-dscp-2026-10-24.md).
 | [04-3300-override-instrument.png](measurements/flow-dscp-2026-10-24/04-3300-override-instrument.png) | The override by hand: off 0x0; 46, 184 and 10 written as 0xb8, 0xe0 and 0x28 | [flow-dscp-2026-10-24.md](../measurements/flow-dscp-2026-10-24.md) |
 | [05-3300-final-build.png](measurements/flow-dscp-2026-10-24/05-3300-final-build.png) | The module as merged, 0fec828d: EF lost in hardware as before, and carried both ways with pf's mark | [flow-dscp-2026-10-24.md](../measurements/flow-dscp-2026-10-24.md) |
 | [06-136-pf-mark.png](measurements/flow-dscp-2026-10-24/06-136-pf-mark.png) | The XGS 136: EF on the host path, lost in hardware as before, carried with pf's mark; AF41 carried; 0xB9 kept with the host | [flow-dscp-2026-10-24.md](../measurements/flow-dscp-2026-10-24.md) |
+
+### measurements/flow-dscp-tunnel-2026-12-30/ (6)
+
+The page: [flow-dscp-tunnel-2026-12-30.md](../measurements/flow-dscp-tunnel-2026-12-30.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-3300-before.png](measurements/flow-dscp-tunnel-2026-12-30/01-3300-before.png) | The XGS 3300 with v0.2.0-alpha.6: a marked connection stays with the host, and the tunnel's header is 0x00 in every row | [flow-dscp-tunnel-2026-12-30.md](../measurements/flow-dscp-tunnel-2026-12-30.md) |
+| [02-3300-after.png](measurements/flow-dscp-tunnel-2026-12-30/02-3300-after.png) | The XGS 3300 now: a mark of 0 goes into hardware, and the header around a packet of the host's has its DSCP | [flow-dscp-tunnel-2026-12-30.md](../measurements/flow-dscp-tunnel-2026-12-30.md) |
+| [03-136-before.png](measurements/flow-dscp-tunnel-2026-12-30/03-136-before.png) | The XGS 136 with v0.2.0-alpha.6: the same twelve rows | [flow-dscp-tunnel-2026-12-30.md](../measurements/flow-dscp-tunnel-2026-12-30.md) |
+| [04-136-after.png](measurements/flow-dscp-tunnel-2026-12-30/04-136-after.png) | The XGS 136 now: the same | [flow-dscp-tunnel-2026-12-30.md](../measurements/flow-dscp-tunnel-2026-12-30.md) |
+| [05-host-ipv6-natt.png](measurements/flow-dscp-tunnel-2026-12-30/05-host-ipv6-natt.png) | Encrypted by the host's own code, by the coprocessor over IPv6, and by the coprocessor behind UDP, on both appliances | [flow-dscp-tunnel-2026-12-30.md](../measurements/flow-dscp-tunnel-2026-12-30.md) |
+| [06-3300-switch-queue.png](measurements/flow-dscp-tunnel-2026-12-30/06-3300-switch-queue.png) | The switch's own counter for EF, before and now | [flow-dscp-tunnel-2026-12-30.md](../measurements/flow-dscp-tunnel-2026-12-30.md) |
 
 ### measurements/flow-dscp6-2026-10-24/ (4)
 

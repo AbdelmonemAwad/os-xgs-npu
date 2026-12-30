@@ -524,6 +524,15 @@ jobs:
       - name: The last counts of a connection taken out of hardware
         run: python3 tools/test-slot-tail.py
 
+      # A connection pf marks with a DSCP - a rule's set-tos, or a class of os-trafficpriority - goes into
+      # hardware with its mark on IPv4, and through an IPsec tunnel with a mark of 0. One that leaves
+      # encrypted with another mark stays with the host, since the fast path writes a DSCP of 0 into the
+      # tunnel's own header; both drivers write the packet's DSCP, and an id of its own, into that header
+      # of every packet the host hands over. An IPv6 one with a mark, and a mark that sets the ECN bits as
+      # well, stay with the host (#1507). tools/test-dscp-tunnel.py.
+      - name: A connection's DSCP mark, through a tunnel too
+        run: python3 tools/test-dscp-tunnel.py
+
       # A FIN or a reset of a connection in hardware ends it only if pf takes it by the connection's own
       # numbers, on both families, and one given back and revived too: every ordinary end goes through,
       # and no stranger's does, whatever they sent before it (#679). tools/test-closing-check.py.

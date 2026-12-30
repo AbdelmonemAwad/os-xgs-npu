@@ -8393,21 +8393,33 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 	 * has pf write into every frame of the connection. The fast path writes it in pf's place when
 	 * the microflow carries it (octep_pf_tos_scan says which value each direction takes); before
 	 * this, an offloaded connection's frames left as they came. Measured for a plain IPv4
-	 * connection. An IPv6 one with a mark stays with the host: the fast path leaves an IPv6
-	 * frame's traffic class as it came whatever the override says - measured 2026-10-24 with
-	 * dp.mflow_dscp, IPv4 written and IPv6 not on one path and one build
-	 * (docs/measurements/flow-dscp6-2026-10-24.md). A tunnelled one stays too, untried, and so
-	 * does one whose mark sets the ECN bits as well, which the fast path's six bits cannot carry.
+	 * connection, and for one an IPsec tunnel carries (#1507): the fast path writes the packet
+	 * itself, before it encrypts it and after it decrypts it. An IPv6 one with a mark stays with
+	 * the host: the fast path leaves an IPv6 frame's traffic class as it came whatever the
+	 * override says - measured 2026-10-24 with dp.mflow_dscp, IPv4 written and IPv6 not on one
+	 * path and one build (docs/measurements/flow-dscp6-2026-10-24.md). So does one whose mark sets
+	 * the ECN bits as well, which the fast path's six bits cannot carry.
+	 *
+	 * And so does one that leaves encrypted with a mark other than 0. The header the fast path
+	 * puts around it is the association's, a DSCP of 0 whatever the packet carries, and that
+	 * header is all that a switch or a provider sees; the host writes the packet's DSCP there
+	 * (octep_ipsec_envelope). A mark of 0 goes: both headers are then what the host's would be
+	 * (docs/measurements/flow-dscp-tunnel-2026-12-30.md). dp.dscp_pf 2 lets the others go too.
 	 */
 	dscp[0] = dscp[1] = 0;
 	tos_marked = sc->dp_dscp_pf != 0 ? octep_pf_tos_scan(tup, dscp) : 0;
-	if (tos_marked < 0 || (tos_marked > 0 && (st.af == AF_INET6 || ipsec > 0))) {
+	if (tos_marked < 0 || (tos_marked > 0 && st.af == AF_INET6)) {
 		sc->dp_flow_dscp_kept++;
 		sbuf_cat(sb, tos_marked < 0 ? "not accelerated: pf's set-tos sets the ECN bits as "
-		    "well, and the fast path writes the DSCP alone\n" : st.af == AF_INET6 ?
+		    "well, and the fast path writes the DSCP alone\n" :
 		    "not accelerated: pf marks this connection's DSCP, and the fast path does not write "
-		    "an IPv6 traffic class\n" : "not accelerated: pf marks this connection's DSCP, and "
-		    "the fast path's writing of it is untried for a tunnelled connection\n");
+		    "an IPv6 traffic class\n");
+		return (EACCES);
+	}
+	if (ipsec > 0 && (dscp[fi.enc_dir] & 0x3f) != 0 && sc->dp_dscp_pf != 2) {
+		sc->dp_flow_dscp_kept++;
+		sbuf_cat(sb, "not accelerated: pf marks this connection's DSCP, and the fast path does not "
+		    "write it into the tunnel's own header\n");
 		return (EACCES);
 	}
 	if (ipsec == 0 && fsa != 0) {
@@ -11792,7 +11804,9 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "1 (the default): connections are made with pf's DSCP mark - a set-tos rule, OPNsense's "
 	    "normalization \"DSCP\" - for the fast path to write into every frame as pf would. 0: "
 	    "made without it, their frames leaving as they came, as before (discovery 8) - which is "
-	    "how the mark's effect is measured");
+	    "how the mark's effect is measured. 2: as 1, and a connection that leaves encrypted is made "
+	    "with a mark other than 0 as well - its packets carry the mark, the tunnel's own header a "
+	    "DSCP of 0");
 	TASK_INIT(&sc->dp_closing_task, 0, octep_dp_closing_task, sc);
 	mbufq_init(&sc->dp_closing_q, OCTEP_CLOSING_QLEN);
 	sc->dp_closing_check = 1;
@@ -11885,9 +11899,9 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "into every frame as pf would");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_dscp_kept",
 	    CTLFLAG_RD, &sc->dp_flow_dscp_kept, 0,
-	    "times a connection was not made because of pf's DSCP mark - an IPv6 or tunnelled one, or "
-	    "a mark that sets the ECN bits as well - an attempt each, so one connection's punted "
-	    "frames count more than once");
+	    "times a connection was not made because of pf's DSCP mark - an IPv6 one, one that leaves "
+	    "encrypted with a mark other than 0, or a mark that sets the ECN bits as well - an attempt "
+	    "each, so one connection's punted frames count more than once");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_dropped",
 	    CTLFLAG_RD, &sc->dp_flow_dropped, 0,
 	    "connections dropped on the coprocessor by their verdict (flow_verdict 1)");
