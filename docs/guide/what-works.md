@@ -31,7 +31,10 @@ struck, with what replaced them beside them; links were only re-pointed to work 
   XGS 3300, 1,195,441 on the XGS 136, whose board states 1,500,000
   ([board-limits.md](../families/board-limits.md)). A DSCP a normalization rule sets goes into
   hardware with the connection: the coprocessor writes pf's mark into every frame
-  ([measured on both](../measurements/flow-dscp-2026-10-24.md)). A connection a bridge carries
+  ([measured on both](../measurements/flow-dscp-2026-10-24.md)). Through an IPsec tunnel a connection
+  with no mark or a mark of 0 goes into hardware, and one with another mark stays with the host, which
+  writes it into the tunnel's own header as well
+  ([measured on both](../measurements/flow-dscp-tunnel-2026-12-30.md)). A connection a bridge carries
   between two of an appliance's ports goes into hardware as a bridged flow, its frames' MACs and TTL
   left as they are ([measured on both](../measurements/bridged-2026-10-24.md)). A connection routed
   by a VLAN subinterface goes into hardware too, the coprocessor writing its tag

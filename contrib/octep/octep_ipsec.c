@@ -1151,13 +1151,34 @@ octep_ipsec_inner_max(const struct octep_esp_tx *esp)
 }
 
 /*
+ * What a tunnel's own header takes from the packet m it carries: the DSCP, the ECN bits clear, as the
+ * kernel's ipsec_encap has it (net.inet.ipsec.ecn 0). The packet's version says where it stands.
+ */
+static uint8_t
+octep_ipsec_outer_tos(struct mbuf *m)
+{
+	uint8_t h[2];
+
+	m_copydata(m, 0, sizeof(h), (caddr_t)h);
+	if ((h[0] >> 4) == (IPV6_VERSION >> 4))
+		h[1] = (uint8_t)((h[0] << 4) | (h[1] >> 4));
+	return (h[1] & (uint8_t)~IPTOS_ECN_MASK);
+}
+
+/*
  * Lay the ESP frame out at f, for the coprocessor to encrypt in place: the tunnel's next hop, an
  * outer IPv4 header, the ESP header with the SPI and a zero sequence, eight bytes where the IV
  * goes, the inner packet, the RFC 4303 trailer - pad bytes 1, 2, 3, the pad length, the next
  * header - and sixteen bytes where the ICV goes. The coprocessor writes the sequence, the IV and
- * the ICV, and replaces the outer header with the association's own template (TTL 63, id 0, DF
- * clear), so what is written into those here only has to be well formed. The vendor's host says
+ * the ICV, so what is written into those here only has to be well formed; the vendor's host says
  * as much of the sequence on this path: "will be overridden".
+ *
+ * The outer header leaves as it is written here: a DSCP, a TTL of 77 and an id of 0x4242 arrived
+ * at the far end's port (2026-12-30, docs/measurements/flow-dscp-tunnel-2026-12-30.md). So it is
+ * the kernel's own: the DSCP of the packet inside, and an id for each frame as ipsec_encap has it
+ * (net.inet.ipsec.random_id), by which the far end puts together what a router on the way had to
+ * fragment. A connection in hardware gets the association's header instead: TTL 63, id 0, a DSCP
+ * of 0.
  */
 void
 octep_ipsec_envelope(uint8_t *f, const struct octep_esp_tx *esp, struct mbuf *m, uint32_t inner,
@@ -1182,6 +1203,7 @@ octep_ipsec_envelope(uint8_t *f, const struct octep_esp_tx *esp, struct mbuf *m,
 		be16enc(f + 2 * ETHER_ADDR_LEN, ETHERTYPE_IPV6);
 		bzero(&o6, sizeof(o6));
 		o6.ip6_vfc = IPV6_VERSION;
+		o6.ip6_flow |= htonl((uint32_t)octep_ipsec_outer_tos(m) << 20);
 		o6.ip6_plen = htons((uint16_t)(OCTEP_ESP_HDRLEN + esp->ivlen + udp + inner + padlen + 2 +
 		    esp->icvlen));
 		o6.ip6_nxt = udp ? IPPROTO_UDP : IPPROTO_ESP;
@@ -1195,8 +1217,10 @@ octep_ipsec_envelope(uint8_t *f, const struct octep_esp_tx *esp, struct mbuf *m,
 		bzero(&oip, sizeof(oip));
 		oip.ip_v = IPVERSION;
 		oip.ip_hl = sizeof(oip) >> 2;
+		oip.ip_tos = octep_ipsec_outer_tos(m);
 		oip.ip_len = htons((uint16_t)(sizeof(oip) + OCTEP_ESP_HDRLEN + esp->ivlen + udp + inner +
 		    padlen + 2 + esp->icvlen));
+		ip_fillid(&oip, V_ip4_ipsec_random_id);
 		oip.ip_ttl = 64;
 		oip.ip_p = udp ? IPPROTO_UDP : IPPROTO_ESP;
 		oip.ip_src.s_addr = esp->src;
@@ -2347,7 +2371,7 @@ octep_ipsec_xf_output(struct mbuf *m, struct secpolicy *sp, struct secasvar *sav
 	esp.mtu = (uint16_t)(nh.mtu - (esp.natt ? 8 : 0));	/* the coprocessor's UDP header, for NAT-T */
 	esp.nexthdr = outer_p;
 	key_sa_recordxfer(sav, m);
-	/* The outer header the kernel built goes: the coprocessor writes its own from the association. */
+	/* The outer header the kernel built goes: the envelope writes it again, as the kernel had it. */
 	m_adj(m, skip);
 	err = octep_ipsec_send_inner(sc, dif, m, &esp);
 	m = NULL;

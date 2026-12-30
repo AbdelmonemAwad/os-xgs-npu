@@ -669,7 +669,7 @@ static void	npuflow_policy_sweep(struct npuflow_softc *);
 static void	npuflow_ipsec_account(struct npuflow_softc *);
 static int	npuflow_make_tunnel(struct npuflow_softc *, const struct npuep_flow_cand *,
 		    const struct npuep_pf_state *, const struct npuep_pf_tuple *,
-		    const struct npuipsec_flow *, struct sbuf *);
+		    const struct npuipsec_flow *, uint32_t, struct sbuf *);
 
 /*
  * The tuple out of an IPv4 header - the OCTEON TX driver's octep_dp_tuple_from_ip. Fragments and
@@ -3559,24 +3559,22 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 	 * pf's DSCP mark (discovery 8), as the OCTEON TX driver's octep_dp_flow_make takes it: the
 	 * value a set-tos rule - OPNsense's normalization "DSCP" - has pf write into every frame of
 	 * the connection, which the fast path writes in pf's place when the microflow carries it.
-	 * Measured for a plain IPv4 connection. An IPv6 one with a mark stays with the host: made
-	 * with the mark (flow.dscp_pf 2, an instrument), its frames left the fast path with their
-	 * traffic class as it came - measured 2026-10-24, as on the XGS 3300
-	 * (docs/measurements/flow-dscp6-2026-10-24.md). A tunnelled one stays too, untried, and so
-	 * does one whose mark sets the ECN bits as well.
+	 * Measured for a plain IPv4 connection, and for the direction of one that an IPsec tunnel
+	 * carries away (npuflow_make_tunnel, #1507; below, which marks stay). An IPv6 one with a mark
+	 * stays with the host: made with the mark (flow.dscp_pf 2, an instrument), its frames left the
+	 * fast path with their traffic class as it came - measured 2026-10-24, as on the XGS 3300
+	 * (docs/measurements/flow-dscp6-2026-10-24.md). So does one whose mark sets the ECN bits as
+	 * well.
 	 */
 	dscp[0] = dscp[1] = 0;
 	tos_marked = sc->dscp_pf != 0 ? npuep_pf_tos_scan(tup, dscp) : 0;
-	if (tos_marked < 0 || (tos_marked > 0 && ((c.tuple.af == AF_INET6 && sc->dscp_pf != 2) ||
-	    npuipsec_flow_covered(tup)))) {
+	if (tos_marked < 0 || (tos_marked > 0 && c.tuple.af == AF_INET6 && sc->dscp_pf != 2)) {
 		sc->flow_dscp_kept++;
 		if (sb != NULL)
 			sbuf_cat(sb, tos_marked < 0 ? "not accelerated: pf's set-tos sets the ECN "
 			    "bits as well, and the fast path writes the DSCP alone\n" :
-			    c.tuple.af == AF_INET6 ? "not accelerated: pf marks this connection's "
-			    "DSCP, and the fast path does not write an IPv6 traffic class\n" : "not "
-			    "accelerated: pf marks this connection's DSCP, and the fast path's writing "
-			    "of it is untried for a tunnelled connection\n");
+			    "not accelerated: pf marks this connection's DSCP, and the fast path does "
+			    "not write an IPv6 traffic class\n");
 		return (EACCES);
 	}
 	/*
@@ -3585,6 +3583,12 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 	 * flow.ipsec_flows 1, one a tunnel this driver holds carries is made the other way: its
 	 * encrypting direction alone, with the association (npuflow_make_tunnel) - when the frame in
 	 * hand is of that direction, untranslated, and did not arrive by the tunnel's own port.
+	 *
+	 * With pf's mark, if that is 0. The header the fast path puts around the packet is the
+	 * association's, a DSCP of 0 whatever the packet carries, and that header is all that a switch
+	 * or a provider sees; the host writes the packet's DSCP there (npuipsec_wrap), so a connection
+	 * with another mark stays with it (docs/measurements/flow-dscp-tunnel-2026-12-30.md).
+	 * flow.dscp_pf 2 lets it go too.
 	 */
 	/*
 	 * A gateway a rule names (#1182, pf's route-to or reply-to): the next hops below are the rule's
@@ -3607,14 +3611,23 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 		if (sc->ipsec_flows == 1 && c.tuple.af == AF_INET && !st.nat_valid)
 			r = npuipsec_flow_tunnel(tup, &fi);
 		if (r == 1 && fi.enc_dir == d && c.port != fi.port && c.vlan == 0) {
+			if ((dscp[d] & 0x3f) != 0 && sc->dscp_pf != 2) {
+				sc->flow_dscp_kept++;
+				if (sb != NULL)
+					sbuf_cat(sb, "not accelerated: pf marks this connection's DSCP, and the "
+					    "fast path does not write it into the tunnel's own header\n");
+				return (EACCES);
+			}
 			nmp[0] = c.port;
 			nmp[1] = fi.port;
 			nmv[0] = nmv[1] = 0;
 			/* flow.netmap_gate, as for a plain one below: a tunnel's is never inspected */
 			if ((err = npuflow_netmap_gate(sc, tup, nmp, nmv, 2, 0, sb, &nmh)) != 0)
 				return (err);
-			err = npuflow_make_tunnel(sc, &c, &st, tup, &fi, sb);
+			err = npuflow_make_tunnel(sc, &c, &st, tup, &fi, dscp[d], sb);
 			if (err == 0) {
+				if (tos_marked > 0)
+					sc->flow_dscp++;
 				/* what the gate asked about, for the sweep (npuflow_netmap_out) */
 				FLOW_LOCK(sc);
 				if ((ci = npuflow_conn_find(sc, &tup[0])) >= 0) {
@@ -3945,7 +3958,7 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 static int
 npuflow_make_tunnel(struct npuflow_softc *sc, const struct npuep_flow_cand *c,
     const struct npuep_pf_state *st, const struct npuep_pf_tuple *tup,
-    const struct npuipsec_flow *fi, struct sbuf *sb)
+    const struct npuipsec_flow *fi, uint32_t dscp, struct sbuf *sb)
 {
 	struct npuep_nhop nh;
 	uint8_t req[NPURPC_FLOW_REQ_LEN];
@@ -3998,7 +4011,7 @@ npuflow_make_tunnel(struct npuflow_softc *sc, const struct npuep_flow_cand *c,
 		    d == 0 ? NPURPC_FLOW_VALID_ORIG : NPURPC_FLOW_VALID_REPLY);
 		npuflow_put_mflow(req + (d == 0 ? NPURPC_FLOW_OFF_MFLOW_O : NPURPC_FLOW_OFF_MFLOW_R),
 		    c->id, c->rev, (uint32_t)d, (uint32_t)ni, nh_rev, (uint32_t)ci, conn_rev, fw_rev,
-		    NPUFLOW_MFLOW_TO, fi->handle, fi->rev, NPURPC_MFLOW_ACTION_FWD, 0,
+		    NPUFLOW_MFLOW_TO, fi->handle, fi->rev, NPURPC_MFLOW_ACTION_FWD, dscp,
 		    NPURPC_BRCTL_ROUTED);
 		i = npurpc_send(RPC_CMD_FLOW_CREATE_FP, req, sizeof(req), NULL, 0, &rc);
 		if (i < 0)
@@ -7559,9 +7572,11 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    &sc->dscp_pf, 0, "1 (the default): connections are made with pf's DSCP mark - a "
 		    "set-tos rule, OPNsense's normalization \"DSCP\" - for the fast path to write into "
 		    "every frame as pf would. 0: made without it, their frames leaving as they came, as "
-		    "before (discovery 8) - which is how the mark's effect is measured. 2: an instrument, "
-		    "as 1 with IPv6 connections with a mark made as well - their frames leave the fast "
-		    "path unmarked, since it does not write an IPv6 traffic class (measured 2026-10-24)");
+		    "before (discovery 8) - which is how the mark's effect is measured. 2: as 1, and a "
+		    "connection that leaves encrypted is made with a mark other than 0 as well - its packets "
+		    "carry the mark, the tunnel's own header a DSCP of 0 - and an IPv6 one with a mark, whose "
+		    "frames leave the fast path unmarked, since it does not write an IPv6 traffic class "
+		    "(measured 2026-10-24)");
 		SYSCTL_ADD_INT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "bridge_flows", CTLFLAG_RW,
 		    &sc->bridge_flows, 0, "1 (the default): a connection a bridge carries - addressed "
 		    "to another machine, its two directions on two ports of one bridge - is made a "
@@ -7609,8 +7624,8 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    "the fast path to write into every frame as pf would");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "dscp_kept", CTLFLAG_RD,
 		    &sc->flow_dscp_kept, 0, "times a connection was not made because of pf's DSCP mark - "
-		    "an IPv6 or tunnelled one, or a mark that sets the ECN bits as well - an attempt each, "
-		    "so one connection's frames count more than once");
+		    "an IPv6 one, one that leaves encrypted with a mark other than 0, or a mark that sets "
+		    "the ECN bits as well - an attempt each, so one connection's frames count more than once");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_handback", CTLFLAG_RD,
 		    &sc->tcp_handback, 0, "take-backs whose window numbers pf took, its sloppy mark "
 		    "cleared");

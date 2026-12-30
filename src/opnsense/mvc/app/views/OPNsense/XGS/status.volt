@@ -413,7 +413,7 @@
             ipsec: "{{ lang._('Covered by an IPsec policy') }}",
             bridged: "{{ lang._('Bridged, and not a pair the coprocessor can bridge') }}",
             vlan: "{{ lang._('On a VLAN the coprocessor does not carry') }}",
-            dscp: "{{ lang._('A DSCP mark the coprocessor cannot write') }}",
+            dscp: "{{ lang._('A DSCP mark the coprocessor cannot write: on IPv6, or into an IPsec tunnel\'s own header') }}",
             table_full: "{{ lang._('The flow table was full') }}",
             next_hops_full: "{{ lang._('The next-hop table was full') }}",
             remake_held: "{{ lang._('Given back soon after it was made, held a while') }}",

@@ -140,7 +140,11 @@ on that path: *"will be overridden"*. It is the mirror image of what arrives on 
 bare inner packet is refused. The hook now appends the RFC 4303 trailer and sixteen bytes for the
 ICV, prepends the outer header, the ESP header with the SPI and a zero sequence, and eight bytes for
 the IV, and counts the tunnel's overhead exactly against the next hop's MTU. The coprocessor writes
-the sequence, the IV and the ICV and overwrites the outer header with the association's template.
+the sequence, the IV and the ICV ~~and overwrites the outer header with the association's template~~.
+The outer header leaves as the driver writes it, measured on 2026-12-30: it had a DSCP of 0 and the id 0
+because the driver wrote them, and has the packet's DSCP and an id of its own since
+([what was measured](../measurements/flow-dscp-tunnel-2026-12-30.md#the-tunnels-own-header)). A connection
+in hardware is the case where the association's template is the header.
 
 The third outbound test, the LAN sending UDP at the peer's closed port for twenty seconds:
 
