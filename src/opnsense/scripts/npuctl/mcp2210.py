@@ -29,6 +29,8 @@ byte, which is what Sophos's code does and what FreeBSD's hidraw(4) gives you.
 
     ./mcp2210.py find                    print the bridge's hidraw node, found by its USB ids
     ./mcp2210.py status                  read and decode; changes nothing
+    ./mcp2210.py can-pulse               whether pulse would be done here: 0; 2 on a board it refuses, 1 without
+                                         a bridge. Sends the bridge nothing
     ./mcp2210.py raw 20                  send one command byte, print the 64-byte reply
     ./mcp2210.py set-gpio 0xffff 0x0029  value, mask - THIS DRIVES THE NPU RESET LINE
 """
@@ -328,8 +330,9 @@ def main(argv):
         return 2
     cmd = argv[1]
 
-    # The three commands that drive the NPU control lines are decided before the device is opened.
-    if cmd in ('release', 'pulse', 'set-gpio') and not may_drive(cmd):
+    # The commands that drive the NPU control lines are decided before the device is opened, and so is what
+    # asks whether one of them would be.
+    if cmd in ('release', 'pulse', 'set-gpio', 'can-pulse') and not may_drive(cmd.replace('can-', '')):
         return 2
 
     dev = DEV or find_bridge()
@@ -341,6 +344,9 @@ def main(argv):
         print('no MCP2210 bridge (USB %s:%s) among the hidraw nodes' % USB_IDS)
         print('if there is no hidraw node at all: kldload hidraw')
         return 1
+    if cmd == 'can-pulse':
+        print('a pulse would be asked of %s' % dev)
+        return 0
 
     # Buffered I/O would merge or split the 64-byte reports, so open unbuffered.
     try:

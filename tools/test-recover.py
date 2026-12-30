@@ -49,7 +49,8 @@ one was ended at its limit, what the front ports have of the configuration decid
 tools/test-whole.py has the real one) - all of it, and the recovery goes on; a part missing, and it says so in the
 words fastpath.py restarts the appliance for. And "recover.sh ports", for front ports none of which works though
 nothing says that the fast path has stopped (#1503): the driver, which still reads the coprocessor, goes first on
-the ARMADA and is told to let go of it on the OCTEON TX.
+the ARMADA and is told to let go of it on the OCTEON TX. Where the host does not reset the coprocessor, it stays:
+whether it does is asked before the driver goes.
 
     python3 tools/test-recover.py
 
@@ -1124,9 +1125,12 @@ case "$*" in
 *"-m pci/npuep"*) [ -n "$on" ] ;;
 *"-n "*) for f; do :; done; [ "$f" = "$on" ] ;;
 esac''' % d)
-        # the reset bridge: what was loaded as the pulse was asked for
-        self.stub('python3', 'case "$*" in *pulse*) echo "with [$(cat "%s/loaded")] gone $(sysctl -n '
-                             'dev.npuep.0.gone)" >> "%s/resets" ;; esac' % (d, d))
+        # the reset bridge: whether it would be pulsed here (can-pulse: 0, or the exit in that file), and what
+        # was loaded as the pulse was asked for
+        self.stub('python3', 'case "$*" in\n*can-pulse*) echo "its own words"; exit "$(cat "%s/can-pulse")" ;;\n'
+                             '*pulse*) echo "with [$(cat "%s/loaded")] gone $(sysctl -n dev.npuep.0.gone)" >> "%s/resets" ;;\n'
+                             'esac' % (d, d, d))
+        self.write('can-pulse', '0')
         self.write('resets', None)
         # the boot hook's settings: whether the agent was there when they were applied
         self.stub(os.path.join('..', '07-npuep'), 'echo "$1 agent $(sysctl -n dev.npuep.0.nwa.ready)" >> "%s/hook"' % d)
@@ -1306,21 +1310,42 @@ esac''' % d)
                 done = self.recover('ports')
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertEqual(self.lines('resets'), ['with [] gone '])
+                # python3: whether the reset would be done, and then the reset
                 self.assertEqual(self.order('ids-ports.sh', 'python3', 'kldunload', 'kldload', '07-npuep', 'rc.reload_all'),
-                                 ['ids-ports.sh', 'kldunload', 'python3', 'kldload', '07-npuep', 'rc.reload_all',
-                                  'ids-ports.sh'])
+                                 ['python3', 'ids-ports.sh', 'kldunload', 'python3', 'kldload', '07-npuep',
+                                  'rc.reload_all', 'ids-ports.sh'])
                 self.assertIn('(armada, npuep.ko), for its front ports', done.stdout)
                 self.assertIn('the driver is unloaded; the coprocessor is reset now', done.stdout)
                 self.assertIn('the fast path answers again: taken up in place in 49 s', done.stdout)
 
     def test_front_ports_that_came_meanwhile_are_left_alone(self):
-        self.dark(agent=4)
-        self.node('dev.npuep.0.nwa.ready', '1')
-        done = self.recover('ports')
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertTrue(done.stdout.splitlines()[-1].endswith(' the front ports came up by themselves after 0 s; nothing restarted'),
-                        done.stdout)
-        self.assertEqual((self.lines('resets'), self.order('ids-ports.sh', 'kldunload', 'kldload', 'daemon')), ([], []))
+        for can in ('0', '2'):		# and where the host does not reset the coprocessor either
+            with self.subTest(can=can):
+                self.dark(agent=4)
+                self.write('can-pulse', can)
+                self.node('dev.npuep.0.nwa.ready', '1')
+                done = self.recover('ports')
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertTrue(done.stdout.splitlines()[-1].endswith(
+                    ' the front ports came up by themselves after 0 s; nothing restarted'), done.stdout)
+                self.assertEqual((self.lines('resets'), self.order('ids-ports.sh', 'kldunload', 'kldload', 'daemon')),
+                                 ([], []))
+
+    def test_where_the_host_does_not_reset_it_the_driver_stays(self):
+        """Boards 200 and 224, the XGS 87, 107 and 138 (#1050), and an appliance whose bridge is not found: the
+        driver would be away, and nothing would bring it back before the appliance restarts."""
+        for can, why in (('2', 'the host does not reset the coprocessor of this model (#1050)'), ('1', 'its own words')):
+            with self.subTest(can=can):
+                self.dark(agent=4)
+                self.write('can-pulse', can)
+                done = self.recover('ports')
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertTrue(done.stdout.splitlines()[-1].endswith(
+                    ' %s; not taken up in place - nothing reset, the driver left as it is' % why), done.stdout)
+                self.assertEqual((self.lines('resets'), self.ids()), ([], ([], 0)))
+                self.assertEqual(self.order('kldunload', 'kldload', '07-npuep', 'rc.reload_all'), [])
+                with open(os.path.join(self.dir, 'loaded'), encoding='utf-8') as f:
+                    self.assertEqual(f.read(), 'npuep.ko\n')
 
     def test_none_that_works_after_it_is_a_recovery_not_done(self):
         """An agent that is there and brings none up: it refuses each of them."""

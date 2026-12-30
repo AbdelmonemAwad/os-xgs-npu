@@ -1200,6 +1200,10 @@ class NoPortAtAll(unittest.TestCase):
                  'it is', None, 'taking the coprocessor up again in place has not brought a front port back: an outbound '
                  'IPsec association has been given the driver\'s ESP transform since it loaded: it stays loaded until '
                  'the appliance restarts - nothing reset, the driver left as it is - restarting the appliance'),
+                ('20:00:00 the host does not reset the coprocessor of this model (#1050); not taken up in place - '
+                 'nothing reset, the driver left as it is', None, 'taking the coprocessor up again in place has not '
+                 'brought a front port back: the host does not reset the coprocessor of this model (#1050) - nothing '
+                 'reset, the driver left as it is - restarting the appliance'),
                 ('20:00:00 the coprocessor never answered its config space in 90 s; not taken up in place',
                  lambda: self.nodes.clear(), 'the driver has taken the coprocessor as gone, and taking it up again in '
                  'place did not bring it back - restarting the appliance')):

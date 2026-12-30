@@ -28,8 +28,9 @@
 # outbound IPsec association has been given the driver's ESP transform: it then stays loaded until the
 # appliance restarts (#1230), its
 # device cannot be taken up again without a load (docs/npuep/porting-notes.md), and so nothing is
-# reset and fastpath.py restarts the appliance. A coprocessor that comes back without its network agent
-# is reset once more (#1297, agent_or_again below).
+# reset and fastpath.py restarts the appliance. So it does where the host does not reset the coprocessor:
+# boards 200 and 224, the XGS 87, 107 and 138 (#1050). A coprocessor that comes back without its network
+# agent is reset once more (#1297, agent_or_again below).
 #
 # OCTEON TX (XGS 2xxx, 3xxx, 4xxx): the host has no reset for this coprocessor that it survives,
 # but the coprocessor's own does no harm once the driver reads nothing (dev.octep.0.gone, which
@@ -403,9 +404,19 @@ armada_driver() {
 
 # The driver unloaded while the coprocessor runs, for the front ports: as in agent_or_again, and for its reason
 # (#964). And with the heartbeat alive, as there: the coprocessor's Linux runs then and feeds its watchdog.
+# Not where the reset behind it would not be done (armada_up says why it is needed): the appliance would go on
+# without the driver, and without what the driver still did.
 armada_away() {
 	armada_driver
 	still_stopped
+	out=$(python3 ${LIB}/npuctl/mcp2210.py can-pulse 2>&1)
+	case $? in
+	0)	;;
+	2)	say "the host does not reset the coprocessor of this model (#1050); not taken up in place - nothing reset, the driver left as it is"
+		exit 1 ;;
+	*)	say "$(echo "${out}" | head -n 1); not taken up in place - nothing reset, the driver left as it is"
+		exit 1 ;;
+	esac
 	if kldstat -q -m pci/npuep; then
 		ids_away
 		if [ "$(sysctl -n dev.npuep.0.heartbeat.state 2>/dev/null)" != alive ]; then

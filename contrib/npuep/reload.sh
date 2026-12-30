@@ -134,6 +134,16 @@ if kldstat -q -m pci/npuep && interposed; then
     exit 1
 fi
 
+# And whether the reset behind the unload would be done at all: not on the boards whose reset values have run at
+# no boot, 200 and 224 (the XGS 87, 107 and 138, #1050), and not without the bridge. A driver loaded again onto a
+# coprocessor that was not reset brings no front port back.
+if ! out=$(python3 "${CTL}/mcp2210.py" can-pulse 2>&1); then
+    # its first words alone: behind them it names how the reset is driven all the same, for a watched run
+    echo "   the coprocessor would not be reset here ($(echo "${out}" | head -n 1 | cut -d ';' -f 1))." >&2
+    echo "   Nothing is unloaded: restart the appliance instead." >&2
+    exit 1
+fi
+
 # THE INTRUSION DETECTION OFF THE PORTS THAT GO (#1512), where it reads them alone: it polls the rings of
 # ports that are gone without a pause, a line in its log for each try. Started again below, on the new ones -
 # or as this leaves, when it ends before that.
