@@ -24,6 +24,7 @@ Regression tests for: #991, #1095, #1447, #1517, #1542
 """
 
 import importlib.util
+import json
 import os
 import signal
 import subprocess
@@ -734,7 +735,7 @@ class NoFrontPort(unittest.TestCase):
     more than three times a day. Nothing is recovered or restarted here."""
 
     NAMES = ('check_lock', 'recovering', 'heartbeat', 'setting', 'load_state', 'save_state', 'boot_time',
-             'log', 'collect_report', 'send_reports', 'run_recover', 'subprocess')
+             'log', 'collect_report', 'send_reports', 'run_recover', 'lacks', 'subprocess', 'DARK')
     SAID = '20:13:25 the network agent did not come after the second reset either; no front port works'
 
     def setUp(self):
@@ -754,9 +755,15 @@ class NoFrontPort(unittest.TestCase):
             def Popen(args, **kw):
                 test.begun.append(os.path.basename(args[0]))
 
+            @staticmethod
+            def run(args, **kw):
+                """What a look at the front ports asks behind it: nothing here answers."""
+                return subprocess.CompletedProcess(args, 1, '', '')
+
         def save(kept):
             self.state.clear()
             self.state.update(kept)
+        fastpath.DARK = self.lock.name + '.dark'
         fastpath.check_lock = lambda: os.open(self.lock.name, os.O_RDWR)
         fastpath.recovering = lambda: False
         fastpath.heartbeat = lambda: self.looks.pop(0) if self.looks else self.after
@@ -768,9 +775,12 @@ class NoFrontPort(unittest.TestCase):
         fastpath.collect_report = lambda: None
         fastpath.send_reports = lambda: None
         fastpath.run_recover = lambda seconds=None: (self.said, False)
+        self.found = []
+        fastpath.lacks = lambda: self.found
         fastpath.subprocess = Sub
 
     def tearDown(self):
+        fastpath.dark_for(None)
         for name, value in self.real.items():
             setattr(fastpath, name, value)
         self.lock.close()
@@ -869,10 +879,46 @@ class NoFrontPort(unittest.TestCase):
         with open(os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'recover.sh'), encoding='utf-8') as f:
             lines = [line.strip() for line in f if not line.lstrip().startswith('#')]
         ends = [line for line in lines if fastpath.NO_PORTS + '"' in line]
-        self.assertEqual(len(ends), 5, ends)
-        for what in ('either; ', 'has not come, or answers nothing; ', 'for a second reset; ', '(the kernel\'s log says why); ',
-                     'the driver\'s bring-up did not finish; '):
-            self.assertEqual(len([line for line in ends if what + fastpath.NO_PORTS + '"' in line]), 1, what)
+        self.assertEqual(len(ends), 8, ends)
+        # its unload can refuse before the first reset, for the front ports (#1503), and before the second
+        for what, times in (('either; ', 1), ('has not come, or answers nothing; ', 1), ('for a second reset; ', 1),
+                            ('(the kernel\'s log says why); ', 2), ('the driver\'s bring-up did not finish; ', 1),
+                            ('but none has come up in ${AGENT_WAIT} s; ', 1),
+                            ('only the appliance\'s restart brings it to another; ', 1)):
+            self.assertEqual(len([line for line in ends if what + fastpath.NO_PORTS + '"' in line]), times, what)
+        self.assertEqual(len([line for line in lines if fastpath.NOT_WHOLE + '"' in line]), 1)
+
+    # #1502: the fast path back, and a part of what OPNsense's configuration gives the front ports missing
+    MISSING = ['20:05:02   missing: LAN (bridge0): without its address 192.0.2.1', '20:05:02   missing: pf has no rules',
+               '20:05:02 OPNsense\'s reload of its interfaces did not finish, and the front ports are not whole']
+
+    def test_front_ports_without_a_part_of_their_configuration_are_restarted_for(self):
+        self.said = self.MISSING
+        fastpath.check()
+        self.assertEqual(self.begun, ['rc.reboot'])
+        self.assertEqual(self.logged[-1], (
+            'warning', 'taking the coprocessor up again in place left the front ports without a part of their '
+                       'configuration: LAN (bridge0): without its address 192.0.2.1; pf has no rules - restarting the '
+                       'appliance'))
+        self.assertEqual(len(self.state['restarts']), 1)
+        self.assertNotIn('dark_restarts', self.state)
+
+    def test_so_is_a_recovery_that_was_ended_before_it_looked(self):
+        """At its cap, or by an error of its own: whole.py is asked here then."""
+        for said in (['20:05:02 driver up (180 s); OPNsense reloads its interfaces',
+                      'recover.sh did not finish: timed out after 900 seconds'], []):
+            for found, begun in ((['LAN (bridge0): without its address 192.0.2.1'], ['rc.reboot']), ([], [])):
+                with self.subTest(said=said, found=found):
+                    self.state.clear()
+                    self.logged, self.begun, self.said, self.found = [], [], said, found
+                    self.looks = [dict(hb('dead', 60), gone=True, deaths=1, gone_ms=50000)]
+                    fastpath.check()
+                    self.assertEqual(self.begun, begun)
+                    self.assertEqual(self.logged[-1], (
+                        'warning', 'taking the coprocessor up again in place did not finish, and left the front ports '
+                                   'without a part of their configuration: LAN (bridge0): without its address '
+                                   '192.0.2.1 - restarting the appliance') if found else (
+                        'err', self.logged[-1][1]))
 
 
 MONIT = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'fastpath-monit.sh')
@@ -889,7 +935,7 @@ class TheNetworkAgentLookedAt(unittest.TestCase):
     """While the fast path answers, or is not asked, the network agent is looked at as well (turns.py, #1534): in
     each minute's check that has nothing else to do, whatever the setting says of a fast path that stops."""
     NAMES = ('check_lock', 'recovering', 'heartbeat', 'setting', 'load_state', 'save_state', 'boot_time', 'log',
-             'collect_report', 'send_reports', 'run_recover', 'restart', 'turns', 'TAG')
+             'collect_report', 'send_reports', 'run_recover', 'restart', 'turns', 'ports_up', 'TAG')
 
     def setUp(self):
         self.real = {name: getattr(fastpath, name) for name in self.NAMES}
@@ -909,6 +955,7 @@ class TheNetworkAgentLookedAt(unittest.TestCase):
         fastpath.run_recover = lambda: (self.did.append('recovery'), (['taken up in place in 90 s'], True))[1]
         fastpath.restart = lambda *args: self.did.append('restart')
         fastpath.turns = Turns
+        fastpath.ports_up = lambda: True
         fastpath.TAG = 'npuep'
 
     def tearDown(self):
@@ -939,6 +986,350 @@ class TheNetworkAgentLookedAt(unittest.TestCase):
         self.assertEqual(self.check('alive'), [])
         self.recovers, self.kept = False, {'restarting': 'this'}
         self.assertEqual(self.check('alive'), [])
+
+
+class NoPortAtAll(unittest.TestCase):
+    """#1503: the fast path answers, or nothing says that it has stopped, and no front port works: the network agent
+    that brings them up did not come with the coprocessor's boot or answers nothing, or the OCTEON TX family's
+    bring-up did not finish. Until the end of 2026 it was said, and the appliance left without its ports until
+    somebody restarted it. The driver's nodes, the interfaces and the clock are made up here."""
+
+    NAMES = ('check_lock', 'recovering', 'sysctl', 'said_by', 'setting', 'load_state', 'save_state', 'boot_time', 'log',
+             'collect_report', 'send_reports', 'run_recover', 'lacks', 'restart', 'turns', 'time', 'DARK', 'TAG')
+    SILENT = "the coprocessor's network agent, which brings them up, answers nothing"
+
+    def setUp(self):
+        import tempfile
+        self.real = {name: getattr(fastpath, name) for name in self.NAMES}
+        self.tmp = tempfile.TemporaryDirectory()
+        self.nodes, self.bringup, self.links = {}, '', {'npup1': 'no carrier', 'npup2': 'no carrier'}
+        self.interfaces = 'lo0 igb0'
+        self.kept, self.logged, self.did, self.choice, self.boot = {}, [], [], 1, 'one'
+        self.said, self.ok, self.then = ['20:00:00 the fast path answers again: taken up in place in 90 s'], True, None
+        test = self
+
+        class Clock:
+            now, up = NOW, 5000.0
+            time = staticmethod(lambda: Clock.now)
+            monotonic = staticmethod(lambda: Clock.up)
+
+        def said_by(*command):
+            name = os.path.basename(command[0])
+            if name == 'ifconfig' and '-l' not in command:
+                return '' if test.links is None else ''.join(
+                    '%s: flags=1008843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST,LOWER_UP> metric 0 mtu 1500\n'
+                    '\tether 02:00:00:00:00:01\n\tinet 192.0.2.1 netmask 0xffffff00 broadcast 192.0.2.255\n'
+                    '\tmedia: Ethernet autoselect\n\tstatus: %s\n\tnd6 options=29<PERFORMNUD>\n' % (n, s)
+                    for n, s in list(test.links.items()) + [('igb0', 'active'), ('xnpup9', 'active'), ('npup1_vlan2', 'active')])
+            return {'ifconfig': test.interfaces, 'pgrep': test.bringup}[name]
+
+        def recover(seconds=None, ports=False):
+            test.did.append('recovery' + (' for the ports' if ports else ''))
+            if test.then:
+                test.then()
+            return test.said, test.ok
+
+        def save(kept):
+            self.kept = json.loads(json.dumps(kept))
+        self.clock = Clock
+        fastpath.check_lock = lambda: 1
+        fastpath.recovering = lambda: False
+        fastpath.sysctl = lambda name: self.nodes.get(name)
+        fastpath.said_by = said_by
+        fastpath.setting = lambda: self.choice
+        fastpath.load_state = lambda: json.loads(json.dumps(self.kept))
+        fastpath.save_state = save
+        fastpath.boot_time = lambda: self.boot
+        fastpath.log = lambda priority, message: self.logged.append((priority, message))
+        fastpath.collect_report = fastpath.send_reports = lambda: None
+        fastpath.run_recover = recover
+        fastpath.lacks = lambda: []
+
+        def restart(kept, now, reason, boot):
+            save(dict(kept, restarts=kept.get('restarts', []) + [now], restarting=boot))
+            test.did.append('restart')
+            test.logged.append(('warning', reason))
+        fastpath.restart = restart
+        fastpath.turns = type('Turns', (), {'look': staticmethod(lambda driver: None)})
+        fastpath.time = Clock
+        fastpath.DARK = os.path.join(self.tmp.name, 'dark')
+        self.armada()
+
+    def tearDown(self):
+        for name, value in self.real.items():
+            setattr(fastpath, name, value)
+        self.tmp.cleanup()
+
+    def armada(self, state='alive', ready='0', silent='1', commands='0', gone='0'):
+        self.nodes = {'dev.npuep.0.heartbeat.state': state, 'dev.npuep.0.gone': gone, 'dev.npuep.0.nwa.ready': ready,
+                      'dev.npuep.0.nwa.silent': silent, 'dev.npuep.0.nwa.commands': commands}
+
+    def octeon(self, state='off', gone='0', interfaces='lo0 igb0 oxmgmt0', bringup=''):
+        self.nodes = {'dev.octep.0.heartbeat.state': state, 'dev.octep.0.gone': gone}
+        self.interfaces, self.bringup, self.links = interfaces, bringup, {}
+
+    def minutes(self, n, more=0):
+        """The checks of the next n minutes; what they did."""
+        self.did = []
+        for _ in range(n):
+            self.assertEqual(fastpath.check(), 0)
+            self.clock.now += 60
+            self.clock.up += 60 + more
+        return self.did
+
+    def ports_come(self, *_):
+        self.nodes['dev.npuep.0.nwa.ready'] = '1'
+
+    def next_boot(self, name):
+        self.boot, self.clock.up = name, 60.0
+        fastpath.dark_for(None)		# /var/run, emptied at boot
+
+    def test_why_no_front_port_works(self):
+        for how, why in ((dict(), self.SILENT),
+                         (dict(ready=None, silent=None, commands=None), self.SILENT.replace('answers nothing', 'has not come')),
+                         (dict(silent='0'), self.SILENT.replace('answers nothing', 'has not come')),
+                         (dict(silent='0', commands='14'), self.SILENT.replace('answers nothing', 'refuses each')),
+                         # the last of these: a silence behind ports that work
+                         (dict(ready='1'), None), (dict(ready='1', silent='1'), None),
+                         (dict(gone='1'), None), (dict(state='late'), None), (dict(state='dead'), None),
+                         (dict(state='waiting'), None), (dict(state='off'), None)):
+            with self.subTest(**how):
+                self.armada(**how)
+                self.assertEqual(fastpath.dark(fastpath.heartbeat()), why)
+        for how, why in ((dict(), 'the driver\'s bring-up did not finish'),
+                         (dict(state='waiting'), 'the driver\'s bring-up did not finish'),
+                         (dict(state='alive'), 'the driver\'s bring-up did not finish'),
+                         (dict(interfaces='lo0 igb0 oxmgmt0 oxips0 oxp0'), None), (dict(bringup='4711\n'), None),
+                         (dict(gone='1'), None), (dict(state='dead'), None), (dict(state='late'), None)):
+            with self.subTest(**how):
+                self.octeon(**how)
+                self.assertEqual(fastpath.dark(fastpath.heartbeat()), why)
+        self.nodes = {}		# no driver
+        self.assertIsNone(fastpath.dark(fastpath.heartbeat()))
+
+    def test_after_five_minutes_the_coprocessor_is_taken_up_again_for_them(self):
+        self.kept = {'ports_worked': NOW - 5000}
+        self.then = self.ports_come
+        self.assertEqual(self.minutes(5), [])
+        self.assertEqual(self.logged, [])
+        self.assertEqual(self.minutes(1), ['recovery for the ports'])
+        self.assertEqual(self.logged[0], (
+            'warning', 'no front port has worked for 5 minutes, and nothing says that the fast path has stopped: %s - '
+                       'taking the coprocessor up again in place, as XGS: Settings says' % self.SILENT))
+        self.assertEqual(len(self.kept['recoveries']), 1)		# one of the day's six
+        self.assertEqual(self.minutes(20), [])
+        self.assertEqual({k for k in self.kept if k.startswith('dark')}, set())
+        self.assertFalse(os.path.exists(fastpath.DARK))
+
+    def test_the_octeon_tx_family_the_same(self):
+        self.octeon()
+        self.kept = {'ports_worked': NOW - 5000}
+        self.then = lambda: self.octeon(state='alive', interfaces='lo0 igb0 oxmgmt0 oxp0 oxp1')
+        self.assertEqual(self.minutes(30), ['recovery for the ports'])
+        self.assertIn('the driver\'s bring-up did not finish - taking', self.logged[0][1])
+
+    def test_ports_that_come_in_time_are_left_alone(self):
+        self.minutes(4)
+        self.ports_come()
+        self.assertEqual(self.minutes(3), [])
+        self.assertEqual(self.kept, {'ports_worked': self.clock.now - 180})
+        self.armada()		# and the five minutes begin anew
+        self.assertEqual(self.minutes(5), [])
+
+    def test_a_front_port_with_a_link_is_never_cut(self):
+        """Whatever the driver says of it."""
+        self.links['npup2'] = 'active'
+        self.assertEqual(self.minutes(30), [])
+        self.links = None		# nor where it cannot be told
+        self.assertEqual(self.minutes(30), [])
+        # and the link of another interface is none of theirs
+        self.links = {'npup1': 'no carrier', 'npup12': 'no carrier'}
+        self.assertEqual(self.minutes(6), ['recovery for the ports'])
+
+    def test_a_link_begins_the_five_minutes_anew(self):
+        self.assertEqual(self.minutes(4), [])
+        self.links['npup1'] = 'active'
+        self.assertEqual(self.minutes(1), [])
+        self.links['npup1'] = 'no carrier'
+        self.assertEqual(self.minutes(4), [])
+        self.assertEqual(self.minutes(1), ['recovery for the ports'])
+
+    def test_the_time_is_the_host_s_own(self):
+        self.minutes(3)
+        self.clock.now += 86400			# NTP's first step
+        self.assertEqual(self.minutes(2), [])
+        self.assertEqual(self.minutes(1), ['recovery for the ports'])
+
+    def test_a_time_left_by_another_boot_is_none(self):
+        """/var/run is emptied at boot; a file that stayed there all the same says nothing."""
+        for left in ('90000.000000\n', 'not a time\n'):
+            with self.subTest(left=left):
+                self.kept = {'ports_worked': NOW - 5000}
+                self.next_boot('behind ' + left)
+                with open(fastpath.DARK, 'w', encoding='ascii') as f:
+                    f.write(left)
+                self.assertEqual(self.minutes(5), [])
+                self.assertEqual(self.minutes(1), ['recovery for the ports'])
+
+    def test_where_it_does_not_help_the_appliance_is_restarted_three_times_and_no_more(self):
+        self.kept = {'ports_worked': NOW - 5000}
+        self.said, self.ok = ['20:00:00 the network agent did not come after the second reset either; no front port works'], False
+        for n in (1, 2, 3):
+            self.next_boot('boot %d' % n)
+            self.assertEqual(self.minutes(10), ['recovery for the ports', 'restart'], n)
+            self.assertEqual(self.kept['dark_restarts'], n)
+            self.assertIn('left no front port working: the network agent did not come after the second reset either - '
+                          'restarting the appliance', self.logged[-1][1])
+        self.next_boot('boot 4')
+        self.clock.now += 86400 * 2		# another day's three
+        self.assertEqual(self.minutes(60), [])
+        self.assertEqual(self.logged[-1][1].partition(', and 3 restarts')[2],
+                         ' of the appliance have not brought one back - left up for somebody to look at')
+        self.assertEqual(len([m for p, m in self.logged if 'left up' in m]), 1)
+        # until one works again
+        self.ports_come()
+        self.minutes(1)
+        self.assertNotIn('dark_restarts', self.kept)
+
+    def test_whatever_the_recovery_ended_in_counts_among_the_three(self):
+        """A driver it could not unload, one it left unloaded, a coprocessor that did not come back."""
+        self.ok = False
+        for said, then, why in (
+                ('20:00:00 an outbound IPsec association has been given the driver\'s ESP transform since it loaded: it '
+                 'stays loaded until the appliance restarts; not taken up in place - nothing reset, the driver left as '
+                 'it is', None, 'taking the coprocessor up again in place has not brought a front port back: an outbound '
+                 'IPsec association has been given the driver\'s ESP transform since it loaded: it stays loaded until '
+                 'the appliance restarts - nothing reset, the driver left as it is - restarting the appliance'),
+                ('20:00:00 the coprocessor never answered its config space in 90 s; not taken up in place',
+                 lambda: self.nodes.clear(), 'the driver has taken the coprocessor as gone, and taking it up again in '
+                 'place did not bring it back - restarting the appliance')):
+            with self.subTest(said=said):
+                self.kept, self.logged = {'ports_worked': NOW - 5000}, []
+                self.armada()
+                self.next_boot('boot of ' + said[:20])
+                self.said, self.then = [said], then
+                self.assertEqual(self.minutes(8), ['recovery for the ports', 'restart'])
+                self.assertEqual(self.logged[-1], ('warning', why))
+                self.assertEqual(self.kept['dark_restarts'], 1)
+
+    def test_a_recovery_that_ends_well_and_leaves_none_is_followed_by_a_restart(self):
+        self.kept = {'ports_worked': NOW - 5000}
+        self.assertEqual(self.minutes(7), ['recovery for the ports', 'restart'])
+        self.assertIn(', and taking the coprocessor up again in place has not brought one back - restarting the appliance',
+                      self.logged[-1][1])
+        self.assertEqual(self.kept['dark_restarts'], 1)
+
+    def test_an_appliance_whose_ports_never_worked_gets_one_try_and_no_restart(self):
+        """Vendor version 19's coprocessor software, which no restart changes (#1303)."""
+        self.said, self.ok = ['20:00:00 the network agent did not come after the second reset either; no front port works'], False
+        self.assertEqual(self.minutes(60), ['recovery for the ports'])
+        self.assertEqual(self.logged[-1], (
+            'warning', 'taking the coprocessor up again in place has not brought a front port up. None has ever worked on '
+                       'this appliance, so it is neither restarted for them nor is this tried again'))
+        self.next_boot('two')
+        self.assertEqual(self.minutes(60), [])
+        self.next_boot('three')
+        self.choice = 2
+        self.assertEqual(self.minutes(60), [])
+
+    def test_ports_back_by_themselves_are_no_recovery(self):
+        self.said = ['20:00:00 the front ports came up by themselves after 2 s; nothing restarted']
+        self.then = self.ports_come
+        self.assertEqual(self.minutes(6), ['recovery for the ports'])
+        self.assertEqual(self.kept.get('recoveries'), [])
+
+    def test_the_settings_other_choices(self):
+        self.kept = {'ports_worked': NOW - 5000}
+        self.choice = 0
+        self.assertEqual(self.minutes(60), [])
+        for choice, at in ((2, 6), (5, 6), (10, 11)):
+            with self.subTest(choice=choice):
+                self.kept, self.choice, self.logged = {'ports_worked': NOW - 5000}, choice, []
+                self.next_boot('choice %d' % choice)
+                self.assertEqual(self.minutes(at - 1), [])
+                self.assertEqual(self.minutes(1), ['restart'])
+                self.assertIn(' - restarting the appliance, as XGS: Settings says', self.logged[-1][1])
+
+    def test_past_the_day_s_six_recoveries_the_appliance_is_restarted(self):
+        self.kept = {'ports_worked': NOW - 5000, 'recoveries': [NOW - 3600 * k for k in range(1, 7)]}
+        self.assertEqual(self.minutes(6), ['restart'])
+
+    def test_a_stop_of_the_fast_path_is_what_it_was(self):
+        self.armada(state='dead', gone='1')
+        self.assertEqual(self.minutes(1), ['recovery'])
+
+    def test_what_show_says_of_it(self):
+        import contextlib
+        import io
+
+        def show():
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                fastpath.show()
+            return json.loads(out.getvalue())
+        self.minutes(2)
+        said = show()
+        self.assertEqual((said['now'], said['why']), ('none', 'no front port works, for 120 s so far: ' + self.SILENT))
+        self.clock.up += 200
+        self.assertEqual(show()['now'], 'recover')
+        self.ports_come()
+        self.assertEqual((show()['now'], show()['why']), ('none', 'the fast path is alive'))
+
+
+@unittest.skipUnless(os.path.exists('/bin/sh') and sys.platform != 'win32', 'its stand-ins run under /bin/sh')
+class WhatElseIsRun(unittest.TestCase):
+    """recover.sh's word for the front ports; whole.py asked, and only its own answer taken; and the Intrusion
+    Detection started again behind a recovery that was ended at its cap."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.real = {name: getattr(fastpath, name) for name in ('RECOVER', 'WHOLE', 'IDS_PORTS', 'WAITS_SECONDS', 'GROUP_GRACE')}
+        fastpath.WAITS_SECONDS = fastpath.GROUP_GRACE = 1
+
+    def tearDown(self):
+        for name, value in self.real.items():
+            setattr(fastpath, name, value)
+        self.tmp.cleanup()
+
+    def script(self, name, body):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write('#!/bin/sh\n%s\n' % body)
+        os.chmod(path, 0o755)
+        return path
+
+    def test_the_word_for_the_front_ports(self):
+        fastpath.RECOVER = self.script('recover', 'echo "asked for [$*]"')
+        self.assertEqual(fastpath.run_recover(10), (['asked for []'], True))
+        self.assertEqual(fastpath.run_recover(10, ports=True), (['asked for [ports]'], True))
+
+    def test_only_whole_py_s_own_answer_is_taken(self):
+        for code, found in ((3, ['pf has no rules']), (0, []), (1, []), (2, []), (127, [])):
+            with self.subTest(code=code):
+                fastpath.WHOLE = self.script('whole', 'echo "pf has no rules"\nexit %d' % code)
+                self.assertEqual(fastpath.lacks(), found)
+        fastpath.WHOLE = os.path.join(self.tmp.name, 'not there')
+        self.assertEqual(fastpath.lacks(), [])
+
+    @unittest.skipUnless(fcntl is not None and os.path.isdir('/proc/self'), 'its processes are looked for in /proc')
+    def test_the_intrusion_detection_behind_a_recovery_ended_at_its_cap(self):
+        began = os.path.join(self.tmp.name, 'began')
+        fastpath.IDS_PORTS = self.script('ids-ports.sh', 'echo "asked [$*]" > "%s"' % began)
+        fastpath.RECOVER = self.script('recover', 'echo "the Intrusion Detection ended"; exec sleep 60')
+        lines, ok = fastpath.run_recover(1)
+        self.assertFalse(ok)
+        end = time.monotonic() + 10
+        while time.monotonic() < end and not (os.path.exists(began) and os.path.getsize(began)):
+            time.sleep(0.05)
+        with open(began, encoding='utf-8') as f:
+            self.assertEqual(f.read(), 'asked []\n')
+        # one that ends by itself has seen to it
+        os.unlink(began)
+        fastpath.RECOVER = self.script('recover', 'echo done')
+        fastpath.run_recover(10)
+        time.sleep(0.3)
+        self.assertFalse(os.path.exists(began))
 
 
 class TheMonitScript(unittest.TestCase):

@@ -338,7 +338,9 @@ octep_sysctl_rescan(SYSCTL_HANDLER_ARGS)
  * 0, and the next read, of BAR2, stopped the host. So the gone latch is set before the reset when
  * the reset is seen coming; one nothing announced - a panic's restart among them - is found by
  * octep_bar2_open(), from BAR0, before BAR2 is touched. Write 1; reads 0. The rest is gone's -
- * fastpath.py takes the coprocessor up again.
+ * fastpath.py takes the coprocessor up again. And 2, by recover.sh, before it has the coprocessor
+ * restarted for front ports none of which works though nothing says that its fast path has stopped
+ * (#1503): the same latch, the log's line with that reason.
  */
 static int
 octep_sysctl_quiesce(SYSCTL_HANDLER_ARGS)
@@ -349,11 +351,17 @@ octep_sysctl_quiesce(SYSCTL_HANDLER_ARGS)
 	error = sysctl_handle_int(oidp, &val, 0, req);
 	if (error != 0 || req->newptr == NULL)
 		return (error);
-	if (val != 1)
+	switch (val) {
+	case 1:
+		octep_gone(sc, "the host was told it is about to be reset - its Linux answers neither "
+		    "on the management link nor on its console, while its fast path still does");
+		return (0);
+	case 2:
+		octep_gone(sc, "the host takes it up again for its front ports, none of which works");
+		return (0);
+	default:
 		return (EINVAL);
-	octep_gone(sc, "the host was told it is about to be reset - its Linux answers neither on the "
-	    "management link nor on its console, while its fast path still does");
-	return (0);
+	}
 }
 
 static int
@@ -541,7 +549,8 @@ octep_add_sysctls(struct octep_softc *sc)
 	SYSCTL_ADD_PROC(ctx, top, OID_AUTO, "quiesce", CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_MPSAFE, sc,
 	    0, octep_sysctl_quiesce, "I",
 	    "write 1 when the coprocessor's own watchdog is about to reset it: gone is set at once, so "
-	    "that no access of it is under way across the reset (feeder.py, #768); reads 0");
+	    "that no access of it is under way across the reset (feeder.py, #768); 2 the same, before a "
+	    "recovery for the front ports has it restarted (recover.sh ports); reads 0");
 	SYSCTL_ADD_UINT(ctx, top, OID_AUTO, "gicd_offset", CTLFLAG_RD,
 	    &sc->gicd_offset, 0, "GICD_SETSPI_NSR inside BAR2 - never read this");
 	SYSCTL_ADD_UINT(ctx, top, OID_AUTO, "pem_num", CTLFLAG_RD,

@@ -46,6 +46,7 @@
 #include <sys/malloc.h>
 #include <sys/module.h>
 #include <sys/mutex.h>
+#include <sys/sx.h>
 #include <sys/sysctl.h>
 #include <sys/systm.h>
 #include <sys/taskqueue.h>
@@ -269,6 +270,9 @@ struct npunwa_softc {
 };
 
 static struct npunwa_softc *npunwa_sc;
+/* Held shared by whoever finds the module by npunwa_sc, for as long as it is used: npunwa_set_promisc. */
+static struct sx npunwa_sc_lk;
+SX_SYSINIT(npunwa_sc_lk, &npunwa_sc_lk, "npunwa softc");
 
 static __inline uint32_t
 nwa_rd(struct npunwa_softc *sc, bus_size_t o)
@@ -388,6 +392,9 @@ npunwa_xfer(struct npunwa_softc *sc, const uint32_t *req, int nreq, uint32_t *re
 
 	if (nreq <= 0 || reqlen > (int)sc->max_req)
 		return (EINVAL);
+	/* On the way out a silent agent is asked nothing more: the request would be left in the window for it. */
+	if (sc->stop && sc->silent)
+		return (ENXIO);
 
 again:
 	err = nwa_wait(sc, NWA_STATUS, NWA_STATUS_IDLE, NPUNWA_IDLE_WAIT);
@@ -547,16 +554,14 @@ npunwa_transact(struct npunwa_softc *sc, uint32_t op, uint32_t sub, uint32_t por
 }
 
 /*
- * The window holds exactly one transaction, and now that the wait above releases the mutex there
- * is a gap in which a second caller could start one. There is only one caller today - the task
- * below - but a mailbox that is single-writer by luck rather than by construction is not worth
- * the next person's afternoon.
+ * The window holds exactly one transaction, and the wait above releases the mutex: whoever has one to make
+ * takes the window first, and waits here while another's is in it. The task below, an ioctl that opens a
+ * port's catch-all and a probe written by hand all come through here. 0 with the window taken, which
+ * npunwa_window_give gives back; ENXIO once the module is going.
  */
 static int
-npunwa_command_n(struct npunwa_softc *sc, uint32_t op, uint32_t sub, uint32_t port,
-    const uint32_t *pl, int npl, uint32_t *reply, int nreply)
+npunwa_window_take(struct npunwa_softc *sc)
 {
-	int err;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 
@@ -565,11 +570,31 @@ npunwa_command_n(struct npunwa_softc *sc, uint32_t op, uint32_t sub, uint32_t po
 			return (ENXIO);
 		msleep(&sc->busy, &sc->mtx, 0, "npunwaq", hz / 10);
 	}
-
 	sc->busy = 1;
-	err = npunwa_transact(sc, op, sub, port, pl, npl, reply, nreply);
+	return (0);
+}
+
+static void
+npunwa_window_give(struct npunwa_softc *sc)
+{
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+
 	sc->busy = 0;
 	wakeup(&sc->busy);
+}
+
+static int
+npunwa_command_n(struct npunwa_softc *sc, uint32_t op, uint32_t sub, uint32_t port,
+    const uint32_t *pl, int npl, uint32_t *reply, int nreply)
+{
+	int err;
+
+	err = npunwa_window_take(sc);
+	if (err != 0)
+		return (err);
+	err = npunwa_transact(sc, op, sub, port, pl, npl, reply, nreply);
+	npunwa_window_give(sc);
 
 	return (err);
 }
@@ -723,11 +748,19 @@ npunwa_allmulti_apply(struct npunwa_softc *sc, int idx, int on)
 int
 npunwa_set_promisc(int idx, int on)
 {
-	struct npunwa_softc *sc = npunwa_sc;
+	struct npunwa_softc *sc;
 	int err, ask;
 
-	if (sc == NULL || idx < 0 || idx >= npuep_nfront)
+	if (idx < 0 || idx >= npuep_nfront)
 		return (ENXIO);
+
+	/* npunwa_detach frees nothing while this is in here. The wait for an answer may sleep with it held. */
+	sx_slock(&npunwa_sc_lk);
+	sc = npunwa_sc;
+	if (sc == NULL) {
+		sx_sunlock(&npunwa_sc_lk);
+		return (ENXIO);
+	}
 
 	/*
 	 * Before the ports are up, and of a silent agent, nothing is asked: this is an ioctl, and may not wait.
@@ -742,6 +775,7 @@ npunwa_set_promisc(int idx, int on)
 		device_printf(sc->fac.dev,
 		    "nwa: %s would not %s its catch-all (%d) - retrying from the link poll\n",
 		    npuep_front_ports[idx].label, on ? "open" : "close", err);
+	sx_sunlock(&npunwa_sc_lk);
 	return (err);
 }
 
@@ -1406,6 +1440,12 @@ npunwa_sysctl_probe(SYSCTL_HANDLER_ARGS)
 		mtx_unlock(&sc->mtx);
 		return (ENXIO);
 	}
+	/* A transaction of the link poll is not cut into, nor this one by the link poll's. */
+	err = npunwa_window_take(sc);
+	if (err != 0) {
+		mtx_unlock(&sc->mtx);
+		return (err);
+	}
 	memcpy(sc->probe_req, rq, sizeof(rq));
 	sc->probe_nreq = n;
 	sc->probe_len = 0;
@@ -1414,6 +1454,7 @@ npunwa_sysctl_probe(SYSCTL_HANDLER_ARGS)
 	sc->probe_err = npunwa_xfer(sc, rq, n, sc->probe_reply, NWA_RAW_MAX_REPLY_WORDS,
 	    &sc->probe_info);
 	sc->probe_len = (int)sc->probe_info.replylen;
+	npunwa_window_give(sc);
 	mtx_unlock(&sc->mtx);
 
 	return (0);
@@ -1746,7 +1787,13 @@ npunwa_window_step(struct npunwa_softc *sc)
 		    "nwa: mailbox ready after all, %jd s after the wait for it ended, body at +0x%x, requests "
 		    "up to %u bytes\n", (intmax_t)(time_uptime - sc->gave_up), sc->body, sc->max_req);
 
+	/*
+	 * Without the lock: a node takes memory and the tree's own lock, and may sleep for either. A thread that
+	 * then waits for a mutex whose owner sleeps takes the machine down.
+	 */
+	mtx_unlock(&sc->mtx);
 	npunwa_add_sysctls(sc);
+	mtx_lock(&sc->mtx);
 	return (0);
 }
 
@@ -1758,7 +1805,7 @@ npunwa_window_step(struct npunwa_softc *sc)
 static int
 npunwa_ready_step(struct npunwa_softc *sc)
 {
-	int delay;
+	int delay, n;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 
@@ -1766,6 +1813,8 @@ npunwa_ready_step(struct npunwa_softc *sc)
 		delay = npunwa_window_step(sc);
 		if (sc->body == 0)
 			return (delay);
+		if (sc->stop || !sc->running)	/* decided while the sysctls were made */
+			return (0);
 	}
 
 	/*
@@ -1799,14 +1848,20 @@ npunwa_ready_step(struct npunwa_softc *sc)
 		return (NPUNWA_NONE_RETRY);
 	}
 
-	/* From here the same task is the link poll. */
+	/*
+	 * From here the same task is the link poll. What a port refused while none was up was the agent
+	 * refusing them all: one that still does beside others is asked its NPUNWA_UP_TRIES times.
+	 */
+	for (n = 0; n < npuep_nfront; n++)
+		if (!sc->port[n].up && sc->port[n].up_fail > 1)
+			sc->port[n].up_fail = 1;
 	sc->ready = 1;
 	sc->sweep = 0;
 	return (NPUNWA_LINK_TICK);
 }
 
 /*
- * The one place either step runs from, and the only thread that touches the mailbox.
+ * The one place either step runs from. An ioctl and a probe reach the mailbox too, each at its turn.
  */
 static void
 npunwa_task(void *arg, int pending)
@@ -1886,19 +1941,19 @@ npunwa_attach(struct npuep_facility *fac)
 	return (0);
 }
 
+/*
+ * The task stopped, and nothing else: npuep_detach's first step, before the driver's sysctls are freed. When
+ * the agent's window is found the task adds this module's own to them, and one added to a context already
+ * freed would stay in the tree after the module's code has gone. The ports are npunwa_detach's.
+ */
 void
-npunwa_detach(void)
+npunwa_quiet(void)
 {
 	struct npunwa_softc *sc = npunwa_sc;
-	int n;
 
-	if (sc == NULL)
+	if (sc == NULL || sc->tq == NULL)
 		return;
 
-	/*
-	 * Put the ports back down on the way out. Leaving them up would leave a firewall's
-	 * interfaces live with nothing behind them, which is worse than dark.
-	 */
 	mtx_lock(&sc->mtx);
 	sc->stop = 1;
 	wakeup(&sc->busy);		/* whatever is mid-wait gives up now */
@@ -1916,10 +1971,24 @@ npunwa_detach(void)
 	taskqueue_drain_timeout(sc->tq, &sc->task);
 	taskqueue_free(sc->tq);
 	sc->tq = NULL;
+}
+
+void
+npunwa_detach(void)
+{
+	struct npunwa_softc *sc = npunwa_sc;
+	int n;
+
+	if (sc == NULL)
+		return;
+	npunwa_quiet();
 
 	/*
-	 * Nothing else can reach the mailbox now, and this context is allowed to sleep. A silent agent is
-	 * not asked: fourteen ports would be seven minutes of an unload.
+	 * Put the ports back down on the way out. Leaving them up would leave a firewall's
+	 * interfaces live with nothing behind them, which is worse than dark.
+	 *
+	 * Only an ioctl can still have a transaction in the window, and this context is allowed to sleep. A
+	 * silent agent is not asked: fourteen ports would be seven minutes of an unload.
 	 */
 	mtx_lock(&sc->mtx);
 	if (sc->body != 0 && nwa_rd(sc, NWA_COOKIE) == NWA_COOKIE_VALUE) {
@@ -1933,7 +2002,11 @@ npunwa_detach(void)
 	device_printf(sc->fac.dev, "nwa: %ju commands, %ju refused, %ju timed out\n",
 	    (uintmax_t)sc->commands, (uintmax_t)sc->failures, (uintmax_t)sc->timeouts);
 
+	/* Not to be found any more, and whoever had found it is out: running 0 lets go of a wait within 10 ms. */
+	sx_xlock(&npunwa_sc_lk);
+	npunwa_sc = NULL;
+	sx_xunlock(&npunwa_sc_lk);
+
 	mtx_destroy(&sc->mtx);
 	free(sc, M_DEVBUF);
-	npunwa_sc = NULL;
 }

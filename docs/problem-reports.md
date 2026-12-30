@@ -336,8 +336,9 @@ link-local ones say nothing about anybody and stay~~ loopback, unspecified and l
 an IPv6 link-local address made from a MAC address: it names the hardware as the MAC does, and goes as
 `<ipv6 link-local>` - corrected 2026-10-27, #844), MAC addresses (pairs with colons or hyphens, or three
 groups of four with dots), e-mail addresses, the SMBIOS
-serials and UUID, the coprocessor's serials, the host name and the domain, key blocks, key fingerprints,
-the key of a business edition's subscription, and any long run of hex digits. An address that ends a
+serials and UUID, the number FreeBSD makes of that UUID (the host id), the coprocessor's serials, the host
+name and the domain, key blocks, key fingerprints, the key of a business edition's subscription, and any
+long run of hex digits. An address that ends a
 sentence, or follows a word and a colon, went out whole until 2026-11-06 - none of the reports published
 before was found with one - and a serial the kernel or a tool prints as "Serial Number" (a disk's) goes
 since the same day. The vendor's coprocessor build in the appliance table stays, though it reads as an
@@ -352,6 +353,9 @@ found with one. The appliance takes its own key out wherever it stands. Both cle
 two slashes, one that is the first folder of an address, and one behind the word "subscription" on its line;
 other words of that form, such as configd's request ids, stay. So one key would still go out: one that is
 not the appliance's own any more, alone in a line that does not say what it is.
+The host id went out until 2026-12-30, in a boot record above all: each boot prints it on the console
+(`Setting hostid: 0x...`). It cannot be turned back into the UUID, but it stays the same for as long as the
+board does. None of the reports published before was found with one.
 
 At most five new reports and twenty repeats a day leave one appliance, and the relay holds each
 appliance to twenty and itself to five hundred; the owner's own Send is never refused. A report the

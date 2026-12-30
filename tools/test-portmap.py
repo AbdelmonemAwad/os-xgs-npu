@@ -10,13 +10,16 @@
 # lines, or presenting such a work without them, infringes the author's copyright.
 """scripts/xgs/portmap.py - the VLANs on each front port for the Ports page (2026-11-14): a VLAN
 subinterface found by its parent in ifconfig, its tag, and the bridge it is in, if any. The text is
-made up as FreeBSD's ifconfig prints it; nothing here comes from an appliance.
+made up as FreeBSD's ifconfig prints it; nothing here comes from an appliance. And what the page says of
+the switch chip on the XGS 87 to 138 where the network agent came after the boot had stopped waiting for it.
 
     python3 tools/test-portmap.py
 """
 import importlib.util
 import os
+import re
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs'))
@@ -66,6 +69,46 @@ check('a port\'s VLANs by tag, each with its bridge', ports['oxp0']['vlans'],
 check('a port with none', ports['oxp1']['vlans'], [])
 check('a port\'s own bridge', ports['oxp1']['bridge'], 'bridge0')
 check('the limit the drivers keep', pm.VLAN_LIF_MAX, 64)
+
+
+# the switch chip: the boot's words, and the driver's where the network agent came after them
+GAVE_UP = "2026-12-29 04:01 UTC not set: the coprocessor's port control did not answer on this boot"
+FOLLOWS = "2026-12-29 04:01 UTC set by the network agent from each port's MTU"
+JUMBO = '2026-12-29 04:01 UTC 10,240 bytes on 12 ports'
+asked = []
+
+
+def sysctl(answer):
+    def run(argv):
+        asked.append(argv)
+        return answer
+    return run
+
+
+with tempfile.TemporaryDirectory() as d:
+    pm.SWITCH_STATE = os.path.join(d, 'switch-jumbo.state')
+    pm.run = sysctl('1\n1\n')
+    now = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d UTC set by the network agent from each port's MTU$")
+    check('an agent there and no word of the boot yet', bool(now.match(pm.switch_state('armada') or '')), True)
+    check('no word of the boot on the other family', pm.switch_state('octeontx'), None)
+    with open(pm.SWITCH_STATE, 'w', encoding='utf-8') as f:
+        f.write(GAVE_UP + '\n')
+    said = pm.switch_state('armada')
+    check('an agent that came after the wait', bool(now.match(said)), True)
+    check('and with the time it is seen, not the boot\'s', said[:16] != GAVE_UP[:16], True)
+    for answer in ('0\n1\n', '1\n0\n', ''):
+        pm.run = sysctl(answer)
+        check(f'not there, or given no MTU ({answer!r})', pm.switch_state('armada'), GAVE_UP)
+    pm.run = sysctl('1\n1\n')
+    for words in (FOLLOWS, JUMBO):
+        with open(pm.SWITCH_STATE, 'w', encoding='utf-8') as f:
+            f.write(words + '\n')
+        asked.clear()
+        check(f'as it is written: {words[21:45]}', pm.switch_state('octeontx'), words)
+        check('and the driver is not asked', asked, [])
+    with open(pm.SWITCH_STATE, 'w', encoding='utf-8') as f:
+        f.write(FOLLOWS + '\n')
+    check('what the boot said of an agent in time stays, with its time', pm.switch_state('armada'), FOLLOWS)
 
 print('all passed' if not failures else f'{failures} failed')
 sys.exit(1 if failures else 0)

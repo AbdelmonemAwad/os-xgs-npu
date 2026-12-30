@@ -101,6 +101,8 @@ EVIDENCE_LINES = 30
 CRASH_EVIDENCE_LINES = 60	# a crash dump's: the trap, what came before it, and the backtrace
 EVIDENCE_WIDTH = 400
 READY_AFTER = 600		# seconds after boot by which the driver must be ready
+# held by recover.sh for as long as it runs
+RECOVER_LOCK = '/var/run/xgs-recover.lock'
 INSTALL_LOG = '/var/db/os-xgs-npu/install-build.log'	# the installer's build of the module (install.sh)
 BUILD_LOG_LINES = 12	# of it, the last lines a report of a driver that is not attached carries
 
@@ -483,6 +485,9 @@ IPV6 = re.compile(r'(?<![\w.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[\w.
 # machine's own serials are taken out by name, a disk's are not known by name (the support bundle's
 # dmesg.txt carried them).
 SERIAL_NUMBER = re.compile(r'(?i)\b(serial number|s/n)(\s*[:=]?\s*)[\w-]{4,}')
+# The number FreeBSD makes of the board's UUID and prints at each boot, "Setting hostid: 0x...": the UUID is taken
+# out by name, and this one stays with the machine as long. A boot record carried it until 2026-12-30.
+HOST_ID = re.compile(r'(?i)\b(hostid)(\s*[:=]\s*)(?:0x[0-9a-f]+|-?\d+)')
 # The vendor's coprocessor build is a version of four parts that can read as an address -
 # 21.0.0.169 - and the appliance table names it so: the table's own words keep it, and the support
 # bundle's keys for it too (until 2026-11-22 its system.json and coprocessor.json had <ipv4> there).
@@ -584,6 +589,7 @@ class Scrubber:
         text = MAC.sub('<mac>', text)
         text = HEX_PAIRS.sub('<withheld>', text)
         text = SERIAL_NUMBER.sub(lambda m: m.group(1) + m.group(2) + '<withheld>', text)
+        text = HOST_ID.sub(lambda m: m.group(1) + m.group(2) + '<withheld>', text)
         text = IPV6.sub(lambda m: address(m, '<ipv6>'), text)
         text = MAC_AFTER_WORD.sub('<mac>', text)
         text = MAC_DOTTED.sub('<mac>', text)
@@ -1810,6 +1816,11 @@ def from_driver():
     family = board[1]
     node = 'dev.octep.0' if family == 'octeontx' else 'dev.npuep.0'
     boot = boot_time()
+    if lock_held(RECOVER_LOCK):
+        # The coprocessor is being taken up again in place: the driver holds it as gone, is unloaded and
+        # loaded again within these minutes, and is neither absent nor not ready. What led to it was found
+        # before it began (fastpath.py, collect_report), and what is left behind it the next look finds.
+        return []
     if not boot or time.time() - boot < READY_AFTER:
         # Not the readiness checks yet, but the heartbeat at once: a fast path can stop in the first
         # minutes, and the restart the owner asked for would take its counters with that boot.

@@ -296,7 +296,9 @@ That detach, which the driver can refuse with "try again" - an IPsec association
 coprocessor, a ring still being serviced - is asked again since 2026-11-06, six times five seconds
 apart, where its first refusal restarted the appliance. And since then OPNsense's reload
 counts on both families: one that did not run to its end - PHP stopping in it - is a recovery not done,
-and the appliance is restarted, where until then the heartbeat alone said the recovery was done. Both
+~~and the appliance is restarted~~ (corrected 2026-12-29: it was restarted only at the next stop, and an
+error in the system log said so since 2026-12-28), where until then the heartbeat alone said the recovery was
+done. What follows such a reload since 2026-12-30 stands below (#1502). Both
 were found in a review of the code. A refused detach asked again and a reload that stops are tested
 with stand-ins (`tools/test-recover.py`); on an appliance, a recovery whose reload ran to its end -
 the first XGS 3300, 2026-11-06, its fast path stopped on purpose and taken up again in 279 s. "Say so, and nothing more", ~~the default,~~ leaves the driver's lines in
@@ -331,10 +333,49 @@ On the OCTEON TX family that is a driver whose bring-up did not finish, which wa
 Each case is tested with stand-ins (`tools/test-recover.py`, `tools/test-fastpath.py`), and the agent's was
 tried on an XGS 136 on 2026-12-28
 ([a recovery without the agent](../measurements/coprocessor-agent-2026-12-28.md#a-recovery-without-the-agent)).
-An appliance that starts without its agent is not reset again: XGS: Overview says "Port
+An appliance that starts without its agent ~~is not reset again~~: XGS: Overview says "Port
 control ready: no" there, and ~~a restart is what brings its ports up~~ since 2026-12-29 the driver goes on
-asking: the ports come up when the agent answers, and a restart is needed only where it never does
-([measured](../measurements/agent-silent-2026-12-29.md)).
+asking: the ports come up when the agent answers
+([measured](../measurements/agent-silent-2026-12-29.md)). ~~And a restart is needed only where it never does~~
+Where it never does, the next paragraph is what happens.
+
+**No front port at all while the fast path answers** (#1503). Since 2026-12-30 the check each minute looks for
+that too: on the XGS 87 to 138 a network agent that did not come with the coprocessor's boot, answers nothing
+or refuses every port; on the XGS 2100 to 3300 a driver whose bring-up ended before it made the front ports. With
+the setting at its default the coprocessor is taken up again in place for them after five minutes
+(`recover.sh ports`), once in a boot and as one of the day's six recoveries. Nothing has made the driver let
+go of the coprocessor there, so on the XGS 87 to 138 it is unloaded first and the reset comes behind it, and on
+the others it is told to let go and the coprocessor's console is asked for a restart. While a recovery runs the
+problem reports leave the driver alone, which is away for a part of it. Where no front port works
+after it, the appliance is restarted: within the same three times in 24 hours, and three times in all until a
+front port works again. With 2, 5 or 10 minutes chosen it is restarted after that time, after five minutes at
+the earliest, and with "Say so, and nothing more" nothing is done.
+
+The five minutes are the host's own clock, which no step of the time moves, and they begin anew while a front
+port has a link, as `ifconfig` has it: whatever the driver says of such a port, the host sends through it, and
+nothing here cuts that. How many frames a port has received is not asked: FreeBSD counts the multicasts that the
+appliance itself sends among them, as those of a WAN's DHCPv6 client. And an appliance on which no front port has
+worked since this check was there gets one try and no restart: a vendor version the project does not know can be
+the reason, and a restart does not change that.
+
+**A recovery is done when the front ports have what the configuration gives them** (#1502). OPNsense's reload
+of its interfaces is what gives the driver's new devices their addresses, bridges and rules, and it can stop in
+the middle, or be ended at its limit of 300 s. Such a recovery was called failed or done by how the reload had
+ended, and what the ports were left without was for somebody to find. Since 2026-12-30:
+
+- a reload that stopped by itself is asked once more, unless the recovery has run for nine minutes by then;
+- where neither went through, and where one was ended at its limit, `scripts/xgs/whole.py` holds the front
+  ports' interfaces against the configuration: the enabled interfaces on front ports, and the VLANs, LAGGs and
+  bridges on them, each with its device, up, its fixed and its virtual addresses, a DHCP one with an address or
+  the client that asks for it, a bridge with its members; and pf running with rules;
+- with nothing missing the recovery goes on, and its lines say how the reload ended;
+- with something missing each thing is a line in the log, and the appliance is restarted, within the three times
+  in 24 hours, with the missing things in the restart's line;
+- a recovery that was ended whole at its fifteen minutes is asked about in the same way, and the Intrusion
+  Detection, which a recovery stops before it takes the driver out, is started again behind it.
+
+What `whole.py` cannot tell changes nothing. It is read-only, and can be run at any time: a line for each
+thing that is missing and exit 3, or one line and exit 0.
 
 **A turn on the switch's bus that nobody gives back** (#1534). The coprocessor's programs take turns on the bus
 of the switch and of the PHYs, and one that is ended while it has a turn leaves it taken. Where the network

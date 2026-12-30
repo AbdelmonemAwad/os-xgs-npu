@@ -275,7 +275,7 @@ address was 00:00:00:00:00:00 and matched nothing"*
 
 `bringup.sh` installs every LIF with `lif_mtu=1500`
 (`src/opnsense/scripts/octep/bringup.sh:513`), while the NetAgent port table reports an MTU of
-**9182** for every port (`docs/npuep/netagent.md:362`).
+**9182** for every port (`docs/npuep/netagent.md:398`).
 
 `docs/npuep/rpc.md` lists, for ARMADA: *"Silent killers, all of them DROP rather than punt: `fwd_mode == 0`,
 `admin_disabled == 1`, and a frame longer than `mtu`"* (`docs/npuep/rpc.md:152`).

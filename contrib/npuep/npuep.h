@@ -429,6 +429,7 @@ void	npugiu_detach(void);
 void	npugiu_doorbell(int index);
 
 int	npunwa_attach(struct npuep_facility *fac);
+void	npunwa_quiet(void);
 void	npunwa_detach(void);
 
 /*

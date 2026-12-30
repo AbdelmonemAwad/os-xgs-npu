@@ -162,7 +162,7 @@ The driver's RPC path is disqualified twice over, and neither reason is "it slee
 
 - `octep_rpc_post()` asserts its mutex held at `mtx_assert(&sc->mtx, MA_OWNED)`
   (`contrib/octep/octep_rpc.c:519`), and that mutex is `MTX_DEF`
-  (`contrib/octep/octep.c:660`), so taking it inside the epoch is taking a sleepable-class mutex in
+  (`contrib/octep/octep.c:669`), so taking it inside the epoch is taking a sleepable-class mutex in
   a non-sleepable section;
 - it then **busy-waits**, not sleeps. The completion loop runs
   `DELAY(step)` (`contrib/octep/octep_rpc.c:1252`), twenty microseconds a step for the first two
@@ -200,7 +200,7 @@ its memory was taken when the thing was installed.** A teardown that can fail to
 is not a teardown.
 
 Two points of shape, not of mechanism, come from this tree rather than from FreeBSD. `npuep` says
-why a taskqueue and not a callout (`contrib/npuep/npunwa.c:213`),
+why a taskqueue and not a callout (`contrib/npuep/npunwa.c:214`),
 and `octep` says the same at `octep_dp_link_poll` (`contrib/octep/octep_dp.c:16157`), which is
 enqueued on `taskqueue_thread` (`contrib/octep/octep_dp.c:16733`) because `octep_nwa_do_request()`
 sleeps (`contrib/octep/octep_nwa.c:857`). A new consumer of the RPC path should have **its own**

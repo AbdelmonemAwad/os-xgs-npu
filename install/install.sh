@@ -256,6 +256,11 @@ install -m 0755 "${SRC}/src/opnsense/scripts/xgs/countdown.py" "${DESTDIR}${PREF
 # The reader of config.xml, before the scripts that import it: cron runs some of them every minute, during an
 # install too.
 install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/xgs_config.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/xgs_config.py"
+# What fastpath.py imports and what recover.sh asks, before those two for the same reason: a turn on the switch's
+# bus that a program of the coprocessor's left taken, given back; and whether the front ports have what the
+# configuration gives them.
+install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/turns.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/turns.py"
+install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/whole.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/whole.py"
 # The settings page's apply, the readers of the Ports and IPsec pages, the appliance's settings in
 # OPNsense's own pages, the runner other plugins use to reach the coprocessor (npu-run.sh) and the
 # coprocessor's console it finds by its address (console-dev.sh), and the driver's settings put where
@@ -265,8 +270,6 @@ for f in apply.php portmap.py ipsec.py reassign.sh defaults.php npu-run.sh conso
 done
 # What a recovery in place waits in, written to the log for recover.sh and fastpath.py while it waits.
 install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/waits.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/waits.py"
-# A turn on the switch's bus that a program of the coprocessor's left taken, given back: fastpath.py's.
-install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/turns.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/turns.py"
 # Jumbo frames through the coprocessor's switch chip at every boot, on both families: the script,
 # its start hook, and the switch tool it puts on the coprocessor (an aarch64 binary for the
 # coprocessor, not for this host - contrib/mvsw).
