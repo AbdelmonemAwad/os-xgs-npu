@@ -72,7 +72,7 @@
 | 50 | [The management link gets its place in OPNsense](npuep/mvmgmt-in-opnsense.md) | | | 2026-10-21 | 2027-01-19 |
 | 51 | [mvmgmt0, the management interface](npuep/mvmgmt.md) | | | 2026-10-11 | 2027-01-09 |
 | 52 | [The NetAgent mailbox, and per-port control](npuep/netagent.md) | | | 2026-10-11 | 2027-01-09 |
-| 53 | [Bringing the NPU out of reset](npuep/npu-bring-up.md) | | | 2026-11-05 | 2027-02-03 |
+| 53 | [Bringing the NPU out of reset](npuep/npu-bring-up.md) | | | 2026-12-30 | 2027-03-30 |
 | 54 | [Offload on the ARMADA family: the plan](npuep/offload-plan.md) | | | 2026-10-20 | 2027-01-18 |
 | 55 | [Porting notes](npuep/porting-notes.md) | | | 2026-10-11 | 2027-01-09 |
 | 56 | [The control channel's payloads on the ARMADA, beside the OCTEON TX's](npuep/rpc-payloads.md) | | | 2026-10-14 | 2027-01-12 |
