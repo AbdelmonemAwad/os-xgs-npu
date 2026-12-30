@@ -612,6 +612,7 @@
     "owned": "run by an owner",
     "owned_title": "Run by an owner",
     "owned_text": "Not run here: an owner runs the {model} with this project and has reported what works - [#{number}]({url}), {date}, with the reports below. The page is still drawn from the vendor's board file and device tree; an owner's report confirms it or corrects it.",
+    "owned_word": "Not run here: an owner runs the {model} with this project and says so in [#{number}]({url}), {date}. The page is still drawn from the vendor's board file and device tree; an owner's report confirms it or corrects it.",
     "note_title": "Appliances of these models will be bought to test on",
     "note": "Until then, each model marked untested is confirmed or corrected by its first owner's report.",
     "others_title": "Families without a driver",

@@ -257,6 +257,22 @@ MODULES = {
 # Fitted and run here: the module, the appliance, what was seen.
 MODULES_RUN = {'AMDA0207-0001': 'XGS 3300'}
 
+# Run by an owner: the models with a driver that have not been run here and whose owner runs one with this
+# project and has said so, with where the owner's own words stand - an issue, a report sent by hand or a
+# discussion - and the day. A report the appliance made by itself puts no model here (the XGS 126w's, #1336).
+# The site adds to these what owners have filed as appliance reports by the day it is built (website/build.py).
+OWNERS = {
+    'XGS 87': ('issues', 1204, '2026-11-20'),
+    'XGS 107': ('issues', 1159, '2026-11-14'),
+    'XGS 107w': ('issues', 952, '2026-11-01'),
+    'XGS 116': ('issues', 1037, '2026-11-05'),
+    'XGS 116w': ('discussions', 1549, '2026-12-30'),
+    'XGS 126': ('issues', 729, '2026-10-24'),
+    'XGS 2100': ('issues', 1193, '2026-11-18'),
+    'XGS 2300': ('issues', 972, '2026-11-02'),
+    'XGS 3100': ('issues', 929, '2026-10-31'),
+}
+
 # Each appliance's module bays and the modules its datasheet lists for them (br2026). The 1U boards
 # and the XGS 4300 and 4500 list the same seven; the 2U ones nine, the 40G and 8 x 10G among them.
 # The XGS 5500 has three bays, two and one for the high-density module, as its datasheet and the

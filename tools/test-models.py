@@ -527,6 +527,7 @@ class NamedByTheTable(unittest.TestCase):
 
 facts = load('device_facts', os.path.join(HERE, 'device_facts.py'))
 table = load('devices_table', os.path.join(HERE, 'devices-table.py'))
+site = load('site_devices', os.path.join(ROOT, 'website', 'devices.py'))
 PANEL_PARTS = ('|', '//', 'lcd', 'com', 'usb', 'mgmt', 'bay')
 
 
@@ -733,6 +734,53 @@ class TheTwoTables(unittest.TestCase):
         self.assertIn('\n## Every other model\n', block)
         self.assertIn('](../../src/opnsense/scripts/xgs/models.py)', block)
         self.assertNotIn('](src/', block)
+
+    def test_a_model_an_owner_runs_links_the_owners_words(self):
+        """The README calls a model untested only where nobody has said that it runs (2026-12-30; #1549, an
+        XGS 116w): an owner's word is linked where it stands, and it stands for that model alone - not for
+        its twin with a radio, and never for a model this project has run itself."""
+        here = {name: run for name, _, _, run in models.MODELS.values()}
+        for model, (where, number, date) in facts.OWNERS.items():
+            self.assertIs(here.get(model), False, '%s: not a model with a driver that was never run here' % model)
+            self.assertIn(where, ('issues', 'discussions'), model)
+            self.assertRegex(date, r'^20\d\d-\d\d-\d\d$', model)
+        gh = 'https://github.com/AbdelmonemAwad/os-xgs-npu'
+        state = {p['model']: table.readme_row(p).split(' | ')[-1] for p in self.driven}
+        self.assertEqual(state['XGS 116'], 'run by owners ([#1037](%s/issues/1037), 116w [#1549](%s/discussions/1549)) |' % (gh, gh))
+        self.assertEqual(state['XGS 87'], 'run by an owner ([#1204](%s/issues/1204)); 87w: added, untested |' % gh)
+        self.assertEqual(state['XGS 136'], '**run here** (136w: added, untested) |')
+        self.assertEqual(state['XGS 138'], 'added, untested |')
+
+    def test_the_ports_page_links_the_same_owners(self):
+        """docs/families/front-ports-by-model.md says in its last column whether a model was run here, and links
+        the owner's words for one that an owner runs: the same models and links as device_facts.OWNERS."""
+        with open(os.path.join(ROOT, 'docs', 'families', 'front-ports-by-model.md'), encoding='utf-8') as f:
+            rows = dict(re.findall(r'^\| (XGS \w+) \| `AMDA.* \| ([^|]+) \|$', f.read(), re.M))
+        self.assertEqual(sorted(rows), sorted(v[0] for v in models.MODELS.values()))
+        for name, _, _, run in models.MODELS.values():
+            said = table.owner(name)
+            self.assertEqual(rows[name], '**yes**' if run else ('no; by [an owner](%s)' % said['url'] if said else 'no'), name)
+
+    def test_the_site_calls_the_same_models_run_by_an_owner(self):
+        """The model's page takes an appliance report first, and an owner's word that stands elsewhere where no
+        report does; a report that ticks nothing makes no model run by its owner."""
+        page = next(p for p in self.driven if p['model'] == 'XGS 116')
+        self.assertEqual(site.owner_report(page, {})['number'], 1037)
+        report = {'number': 9, 'url': 'u', 'date': '2026-12-31', 'works': ['every front port']}
+        self.assertEqual(site.owner_report(page, {'xgs-116': {'compat': [dict(report, works=[]), report]}}), report)
+        self.assertEqual(site.owner_report(page, {'xgs-116': {'compat': [dict(report, works=[])]}})['number'], 1037)
+        self.assertIsNone(site.owner_report(next(p for p in self.driven if p['model'] == 'XGS 138'), {}))
+        # the page itself: the owner's words are linked, the twin's too, and only a report with ticks has "the
+        # reports below" to point at
+        with open(os.path.join(ROOT, 'website', 'i18n', 'en.json'), encoding='utf-8') as f:
+            words = json.load(f)
+        data = site.load()
+        page = next(p for p in data['pages'] if p['model'] == 'XGS 116')
+        md = site.page_md(page, data, words, 'en', '', {})
+        self.assertIn('runs the XGS 116 with this project and says so in [#1037](', md)
+        self.assertRegex(md, r'\| <bdi>XGS 116w</bdi> \| `AMDA0208-0002` \| <span [^>]*>run by an owner</span> \[#1549\]\(')
+        md = site.page_md(page, data, words, 'en', '', {'xgs-116': {'compat': [dict(report, version='v1', installed='')]}})
+        self.assertIn('has reported what works - [#9](u)', md)
 
     def test_both_files_are_as_the_tool_writes_them(self):
         self.assertEqual(table.write_or_check(True), [])

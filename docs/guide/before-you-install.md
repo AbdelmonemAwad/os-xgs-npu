@@ -56,5 +56,7 @@ table: [**XGS 3300: 96.9%**](../families/octeon-tx-reference.md#where-this-stand
 [parity.md](../families/parity.md), and why the figures went down on 2026-10-22 and came back is in
 [the discoveries of that day](../findings/discoveries-2026-10-22.md).
 
-The other supported models have not been run here yet. Appliances of them will be bought to test on; until
-then, each one marked untested is confirmed or corrected by its first owner's report.
+The other supported models have not been run here yet, and owners run most of them: the
+[table of models](https://npuforge.org/devices/) says which, with a link to what each owner wrote.
+Appliances of these models will be bought to test on; until then, each one marked untested is confirmed or
+corrected by its first owner's report.

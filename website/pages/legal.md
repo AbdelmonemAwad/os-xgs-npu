@@ -29,7 +29,8 @@ The measurements on this site were taken on the appliances named on each page, i
 each page describes. They say what happened there, not what any other appliance or network will do.
 
 A model marked **added, untested** has a page that says what the vendor's board files say about it;
-nothing on that page was seen on such an appliance. The vendor's figures on a model's page are quoted
+nothing on that page was seen on such an appliance. One marked **run by an owner** has an owner's word,
+linked there, and not a measurement of this project. The vendor's figures on a model's page are quoted
 as the vendor's datasheet prints them, with its edition and a link: they are the vendor's claims, not
 measurements of this project.
 

@@ -31,5 +31,5 @@ What each word means on this site, in a sentence, with the page that says more.
 | **PoE** | power over Ethernet: a port that powers what is plugged into it - labels 11 and 12 on the XGS 136 | [PoE, measured](../measurements/poe-136-2026-10-20.md) |
 | **problem report** | what the plugin writes when something goes wrong: kept until its owner presses **Send**, or sent as an issue as it is found when reporting is automatic | [problem reports](../problem-reports.md) |
 | **port check** | on a model not run here, its first boot holding the driver's ports against what its coprocessor reports | [front ports by model](../families/front-ports-by-model.md#what-says-whether-a-models-table-is-right) |
-| **run here** | a model this project has been run on, in the lab; every other model is **added, untested** | [every model](https://npuforge.org/devices/) |
+| **run here** | a model this project has been run on, in the lab; **run by an owner** is one whose owner runs it with this project and has said so; every other model is **added, untested** | [every model](https://npuforge.org/devices/) |
 | **the vendor's figures** | the numbers in the vendor's datasheet, taken its own way; written as the vendor's, beside ours | [how the measurements are taken](../measurements/methods.md) |
