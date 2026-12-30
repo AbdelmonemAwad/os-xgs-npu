@@ -14,14 +14,19 @@
 from the appliance.
 
   - start: the timer armed where the setting is on - as it is in a configuration whose page was never
-    saved - its driver loaded and watchdogd started with -t 128 -s 1 and the script's own pidfile, and
+    saved - its driver loaded and watchdogd started with -t 136 -s 1 and the script's own pidfile, and
     said; nothing armed where the setting says 0 (a watchdogd of the script's own stopped), or where no
     timer attached; once only - a second start, as an update's install makes, leaves the running
-    watchdogd as it is; a timer another watchdogd holds - os-watchdog's, or one started by hand - left
-    to it, none started beside it; a watchdogd that did not start said. Each exits 0. The setting is
-    read from a configuration that has its end: one being saved, empty or cut short, is waited for, so a
-    timer switched off is not armed; one that stays so is armed after five seconds, one not there at once.
+    watchdogd as it is, unless that one was started for another time, as by the release before; a timer
+    another watchdogd holds - os-watchdog's, or one started by hand - left to it, none started beside it;
+    a watchdogd that did not start said. Each exits 0. The setting is read from a configuration that has
+    its end: one being saved, empty or cut short, is waited for, so a timer switched off is not armed; one
+    that stays so is armed after five seconds, one not there at once.
   - status and stop name the other watchdogd that holds the timer, and stop leaves it running.
+  - the record of a stop (stop_record.py, tested in tools/test-stop-record.py): armed after every start
+    that leaves this script's watchdogd running, its answer in the log and the script's own answer as it
+    was; left as it is by a shutdown, taken away with the setting, before watchdogd ends; not touched
+    where another watchdogd holds the timer; and a start is what it is without it.
   - install.sh: watchdog.sh start once, after the script and both its hooks are in place and before
     every exit the run can end on after them; with descriptor 9 closed, which an update's lock is held
     on (scripts/xgs/update.py); its answer said under its own heading, and the install going on under
@@ -53,6 +58,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
 SCRIPT = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'xgs', 'watchdog.sh')
 INSTALL = os.path.join(ROOT, 'install', 'install.sh')
+UNINSTALL = os.path.join(ROOT, 'install', 'uninstall.sh')
 POSIX = os.path.exists('/bin/sh') and sys.platform != 'win32'
 TIMER = 'AMD FCH Rev 41h+ Watchdog Timer'
 HEADING = 'echo "== hardware watchdog =="'
@@ -108,7 +114,7 @@ class Bench(unittest.TestCase):
                   % (self.calls, self.path('fail'), self.path('default.pid'), self.path('daemons')))
         # ps -o args= -p PID: the arguments a test gave a watchdogd it started (args), else a plain one
         self.stub('ps', 'pid=$4\nline=$(grep "^${pid} " "%s" 2>/dev/null | head -1)\n'
-                        'if [ -n "$line" ]; then echo "${line#* }"; else echo "/usr/sbin/watchdogd -t 128 -s 1"; fi'
+                        'if [ -n "$line" ]; then echo "${line#* }"; else echo "/usr/sbin/watchdogd -t 136 -s 1"; fi'
                   % self.path('args'))
         self.oswd = self.path('os-watchdog.pid')
         self.copy = self.patched(self.path('watchdog.sh'))
@@ -149,10 +155,21 @@ class Bench(unittest.TestCase):
         text = text.replace('/var/run/xgs-watchdogd.pid', self.pidfile)
         text = text.replace('/var/run/os-watchdog.pid', self.oswd)
         text = text.replace('/conf/config.xml', self.path('config.xml'))
+        text = text.replace('/usr/local/opnsense/scripts/xgs/stop_record.py', self.path('stop_record.py'))
+        text = text.replace('/usr/local/bin/python3', sys.executable)
         with open(where, 'w', encoding='utf-8', newline='\n') as handle:
             handle.write(text)
         os.chmod(where, 0o755)
         return where
+
+    def recorder(self, says='', ends=0):
+        """A stop_record.py beside the copy that notes how it was called, and whether watchdogd ran no more
+        then, and answers `says`; until this is called there is none."""
+        with open(self.path('stop_record.py'), 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write('import os, sys\ntry:\n    os.kill(int(open(%r).read()), 0)\n    late = ""\n'
+                         'except (OSError, ValueError):\n    late = " without watchdogd"\n'
+                         'open(%r, "a").write("stop_record.py " + " ".join(sys.argv[1:]) + late + "\\n")\n'
+                         'print(%r) if %r else None\nsys.exit(%d)\n' % (self.pidfile, self.calls, says, says, ends))
 
     def config(self, text):
         with open(self.path('config.xml'), 'w', encoding='utf-8') as handle:
@@ -240,15 +257,15 @@ class Script(Bench):
     def test_a_configuration_never_saved_arms_it(self):
         said = self.run_script('start')
         pid = self.ours()
-        self.assertEqual(said, ['armed: %s, 128 s, watchdogd %d' % (TIMER, pid)])
+        self.assertEqual(said, ['armed: %s, 136 s, watchdogd %d' % (TIMER, pid)])
         self.assertEqual(self.called('kldload'), ['kldload -n amdsbwd'])
-        self.assertEqual(self.called('watchdogd'), ['watchdogd -t 128 -s 1 -I %s' % self.pidfile])
+        self.assertEqual(self.called('watchdogd'), ['watchdogd -t 136 -s 1 -I %s' % self.pidfile])
         self.assertIn('logger -t xgs-watchdog %s' % said[0], self.called('logger'))
         self.assertTrue(self.alive(pid))
 
     def test_the_setting_on_arms_it(self):
         self.setting(1)
-        self.assertEqual(self.run_script('start'), ['armed: %s, 128 s, watchdogd %d' % (TIMER, self.ours())])
+        self.assertEqual(self.run_script('start'), ['armed: %s, 136 s, watchdogd %d' % (TIMER, self.ours())])
 
     def test_a_second_start_leaves_the_running_one_as_it_is(self):
         self.run_script('start')
@@ -257,6 +274,28 @@ class Script(Bench):
         self.assertEqual(len(self.called('watchdogd')), 1)
         self.assertEqual(self.ours(), pid)
         self.assertTrue(self.alive(pid))
+
+    def test_one_started_for_another_time_is_started_again(self):
+        """An update's install, over a release that asked for 128 s."""
+        self.recorder()
+        self.run_script('start')
+        pid = self.ours()
+        with open(self.path('args'), 'a', encoding='utf-8') as handle:
+            handle.write('%d /usr/sbin/watchdogd -t 128 -s 1 -I %s\n' % (pid, self.pidfile))
+        said = self.run_script('start')
+        self.assertEqual(said, ['watchdogd %d was started for another time; started again' % pid,
+                                'armed: %s, 136 s, watchdogd %d' % (TIMER, self.ours())])
+        self.assertNotEqual(self.ours(), pid)
+        self.assertFalse(self.alive(pid))
+        self.assertTrue(self.alive(self.ours()))
+        self.assertEqual(self.called('stop_record.py'), ['stop_record.py arm 136'] * 2)
+        self.assertEqual(self.run_script('start'), ['armed already, watchdogd %d' % self.ours()])
+
+    def test_one_whose_time_cannot_be_read_is_left_as_it_is(self):
+        self.run_script('start')
+        self.stub('ps', 'exit 1')
+        self.assertEqual(self.run_script('start'), ['armed already, watchdogd %d' % self.ours()])
+        self.assertEqual(len(self.called('watchdogd')), 1)
 
     def test_the_setting_off_arms_nothing(self):
         self.setting(0)
@@ -342,7 +381,7 @@ class Script(Bench):
         pid = self.ours()
         self.assertIn(str(pid), subprocess.run([self.path('pgrep'), '-x', 'watchdogd'], capture_output=True,
                                                text=True).stdout.split())
-        self.assertEqual(self.run_script('status'), ['armed: %s, 128 s, watchdogd %d' % (TIMER, pid)])
+        self.assertEqual(self.run_script('status'), ['armed: %s, 136 s, watchdogd %d' % (TIMER, pid)])
         self.assertEqual(self.run_script('start'), ['armed already, watchdogd %d' % pid])
         self.assertEqual(self.run_script('stop'), ['disarmed'])
         self.assertFalse(self.alive(pid))
@@ -359,7 +398,7 @@ class Script(Bench):
         said = self.run_script('start')
         pid = self.ours()
         self.assertEqual(said, ["os-watchdog's watchdogd %d stopped: while this script is installed it arms the "
-                                'timer' % ow, 'armed: %s, 128 s, watchdogd %d' % (TIMER, pid)])
+                                'timer' % ow, 'armed: %s, 136 s, watchdogd %d' % (TIMER, pid)])
         self.assertFalse(self.alive(ow))
         self.assertFalse(os.path.exists(self.oswd))
         self.assertEqual(len(self.called('watchdogd')), 1)
@@ -367,15 +406,15 @@ class Script(Bench):
     def test_os_watchdogs_pidfile_of_a_dead_daemon_is_not_a_holder(self):
         open(self.oswd, 'w').write('999999\n')
         said = self.run_script('start')
-        self.assertEqual(said, ['armed: %s, 128 s, watchdogd %d' % (TIMER, self.ours())])
+        self.assertEqual(said, ['armed: %s, 136 s, watchdogd %d' % (TIMER, self.ours())])
 
     def test_a_dry_run_watchdogd_does_not_hold_the_timer(self):
         self.another(args='/usr/sbin/watchdogd -n -t 128')
-        self.assertEqual(self.run_script('start'), ['armed: %s, 128 s, watchdogd %d' % (TIMER, self.ours())])
+        self.assertEqual(self.run_script('start'), ['armed: %s, 136 s, watchdogd %d' % (TIMER, self.ours())])
 
     def test_a_dry_run_among_other_flags(self):
         self.another(args='/usr/sbin/watchdogd -dn -t 128 -I /var/run/wd-n.pid')
-        self.assertEqual(self.run_script('start'), ['armed: %s, 128 s, watchdogd %d' % (TIMER, self.ours())])
+        self.assertEqual(self.run_script('start'), ['armed: %s, 136 s, watchdogd %d' % (TIMER, self.ours())])
 
     def test_an_argument_with_an_n_is_not_a_dry_run(self):
         other = self.another(args='/usr/sbin/watchdogd -t 128 -I /var/run/wd-n.pid --softtimeout-action log')
@@ -391,10 +430,67 @@ class Script(Bench):
         self.assertEqual(self.run_script('stop'), ['not armed by this script; the timer is held by %s' % held])
         self.assertEqual(self.called('watchdogd'), [])
 
+    def test_a_start_arms_the_record_and_says_so_in_the_log_alone(self):
+        self.recorder('a stop of the host is recorded')
+        said = self.run_script('start')
+        self.assertEqual(said, ['armed: %s, 136 s, watchdogd %d' % (TIMER, self.ours())])
+        self.assertEqual(self.called('stop_record.py'), ['stop_record.py arm 136'])
+        # once watchdogd has the timer: the kernel's time for it is counted from the pats
+        order = [c.split()[0] for c in self.called() if c.split()[0] in ('watchdogd', 'stop_record.py')]
+        self.assertEqual(order, ['watchdogd', 'stop_record.py'])
+        self.assertEqual(self.called('logger')[-1], 'logger -t xgs-watchdog a stop of the host is recorded')
+        self.assertEqual(self.run_script('status'), said + ['a stop of the host is recorded'])
+        self.assertEqual(self.called('stop_record.py')[-1], 'stop_record.py status')
+
+    def test_a_second_start_arms_the_record_too(self):
+        """An update's install, on a host whose watchdogd runs with this release's time already."""
+        self.run_script('start')
+        self.recorder()
+        logged = len(self.called('logger'))
+        self.assertEqual(self.run_script('start'), ['armed already, watchdogd %d' % self.ours()])
+        self.assertEqual(self.called('stop_record.py'), ['stop_record.py arm 136'])
+        self.assertEqual(len(self.called('logger')), logged)		# it had nothing to say
+
+    def test_a_shutdown_leaves_the_record_and_the_setting_takes_it_away(self):
+        self.recorder()
+        self.run_script('start')
+        self.assertEqual(self.run_script('stop'), ['disarmed'])
+        self.assertEqual(self.called('stop_record.py'), ['stop_record.py arm 136'])
+        self.run_script('start')
+        self.setting(0)
+        self.assertEqual(self.run_script('stop'), ['disarmed'])		# as Apply calls it
+        # while watchdogd still ran: the timer is given its own time back with it
+        self.assertEqual(self.called('stop_record.py')[-1], 'stop_record.py disarm')
+        self.assertEqual(self.run_script('start'), ['the hardware watchdog is switched off in the settings', 'not armed'])
+        self.assertEqual(self.called('stop_record.py'), ['stop_record.py arm 136', 'stop_record.py arm 136',
+                                                         'stop_record.py disarm', 'stop_record.py disarm without watchdogd'])
+
+    def test_the_record_is_not_touched_where_another_holds_the_timer(self):
+        self.recorder('a stop of the host is recorded')
+        for oswatchdog in (False, True):
+            other = self.another(oswatchdog=oswatchdog)
+            if not oswatchdog:
+                self.run_script('start')
+            self.run_script('status')
+            self.setting(0)
+            self.run_script('start')
+            self.run_script('stop')
+            self.assertTrue(self.alive(other))
+            self.setting(1)
+        self.assertEqual(self.called('stop_record.py'), [])
+
+    def test_a_record_that_cannot_be_armed_changes_nothing(self):
+        self.recorder(ends=1)
+        self.assertEqual(self.run_script('start'), ['armed: %s, 136 s, watchdogd %d' % (TIMER, self.ours())])
+        self.assertEqual(len(self.called('logger')), 1)
+        self.assertEqual(self.run_script('status'), ['armed: %s, 136 s, watchdogd %d' % (TIMER, self.ours())])
+
     def test_a_watchdogd_that_did_not_start_is_said(self):
+        self.recorder()
         open(self.path('fail'), 'w').close()
         self.assertEqual(self.run_script('start'), ['watchdogd did not start; the timer is not armed'])
         self.assertEqual(len(self.called('watchdogd')), 1)
+        self.assertEqual(self.called('stop_record.py'), [])
 
 
 class Installer(Bench):
@@ -424,8 +520,8 @@ class Installer(Bench):
         return said[1:-1]
 
     def test_watchdog_sh_start_once_with_nine_closed(self):
-        self.stand_in('echo "armed: %s, 128 s, watchdogd 4242"' % TIMER)
-        self.assertEqual(self.install(), ['   armed: %s, 128 s, watchdogd 4242' % TIMER])
+        self.stand_in('echo "armed: %s, 136 s, watchdogd 4242"' % TIMER)
+        self.assertEqual(self.install(), ['   armed: %s, 136 s, watchdogd 4242' % TIMER])
         self.assertEqual(self.called(), ['watchdog.sh start', '9 closed'])
 
     def test_every_line_it_says_is_said(self):
@@ -452,9 +548,9 @@ class Installer(Bench):
         self.patched(self.script)
         said = self.install()
         pid = self.ours()
-        self.assertEqual(said, ['   armed: %s, 128 s, watchdogd %d' % (TIMER, pid)])
+        self.assertEqual(said, ['   armed: %s, 136 s, watchdogd %d' % (TIMER, pid)])
         self.assertEqual(self.install(), ['   armed already, watchdogd %d' % pid])
-        self.assertEqual(self.called('watchdogd'), ['watchdogd -t 128 -s 1 -I %s' % self.pidfile])
+        self.assertEqual(self.called('watchdogd'), ['watchdogd -t 136 -s 1 -I %s' % self.pidfile])
         self.assertTrue(self.alive(pid))
         self.assertNotIn('watchdogd holds 9', self.called())
 
@@ -474,7 +570,8 @@ class Order(unittest.TestCase):
     def test_once_its_pieces_are_in_place(self):
         arms = self.at('watchdog.sh" start')
         self.assertLess(self.at('for f in apply.php '), arms)
-        self.assertIn(' watchdog.sh ', self.lines[self.at('for f in apply.php ')])
+        for script in ('watchdog.sh', 'stop_record.py'):
+            self.assertIn(script, re.split(r'[\s;]+', self.lines[self.at('for f in apply.php ')]))
         self.assertLess(self.at('rc.syshook.d/start/08-xgs-watchdog" "${DESTDIR}${PREFIX}'), arms)
         self.assertLess(self.at('rc.syshook.d/stop/23-xgs-watchdog" "${DESTDIR}${PREFIX}'), arms)
         self.assertEqual(self.lines[arms - 2].strip(), HEADING)
@@ -496,6 +593,15 @@ class Order(unittest.TestCase):
         self.assertEqual(between, ['rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/05-xgs-watchdog"', GATE,
                                    'echo "== hardware watchdog =="', 'DOGRC=0'])
         self.assertLess(arms, self.at('copy_driver()'))
+
+    def test_the_uninstaller_takes_the_record_away_while_watchdogd_runs(self):
+        with open(UNINSTALL, encoding='utf-8') as handle:
+            self.lines = [line for line in handle.read().splitlines() if not line.lstrip().startswith('#')]
+        record, dog = self.at('stop_record.py" disarm'), self.at('watchdog.sh" stop')
+        self.assertLess(record, dog)
+        self.assertLess(dog, self.at('rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/watchdog.sh"'))
+        # under set -e, and a script that is not there or fails ends nothing
+        self.assertTrue(self.lines[record].endswith('|| true'))
 
 
 if __name__ == '__main__':

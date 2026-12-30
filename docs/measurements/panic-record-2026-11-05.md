@@ -53,8 +53,14 @@ On the lab's XGS 136 (vendor version 21) and the first XGS 3300 (vendor version 
 
 ## What it does not mean
 
-- Nothing in the plugin is changed by this page. Which of these, if any, an appliance gets is still open:
-  the kernel's console kept to the serial port, a larger capture buffer, or more time for the script.
+- Nothing in the plugin is changed by this page. ~~Which of these, if any, an appliance gets is still open:
+  the kernel's console kept to the serial port, a larger capture buffer, or more time for the script.~~
+  `scripts/xgs/stop_record.py` does all three where the plugin arms the watchdog: the console held back
+  while the debugger writes, a capture buffer of 2 MiB, the watchdog's end thirty seconds later - and a
+  short dump before the long one ([the hardware
+  watchdog](../octep/appliance-defaults.md#the-hardware-watchdog)). On 2026-12-29 a panic with both
+  consoles left its whole record on an XGS 136 and an XGS 3300
+  ([host-stop-2026-12-29](host-stop-2026-12-29.md)).
 - The cause of 988 and 1005 is still not known. The XGS 136's long series for them is set up with the
   600 s watchdog and the pre-timeout above, so that a panic, or a stall that still runs the kernel's
   timers, leaves a textdump.

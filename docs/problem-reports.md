@@ -103,8 +103,8 @@ Only the parts that are installed, each one's reports going to its own repositor
 | module and kernel | `/boot/modules/*.ko.kernel`, `kern.version` | the driver module was built for another kernel than the running one: the kernel follower did not rebuild it |
 | update | `/var/db/os-xgs-npu/update/apply.json`, and `check.json` beside it for the release's name | an update from XGS: Updates failed, or stopped before it finished: its record still running, from before this boot - the appliance restarted under it. Since 2026-12-20 that is reported as the failure it is, once, and the os-xgs-npu row of each report says it until XGS: Updates calls it failed: "an update to v0.2.0-alpha.3.1 (f0aca784d380) started ... and did not finish". Until then nothing said it before XGS: Updates was opened, and a report sent in between named the files that update had already copied as modified files, under the release from before ([#1237](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1237)) |
 | fan incident | `/var/db/fanctl/incident.json` | fan control recorded an incident |
-| kernel panic | `/var/crash/info.N`, `textdump.tar.N` | a crash dump was saved; the panic string, the backtrace and ~~the end of the message buffer~~ from the message buffer the trap - its fault address, instruction pointer and process - with the ten lines the kernel logged before it go into the report, up to 60 lines (2026-10-25: #755 carried only the backtrace's end twice over, and could not say what faulted); for a panic with no trap before it, since 2026-12-20, its panic line and the ten lines before it, where until then a dump whose `ddb.txt` had the backtrace gave nothing from the message buffer ([#1348](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1348)). Two crashes are the same problem when the panic and the first frames **after** the debugger's, the panic's, the trap's and the lock code's are the same - ~~the first three frames~~, which are the same for every page fault and filed two different crashes as one issue (#467, corrected 2026-10-18). `info.last`, savecore's link to the newest dump, is not a dump of its own. Nothing in `/var/crash` is removed: it is OPNsense's crash reporter's |
-| restart without shutdown | at boot | the boot before this one ended without an orderly shutdown, and since 2026-11-06 each boot since the last look that went before it, and a shutdown that began in order and ended in a kernel panic - see below |
+| kernel panic | `/var/crash/info.N`, `textdump.tar.N` | a crash dump was saved; the panic string, the backtrace and ~~the end of the message buffer~~ from the message buffer the trap - its fault address, instruction pointer and process - with the ten lines the kernel logged before it go into the report, up to 60 lines (2026-10-25: #755 carried only the backtrace's end twice over, and could not say what faulted); for a panic with no trap before it, since 2026-12-20, its panic line and the ten lines before it, where until then a dump whose `ddb.txt` had the backtrace gave nothing from the message buffer ([#1348](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1348)). Two crashes are the same problem when the panic and the first frames **after** the debugger's, the panic's, the trap's and the lock code's are the same - ~~the first three frames~~, which are the same for every page fault and filed two different crashes as one issue (#467, corrected 2026-10-18). `info.last`, savecore's link to the newest dump, is not a dump of its own. A dump with no panic in it, which the kernel wrote because the host had stopped, is the next row's. Nothing in `/var/crash` is removed: it is OPNsense's crash reporter's |
+| restart without shutdown | at boot; `/var/crash` for a host that stopped | the boot before this one ended without an orderly shutdown, and since 2026-11-06 each boot since the last look that went before it, and a shutdown that began in order and ended in a kernel panic, and a host that stopped and left a record of it - see below |
 | untested model | `board.sh` (its "rnd"), `scripts/xgs/portcheck.py` | a model this project has not been run on: once a boot, ten minutes in, its driver's port table held against what its coprocessor reports - and since 2026-12-18 again at each look of the same boot while its coprocessor was not asked (its console another caller's), which is sent as nothing (#1337). One that disagrees or cannot be read is sent as any problem; one that agrees confirms the model's table, and since 2026-11-07 is sent once from an appliance and per table: again only when what agrees is not what the last agreement sent from that appliance confirmed - another table after an update, or the agent's front tags beyond it (OCTEON TX) - never for the same table again, whatever was found between. The appliance is told by its own name, not by its disk, so a disk copied into another unit says it there too; and what marks it as sent is kept only once the report is in the queue. Until then it went from every boot, and two owners' XGS 126s had #812 noted seventeen times and reopened, all "they agree". On a model whose front ports are all behind the switch - the XGS 87, 107 and 116 and their w models - the coprocessor's agent has only its link to the switch to list, and the check none of the coprocessor's own ports to compare: since 2026-11-25 that answer is said once from an appliance in the same way, under a signature of its own, saying the coprocessor answered and that ports behind the switch are not compared; the relay takes it as it takes an agreement, noted once for each appliance and never reopening its issue, and the site's model page shows it as an answer. Until then it was filed as "unread", under the signature of a coprocessor that did not answer, from every boot of an XGS 107 and an XGS 107w (#880, #1177). One that did not answer is still sent as any problem |
 
 The logs are read from where the last look stopped; the first look after installing reads none of what
@@ -148,7 +148,17 @@ report says what is known about why:
 - no dump, and the message buffer kept the boot before: a reset without a loss of power - a watchdog,
   a reset line or a button;
 - no dump, the message buffer cleared, and a dump device configured: memory was cleared - a loss of
-  power or a reset by the hardware; a panic would have written a dump;
+  power or a reset by the hardware; ~~a panic would have written a dump~~ a panic would have written a
+  dump, but after a restart by the watchdog (bit 25, below) only where its record was armed (*A host that
+  stopped*, below): with two consoles OPNsense's own script is still printing when the watchdog restarts
+  the host ([panic-record-2026-11-05](measurements/panic-record-2026-11-05.md)), and the report says so;
+- the same, with the chipset's record (below) naming a restart by software (bit 19) and no other
+  cause: not a loss of power - the machine was restarted the way the kernel restarts it, after a panic
+  too, with no shutdown recorded before it (one whose records the disk did not take reads the same),
+  and no dump reached the dump device. An XGS 136r2 kept no message buffer across any
+  of its thirteen such restarts on #601, and each report said it had lost power or been reset by its
+  hardware. The fingerprint is the one it was. Tested with stand-ins (`tools/test-reporter.py`), not
+  yet on an appliance;
 
 and ~~the last twenty lines the system log had before the boot~~ the last twenty lines the system log had
 before the boot from the kernel, the logger, devd, the address clients (dhclient, dhcp6c) and this
@@ -165,6 +175,54 @@ The kernel's panic line is the one with the backtrace's heading within five line
 program's own "panic: " on the console. A trap with no backtrace after it keeps its last ten, and a
 buffer with neither a trap nor such a panic line its last ten alone.
 
+**When the boot that ended last wrote** (#601). The report says, by the appliance's clock,
+when that boot wrote the system log's last line - of any program, its time alone, so no
+program's words go out this way - and when the problem reporter's last look in it saved
+`summary.json`, which every look does, at boot and every five minutes after, reporting on or off; each
+with how long before the next boot began, or that there was none in that boot - for the system log,
+that it holds no line of that boot, not that the boot wrote none: a `/var/log` kept in memory loses
+them all at a reset. A reset of a machine at work comes a minute or two after both, the firmware's
+start before the kernel's among them; one of a machine that had stopped long before shows hours. An
+XGS 136r2's restarts on #601 were of both kinds - some within two minutes of the last line, some after
+one or two days in which it wrote not one line of the system log, so no log file for those days - and
+its reports could tell neither that apart nor whether the logger alone had stopped or everything had.
+A `summary.json` saved again in this boot, by a look before the one at boot, says nothing of that boot
+and is left out. Where the next boot began by a clock not set yet - one that lost its time with the
+power - both are given without how long before it, which is not known; where the boot that ended began
+so itself, or the clock was put back between the two starts, the report says that they cannot be told.
+The time is said and is not in the fingerprint: these are the same problems as
+before. Tested with stand-ins (`tools/test-reporter.py`), and on the XGS 136 and the second XGS 3300
+on 2026-12-06, each after a panic the hardware watchdog reset: each report gave both times as the
+records hold them, and the XGS 3300's, its logger stopped twenty minutes before the panic, the
+system log's 23 minutes beside the look's 7.
+
+**A host that stopped** (#988, #1005, #1297). Three times the XGS 136's host stopped, the hardware
+watchdog restarted it, and nothing was left to say why. `scripts/xgs/stop_record.py` arms a record with
+the watchdog ([the hardware watchdog](octep/appliance-defaults.md#the-hardware-watchdog)): when the
+host's programs have not run for 131 seconds, as long as the watchdog waits, and the kernel's clock still
+runs, the kernel writes what each processor was doing to the dump device, and the watchdog restarts the host
+thirty seconds later. savecore saves that record as it saves a panic's, and the look makes one report of it: *the
+host stopped, and its kernel wrote down what each processor was doing*. Its lines are:
+
+- each processor with the thread it ran and the functions that thread was in, innermost first. One that
+  did not stop when the debugger told it to comes first, with where its thread was last switched out; the
+  idle ones share one line;
+- watchdogd, which pats the timer: its state, what it waited for, and where;
+- the last fifteen lines the kernel itself had logged before it, without what programs wrote on the console.
+
+The summary says what of this kept watchdogd from running, and when that boot last wrote, as above. Two
+stops are one problem when it was the same: the thread on a processor that did not answer, or else where
+watchdogd waited, or else the function of the coprocessor's driver that a processor was in. The
+record holds the names of programs and of the kernel's functions, and no program's arguments. Where
+its short part alone reached the disk, the report says that the processes are missing.
+
+A restart by the watchdog with no record is reported as before, and says whether one was armed as that
+boot began (`boots.json` keeps what `stop_record.py show` answered at its look). One that was armed and
+not written says something too: the kernel's own clock had stopped as well as the programs, or the disk
+took nothing. The fingerprint is the one it was. Tested with stand-ins (`tools/test-reporter.py`,
+`tools/test-stop-record.py`), and on an XGS 136 and an XGS 3300 stopped on purpose
+([host-stop-2026-12-29](measurements/host-stop-2026-12-29.md)).
+
 **Every boot since the last look**, since 2026-11-06. The look at boot runs from a start hook, late in
 the boot, and until then it was the first thing to write a boot down: a boot that went before it - a
 panic in a driver's load, a hang a watchdog ended - was never one, the boot before it was judged
@@ -174,7 +232,8 @@ coprocessor's reset and its driver's load, and the look takes the record away; o
 next look is a boot that never got that far, and is judged between its own start and the next boot's.
 The boot just before the look is reported as above. One before it, which ended before a boot that went
 early too, is reported with its last lines alone (`unexpected reset unread`): the message buffer, a dump
-and the chipset's record are of the later reset. At most the last twenty such boots are judged.
+and the chipset's record are of the later reset. At most twenty such boots are judged: the first, whose
+end began the loop, and the last nineteen.
 
 **A shutdown that began in order is not one that ended in order**, since 2026-11-06. The line
 `stop/90-xgs-report` writes, and `reboot(8)`'s record, are written as a shutdown begins: OPNsense's last
@@ -412,7 +471,7 @@ straight to the browser - kept nowhere on the appliance and sent nowhere.
 | `coprocessor-health.json`, `coprocessor-ecc-alert.json` | the coprocessor's own Linux as the Overview last read it - its uptime, its load, its memory and its memory's error counters - and the last memory alert, or that none is recorded - since 2026-11-15 |
 | `reset-reason.json` | what the host's chipset recorded of the last reset (above) - since 2026-10-18 |
 | `feeder.json` | the feeder watcher's record: the coprocessor's uptime and its feeder's state as last asked, and each correction made - since 2026-10-28 |
-| `watchdog.txt`, `kldstat.txt` | the hardware watchdog, the loaded modules |
+| `watchdog.txt`, `kldstat.txt` | the hardware watchdog and what a stop of the host would leave, the loaded modules |
 | `sysctl-driver.txt` | the running family's driver: its sysctl tree (`dev.npuep` or `dev.octep`), and its loader tunables (`hw.npuep.*` or `hw.octep.*`) as `kenv` has them - they are read at the driver's load and are no sysctl; until 2026-11-22 this asked sysctl for them and for the other family's tree, and had none of them |
 | `dmesg.txt`, `ifconfig.txt`, `log-plugin-lines.txt` | the boot messages, the interfaces, and the plugins' own lines from the system log |
 | `early-boot.txt` | what the early boot hooks decided this boot - `06-npuctl`, `07-npuep`, `08-octep`, `30-xgs-assign`, `31-xgs-mgmt-link` - as they said it on the console, read from `dmesg -a`, with the last lines of `/var/log/octep-bringup.log` and `/var/log/xgs-assign.log`: they run before syslog-ng, so the system log has none of it - since 2026-11-21 (#1045) |

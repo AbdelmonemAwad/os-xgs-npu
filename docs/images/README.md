@@ -23,10 +23,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1000 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1002 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1198 images in all.
+1200 images in all.
 
 ## The web interface
 
@@ -700,6 +700,15 @@ The page: [heartbeat-2026-10-22.md](../measurements/heartbeat-2026-10-22.md).
 | [10-136-state-beats-taken.png](measurements/heartbeat-2026-10-22/10-136-state-beats-taken.png) | XGS 136, npuep.ko a38947c1: 46 beats sent, 46 taken and 46 counted by the fast path; two stops of 40 seconds, each late, then taken as stopped, then answering again after 41 and 44 s | [heartbeat-2026-10-22.md](../measurements/heartbeat-2026-10-22.md) |
 | [11-136-fast-path-stopped-40-s.png](measurements/heartbeat-2026-10-22/11-136-fast-path-stopped-40-s.png) | XGS 136, usfp stopped for 40 seconds, sampled on the appliance itself - this PC reaches it through the fast path: the beat sent at the stop not taken, late at 15 s, taken as stopped at 30 s, and taken, answering again, once usfp went on | [heartbeat-2026-10-22.md](../measurements/heartbeat-2026-10-22.md) |
 | [12-136-what-answers-with-usfp-stopped.png](measurements/heartbeat-2026-10-22/12-136-what-answers-with-usfp-stopped.png) | XGS 136, usfp stopped for 25 seconds and everything asked: the ping through the front ports lost, the RPC channel's two reads answered at once, the heartbeat's beat waiting to be taken - late at 15 s - and taken once usfp went on | [heartbeat-2026-10-22.md](../measurements/heartbeat-2026-10-22.md) |
+
+### measurements/host-stop-2026-12-29/ (2)
+
+The page: [host-stop-2026-12-29.md](../measurements/host-stop-2026-12-29.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-xgs-3300.png](measurements/host-stop-2026-12-29/01-xgs-3300.png) | The XGS 3300 after its three restarts: the chipset's record names the hardware watchdog each time, and the timer does not run; watchdogd stopped as released ends with 1 s left at +128 s, and with the change goes on at +130 s with 30 s left; two records in /var/crash, 543,232 and 488,960 bytes, and the report of each: the host stopped, and its kernel wrote down what each processor was doing, with watchdogd as stopped by a signal, and a kernel panic | [host-stop-2026-12-29.md](../measurements/host-stop-2026-12-29.md) |
+| [02-xgs-136.png](measurements/host-stop-2026-12-29/02-xgs-136.png) | The XGS 136 after its five restarts: the chipset's record names the hardware watchdog each time, and the timer does not run; three records in /var/crash, the report of the stop, and the report of the last restart, made with the kernel's clock stopped: a record was armed and none was written, for the clock had stopped as well or the disk took nothing | [host-stop-2026-12-29.md](../measurements/host-stop-2026-12-29.md) |
 
 ### measurements/hw-counters-2026-10-19/ (8)
 
