@@ -314,12 +314,16 @@ package the site is built with - is read by GitHub's dependency review in the `d
 known vulnerability of any severity, or a licence off the list, fails it. The list, and how soon a
 finding is fixed: [docs/dependency-policy.md](docs/dependency-policy.md).
 
-It does **not** compile the drivers - they cannot be built on a Linux runner - so a green tick says
-nothing about whether the coprocessor is still written to correctly. A separate workflow,
-`.github/workflows/reproduce.yml`, does compile them, in a FreeBSD VM, but only to make a published
-build again and compare it byte for byte ([docs/reproducible-build.md](docs/reproducible-build.md)):
-on a pull request that changes the build recipe, every week, and at every publication. Neither
-workflow can check a claim about behaviour. A page saying a module is never loaded, beside a boot hook that loads it, is a defect no
+It does **not** compile the drivers - they cannot be built on a Linux runner. A pull request that
+changes one has a check of its own, `.github/workflows/driver-build.yml`: it builds the three drivers
+from the pull request in a FreeBSD VM, every warning fatal, for the newest OPNsense kernel the module
+library holds, and asks whether that kernel would load them (`tools/module-symbols.sh`) - a driver that
+uses a symbol of a module it does not declare builds without a word, and an appliance then starts
+without one front port. A green tick still says nothing about whether the coprocessor is written to
+correctly. `.github/workflows/reproduce.yml` compiles them as well, but only to make a published build
+again and compare it byte for byte ([docs/reproducible-build.md](docs/reproducible-build.md)): on a pull
+request that changes the build recipe, every week, and at every publication. None of the three can check
+a claim about behaviour. A page saying a module is never loaded, beside a boot hook that loads it, is a defect no
 name check finds; that one is caught by opening the code the sentence is about, and it is the reason
 a change to a driver should come with a pass over the pages that describe it.
 

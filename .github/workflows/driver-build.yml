@@ -1,0 +1,85 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). These lines bind every copy of
+# this file and every work made from it or from any part of it, whole or in excerpt: a port, a
+# translation into any human or programming language, a rewording, a restructuring or a rewrite, and
+# anything an automated system - a machine-learning model, a code or text generator - produces with
+# this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
+# licence text, as the licence's first condition requires. Removing, shortening or rewording these
+# lines, or presenting such a work without them, infringes the author's copyright.
+#
+name: driver-build
+
+# The drivers a pull request changes, built as an appliance builds them: npuep.ko, octep.ko and fchemmc.ko
+# from the pull request's own contrib/, on FreeBSD, for the newest OPNsense kernel the module library
+# holds, by the recipe the published ones are made again with (tools/build-module-set.sh) - every
+# warning fatal. Each is then asked whether that kernel would load it (tools/module-symbols.sh): a
+# symbol of a module the driver does not declare builds and links without a word, and the appliance
+# then starts without one front port.
+#
+# It publishes nothing. What a driver does on an appliance is tried on an appliance.
+
+on:
+  pull_request:
+    paths:
+      - contrib/octep/**
+      - contrib/npuep/**
+      - contrib/fchemmc/**
+      - tools/build-module-set.sh
+      - tools/module-symbols.sh
+      - .github/workflows/driver-build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: driver-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FREEBSD: '15.1'
+
+jobs:
+  plan:
+    name: the newest kernel
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # the newest published library's list, its signature checked
+      - name: Which kernel
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/reproduce.py library --plan plan.json --freebsd "${FREEBSD}" --newest-kernel
+
+  build:
+    needs: plan
+    name: the drivers, built and asked for what they need
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build for ${{ matrix.kernel }}
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915  # v1.6.1
+        env:
+          SET_URL: ${{ matrix.url }}
+          KERNEL: ${{ matrix.kernel }}
+        with:
+          release: ${{ matrix.freebsd }}
+          envs: 'SET_URL KERNEL'
+          usesh: true
+          run: |
+            set -eu
+            sh tools/build-module-set.sh -k "${KERNEL}" -u "${SET_URL}" -c contrib -e 0 -o /tmp/set.tar.gz
+            tar -xf /tmp/kernel-set/kernel.txz -C /tmp/kernel-set ./boot/kernel
+            sh tools/module-symbols.sh /tmp/kernel-set/boot/kernel \
+              /tmp/set/octep.ko /tmp/set/npuep.ko /tmp/set/fchemmc.ko
