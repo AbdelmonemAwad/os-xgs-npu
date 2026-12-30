@@ -358,6 +358,12 @@ appliance itself sends among them, as those of a WAN's DHCPv6 client. And an app
 worked since this check was there gets one try and no restart: a vendor version the project does not know can be
 the reason, and a restart does not change that.
 
+**On an XGS 87, 87w, 107, 107w and 138 the appliance is restarted instead.** The host does not reset their
+coprocessor: its reset values have run at no boot there yet
+([1050](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1050)). So neither a fast path that has stopped nor
+front ports that stay dark have it taken up again in place on these models: the driver is left as it is, the log
+says why, and the restart comes at once, within the same limits.
+
 **A recovery is done when the front ports have what the configuration gives them** (#1502). OPNsense's reload
 of its interfaces is what gives the driver's new devices their addresses, bridges and rules, and it can stop in
 the middle, or be ended at its limit of 300 s. Such a recovery was called failed or done by how the reload had

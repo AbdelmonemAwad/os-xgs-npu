@@ -16,6 +16,9 @@ Command bytes are the MCP2210's: 0x20 get and 0x21 set chip settings, 0x30 set a
 pins' values, 0x32 set and 0x33 get the pins' direction, 0x61 read the NVRAM settings. 0x32 was
 sent as a read until 2026-11-05 and set every pin to an output; nothing here may send it.
 
+And, since 2026-12-30, whether a pulse would be done here (can-pulse), which is asked before anything is taken
+away for it: it has to answer as pulse itself would, on every board, and send the bridge nothing.
+
 Regression tests for: #1051
 """
 
@@ -119,6 +122,24 @@ class Commands(unittest.TestCase):
         rc, sent, _ = self.run_cmd('pulse', serial='XYZAMDA0208-000112345678')
         self.assertEqual(rc, 0)
         self.assertEqual(sent.count(0x30), 2)
+
+    def test_whether_a_pulse_would_be_done_is_told_and_nothing_sent(self):
+        # what recover.sh asks before it takes the driver away for a reset (#1503)
+        for serial, answer in (('XYZAMDA0201-000312345678', 0), ('XYZAMDA0208-000112345678', 0),
+                               ('XYZAMDA0200-000412345678', 2), ('XYZAMDA0224-000112345678', 2),
+                               ('XYZAMDA0202-000412345678', 2), ('no board named', 2)):
+            with self.subTest(serial=serial):
+                rc, sent, _ = self.run_cmd('can-pulse', serial=serial)
+                self.assertEqual((rc, sent), (answer, []))
+        # the answer is pulse's own: driven when asked to, and nothing to drive without a bridge
+        self.addCleanup(os.environ.pop, 'XGS_NPUCTL_RND', None)
+        os.environ['XGS_NPUCTL_RND'] = '1'
+        self.assertEqual(self.run_cmd('can-pulse', serial='XYZAMDA0200-000412345678')[:2], (0, []))
+        del os.environ['XGS_NPUCTL_RND']
+        for cmd in ('can-pulse', 'pulse'):
+            tool, main, sent = self.load()
+            main.__globals__['DEV'], main.__globals__['find_bridge'] = '', lambda: None
+            self.assertEqual((main(['mcp2210.py', cmd]), sent), (1, []))
 
     def test_the_bridge_is_found_by_its_usb_ids(self):
         tool, main, _ = self.load()

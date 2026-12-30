@@ -691,8 +691,27 @@ class Reload(Appliance):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn('the driver is still loaded (kldstat -m pci/npuep): the coprocessor is not reset',
                       done.stdout + done.stderr)
-        self.assertNotIn('python3', self.called(), 'the reset asked for')
+        self.assertEqual(self.asked_of_the_bridge(), ['can-pulse'])
         self.assertEqual(self.loaded(), [])
+
+    def asked_of_the_bridge(self):
+        return [line.split()[2] for line in self.lines('calls') if line.startswith('python3 ')]
+
+    def test_where_the_coprocessor_would_not_be_reset_nothing_is_unloaded(self):
+        """Boards 200 and 224 (#1050), and an appliance without the bridge: a driver loaded again onto a
+        coprocessor that was not reset brings no front port back."""
+        for answer in ('2', '1'):
+            with self.subTest(answer=answer):
+                self.write('calls', None)
+                self.write('pulse', answer)
+                script = self.reload()
+                self.write('npuep.ko', '')
+                done = self.run_sh(script)
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn('Nothing is unloaded: restart the appliance instead.', done.stderr)
+                self.assertEqual(self.asked_of_the_bridge(), ['can-pulse'])
+                self.assertNotIn('kldunload', self.called())
+                self.assertEqual((self.loaded(), self.read('xgs-npuep-boot')), ([], BEFORE))
 
     # #1230: once an IPsec association's transform points into the driver, it stays loaded until the
     # appliance restarts, and reload.sh asks before anything is taken down - from the driver's

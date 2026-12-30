@@ -350,7 +350,8 @@ own limits, then set `nwa.ready` to 1 with no port up and asked for none again b
 
 The coprocessor starts the agent once, as it boots, and nothing there starts it again. So since 2026-12-30 the
 host takes the coprocessor up again in place when no front port has worked for five minutes, whether the
-agent has not come, answers nothing or refuses every port
+agent has not come, answers nothing or refuses every port; an XGS 87, 107 or 138, whose coprocessor the host does
+not reset, is restarted instead
 ([what is done, and its limits](../octep/appliance-defaults.md)).
 
 What a stop costs was measured on the lab's XGS 136 on 2026-12-29, with the driver as it was before:

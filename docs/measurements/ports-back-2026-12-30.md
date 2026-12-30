@@ -66,6 +66,17 @@ after the start, on the XGS 136 50.
 Before this change a recovery like the second row's counted as failed, and one like the third row's left the port without
 its address until somebody restarted the appliance ([measured](recovery-3300-2026-12-28.md#a-recovery-that-does-not-finish)).
 
+## Where the host does not reset the coprocessor
+
+On an XGS 87, 87w, 107, 107w and 138 the host leaves the coprocessor as power-on left it: its reset values have run at
+no boot there ([1050](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1050)). So whether the reset would be done is
+asked before the driver is unloaded for it. With the answer no, nothing is touched, and the appliance restarts instead.
+
+A copy of the recovery's script was run on the XGS 136 as if no front port worked, once with the board number of an XGS
+107w and once with that of an XGS 138. Both times it said that the host does not reset the coprocessor of this model,
+unloaded nothing and stopped nothing, and the front ports went on working. With the appliance's own number the same copy
+went on to the driver's unload, where a stand-in ended it.
+
 ## Not tried
 
 - An XGS 87, 107, 116, 126 or 138, and an XGS 2100 or 2300; vendor versions 21 and 23 on the XGS 3300, 22 and 23 on the
