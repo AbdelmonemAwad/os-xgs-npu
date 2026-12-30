@@ -285,7 +285,9 @@ one on the appliance ([CONTRIBUTING.md](../CONTRIBUTING.md#the-one-thing-to-unde
 
 **What holds it.** [kernel-modules.yml](../.github/workflows/kernel-modules.yml) builds `npuep`, `octep`
 and `fchemmc` for every kernel of OPNsense 26.7 from the driver sources of the newest published release,
-stamps each with its kernel's version line, and reads the stamp back; the list, `modules.json`, is
+stamps each with its kernel's version line, and reads the stamp back; before it packs one it asks
+whether that kernel would load it, every symbol the module needs being in the kernel or in a module it
+declares ([tools/module-symbols.sh](../tools/module-symbols.sh)); the list, `modules.json`, is
 signed with the release key as a release is. The appliance's
 [fetch-prebuilt.py](../src/opnsense/scripts/octep/fetch-prebuilt.py) takes a module only when the
 list's signature, the archive's size and SHA-256, its members - the three modules and their stamps,
@@ -425,11 +427,13 @@ defect to report privately ([SECURITY.md](../SECURITY.md#worth-knowing-before-yo
   ([tools/sbom.py](../tools/sbom.py), [RELEASING.md](../RELEASING.md#the-bill-of-materials)).
 
 **What does not hold:** the workflows name the Actions they use by version tag, not by commit, so an
-Action whose tag is moved by its owner runs here as moved; and no check on a pull request compiles the
-drivers, which build only against FreeBSD's kernel headers, so a merge is checked by the lab's build on
-the appliance and by CodeQL, which reads them without a build, at some cost in precision
-([codeql.yml](../.github/workflows/codeql.yml)). [kernel-modules.yml](../.github/workflows/kernel-modules.yml)
-builds them on FreeBSD for the module library, from the newest release's sources, not before a merge.
+Action whose tag is moved by its owner runs here as moved; and no check on a pull request runs a
+driver. One that changes a driver has it built on FreeBSD, every warning fatal, and asked whether the
+kernel would load it ([driver-build.yml](../.github/workflows/driver-build.yml)), for the newest kernel
+of the module library alone; [kernel-modules.yml](../.github/workflows/kernel-modules.yml) builds for
+every kernel, from the newest release's sources, not before a merge. What a driver does is checked by
+the lab's trial on the appliance, and by CodeQL, which reads the drivers without a build, at some cost
+in precision ([codeql.yml](../.github/workflows/codeql.yml)).
 The bill of materials is vouched for by GitHub's attestation of the release, not by the release key -
 release.json does not name it - and the module library carries no bill of its own yet: both are changes
 to the signing repository and to kernel-modules.yml, the developer's.

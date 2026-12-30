@@ -1085,6 +1085,14 @@ jobs:
       - name: A published build made again
         run: python3 tools/test-reproduce.py
 
+      # Whether a kernel will load a driver (tools/module-symbols.sh), with small object files in place of a
+      # kernel, its modules and a driver: each symbol found in the kernel or in a module the driver declares
+      # and nowhere else, one found nowhere named and failing, and what cannot be read no pass; and that the
+      # module library's build and driver-build.yml, on every pull request that changes a driver, both ask.
+      # tools/test-module-symbols.py.
+      - name: A driver asks only for what its kernel will find
+        run: python3 tools/test-module-symbols.py
+
       # The XGS 87's eMMC as the system disk: system-disk.sh following the root filesystem down to its
       # disk; the kernel follower and the upgrade hook on a made-up /boot, each run asked what the loader
       # would load for the kernel the next boot takes - after an update, at a reboot, at an upgrade with

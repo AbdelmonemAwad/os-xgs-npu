@@ -23,7 +23,8 @@ name: kernel-modules
 #     the sources appliances install, not main's - and a release published starts a run at once;
 #   - build, a kernel a job, on FreeBSD: OPNsense's sys/ at the kernel's own commit, each driver built
 #     from what install.sh would lay down and stamped with the version line - read again here with
-#     FreeBSD's own strings, and the job fails if it differs from the plan's;
+#     FreeBSD's own strings, and the job fails if it differs from the plan's; and each asked, before it
+#     is packed, whether that kernel would load it (tools/module-symbols.sh);
 #   - publish: a new library, a draft pre-release tagged modules-<UTC time> on the commit of the release
 #     its driver sources come from - the project's releases are immutable, a published one takes no
 #     file more, so a library is never changed, only followed by the next - holding modules.json (its
@@ -149,7 +150,7 @@ jobs:
             set -eu
             top=$(pwd)
             fetch -q -o /tmp/kernel.txz "${SET_URL}"
-            tar -xf /tmp/kernel.txz -C /tmp ./boot/kernel/kernel
+            tar -xf /tmp/kernel.txz -C /tmp ./boot/kernel
             line=$(strings -a /tmp/boot/kernel/kernel | grep -m1 -E '^FreeBSD [0-9].*stable/[^ ]+')
             if [ "${line}" != "${KERNEL}" ]; then
               echo "the set's kernel says '${line}', the plan '${KERNEL}'"; exit 1
@@ -184,6 +185,7 @@ jobs:
               cp "${b}/${d}.ko" /tmp/set/
               printf '%s\n' "${line}" > "/tmp/set/${d}.ko.kernel"
             done
+            sh tools/module-symbols.sh /tmp/boot/kernel /tmp/set/octep.ko /tmp/set/npuep.ko /tmp/set/fchemmc.ko
             tar -czf "${top}/${ARCHIVE}" -C /tmp/set .
       # GitHub's build provenance: this workflow, this repository, this ref, GitHub's runner - what
       # sign.sh asks `gh attestation verify` before the release key signs a list naming the archive.
