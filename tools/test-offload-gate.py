@@ -103,11 +103,11 @@ if [ "$1" = -n ]; then
 		printf '  low ring:  posted 0 done 0 (this driver has posted 0)\n' ;;
 	dev.npuep.0.rpc_channel.command) cat "$D/answer" 2>/dev/null || echo 'nothing sent yet' ;;
 	dev.npuep.0.nwa.macs_from_agent) cat "$D/macs" ;;
-	dev.npuep.0.nwa.ready) echo 1 ;;
+	dev.npuep.0.nwa.ready) cat "$D/ready" 2> /dev/null || echo 1 ;;
 	dev.npuep.0.gone) echo 1 ;;
 	dev.npuep.0.heartbeat.state) echo alive ;;
 	dev.npuep.0.ipsec.interposed|dev.npuep.0.ipsec.accepted_encrypt|dev.npuep.0.iftable|\
-	dev.npuep.0.boot_wait|dev.npuep.0.giu.ready_ms)
+	dev.npuep.0.boot_wait|dev.npuep.0.giu.ready_ms|dev.npuep.0.nwa.silent)
 		f="$D/${2##*.}"; [ -f "$f" ] || exit 1; cat "$f" ;;
 	*) exit 1 ;;
 	esac
@@ -373,7 +373,7 @@ class GateWait(Appliance):
         self.boot()
         logged = self.lines('logged')
         return ([line for line in logged if line.startswith("the ports' own addresses")],
-                [line for line in logged if 'network agent has not answered' in line])
+                [line for line in logged if line.startswith('no front port is up')])
 
     def test_an_agent_that_has_not_answered_is_told(self):
         said, warned = self.agent('-1')
@@ -389,6 +389,18 @@ class GateWait(Appliance):
                 self.assertEqual(said, ["the ports' own addresses after 0s: %s of 2 taken from the network agent"
                                         % macs])
                 self.assertEqual(warned, [])
+
+    def test_nor_an_agent_whose_silence_the_driver_has_seen_meanwhile_is_passed_over(self):
+        """Its wait for the addresses is over then, with none of them, as with an agent that gave none."""
+        told = ['no front port is up: the network agent answers nothing - they stay down until it does']
+        for ready, silent, warns in (('0', '1', told), ('1', '1', []), ('0', '0', []), ('0', None, [])):
+            with self.subTest(ready=ready, silent=silent):
+                self.write('logged', None)
+                self.write('ready', ready)
+                self.write('silent', silent)
+                said, warned = self.agent('0')
+                self.assertEqual(said, ["the ports' own addresses after 0s: 0 of 2 taken from the network agent"])
+                self.assertEqual(warned, warns)
 
     def test_nor_a_driver_that_does_not_say(self):
         """An older one, without that sysctl."""

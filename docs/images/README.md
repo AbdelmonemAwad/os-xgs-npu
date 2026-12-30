@@ -23,10 +23,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1002 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1005 |
 | [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
 
-1200 images in all.
+1203 images in all.
 
 ## The web interface
 
@@ -457,7 +457,7 @@ The page: [coprocessor-recovery-2026-10-26.md](../measurements/coprocessor-recov
 | [03-vendor23-first-3300-ipsec-device-reattached.png](measurements/coprocessor-recovery-2026-10-26/03-vendor23-first-3300-ipsec-device-reattached.png) | The first XGS 3300 on octep.ko 54a32be8: the tunnel's two associations mirrored on the coprocessor, five pings into it encrypted there; its fast path stopped at 20:45:36, taken as gone at 30 s; fastpath.py's recovery - the console asked, the new boot waiting for the host, the driver staying loaded with IPsec associations pointing into it, its device detached and attached again, the fast path answering 279 s into the recovery; not restarted; the management link up; five pings into the tunnel encrypted by the kernel, the second XGS 3300's inbound association 420 bytes more; both pings through the appliance answered | [coprocessor-recovery-2026-10-26.md](../measurements/coprocessor-recovery-2026-10-26.md) |
 | [04-vendor22-second-3300-ipsec-device-reattached.png](measurements/coprocessor-recovery-2026-10-26/04-vendor22-second-3300-ipsec-device-reattached.png) | The second XGS 3300 on octep.ko 54a32be8, its own record: usfp and the watchdog feeder stopped; the heartbeat dead and the coprocessor gone at 28 s, alive again at 209 s; recover.sh - the coprocessor booted again by its own watchdog and waiting for the host, the driver staying loaded with IPsec associations pointing into it, its device detached and attached again, the fast path answering 202 s into the recovery; two associations mirrored on its coprocessor again; the management link up; the host's boot the same as the run's | [coprocessor-recovery-2026-10-26.md](../measurements/coprocessor-recovery-2026-10-26.md) |
 
-### measurements/coprocessor-reset-bar2-2026-11-04/ (25)
+### measurements/coprocessor-reset-bar2-2026-11-04/ (26)
 
 The page: [coprocessor-reset-bar2-2026-11-04.md](../measurements/coprocessor-reset-bar2-2026-11-04.md).
 
@@ -488,6 +488,7 @@ The page: [coprocessor-reset-bar2-2026-11-04.md](../measurements/coprocessor-res
 | [154-second-3300-768-u4-guard-recovery.png](measurements/coprocessor-reset-bar2-2026-11-04/154-second-3300-768-u4-guard-recovery.png) | The second XGS 3300, U4 with console_log.py back 5 s after the panic, 20:05-20:12: the heartbeat alive again at 168 s, the coprocessor taken up in place. Its verdict line "the host restarted" is the script's own fault - see the corrections | [coprocessor-reset-bar2-2026-11-04.md](../measurements/coprocessor-reset-bar2-2026-11-04.md) |
 | [155-first-3300-768-comments-verify.png](measurements/coprocessor-reset-bar2-2026-11-04/155-first-3300-768-comments-verify.png) | 1032's source tree on the first XGS 3300: install/verify.sh 8 passed, 0 failed | [coprocessor-reset-bar2-2026-11-04.md](../measurements/coprocessor-reset-bar2-2026-11-04.md) |
 | [156-first-3300-768-stage1e-loop.png](measurements/coprocessor-reset-bar2-2026-11-04/156-first-3300-768-stage1e-loop.png) | Stage 1e, 20:24-20:25: main with 1030, octep working, the loop reading BAR0 and guarded BAR2 every 10 us through the reset - the screen ends at the loop's start; the box's record above has the rest | [coprocessor-reset-bar2-2026-11-04.md](../measurements/coprocessor-reset-bar2-2026-11-04.md) |
+| [157-second-3300-768-six-resets.png](measurements/coprocessor-reset-bar2-2026-11-04/157-second-3300-768-six-resets.png) | The six resets as the XGS 3300 has written them: how fast BAR2 was read before each, the longest call around it and when the front ports were back; the reader's own record around the first; and the root port's limit for an answer | [coprocessor-reset-bar2-2026-11-04.md](../measurements/coprocessor-reset-bar2-2026-11-04.md) |
 
 ### measurements/counters-clear-2026-10-25/ (1)
 
@@ -1295,6 +1296,15 @@ The page: [portal-recovery-2026-12-28.md](../measurements/portal-recovery-2026-1
 | image | what it shows | used on |
 |---|---|---|
 | [3300.png](measurements/portal-recovery-2026-12-28/3300.png) | The XGS 3300: a Captive Portal client's download is in hardware at eight looks of eight before the coprocessor is stopped on purpose, straight after the fast path is taken up in place in 193 seconds, and half a minute later | [portal-recovery-2026-12-28.md](../measurements/portal-recovery-2026-12-28.md) |
+
+### measurements/ports-back-2026-12-30/ (2)
+
+The page: [ports-back-2026-12-30.md](../measurements/ports-back-2026-12-30.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [reload-3300.png](measurements/ports-back-2026-12-30/reload-3300.png) | The third row on the XGS 3300, from its log: the reload did not finish, is asked once more for 300 s at most, did not finish the second time either; missing: Port6 to 136 Port7 (oxp7), without its address; the appliance restarts itself a second later; and in the boot after it 16 front ports, the address on its port, and whole.py's line that the front ports' interfaces have all that the configuration gives them | [ports-back-2026-12-30.md](../measurements/ports-back-2026-12-30.md) |
+| [start-136.png](measurements/ports-back-2026-12-30/start-136.png) | Two starts of the XGS 136 with the coprocessor's network agent stopped for good, as the appliance has them. The first: its record says failed, Coprocessor; at 00:53:01 no front port has worked for 5 minutes, the coprocessor is reset, the ports are back after 45 s and the fast path answers again, taken up in place in 92 s. The second, with the agent behind the reset stopped as well: at 01:08:06 no front port works, and the appliance restarts itself; the start of 01:08:46 passed every step | [ports-back-2026-12-30.md](../measurements/ports-back-2026-12-30.md) |
 
 ### measurements/ports-own-addresses-2026-10-24/ (4)
 

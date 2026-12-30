@@ -290,7 +290,8 @@ XGS log, and blocks nothing ([measured](../measurements/anomaly-2026-10-19.md)).
 
 Every frame through the front ports goes through the coprocessor's fast path, and the driver checks
 every five seconds that it still answers. **When the fast path stops**, on the Hardware tab, says what
-the appliance does about it. To be told as well - by email, or however Monit is set to alert - use
+the appliance does about it, and about front ports none of which works although it does answer. To be told
+as well - by email, or however Monit is set to alert - use
 OPNsense's own Monit with the plugin's script `/usr/local/opnsense/scripts/xgs/fastpath-monit.sh`. The
 script only reads; it prints one line, such as `fast path heartbeat alive (octep), last answer 912 ms ago`,
 and exits 0 while the fast path answers, 1 when it does not. It works on both families, except on an

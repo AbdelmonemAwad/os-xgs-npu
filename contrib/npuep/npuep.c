@@ -1709,7 +1709,11 @@ npuep_detach(device_t dev)
 	u_int held;
 	int i;
 
-	/* Its sysctls first, before anything they read is torn down (npuep_sysctl_ctx, #988). */
+	/*
+	 * The one task that adds a sysctl while it runs, then its sysctls, before anything they read is torn
+	 * down (npuep_sysctl_ctx, #988).
+	 */
+	npunwa_quiet();
 	if (sc->sysctl_ctx != NULL) {
 		sysctl_ctx_free(sc->sysctl_ctx);
 		free(sc->sysctl_ctx, M_DEVBUF);

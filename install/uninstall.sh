@@ -213,6 +213,7 @@ rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/apply.php" "${DESTDIR}${PREFIX}/
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/portcheck.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/fastpath.py" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/recover.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/portstats.py" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/waits.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/turns.py" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/whole.py" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/fastpath-monit.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ids-ports.sh" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/coprocessor.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/fpcounters.py" \
     "${DESTDIR}${PREFIX}/etc/cron.d/xgs-ja4" \

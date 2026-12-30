@@ -32,6 +32,10 @@ none was asked again before the next restart. Now:
     given to it after, and not counted as refused;
   - an agent that has not come by the end of the wait for it is looked for on, every ten seconds.
 
+And who else is in the module than its task: a request written by hand and an ioctl's take their turn at the
+window, where the probe's was written over the link poll's; the sysctls are made without the lock, which a
+thread that has to wait for memory must not hold; and an unload frees nothing while an ioctl is in its wait.
+
 The functions are cut out of npunwa.c with the structures as it declares them, and compiled with stand-ins
 every warning fatal: a window in memory, a clock that msleep moves on, and an agent that takes a request,
 works on it for some milliseconds, answers and waits for the acknowledgement, as the published host source
@@ -55,11 +59,12 @@ NWA = os.environ.get('NPUNWA_C') or os.path.join(ROOT, 'contrib', 'npuep', 'npun
 CC = shutil.which('cc') or shutil.which('gcc') or shutil.which('clang')
 
 FUNCS = ('nwa_rd', 'nwa_wr', 'nwa_barrier', 'nwa_wait', 'npunwa_unanswered', 'npunwa_answered', 'npunwa_xfer',
-         'npunwa_transact', 'npunwa_command_n', 'npunwa_command', 'npunwa_port_set_state', 'npunwa_port_get',
+         'npunwa_transact', 'npunwa_window_take', 'npunwa_window_give', 'npunwa_command_n', 'npunwa_command', 'npunwa_port_set_state', 'npunwa_port_get',
          'npunwa_port_tell_mac', 'npunwa_port_set_mac', 'npunwa_promisc_apply', 'npunwa_allmulti_apply',
          'npunwa_set_promisc', 'npunwa_read_macs', 'npunwa_take_macs', 'npunwa_port_up', 'npunwa_ports_up',
          'npunwa_bring_up', 'npunwa_media_apply', 'npunwa_heal_open', 'npunwa_heal_look', 'npunwa_link_step',
-         'npunwa_wait_more', 'npunwa_window_step', 'npunwa_ready_step', 'npunwa_task', 'npunwa_detach')
+         'npunwa_sysctl_probe', 'npunwa_wait_more', 'npunwa_window_step', 'npunwa_ready_step', 'npunwa_task',
+         'npunwa_quiet', 'npunwa_detach')
 STRUCTS = ('npunwa_port', 'npunwa_xfer_info', 'npunwa_softc')
 
 with open(NWA, encoding='utf-8') as f:
@@ -86,6 +91,7 @@ HARNESS = r'''
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <ucontext.h>
 
 #include "npunwa.h"
 
@@ -103,20 +109,31 @@ HARNESS = r'''
 #define BUS_SPACE_BARRIER_READ 1
 #define BUS_SPACE_BARRIER_WRITE 2
 #define NPUEP_NFRONT 14
+#define M_WAITOK 0
 typedef uint64_t bus_size_t;
 typedef void *device_t;
 struct resource { int unused; };
 struct npuep_facility { device_t dev; struct resource *res; bus_size_t off, size; };
 struct npuep_front_port { const char *label; uint16_t tag; };
 struct mtx { int held; };
+struct sx { int shared; };
+struct sysctl_oid;
+struct sysctl_req { const char *newptr; };
+#define SYSCTL_HANDLER_ARGS struct sysctl_oid *oidp, void *arg1, intmax_t arg2, struct sysctl_req *req
 struct taskqueue { int unused; };
 struct timeout_task { int unused; };
 #define mtx_assert(m, what) do { (void)(what); if (!(m)->held) BAD("the lock is not held"); } while (0)
-#define mtx_lock(m) do { if ((m)->held) BAD("locked twice"); (m)->held = 1; } while (0)
-#define mtx_unlock(m) do { if (!(m)->held) BAD("unlocked twice"); (m)->held = 0; } while (0)
+#define mtx_lock(m) do { if (freed) BAD("used after it was freed"); if ((m)->held) BAD("locked twice"); (m)->held = 1; } while (0)
+#define mtx_unlock(m) do { if (freed) BAD("used after it was freed"); if (!(m)->held) BAD("unlocked twice"); (m)->held = 0; } while (0)
 #define mtx_destroy(m) ((void)(m))
 #define wakeup(c) ((void)(c))
 #define BAD(why) do { printf("BAD %s\n", why); exit(3); } while (0)
+#define sx_slock(l) ((l)->shared++)
+#define sx_sunlock(l) ((l)->shared--)
+#define sx_xunlock(l) ((void)(l))
+static int freed;			/* the module's memory has been given back */
+
+@APPEND@
 
 @DEFINES@
 
@@ -128,6 +145,7 @@ static volatile unsigned int npuep_gone;
 static time_t time_uptime;
 static long long now = 40000;		/* milliseconds since the host started: the driver loads at forty seconds */
 static struct npunwa_softc *npunwa_sc;
+static struct sx npunwa_sc_lk;
 static struct npuep_front_port ports[NPUEP_NFRONT] = {
 	{ "Port1", 0x8100 }, { "Port2", 0x8200 }, { "Port3", 0x8300 }, { "Port4", 0x8400 },
 	{ "Port5", 0x8500 }, { "Port6", 0x8600 }, { "Port7", 0x8700 }, { "Port8", 0x8800 },
@@ -324,20 +342,85 @@ bus_write_4(struct resource *r, bus_size_t off, uint32_t v)
 	(void)r;
 	if (off == NWA_STATUS)
 		BAD("the agent's own register written");
-	if (off == NWA_TURN && v == NWA_TURN_REQUEST)
+	if (off == NWA_TURN && v == NWA_TURN_REQUEST) {
+		if (win[NWA_TURN / 4] == NWA_TURN_REQUEST)
+			BAD("a request written over another's");
 		sent++;
+	}
 	win[off / 4] = v;
 }
 #define bus_barrier(res, off, len, flags) ((void)(res))
 
+/*
+ * The other thread: an ioctl or a probe that comes at its second, whatever the driver's task is doing. One of
+ * the two runs at a time and gives way in its sleep; the first moves the clock on.
+ */
+static ucontext_t first, second;
+static char stack[256 * 1024];
+static long long ioctl_at = -1, probe_at = -1;
+static int second_runs, in_second, wants_port;
+static void second_thread(void);
+static void
+other_turn(void)
+{
+	if (in_second)
+		return;
+	if (!second_runs && ((ioctl_at >= 0 && now >= ioctl_at) || (probe_at >= 0 && now >= probe_at))) {
+		getcontext(&second);
+		second.uc_stack.ss_sp = stack;
+		second.uc_stack.ss_size = sizeof(stack);
+		second.uc_link = &first;
+		makecontext(&second, second_thread, 0);
+		second_runs = 1;
+	}
+	if (second_runs) {
+		in_second = 1;
+		swapcontext(&first, &second);
+		in_second = 0;
+	}
+}
+
 static int
 msleep(void *chan, struct mtx *m, int pri, const char *what, int ticks)
 {
+	long long until = now + ticks;
+
 	(void)chan; (void)pri; (void)what;
 	if (!m->held)
 		BAD("msleep without the lock");
-	while (ticks-- > 0)
+	m->held = 0;
+	while (now < until) {
+		if (in_second)
+			swapcontext(&second, &first);
+		else {
+			tick();
+			other_turn();
+		}
+	}
+	if (freed)
+		BAD("used after it was freed");
+	if (m->held)
+		BAD("the lock is another's");
+	m->held = 1;
+	return (0);
+}
+
+static void
+sx_xlock(struct sx *l)
+{
+	while (l->shared != 0) {
 		tick();
+		other_turn();
+	}
+}
+
+/* What is written to the probe, and what is read from it. */
+static int
+sysctl_handle_string(struct sysctl_oid *oidp, char *buf, size_t len, struct sysctl_req *req)
+{
+	(void)oidp;
+	if (req->newptr != NULL)
+		snprintf(buf, len, "%s", req->newptr);
 	return (0);
 }
 
@@ -357,11 +440,22 @@ static void npugiu_set_half(int n, int half) { (void)n; (void)half; }
 static void npugiu_link_change(int n, int up, int speed) { (void)speed; linked[n] = up; }
 static int npugiu_port_traffic(int n, uint64_t *a, uint64_t *b, uint64_t *c)
 { (void)n; *a = *b = *c = 0; return (0); }
+static int stop_at_nodes;		/* an unload begins while the sysctls are made */
 static void npunwa_add_sysctls(struct npunwa_softc *sc)
-{ static int once; (void)sc; if (once++) BAD("the sysctls added twice"); printf("NODES %.1f\n", (now - 40000) / 1000.0); }
+{
+	static int once;
+
+	if (sc->mtx.held)
+		BAD("memory asked for with the lock held");
+	if (once++)
+		BAD("the sysctls added twice");
+	printf("NODES %.1f\n", (now - 40000) / 1000.0);
+	if (stop_at_nodes)
+		sc->stop = 1;
+}
 
 static long long due = -1;
-static int stuck;
+static int stuck, quieted;
 static void taskqueue_enqueue_timeout(struct taskqueue *q, struct timeout_task *t, int ticks)
 { (void)q; (void)t; due = now + ticks; }
 static int taskqueue_cancel_timeout(struct taskqueue *q, struct timeout_task *t, void *p)
@@ -369,9 +463,39 @@ static int taskqueue_cancel_timeout(struct taskqueue *q, struct timeout_task *t,
 static void taskqueue_drain_timeout(struct taskqueue *q, struct timeout_task *t)
 { (void)q; (void)t; }
 static void taskqueue_free(struct taskqueue *q) { (void)q; }
-#define free(p, type) ((void)(p))
+#define malloc(size, type, how) (calloc)(1, size)
+#define free(p, type) do { if ((void *)(p) == (void *)npunwa_softc_is) freed = 1; } while (0)
+static struct npunwa_softc *npunwa_softc_is;
 
 @FUNCTIONS@
+
+static void
+second_thread(void)
+{
+	long long t0 = now;
+	int err, i, off;
+
+	if (ioctl_at >= 0) {
+		ioctl_at = -1;
+		promisc_wanted[wants_port] = 1;		/* the interface's flag, set before it is told */
+		err = npunwa_set_promisc(wants_port, 1);
+		printf("IOCTL %d after %lld ms\n", err == EAGAIN ? 35 : err, now - t0);
+	} else {
+		struct sysctl_req req;
+		char text[160];
+
+		probe_at = -1;
+		off = 0;
+		NPU_APPEND(text, sizeof(text), off, "%x %x %x", NWA_OP_GET, NWA_SUB_MAC, ports[wants_port].tag);
+		for (i = 3; i < NWA_REQ_SIZE / 4; i++)
+			NPU_APPEND(text, sizeof(text), off, " 0");
+		req.newptr = text;
+		err = npunwa_sysctl_probe(NULL, npunwa_sc, 0, &req);
+		printf("PROBE %d, refused %d, own %d after %lld ms\n", err, npunwa_softc_is->probe_err,
+			memcmp(npunwa_softc_is->probe_reply, ownmac[wants_port], 6) == 0, now - t0);
+	}
+	second_runs = 0;
+}
 
 static void
 say(const char *what, struct npunwa_softc *sc)
@@ -398,6 +522,7 @@ int
 main(int argc, char **argv)
 {
 	static struct npunwa_softc softc;
+	static struct taskqueue queue;
 	static struct resource res;
 	struct npunwa_softc *sc = &softc;
 	long long t0;
@@ -413,7 +538,8 @@ main(int argc, char **argv)
 	sc->mac_heal_quiet = NPUNWA_HEAL_QUIET;
 	sc->heal_test = -1;
 	sc->ready_tries = NPUNWA_READY_TRIES;
-	npunwa_sc = sc;
+	npunwa_sc = npunwa_softc_is = sc;
+	sc->tq = &queue;
 	sc->running = 1;
 	for (n = 0; n < npuep_nfront; n++) {
 		uint8_t made[6] = { 0x02, 0x01, 0x02, 0x03, 0x04, (uint8_t)(n + 6) };
@@ -476,7 +602,9 @@ main(int argc, char **argv)
 		else if (strcmp(name, "window") == 0) {
 			win[NWA_COOKIE / 4] = win[NWA_BODY_OFF / 4] = win[NWA_MAX_REQ / 4] = 0;
 			window_at = v < 0 ? -1 : 40000 + v * 1000LL;
-		} else if (strcmp(name, "unload_at") == 0)
+		} else if (strcmp(name, "stop_at_nodes") == 0)
+			stop_at_nodes = v;
+		else if (strcmp(name, "unload_at") == 0)
 			unload_at = 40000 + v * 1000LL;
 		else if (strcmp(name, "gone") == 0)
 			gone_at = 40000 + v * 1000LL;
@@ -486,6 +614,26 @@ main(int argc, char **argv)
 			t0 = now;
 			n = npunwa_set_promisc(v, 1);
 			printf("IOCTL %d after %lld ms\n", n == EAGAIN ? 35 : n, now - t0);
+		} else if (strcmp(name, "for") == 0)	/* the port the other thread asks for */
+			wants_port = v;
+		else if (strcmp(name, "ioctl_at") == 0)	/* the other thread's, in tenths of a second */
+			ioctl_at = 40000 + v * 100LL;
+		else if (strcmp(name, "ioctl_in") == 0)	/* and so many milliseconds from now */
+			ioctl_at = now + v;
+		else if (strcmp(name, "pass") == 0) {	/* milliseconds in which the task does not come */
+			if (due >= 0 && due <= now + v)
+				due = now + v + 1;
+			for (t0 = now; now < t0 + v; ) {
+				tick();
+				other_turn();
+			}
+			say("STATE", sc);
+		}
+		else if (strcmp(name, "probe_at") == 0)
+			probe_at = 40000 + v * 100LL;
+		else if (strcmp(name, "quiet") == 0) {
+			npunwa_quiet();
+			quieted = 1;
 		} else if (strcmp(name, "asked") == 0)
 			printf("ASKED %d\n", asked[v]);
 		else if (strcmp(name, "opened") == 0)
@@ -494,12 +642,23 @@ main(int argc, char **argv)
 			t0 = now;
 			npunwa_detach();
 			printf("UNLOADED after %lld ms\n", now - t0);
+			if (!freed || npunwa_sc != NULL || npunwa_sc_lk.shared != 0)
+				BAD("not given back");
+			if (due >= 0)
+				BAD("the task is still to run");
+			for (n = 0; n < 60000 && second_runs; n++) {	/* what is still in the module goes on */
+				tick();
+				other_turn();
+			}
 			npunwa_sc = sc;
+			freed = 0;
 			sc->mtx.held = 0;
 			say("LEFT", sc);
 		} else if (strcmp(name, "until") == 0) {
 			while (now < 40000 + v * 1000LL) {
 				if (due >= 0 && now >= due) {
+					if (quieted)
+						BAD("the task runs after it was stopped");
 					due = -1;
 					npunwa_task(sc, 0);
 					if (due < 0)
@@ -508,8 +667,10 @@ main(int argc, char **argv)
 						printf("LETGO after %lld ms\n", now - unload_at);
 						unload_at = -1;
 					}
-				} else
+				} else {
 					tick();
+					other_turn();
+				}
 			}
 			say(stuck ? "ENDED" : "STATE", sc);
 		} else
@@ -532,7 +693,9 @@ def setUpModule():
     if missing:
         raise AssertionError('not in %s: %s' % (NWA, ', '.join(missing)))
     defines = '\n'.join(re.findall(r'^#define\tNPUNWA_\w+\t.*?(?=/\*|$)', SOURCE, re.M))
-    source = (HARNESS.replace('@DEFINES@', defines).replace('@STRUCTS@', '\n'.join(struct(SOURCE, n) for n in STRUCTS))
+    with open(os.path.join(ROOT, 'contrib', 'npuep', 'npuep.h'), encoding='utf-8') as f:
+        append = re.search(r'^#define\tNPU_APPEND\(.*?[^\\]\n', f.read(), re.S | re.M).group(0)
+    source = (HARNESS.replace('@DEFINES@', defines).replace('@APPEND@', append).replace('@STRUCTS@', '\n'.join(struct(SOURCE, n) for n in STRUCTS))
               .replace('@FUNCTIONS@', '\n'.join(function(SOURCE, n) for n in FUNCS)))
     path = os.path.join(Built.dir.name, 'agent.c')
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
@@ -722,6 +885,16 @@ class AnAgentThatRefuses(unittest.TestCase):
         self.assertEqual([t for _, t in log if ' ports up' in t],
                          ['nwa: 13 of 14 ports up, 13 told their own address', UP])
 
+    def test_one_refused_longer_than_the_others_is_still_asked(self):
+        """What it refused while no port was up was the agent refusing them all."""
+        log, said = run('refuse_all=4', 'refuse=206', 'until=120', 'asked=2')
+        s = states(said)[-1]
+        self.assertEqual((s['ready'], s['up'], s['links']), (1, 14, 14))
+        self.assertIn('ASKED 7', said)
+        self.assertFalse([t for _, t in log if 'not asking again' in t])
+        self.assertEqual([t for _, t in log if ' ports up' in t][-2:],
+                         ['nwa: 13 of 14 ports up, 13 told their own address', UP])
+
     def test_all_refused_is_not_ready_and_asked_again(self):
         log, said = run('refuse_all=20', 'until=60', 'until=600')
         none, all_up = states(said)
@@ -848,6 +1021,72 @@ class WhoeverElseAsks(unittest.TestCase):
         # the task in the middle of a wait lets go of it
         log, said = run('until=60', 'stop=60', 'unload_at=100', 'until=101')
         self.assertTrue([x for x in said if x.startswith('LETGO after ') and int(x.split()[2]) <= 20], said)
+
+
+class AnotherThread(unittest.TestCase):
+    """The task is not alone in the module."""
+    def test_a_probe_takes_its_turn_at_the_window(self):
+        """Written by hand while the link poll waits for an answer: neither is written over the other, and the
+        probe reads its own. At ten moments of a round of requests, each two seconds of the agent's work."""
+        for tenth in range(10):
+            with self.subTest(tenth=tenth):
+                log, said = run('until=30', 'works=2000', 'for=5', 'probe_at=%d' % (400 + 7 * tenth), 'until=90')
+                probe = [x for x in said if x.startswith('PROBE ')]
+                self.assertEqual(len(probe), 1, said)
+                self.assertTrue(probe[0].startswith('PROBE 0, refused 0, own 1 after '), probe[0])
+                s = states(said)[-1]
+                self.assertEqual((s['timeouts'], s['silences'], s['up']), (0, 0, 14))
+
+    def test_an_ioctl_takes_its_turn_too(self):
+        for tenth in range(10):
+            with self.subTest(tenth=tenth):
+                log, said = run('until=30', 'works=2000', 'for=5', 'ioctl_at=%d' % (400 + 7 * tenth), 'until=90', 'opened=5')
+                self.assertEqual([x.split(' after')[0] for x in said if x.startswith('IOCTL ')], ['IOCTL 0'], said)
+                self.assertIn('OPENED 1', said)
+
+    def test_an_unload_waits_for_an_ioctl_in_its_wait(self):
+        """The agent has just been found silent, and an ioctl that waited for the window has its own request in
+        it, which would stand for thirty seconds more. The unload does not wait those, and gives the module back
+        when the ioctl is out of it."""
+        log, said = run('until=30', 'stop=40', 'for=5', 'ioctl_at=402', 'until=41', 'unload=1')
+        self.assertEqual([x.split(' after')[0] for x in said if x.startswith('IOCTL ')], ['IOCTL 6'], said)
+        after = [int(x.split()[2]) for x in said if x.startswith('UNLOADED ')]
+        self.assertLess(after[0], 100)
+
+    def test_an_unload_gives_an_answer_its_time(self):
+        """The ioctl's request is in the window as the unload begins, and nothing says that the agent is silent."""
+        # it stopped a moment ago: that one request is waited for, and none is made after it
+        log, said = run('until=30', 'pass=50', 'stop=30', 'for=5', 'ioctl_in=50', 'pass=200', 'unload=1')
+        before, left = states(said)[-2:]
+        self.assertEqual((before['silent'], left['silent'], left['sent']), (0, 1, before['sent']))
+        after = [int(x.split()[2]) for x in said if x.startswith('UNLOADED ')]
+        self.assertTrue(29000 < after[0] < 31000, after)
+        # it stopped with its last answer still in the window: a second for each request that finds it held
+        log, said = run('until=30', 'stop=30', 'for=5', 'ioctl_in=50', 'pass=200', 'unload=1')
+        before, left = states(said)[-2:]
+        self.assertEqual((left['silent'], left['sent'], left['timeouts']), (0, before['sent'], 15))
+        # it answers: the ioctl has what it asked for, and the ports go down
+        log, said = run('until=30', 'works=2000', 'for=5', 'ioctl_in=50', 'pass=200', 'unload=1', 'opened=5')
+        self.assertEqual([x.split(' after')[0] for x in said if x.startswith('IOCTL ')], ['IOCTL 0'], said)
+        self.assertEqual((states(said)[-1]['on'], 'OPENED 1' in said), (0, True))
+
+    def test_the_task_makes_no_sysctl_after_it_was_stopped(self):
+        """The first step of an unload, the agent's window coming right after it."""
+        log, said = run('window=20', 'until=10', 'quiet=1', 'until=60')
+        self.assertFalse([x for x in said if x.startswith('NODES ')], said)
+        log, said = run('window=20', 'until=60')
+        self.assertEqual(len([x for x in said if x.startswith('NODES ')]), 1)
+        # and one that comes while they are made: the ports are not begun with, and nothing is asked again
+        log, said = run('window=20', 'stop_at_nodes=1', 'until=60')
+        self.assertEqual(len([x for x in said if x.startswith('NODES ')]), 1)
+        s = states(said)[-1]
+        self.assertEqual((s['is'], s['sent'], s['up']), ('ENDED', 0, 0))
+
+    def test_it_is_stopped_before_the_drivers_sysctls_are_freed(self):
+        with open(os.path.join(ROOT, 'contrib', 'npuep', 'npuep.c'), encoding='utf-8') as f:
+            detach = function(f.read(), 'npuep_detach')
+        self.assertEqual((detach.count('npunwa_quiet();'), detach.count('sysctl_ctx_free(')), (1, 1))
+        self.assertLess(detach.index('npunwa_quiet();'), detach.index('sysctl_ctx_free('))
 
 
 class Sources(unittest.TestCase):

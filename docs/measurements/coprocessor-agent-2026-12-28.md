@@ -79,5 +79,6 @@ the appliance went down. The restart's own line says the reason since.
 
 - An XGS 87, 107, 116, 126 or 138; vendor version 22 or 23 on such a coprocessor.
 - An agent that is really missing. Why it did not come on 2026-12-06 is not known.
-- A boot, not a recovery, without the agent: the appliance is not reset for it, as before
-  ([1503](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1503)).
+- ~~A boot, not a recovery, without the agent: the appliance is not reset for it, as before
+  ([1503](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1503)).~~ Corrected 2026-12-30: such a boot was tried the
+  next day ([measured](agent-silent-2026-12-29.md)), and the coprocessor is taken up again for it now.

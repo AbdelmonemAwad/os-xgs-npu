@@ -32,9 +32,10 @@ WHAT IS DONE is xgs.general.fastpath_restart.
      fails, the appliance restarted. Until then the OCTEON TX host froze as its coprocessor reset
      and its hardware watchdog restarted it four minutes later; the ARMADA one stayed up with no
      port working. The stop's report is found before the recovery and sent behind it. A recovery
-     that brought the fast path back and no front port with it has failed too (NO_PORTS, #1297). One
-     that did not finish though the fast path answers restarts nothing: it is said, in the system log
-     and in a problem report (unfinished, #1502).
+     that brought the fast path back and no front port with it has failed too (NO_PORTS, #1297), and
+     so has one that left them without a part of what the configuration gives them (NOT_WHOLE, #1502).
+     One that did not finish though the fast path answers, with nothing missing, restarts nothing: it
+     is said, in the system log and in a problem report (unfinished).
   0: it is said and nothing more - the driver's lines in the system log, and a problem report
      (reporter.py, kind fast-path-stopped).
   2, 5 or 10: once the fast path has been taken as stopped and gone that many minutes without an
@@ -43,6 +44,14 @@ WHAT IS DONE is xgs.general.fastpath_restart.
 Nothing else brings a stopped fast path back: every frame through the front ports goes through it,
 so the host has no connection it could take back and carry on its own. The vendor's host panics the
 box after 120 seconds, with that switched off by default.
+
+NO FRONT PORT AT ALL, though the fast path answers (#1503): the network agent that brings them up on the ARMADA
+family did not come with the coprocessor's boot or answers nothing, or the OCTEON TX family's bring-up did not
+finish. After DARK_SECONDS of it the coprocessor is taken up again in place for them (recover.sh ports), once in a
+boot, and where that does not help the appliance is restarted - the owner's setting and the day's limits as below, and
+three restarts in all until a front port works again. Nothing is cut by it: it is not done while a front port has a
+link, for the host sends through that one. An appliance whose front ports have never worked gets one such try in all,
+and no restart: there the reason can be one that no restart changes, as a vendor version not known yet.
 
 While the fast path does answer, a turn on the switch's bus that a program of the coprocessor's has left taken
 is looked for, whatever the setting says: at once when the network agent there answers nothing, for that may
@@ -101,12 +110,25 @@ WAITS = os.environ.get('XGS_FASTPATH_WAITS', '/usr/local/opnsense/scripts/xgs/wa
 # heartbeat, all that decide() has, says then that nothing is wrong, and until 2026-12-27 such an
 # appliance was neither restarted nor said to have been left without its ports.
 NO_PORTS = 'no front port works'
+# The last words of one that says that the front ports are there and OPNsense's reload of its interfaces left them
+# without a part of what the configuration gives them (#1502); and what else asks that, where recover.sh had no
+# time to.
+NOT_WHOLE = 'the front ports are not whole'
+WHOLE = os.environ.get('XGS_FASTPATH_WHOLE', '/usr/local/opnsense/scripts/xgs/whole.py')
+IDS_PORTS = os.environ.get('XGS_FASTPATH_IDS', '/usr/local/opnsense/scripts/xgs/ids-ports.sh')
 STAMPED = re.compile(r'\d\d:\d\d:\d\d ')		# how recover.sh's say begins a line; run_recover's own have no time
 # This script's own, held for a whole check: the recovery and the restart that may follow it are
 # one decision. Until it was (2026-10-26, the first trial on the XGS 136), a check that found the
 # recovery over - failed, its lock let go - started a second one while the first was restarting.
 CHECK_LOCK = '/var/run/xgs-fastpath.lock'
 RECOVER_SECONDS = 900
+# How long no front port may work before something is done for it, in seconds of the host's own clock from the first
+# look that found none (dark_for, kept in DARK): longer than a driver loaded again by hand takes to have them back,
+# and than a turn left on the switch's bus is there (turns.py), which an agent that answers nothing can be waiting
+# for.
+DARK_SECONDS = 300
+DARK = os.environ.get('XGS_FASTPATH_DARK', '/var/run/xgs-fastpath-dark')
+BRINGUP = 'opnsense/scripts/octep/bringup.sh'
 # How long the check waits for reporter.py to find and queue, sending nothing, before a recovery or a
 # restart (collect_report): the finding alone takes seconds, and more is a collect from the reporter's
 # cron holding its lock - sending through the fast path that has stopped - which the recovery does not
@@ -226,6 +248,114 @@ def restart_or_refuse(silent, restarts, now, why, state=None):
                           'up for somebody to look at'
                           % (state or 'the fast path has not answered for %d s' % (silent // 1000), len(recent)))
     return 'restart', why
+
+
+def said_by(*command):
+    """What a command said, or '' where it failed or could not be asked."""
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=20,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    return done.stdout if done.returncode == 0 else ''
+
+
+def ports_up():
+    """Whether a front port works, as the driver whose heartbeat was read has it (TAG): on the ARMADA nwa.ready,
+    1 once the network agent has brought one up; on the OCTEON TX the interfaces themselves, which are made
+    last (bringup.sh)."""
+    if TAG == 'npuep':
+        return sysctl('dev.npuep.0.nwa.ready') == '1'
+    return any(re.match(r'oxp\d', name) for name in said_by('/sbin/ifconfig', '-l').split())
+
+
+def dark(hb):
+    """Why no front port works although nothing says that the fast path has stopped (#1503), in words for the
+    log; None where one works, and where it is not for this to say: the fast path has stopped or is taken as
+    gone, which decide() sees to, or the OCTEON TX's bring-up still runs."""
+    if hb is None or hb.get('gone') or hb.get('state') in ('late', 'dead') or ports_up():
+        return None
+    if TAG == 'npuep':
+        # only with the fast path answering: the coprocessor's Linux runs then and feeds its watchdog, and one
+        # that its watchdog resets part-way through the driver's unload freezes the host (recover.sh)
+        if hb.get('state') != 'alive':
+            return None
+        agent = 'the coprocessor\'s network agent, which brings them up, '
+        if sysctl('dev.npuep.0.nwa.silent') == '1':
+            return agent + 'answers nothing'
+        # a request it completed, refused or not: it is there
+        return agent + ('refuses each' if (sysctl('dev.npuep.0.nwa.commands') or '0') != '0' else 'has not come')
+    if said_by('/bin/pgrep', '-f', BRINGUP).strip():
+        return None
+    return 'the driver\'s bring-up did not finish'
+
+
+def linked():
+    """Whether a front port has a link, as the host has it; None where it cannot be told."""
+    said = said_by('/sbin/ifconfig')
+    if not said:
+        return None
+    return any(re.match(r'(oxp|npup)\d+: ', interface) and re.search(r'^\tstatus: active$', interface, re.M)
+               for interface in re.split(r'\n(?=\S)', said))
+
+
+def dark_for(why):
+    """For how many seconds no front port has worked, this look the last; None while one does. By the host's
+    monotonic clock, kept in /var/run: it begins anew with each boot, and no step of the clock moves it. And anew
+    while a front port has a link, or where that cannot be told: whatever the driver says of it, the host sends
+    through that one, and nothing here may cut it. How many frames a port has received says nothing of that:
+    FreeBSD counts the multicasts the appliance itself sends among them (if_simloop), and a WAN's DHCPv6 client
+    goes on sending them for as long as nobody answers."""
+    if why is None:
+        try:
+            os.unlink(DARK)
+        except OSError:
+            pass
+        return None
+    now = time.monotonic()
+    try:
+        with open(DARK, encoding='ascii') as f:
+            since = float(f.read())
+        if since <= now and linked() is False:
+            return now - since
+    except (OSError, ValueError):
+        pass
+    try:
+        with open(DARK, 'w', encoding='ascii') as f:
+            f.write('%f\n' % now)
+    except OSError:
+        pass
+    return 0
+
+
+def restarted_enough(kept, state):
+    """Three restarts of the appliance in all for front ports none of which works, until one works again (check): a
+    coprocessor that three have not helped would be restarted for every day. Why no more, or None."""
+    if kept.get('dark_restarts', 0) < RESTARTS_PER_DAY:
+        return None
+    return ('%s, and %d restarts of the appliance have not brought one back - left up for somebody to look at'
+            % (state, kept['dark_restarts']))
+
+
+def decide_dark(why, seconds, minutes, kept, now, boot):
+    """What to do for front ports none of which works, as decide() answers. Pure, for the tests."""
+    if why is None or minutes == 0 or seconds < max(DARK_SECONDS, 60 * minutes if minutes > 1 else 0):
+        return 'none', ''
+    state = ('no front port has worked for %d minutes, and nothing says that the fast path has stopped: %s'
+             % (seconds // 60, why))
+    enough = restarted_enough(kept, state)
+    if enough:
+        return 'refuse', enough
+    worked = bool(kept.get('ports_worked'))
+    tried = kept.get('dark_boot') == boot or (bool(kept.get('dark_tried')) and not worked)
+    recent = [t for t in kept.get('recoveries', []) if now - t < DAY]
+    if minutes == 1 and not tried and len(recent) < RECOVERIES_PER_DAY:
+        return 'recover', state + ' - taking the coprocessor up again in place, as XGS: Settings says'
+    if not worked:
+        return 'none', state
+    return restart_or_refuse(0, kept.get('restarts', []), now, state + (
+        ' - restarting the appliance, as XGS: Settings says' if minutes > 1 else ', and taking the coprocessor up '
+        'again in place has not brought one back - restarting the appliance'), state)
 
 
 def decide(hb, minutes, restarts, now, recoveries=(), failed=False):
@@ -400,7 +530,29 @@ def write_waits(group, why):
         pass
 
 
-def run_recover(seconds=None):
+def lacks():
+    """What the front ports' interfaces are without of their configuration (whole.py, 3), its lines; none
+    where nothing is missing and where it cannot be told."""
+    try:
+        done = subprocess.run([WHOLE], capture_output=True, text=True, errors='replace', timeout=60,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return done.stdout.splitlines() if done.returncode == 3 else []
+
+
+def ids_again():
+    """The Intrusion Detection started again behind a recovery that was ended whole at its cap: recover.sh stops
+    it before the driver goes, and starts it at its end or as it leaves, which a kill does not let it do. In the
+    background, and nothing is done where it was not stopped (ids-ports.sh)."""
+    try:
+        subprocess.Popen(['/bin/sh', IDS_PORTS], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def run_recover(seconds=None, ports=False):
     """recover.sh run to its end, or for RECOVER_SECONDS: (the lines it said, whether it took the
     coprocessor up again). What it said before it was stopped is kept too (#985): on 2026-11-02 a run
     stopped at 900 s left only "did not finish", and not which of its steps it had been waiting in.
@@ -416,8 +568,8 @@ def run_recover(seconds=None):
     Its stderr with its stdout, in the order they came: what kldunload, devctl or lockf said of why a
     step failed is said nowhere else. Until 2026-11-06 it was read and thrown away (the review's F13)."""
     try:
-        child = subprocess.Popen([RECOVER], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                 errors='replace', start_new_session=True)
+        child = subprocess.Popen([RECOVER, 'ports'] if ports else [RECOVER], stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=True)
     except (OSError, subprocess.SubprocessError) as failure:
         return ['recover.sh did not finish: %s' % failure], False
     with child:
@@ -426,6 +578,7 @@ def run_recover(seconds=None):
         except subprocess.TimeoutExpired as failure:
             write_waits(child.pid, 'recover.sh has run for %d s and is ended now' % (seconds or RECOVER_SECONDS))
             left = end_recovery(child.pid)
+            ids_again()
             try:
                 said, _ = child.communicate(timeout=5)
             except subprocess.TimeoutExpired as late:
@@ -438,20 +591,26 @@ def run_recover(seconds=None):
     return said.splitlines(), child.returncode == 0
 
 
+def last_word(lines):
+    """Why a recovery ended, by recover.sh's last line of its own - its lines of what another program said begin
+    with two spaces - or ''."""
+    said = [line.partition(' ')[2] if STAMPED.match(line) else line for line in lines]
+    return next((text for text in reversed(said) if text and not text.startswith(' ')),
+                '').replace('; not taken up in place', '')
+
+
 def unfinished(lines, hb):
     """What is said of a recovery that failed while the fast path answers, or None where it does not: the
     heartbeat, all that decide() has, says then that nothing is wrong, and until 2026-12-28 such a recovery
     stood in its own lines alone (#1502). An error line, where the others here are warnings: it is what
-    makes the problem report. Why, by recover.sh's last line of its own - its lines of what another program
-    said begin with two spaces."""
+    makes the problem report."""
     if hb is None or hb.get('gone') or hb.get('state') not in ('alive', 'off'):
         return None
-    said = [line.partition(' ')[2] if STAMPED.match(line) else line for line in lines]
-    why = [text for text in said if text and not text.startswith(' ')]
+    why = last_word(lines)
     return ('taking the coprocessor up again in place did not finish, though %s%s. The front ports may be '
             'without a part of their addresses, bridges or rules until the appliance is restarted'
             % ('the fast path answers' if hb['state'] == 'alive' else 'nothing says that it has stopped',
-               ': ' + why[-1].replace('; not taken up in place', '') if why else ''))
+               ': ' + why if why else ''))
 
 
 def failed_now(kept, hb, boot):
@@ -489,6 +648,20 @@ def check():
         return 0
     action, reason = decide(hb, minutes, kept.get('restarts', []), now,
                             kept.get('recoveries', []), failed_now(kept, hb, boot))
+    ports = False
+    if action == 'none':
+        if hb and not hb.get('gone') and hb.get('state') in ('alive', 'off'):
+            turns.look(TAG)
+        if hb and (not kept.get('ports_worked') or 'dark_tried' in kept or 'dark_restarts' in kept) and ports_up():
+            kept['ports_worked'] = now
+            for gone in ('dark_boot', 'dark_tried', 'dark_restarts'):
+                kept.pop(gone, None)
+            save_state(kept)
+        why = dark(hb)
+        action, reason = decide_dark(why, dark_for(why), minutes, kept, now, boot)
+        ports = action == 'recover'
+        if action == 'restart':
+            kept['dark_restarts'] = kept.get('dark_restarts', 0) + 1
     if action == 'refuse':
         if kept.get('refused_boot') != boot:
             log('warning', reason)
@@ -499,9 +672,10 @@ def check():
         restart(kept, now, reason, boot)
         return 0
     if action != 'recover':
-        if hb and not hb.get('gone') and hb.get('state') in ('alive', 'off'):
-            turns.look(TAG)
         return 0
+    if ports:
+        kept['dark_boot'] = boot
+        kept['dark_tried'] = now
     kept['recoveries'] = [t for t in kept.get('recoveries', []) if now - t < DAY] + [now]
     kept.pop('recover_failed', None)
     save_state(kept)
@@ -509,7 +683,7 @@ def check():
     # the stop's report found before the recovery, which reloads the driver and its counters, and sent
     # behind it, through the fast path it brought back
     collect_report()
-    lines, ok = run_recover()
+    lines, ok = run_recover(ports=True) if ports else run_recover()
     for line in lines[-20:]:
         log('notice', 'recover: ' + line)
     if ok:
@@ -529,22 +703,41 @@ def check():
     kept = load_state()
     kept['recover_failed'] = {'boot': boot, 'deaths': (hb or {}).get('deaths'), 'at': now}
     save_state(kept)
+    if ports and not kept.get('ports_worked'):
+        log('warning', 'taking the coprocessor up again in place has not brought a front port up. None has ever worked '
+            'on this appliance, so it is neither restarted for them nor is this tried again')
+        return 0
     action, reason = decide(hb or {'state': 'dead', 'gone': True}, minutes, kept.get('restarts', []),
                             int(time.time()), kept.get('recoveries', []), True)
-    said = [line for line in lines if line.endswith(NO_PORTS)]
+    said = [line for line in lines if line.endswith((NO_PORTS, NOT_WHOLE))]
+    left = unfinished(lines, hb)
+    what = 'taking the coprocessor up again in place '
+    state = None
     if action == 'none' and said:
         # recover.sh's reason with it: the appliance is restarted behind this line, and on an XGS 136 the
         # one with the reason did not reach the log before that (2026-12-28).
-        why = said[-1][:-len(NO_PORTS)].partition(' ')[2].rstrip('; ')
-        state = 'taking the coprocessor up again in place left no front port working' + (': ' + why if why else '')
+        whole = said[-1].endswith(NOT_WHOLE)
+        why = said[-1][:-len(NOT_WHOLE if whole else NO_PORTS)].partition(' ')[2].rstrip('; ')
+        why = '; '.join(line.partition('missing: ')[2] for line in lines if '  missing: ' in line) if whole else why
+        state = what + ('left the front ports without a part of their configuration' if whole else
+                        'left no front port working') + (': ' + why if why else '')
+    elif action == 'none' and left:
+        # recover.sh had no word on it: it was ended at its cap, or stopped before it looked
+        found = lacks()
+        if found:
+            state = what + ('did not finish, and left the front ports without a part of their configuration: '
+                            + '; '.join(found[:12]))
+        elif ports:
+            state = what + 'has not brought a front port back: ' + (last_word(lines) or 'nothing said why')
+    if state:
         action, reason = restart_or_refuse(0, kept.get('restarts', []), int(time.time()),
                                            state + ' - restarting the appliance', state)
-    elif action == 'none':
-        left = unfinished(lines, hb)
-        if left:
-            log('err', left)
-            send_reports()
+    elif action == 'none' and left:
+        log('err', left)
+        send_reports()
     if action == 'restart':
+        if ports:
+            kept['dark_restarts'] = kept.get('dark_restarts', 0) + 1
         restart(kept, int(time.time()), reason, boot)
     elif action == 'refuse' and kept.get('refused_boot') != boot:
         log('warning', reason)
@@ -560,6 +753,15 @@ def show():
     now = int(time.time())
     action, reason = decide(hb, minutes, kept.get('restarts', []), now, kept.get('recoveries', []),
                             failed_now(kept, hb, boot_time()))
+    why = dark(hb) if action == 'none' else None
+    if why:
+        try:
+            with open(DARK, encoding='ascii') as f:
+                seconds = max(0, time.monotonic() - float(f.read().split()[0]))
+        except (IndexError, OSError, ValueError):
+            seconds = 0
+        action, reason = decide_dark(why, seconds, minutes, kept, now, boot_time())
+        reason = reason or 'no front port works, for %d s so far: %s' % (seconds, why)
     print(json.dumps({'heartbeat': hb, 'setting': minutes, 'restart_after_min': minutes if minutes > 1 else 0,
                       'now': 'recovering' if recovering() else action, 'why': reason,
                       'restarts_24h': len([t for t in kept.get('restarts', []) if now - t < DAY]),

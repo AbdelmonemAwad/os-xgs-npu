@@ -378,6 +378,9 @@ class ReporterTest(unittest.TestCase):
             self.assertNotIn(secret, text)
         self.assertIn('is <ipv4>. It', text)
         self.assertIn('ada0: Serial Number <withheld>', text)
+        # and the number FreeBSD makes of the board's UUID, as the boot and sysctl print it
+        text = scrub('[3] Setting hostid: 0x1a2b3c4d.\nkern.hostid: 439041101\nhostid=0X1A2B3C4D, the hostid service')
+        self.assertEqual(text, '[3] Setting hostid: <withheld>.\nkern.hostid: <withheld>\nhostid=<withheld>, the hostid service')
         # what only looks like an address stays: a version of five parts, the vendor's build in the
         # appliance table, a serial console
         kept = scrub('version 1.2.3.4.5 and 10.0.0.1.2, Coprocessor software | vendor build 21.0.0.169, '
@@ -1361,6 +1364,23 @@ class ReporterTest(unittest.TestCase):
         self.collect()
         kinds = [r['kind'] for r in self.reporter.listing()['rows']]
         self.assertIn('driver-not-ready', kinds)
+
+    def test_a_driver_away_while_its_coprocessor_is_taken_up_again_is_not_missed(self):
+        """recover.sh unloads the driver and loads it again, under its lock for as long as it runs."""
+        import fcntl
+        lock = os.path.join(self.root, 'var/run/xgs-recover.lock')
+        os.makedirs(os.path.dirname(lock), exist_ok=True)
+        for what, value, kind in (('attached', False, 'driver-absent'), ('ready', '0', 'driver-not-ready')):
+            was = getattr(self.machine, what)
+            setattr(self.machine, what, value)
+            with open(lock, 'w', encoding='ascii') as held:
+                fcntl.flock(held, fcntl.LOCK_EX)
+                self.collect()
+                self.assertNotIn(kind, self.kinds())
+            # a recovery that is over leaves the file, and a driver that is missing still is told then
+            self.collect()
+            self.assertIn(kind, self.kinds())
+            setattr(self.machine, what, was)
 
     def test_a_coprocessor_lost_after_its_handshake_is_not_told_as_a_handshake_that_did_not_complete(self):
         """#1403: on 2026-12-21 an XGS 3300's driver took the coprocessor as gone after its handshake had

@@ -134,6 +134,13 @@ if [ "${what}" = stop ]; then
 	fi
 	: > "${STOPPED}"
 	timeout "${STOP_SECONDS}" configctl ids stop > /dev/null 2>&1
+	# configd's answer can come in Suricata's last moment. Taken for one that runs on, it was not
+	# remembered as ended here, and a recovery that ends early would have left it off.
+	i=0
+	while [ "${i}" -lt 5 ] && pgrep -x suricata > /dev/null 2>&1; do
+		i=$((i + 1))
+		sleep 1
+	done
 	if pgrep -x suricata > /dev/null 2>&1; then
 		rm -f "${STOPPED}"
 		echo "the Intrusion Detection was asked to stop while the front ports are away, and still runs"

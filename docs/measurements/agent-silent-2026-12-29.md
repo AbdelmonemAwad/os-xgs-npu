@@ -48,7 +48,9 @@ This one was begun by hand, and then it only says so. The ports were up a second
 
 ## What this does not settle
 
-- Nothing resets the coprocessor by itself at a start. Whether it should is open in #1503.
+- ~~Nothing resets the coprocessor by itself at a start. Whether it should is open in #1503.~~ Corrected 2026-12-30: five
+  minutes without a front port have it taken up again in place, and the appliance restarted where that does not help
+  ([what is done](../octep/appliance-defaults.md)).
 - After such a start the ports keep the addresses they were made with until the next one, since OPNsense has set itself
   up with them by then.
 - An agent that comes only after the wait for it, and one that refuses every port, were tried in `tools/test-agent-silent.py`

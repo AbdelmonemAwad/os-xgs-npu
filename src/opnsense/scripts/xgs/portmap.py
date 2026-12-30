@@ -16,13 +16,16 @@ the expansion module's ports, from the bring-up's ports.json; and what the switc
 were last set to, from switch-jumbo.sh's state file.
 
 Read-only, like status.py: ifconfig, config.xml and two files the boot wrote. Nothing here talks
-to the coprocessor - the switch reading is the one the boot hook made, with its time.
+to the coprocessor - the switch reading is the one the boot hook made, with its time. On the ARMADA
+family the coprocessor's network agent sets the switch's limits from the ports' MTU: one that came
+after the boot hook had stopped waiting for it is seen in the driver's own words (switch_state).
 """
 
 import json
 import re
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 
 try:
@@ -173,6 +176,24 @@ def label(port, fam, saved, module, panel):
     return None
 
 
+def switch_state(fam):
+    """What the switch chip's ports were last set to, with its time: switch-jumbo.sh's words, or None.
+
+    On the ARMADA family that script waits for the network agent at the boot, and writes that nothing is
+    set where it does not come. The driver goes on looking for it and gives it each port's MTU once it is
+    there: that is what is said from then on."""
+    try:
+        with open(SWITCH_STATE, encoding='utf-8') as f:
+            said = f.read().strip()
+    except OSError:
+        said = None
+    if fam == 'armada' and 'network agent' not in (said or ''):
+        agent = run(['/sbin/sysctl', '-n', 'dev.npuep.0.nwa.ready', 'dev.npuep.0.nwa.mtu_follow']).split()
+        if agent == ['1', '1']:
+            return time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()) + " set by the network agent from each port's MTU"
+    return said
+
+
 def main():
     fam = family()
     prefix = 'oxp' if fam == 'octeontx' else 'npup'
@@ -201,12 +222,6 @@ def main():
             ftw_boot = f.read().strip() or None
     except OSError:
         pass
-    switch = None
-    try:
-        with open(SWITCH_STATE, encoding='utf-8') as f:
-            switch = f.read().strip()
-    except OSError:
-        pass
     # Interfaces sharing a subnet, and the management port mixed with the coprocessor's ports, for the
     # page's warnings (scripts/xgs/subnets.py, issue 911).
     try:
@@ -215,7 +230,8 @@ def main():
         mgmt_mixed = subnets.mgmt_mixed(groups=overlaps, names=assigned)
     except (ImportError, OSError, ValueError):
         overlaps, mgmt_mixed = [], []
-    print(json.dumps({'family': fam, 'model': model, 'ports': ports, 'module': module, 'switch': switch,
+    print(json.dumps({'family': fam, 'model': model, 'ports': ports, 'module': module,
+                      'switch': switch_state(fam),
                       'overlaps': overlaps, 'mgmt_mixed': mgmt_mixed, 'vlans_used': vlans_used,
                       'vlans_max': VLAN_LIF_MAX, 'ftw_boot': ftw_boot}))
     return 0

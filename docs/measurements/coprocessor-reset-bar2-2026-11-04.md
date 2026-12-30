@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-11-04 -->
+<!-- reviewed: 2026-12-30 -->
 # A coprocessor's reset and BAR2, and the guard that keeps the host up, 2026-11-04
 
 [768](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/768): an XGS 3300's host does not come back
@@ -181,11 +181,38 @@ answering. One run. The box's own record (its screen lost the last lines - see t
 
 ![Stage 1e, 20:24-20:25: main with 1030, octep working, the loop reading BAR0 and guarded BAR2 every 10 us through the reset - the screen ends at the loop's start; the box's record above has the rest](../images/measurements/coprocessor-reset-bar2-2026-11-04/156-first-3300-768-stage1e-loop.png)
 
+## BAR2 read without a pause through six resets, 2026-12-30
+
+The loop of stage 1e was one run, a pair of reads every 12.6 us. On 2026-12-30, on the second XGS 3300 (vendor
+version 22) with OPNsense 26.7.11, one thread asked for a facility's window again and again without a pause,
+through the driver's own guarded reads: about 450,000 reads of BAR2 a second, each behind its look at BAR0. Under
+it the coprocessor was started again by its own kernel (`echo b > /proc/sysrq-trigger`), at once and with nothing
+announcing it, six times.
+
+| run | reset at (UTC) | reads of BAR2 a second before it | the longest call around it | front ports and heartbeat back after | the host |
+|---|---|---|---|---|---|
+| 1 | 00:58:05 | 449,563 | 896 ms | 171 s, 16 of 16 | went on |
+| 2 | 01:01:21 | 446,566 | 896 ms | 169 s, 16 of 16 | went on |
+| 3 | 01:04:35 | 445,038 | 896 ms | 179 s, 16 of 16 | went on |
+| 4 | 01:07:59 | 421,966 | 896 ms | 184 s, 16 of 16 | went on |
+| 5 | 01:11:28 | 447,581 | 896 ms | 180 s, 16 of 16 | went on |
+| 6 | 01:14:53 | 451,067 | 896 ms | 174 s, 16 of 16 | went on |
+
+**The host went on each time.** But the read that was under way as the coprocessor went came back only after 0.9
+seconds. That is the root port's own limit for an answer, 260 to 900 ms as its Device Control 2 register has it. One
+processor core waited for that long with its interrupts off, and the others went on. The look at BAR0 behind it found
+no magic, the driver took the coprocessor as gone, and the recovery took it up again in place. In stage 1b a read made
+*after* the reset had begun never came back at all, with that limit at 1 to 10 ms; the look at BAR0 is what keeps such
+a read from being made.
+
+![The six resets as the XGS 3300 has written them: how fast BAR2 was read before each, the longest call around it and when the front ports were back; the reader's own record around the first; and the root port's limit for an answer](../images/measurements/coprocessor-reset-bar2-2026-11-04/157-second-3300-768-six-resets.png)
+
 ## Not run yet
 
 - The guard's cost on a flow-heavy load, where the RPC rings are busy.
-- [768](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/768)'s other cases with the guard: a stop in
-  the first two minutes after a boot, and a stopped userland.
+- ~~[768](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/768)'s other cases with the guard: a stop in
+  the first two minutes after a boot, and a stopped userland.~~ Run on 2026-12-29 on the second XGS 3300,
+  before v0.2.0-alpha.6: [the host went on in both](release-check-2026-12-29.md#the-coprocessor-stopped).
 
 ## Corrections in the runs
 
