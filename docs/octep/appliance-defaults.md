@@ -140,8 +140,10 @@ Both hosts carry the AMD FCH watchdog timer, and FreeBSD's `amdsbwd` attaches to
 on the XGS 136 (2026-10-17). OPNsense has no page for it and nothing arms it, so until now a host
 that stopped scheduling stayed stopped until somebody pulled the power.
 
-The coprocessor's Settings page now has **Hardware watchdog**, on by default since 2026-10-17. `scripts/xgs/watchdog.sh` loads the driver and starts `watchdogd -t 128 -s 1`: the
-timer is patted every second and fires after 128 seconds without a pat. The start hook
+The coprocessor's Settings page now has **Hardware watchdog**, on by default since 2026-10-17. `scripts/xgs/watchdog.sh` loads the driver and starts `watchdogd -t 136 -s 1`: the
+timer is patted every second and restarts a host 131 seconds after its last pat, or 161 where the record
+below is armed. The timer's driver rounds what watchdogd asks for up to a power of two, so 136 gives the
+same 131 seconds as the 128 that were asked for until that record was added. The start hook
 `08-xgs-watchdog` arms it at the end of every boot, and the stop hook `23-xgs-watchdog` disarms it at
 every shutdown once the kernel follower's rebuild is over - `20-octep`, and os-kernelfollow's
 `21-kernelfollow`, each up to ten minutes on the reboot that brings a new kernel - watchdogd disarms
@@ -161,8 +163,9 @@ a level's hooks once, before it runs any: the hook a first install put in place 
 boot, so a first install by hand on a running OPNsense, the live session of an image's install medium
 and the first session of a nano image ran unwatched until a reboot. The install says what it did under
 **hardware watchdog** and goes on whatever the answer: armed; armed already - an update, whose
-watchdogd runs on as it is; os-watchdog's watchdogd taken over; off in the settings; no timer on the
-host. os-watchdog stands aside while this plugin is installed, so its watchdogd - running where that
+watchdogd runs on as it is, or is started again where the release before had started it for another
+time; os-watchdog's watchdogd taken over; off in the settings; no timer on the host. os-watchdog stands
+aside while this plugin is installed, so its watchdogd - running where that
 plugin armed the timer first - is stopped and this plugin's started in its place: left running, it
 would be stopped by the next Apply on its page, and none started after it. A watchdogd started by hand
 keeps the timer: `watchdog.sh` says it is held by another watchdogd and starts none beside it, at boot,
@@ -180,10 +183,77 @@ read as a reboot. The steps on the XGS 136 again, photographed:
 
 Measured 2026-10-17: armed, disarmed and armed again by hand on both appliances; then through a
 reboot of the XGS 3300 with nothing done by hand - the stop hook ran at 14:24:53, the start hook at
-14:27:27, and the timer was armed one second later. That the timer actually resets a host that has
-stopped was not tested: it would mean stopping the host on purpose. Whether it did, when a host
-restarts without a shutdown, is recorded at the next boot since 2026-10-18: bit 25 of the chipset's
-reset record, which the problem report of that restart names (docs/problem-reports.md).
+14:27:27, and the timer was armed one second later. That the timer restarts a host that has stopped was
+tried on 2026-12-29, on the XGS 136 and the second XGS 3300: with watchdogd stopped on purpose, both were
+restarted about 130 seconds later ([host-stop-2026-12-29](../measurements/host-stop-2026-12-29.md)). Whether it
+did, when a host restarts without a shutdown, is recorded at the next boot since 2026-10-18: bit 25 of the
+chipset's reset record, which the problem report of that restart names (docs/problem-reports.md).
+
+**What a stop leaves.** The timer restarts a host that has stopped, and until this was added nothing said
+why it had: three restarts of the XGS 136 left no line of their own
+([988](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/988),
+[1005](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1005),
+[1297](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1297)). `watchdog.sh` now calls
+`scripts/xgs/stop_record.py` each time it has armed the timer, and that gives FreeBSD's own debugger
+four scripts, tells the kernel when to run them, and gives the timer thirty seconds more. Nothing of it
+runs while the host runs; it holds 2 MiB of memory for the debugger's output. What is written, and when:
+
+| what stops | what is written | when |
+|---|---|---|
+| the kernel panics | the thread that panicked and what each processor ran, and then over it the whole: every process and thread | at once |
+| the host's programs, watchdogd among them, while the kernel's clock runs | the same | 131 s after watchdogd's last pat, when the timer alone would have restarted the host |
+| the kernel's clock too | nothing: neither can run | |
+
+The timer restarts the host in each of the three, as it did before, and now 161 seconds after the last pat
+where it was 131. So the chipset still has such a restart down as its watchdog's, and what is said of one
+goes on being said: the Last restart card of XGS: Overview, os-watchdog's line, os-netreport's alert. One
+restart is still the debugger's: a kernel that panics with the serial port as its only console has printed
+everything before the timer's end ([measured](../measurements/panic-record-2026-11-05.md)).
+
+The consoles show the thread that panicked, then nothing for the seconds the record takes, then the
+processes and the threads until the host is restarted, as OPNsense's own script prints them. With a disk
+that no longer answers, that thread on the serial port is all that is left of a panic.
+
+It goes to the dump device, where a panic's dump goes; the next boot's savecore puts it in `/var/crash`
+as `textdump.tar.N`, and the problem reporter makes a report of it ([a host that
+stopped](../problem-reports.md#a-restart-without-a-shutdown)). OPNsense's own crash reporter (System:
+Firmware: Reporter) shows the same file, as it does a panic's, and OPNsense's status says so until it is
+dismissed there.
+
+OPNsense's own script for a panic, `kdb.enter.default`, is left as it is. It prints every thread on both
+of the kernel's consoles, the serial port and the VGA one, for longer than the timer waits, so with these
+two a panic left nothing ([panic-record-2026-11-05](../measurements/panic-record-2026-11-05.md)); the new
+script holds the consoles back while the debugger writes, and writes the short part first. A debugger that
+does not come to its end, as with a disk that no longer answers, is ended by the timer in the same 161
+seconds.
+
+**No host is restarted that the timer alone would have let live.** The debugger's script cannot let a host
+go on once it has been entered, so the kernel enters it no sooner than the second in which the timer
+would have restarted the host by itself. watchdogd runs at the highest priority a program can have and
+with its memory locked, and one pat is enough to start the count again: a host that is only slow goes on
+patting, and one that runs again after two minutes lives, as it did. The longest time between two pats on
+a busy host has not been measured yet.
+
+The thirty seconds more are for the record of a stop. `stop_record.py` writes them to the timer's count
+register through `/dev/mem`, as `reset_reason.py` does with the reset record in the same page of the
+chipset's registers; FreeBSD's driver writes that register when watchdogd's time changes and at no pat
+between. The script then looks at the count after a pat. Where it does not show the longer time, or where
+the timer is not AMD's, the timer has its own time back, a panic alone is recorded, and the log says so.
+Nothing else touches the timer, and the debugger's scripts least of all: were it to run on through the
+restart it causes, until its driver stops it some two minutes into the next boot, a few seconds in its
+registers could restart the appliance in its firmware again and again. They never hold less than the 131
+seconds they held without a record. On the XGS 136 and the second XGS 3300 it did not run on: the next boot
+found it stopped, its count at 0, each time ([host-stop-2026-12-29](../measurements/host-stop-2026-12-29.md)).
+
+Nothing is armed where there is no dump device, where somebody else has loaded a debugger's script for the
+watchdog, or where another watchdogd holds the timer; a panic is left to a script of somebody else's, and
+to the full dump OPNsense asks for with its debug kernel. Nor is anything while ten dumps lie in
+`/var/crash`: OPNsense keeps each one there until it is dismissed (System: Firmware: Reporter), and a host
+that panics in every boot would fill its disk. `watchdog.sh status` and the support bundle's
+`watchdog.txt` say what is armed. The setting switched off takes it all away again, the memory at the next
+boot. Tested with a stand-in for the debugger, its limits and the timer (`tools/test-stop-record.py`), and on
+an XGS 136 and an XGS 3300 that were stopped, and made to panic, on purpose
+([host-stop-2026-12-29](../measurements/host-stop-2026-12-29.md)).
 
 **When the fast path stops**, beside it since 2026-10-22, is the same kind of choice one level down:
 the host is running and the coprocessor's fast path is not. The driver asks the fast path every five

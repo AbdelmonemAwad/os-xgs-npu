@@ -225,10 +225,14 @@ rm -f "${DESTDIR}/var/db/os-xgs-npu/transceivers.json" "${DESTDIR}/var/db/os-xgs
     "${DESTDIR}/var/db/os-xgs-npu/memory-sensor" "${DESTDIR}/var/db/os-xgs-npu/kernel-follow.said" "${DESTDIR}/var/db/os-xgs-npu/port-chips-read" \
     "${DESTDIR}/var/db/os-xgs-npu/kernel-follow.result" "${DESTDIR}/var/db/os-xgs-npu/kernel-follow.result.new"
 rm -rf "${DESTDIR}/var/db/os-xgs-npu/lists" "${DESTDIR}/var/db/os-xgs-npu/ja4" "${DESTDIR}/var/db/os-xgs-npu/anomaly" "${DESTDIR}/var/db/os-xgs-npu/appliance-id"
+# What the kernel was to write of a stop or a panic, or its debugger would keep it until the next boot:
+# while watchdogd runs, as the timer is given its own time back with it.
+[ -z "${DESTDIR}" ] && [ -f "${PREFIX}/opnsense/scripts/xgs/stop_record.py" ] && /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/stop_record.py" disarm > /dev/null 2>&1 || true
 # The hardware watchdog: disarmed before its script goes, or nothing would ever stop watchdogd.
 [ -z "${DESTDIR}" ] && [ -f "${PREFIX}/opnsense/scripts/xgs/watchdog.sh" ] && /bin/sh "${PREFIX}/opnsense/scripts/xgs/watchdog.sh" stop > /dev/null 2>&1
 # Its stop hook by both names: 23-xgs-watchdog, and 05-xgs-watchdog on an install from before 2026-11-06.
-rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/watchdog.sh" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/08-xgs-watchdog" \
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/watchdog.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/stop_record.py" \
+    "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/08-xgs-watchdog" \
     "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/23-xgs-watchdog" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/05-xgs-watchdog"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/switch-jumbo.sh" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/09-xgs-switch-jumbo"
 # The carp hook. OPNsense's own carp hooks stay in their directory.

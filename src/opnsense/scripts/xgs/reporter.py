@@ -36,7 +36,8 @@ WHAT IS LOOKED AT, and nothing else (docs/problem-reports.md lists it for the ow
     run, by its lock and the first and last lines of its output, for an action that failed inside it and
     does not say why;
   - PHP's error log, for a line in one of the parts' pages;
-  - a kernel crash dump in /var/crash (read, never removed: OPNsense's own crash reporter owns it);
+  - a kernel crash dump in /var/crash (read, never removed: OPNsense's own crash reporter owns it), a
+    panic's or the record of a stop (stop_record.py);
   - at boot, whether the boot before ended in a shutdown at all, and what the host's chipset
     recorded as the cause of the reset (scripts/xgs/reset_reason.py);
   - the coprocessor's driver: attached on a board that has one, and ready ten minutes after boot;
@@ -2344,8 +2345,176 @@ def msgbuf_evidence(lines, before=10, block_max=40, tail=15, frames=20):
     return lines[start:end] + lines[max(end, len(lines) - tail):]
 
 
+# THE RECORD OF A STOP (scripts/xgs/stop_record.py): a dump the kernel's debugger wrote because the host's
+# programs had not run, and not because the kernel had panicked. ddb writes above each command's output
+# the script it is of ("db:1:stop.full>  acttrace"), and above each thread's trace whose it is: `bt` the
+# thread that entered the debugger, `acttrace` and `alltrace` the command, and its processor where it is
+# on one. `show allpcpu` has the thread's own name, which for the kernel's threads says more than "kernel".
+DDB_COMMAND = re.compile(r'^db:\d+:\S+> +(\S.*?) *$')
+DDB_THREAD = re.compile(r'^Tracing (?:command (.*) )?pid (-?\d+) tid (\d+) td \S+(?: \(CPU (\d+)\))?$')
+DDB_FRAME = re.compile(r'^(\S+)\(\) at (\S+?)(?:/frame \S+)?$')
+DDB_CURRENT = re.compile(r'^curthread += \S+: pid -?\d+ tid (\d+) .*"(.*)"$')
+DDB_PROCESS = re.compile(r'^ *(\d+) +\d+ +\d+ +\d+ +(\S+) +(.*?) *(?:0x[0-9a-f]+)? +watchdogd$')
+# What the kernel writes to its message buffer as it enters the debugger, and what of it is a stop's alone: its
+# clock found the timer not patted (sys/dev/watchdog/watchdog.c). ddb's `bt` does not say so: of the thread that
+# entered, it leaves out the function that called the debugger, here wd_timeout_cb (both appliances, 2026-12-29).
+ENTERED = 'KDB: enter: '
+FOUND_STOPPED = re.compile(r'KDB: enter: watchdog \w+-timeout')
+# How a processor is stopped for the debugger, on top of what it was doing: a non-maskable interrupt.
+NMI_FRAME = re.compile(r'^(?:cpustop_handler|ipi_nmi_handler|nmi_\w+|trap)\+')
+# The scheduler's own functions carry its name between the words: sched_ule_idletd, sched_ule_sswitch.
+IDLE_FRAME = re.compile(r'^(?:acpi_cpu_|cpu_idle|cpu_mwait|mwait_|sched_\w*idletd)')
+# Every thread that waits is in these; what it waits for is below them.
+SWITCH_FRAME = re.compile(r'^(?:sched_\w*switch|mi_switch|sleepq_\w+|_*m?sleep\w*|turnstile_wait)\+')
+# A line of the message buffer that a program wrote on the console, or sent to the system log: its priority
+# is of another facility than the kernel's, which is 0 to 7. dmesg leaves the same ones out.
+PROGRAM_LINE = re.compile(r'^<(?:[89]|\d{2,})>')
+STOP_FRAMES = 8         # of one thread, innermost first
+STOP_PROCESSORS = 24    # with a line of their own; the idle ones share one
+STOP_KERNEL_LINES = 15  # the kernel's last before it
+
+
+def debugger_sections(lines):
+    """ddb.txt by command: {command: the lines under it}, the first of a command that ran twice."""
+    sections, now = {}, []
+    for line in lines:
+        command = DDB_COMMAND.match(line)
+        if command:
+            now = []
+            sections.setdefault(command.group(1), now)
+        else:
+            now.append(line)
+    return sections
+
+
+def debugger_threads(lines):
+    """The threads traced in one command's output: whose each is, its processor or None, the functions it
+    was in, innermost first ("name+0x1f"), and `answered`: whether its processor stopped when the debugger
+    told it to. The functions of that interrupt are left out: under them is what it was doing. A processor
+    that did not answer has a trace too, of where its thread was last switched out."""
+    threads = []
+    for line in lines:
+        head, frame = DDB_THREAD.match(line), DDB_FRAME.match(line)
+        if head:
+            threads.append({'command': head.group(1) or '', 'pid': head.group(2), 'tid': head.group(3),
+                            'cpu': int(head.group(4)) if head.group(4) else None, 'frames': [], 'answered': False})
+        elif threads and frame:
+            threads[-1]['frames'].append(frame.group(2))
+        elif threads and line.startswith('--- trap') and any(NMI_FRAME.match(f) for f in threads[-1]['frames']):
+            threads[-1].update(frames=[], answered=True)
+    return threads
+
+
+def stop_found(msgbuf):
+    """Whether a dump is a stop's record, by its msgbuf.txt: the last entry of the debugger there, which wrote
+    the dump, was the clock's over a timer that had not been patted."""
+    entered = [line for line in msgbuf if ENTERED in line]
+    return bool(entered) and FOUND_STOPPED.search(entered[-1]) is not None
+
+
+def stop_told(lines):
+    """What a stop's record, ddb.txt, says: (a line for each processor and one for watchdogd, what follows
+    from them in a sentence or two, what tells this stop from another - for the signature)."""
+    sections = debugger_sections(lines)
+    names = dict(found.groups() for found in map(DDB_CURRENT.match, sections.get('show allpcpu', [])) if found)
+    entered = {thread['tid'] for thread in debugger_threads(sections.get('bt', []))}
+
+    def doing(frames, none='no trace'):
+        return ' < '.join(frames[:STOP_FRAMES]) or none
+
+    def whose(thread):
+        name = names.get(thread['tid']) or thread['command']
+        return name + (' (pid %s)' % thread['pid'] if name == thread['command'] else
+                       ' (%s, pid %s)' % (thread['command'], thread['pid']))
+
+    silent, busy, idle, clock = [], [], [], []
+    for thread in sorted((t for t in debugger_threads(sections.get('acttrace', [])) if t['cpu'] is not None),
+                         key=lambda t: t['cpu']):
+        if thread['tid'] in entered:
+            clock.append(thread)
+        elif not thread['answered']:
+            silent.append(thread)
+        elif thread['frames'] and thread['command'] == 'idle' and IDLE_FRAME.match(thread['frames'][0]):
+            idle.append(thread)
+        else:
+            busy.append(thread)
+    told = ['cpu %d: DID NOT STOP when the debugger told it to; %s, when last switched out: %s' % (
+        t['cpu'], whose(t), doing(t['frames'])) for t in silent]
+    told += ['cpu %d: %s: %s' % (t['cpu'], whose(t), doing(t['frames'], 'in its own program, not in the kernel'))
+             for t in busy]
+    if len(told) > STOP_PROCESSORS:
+        told[STOP_PROCESSORS:] = ['and %d more processors at work' % (len(told) - STOP_PROCESSORS)]
+    told += ['cpu %d: the kernel\'s clock, which wrote this' % t['cpu'] for t in clock]
+    told += ['cpu %s: idle' % ', '.join(str(t['cpu']) for t in idle)] if idle else []
+
+    follows, sign = [], ''
+    if silent:
+        follows.append('Processor %s did not stop when the debugger told it to.' % ', '.join(
+            str(t['cpu']) for t in silent))
+        sign = 'silent ' + (names.get(silent[0]['tid']) or silent[0]['command'])
+    pats = next((found for found in map(DDB_PROCESS.match, sections.get('ps', [])) if found), None)
+    if 'ps' not in sections:
+        told.append('the processes and the other threads were not written: the host was restarted first')
+    elif not pats:
+        told.append('watchdogd: not among the processes')
+        follows.append('watchdogd was not running.')
+        sign = sign or 'no watchdogd'
+    else:
+        where = next((t['frames'] for t in debugger_threads(sections.get('alltrace', []))
+                      if t['pid'] == pats.group(1)), [])
+        under = [f for f in where if not SWITCH_FRAME.match(f)]
+        told.append('watchdogd (pid %s): state %s%s: %s' % (
+            pats.group(1), pats.group(2), ', "%s"' % pats.group(3) if pats.group(3) else '', doing(under or where)))
+        if pats.group(2)[0] in 'DLS':
+            follows.append('watchdogd was waiting%s.' % (' ("%s")' % pats.group(3) if pats.group(3) else ''))
+            sign = sign or 'waiting ' + ' '.join(f.split('+')[0] for f in under[:3])
+        elif pats.group(2)[0] == 'R':
+            follows.append('watchdogd was ready to run, and was not run.')
+        elif pats.group(2)[0] == 'T':
+            follows.append('watchdogd had been stopped, as a signal stops a program.')
+            sign = sign or 'watchdogd stopped'
+    ours = [(t['cpu'], f) for t in silent + busy for f in t['frames'] if DRIVER_FRAME.match(f.split('+')[0] + '() at ')]
+    follows.append('Processor %d was in the coprocessor\'s driver (%s).' % (ours[0][0], ours[0][1].split('+')[0]) if ours
+                   else 'No processor was in the coprocessor\'s drivers.')
+    if not sign and ours:
+        sign = 'in ' + ours[0][1].split('+')[0]
+    return told, ' '.join(follows), sign
+
+
+def kernel_before_stop(msgbuf):
+    """What the kernel had said last when it found that the host had stopped: its message buffer up to the
+    clock's own backtrace, of this boot alone, without what programs had written on the console: after a boot
+    that is the console's own page of addresses, and nothing of what came before the stop."""
+    end = next((i for i in range(len(msgbuf) - 1, -1, -1) if 'KDB: stack backtrace:' in msgbuf[i]), len(msgbuf))
+    start = next((i + 1 for i in range(end - 1, -1, -1) if '---<<BOOT>>---' in msgbuf[i]), 0)
+    return [line for line in msgbuf[start:end] if line.strip() and not PROGRAM_LINE.match(line)][-STOP_KERNEL_LINES:]
+
+
+def from_stop(number, saved, info, ddb, msgbuf):
+    """The report of a stop: the appliance restarted without a shutdown, and this one left a record of what
+    it had been doing (#988, #1005, #1297). When the boot that ended last wrote is said where the record is
+    of the boot before this one, by the record's own time and the starts the look at boot kept."""
+    told, follows, sign = stop_told(ddb)
+    boots, written = load('boots.json', {}), dump_time(info)
+    ended, began = boots.get('previous') or 0, boots.get('last_boot') or 0
+    last = (last_written(ended, began) if ended and written is not None and began <= saved
+            and ended - DUMP_SLACK <= written <= began + DUMP_SLACK else '')
+    return {
+        'part': 'os-xgs-npu', 'kind': 'unexpected-reset', 'at': saved, 'occurrence': True,
+        'title': 'the host stopped, and its kernel wrote down what each processor was doing',
+        'summary': ('The host\'s programs stopped: watchdogd, which tells the hardware watchdog every second that '
+                    'they run, had not run for as long as the watchdog waits. The kernel\'s clock still '
+                    'ran: it wrote down what each processor was doing, below, before the watchdog restarted the host. '
+                    '%s The whole record is textdump.tar.%s in /var/crash.%s' % (follows, number, last)),
+        'evidence': told + ['msgbuf: ' + line for line in kernel_before_stop(msgbuf)],
+        'evidence_lines': CRASH_EVIDENCE_LINES,
+        'signature': ('host stopped ' + sign).strip(),
+    }
+
+
 def from_crash(seen):
-    """A kernel crash dump, read where savecore left it. Nothing in /var/crash is removed here."""
+    """A kernel crash dump, read where savecore left it: a panic's, or the record of a stop (from_stop()).
+    Nothing in /var/crash is removed here."""
     problems = []
     for info in sorted(glob.glob(path('/var/crash/info.*'))):
         # info.last is savecore's link to the newest dump, not a dump of its own: read it as one and
@@ -2361,12 +2530,14 @@ def from_crash(seen):
             continue
         seen.append(key)
         text = read(info[len(ROOT):] if ROOT else info)
-        panic = re.search(r'Panic String:\s*(.*)', text)
-        panic = panic.group(1).strip() if panic else 'unknown'
+        # Empty in a dump the debugger wrote without a panic: the line after it is not the panic's.
+        panic = re.search(r'Panic String:[ \t]*(.*)', text)
+        panic = panic.group(1).strip() if panic else ''
         number = info.rsplit('.', 1)[-1]
         frames = []
         trace = []
         msgbuf = []
+        ddb = []
         textdump = path('/var/crash/textdump.tar.%s' % number)
         if os.path.exists(textdump):
             try:
@@ -2378,6 +2549,7 @@ def from_crash(seen):
                             continue
                         lines = body.splitlines()
                         if member == 'ddb.txt':
+                            ddb = lines
                             trace = [l for l in lines if re.match(r'^\S+\(\) at ', l)]
                             frames = [f for f in (l.split('()')[0] for l in trace)
                                       if not GENERIC_FRAMES.match(f)][:8]
@@ -2385,6 +2557,10 @@ def from_crash(seen):
                             msgbuf = lines
             except (OSError, tarfile.TarError):
                 pass
+        if not panic and stop_found(msgbuf):
+            problems.append(from_stop(number, mtime, info, ddb, msgbuf))
+            continue
+        panic = panic or 'unknown'
         # In the order a reader needs it, as the report keeps the last lines: what the kernel said
         # before the trap and the trap, then the backtrace - and the message buffer's last lines
         # only when there is no ddb backtrace, since they are the same backtrace's end.
@@ -2473,20 +2649,91 @@ RESET_EVIDENCE_FROM = re.compile(r'^(kernel|syslog-ng|devd|dhclient|dhcp6c|xgs[\
                                  r'octep[\w.-]*)$')
 
 
+def lost_its_time(started, until):
+    """Whether the boot after the one that began at `started` began, at `until`, by a clock not set yet
+    (CLOCK_SET_BY), as one that lost its time with the power does: the times of its own lines are years
+    before those of the boot that ended."""
+    return until < CLOCK_SET_BY <= started
+
+
+def lines_of(started, until):
+    """The system log's lines from the boot that ran from `started` until `until`, the next boot's start,
+    told by their times: (the time, the match), as they were written. From the last two daily files that
+    can hold one, by the day in their names, which is the appliance's own: a boot loop left for days is
+    judged at its end, and the last lines of the boot before it are in the file of the day it began."""
+    names = sorted(glob.glob(path('/var/log/system/system_*.log')))
+    lost = lost_its_time(started, until)
+    if not lost:
+        newest = time.strftime('system_%Y%m%d.log', time.localtime(until))
+        names = [name for name in names if os.path.basename(name) <= newest]
+    for name in names[-2:]:
+        with open(name, 'r', encoding='utf-8', errors='replace') as handle:
+            for line in handle:
+                match = SYSLOG.match(line.rstrip('\n'))
+                if match:
+                    when = parse_stamp(match.group(2))
+                    if started <= when and (lost or when < until - 5):
+                        yield when, match
+
+
 def last_lines_before(boot, since=0):
     """The system log's last lines before this boot: what the machine was doing when it went. Only
     the boot that ended, from `since`: a line from a boot before it is about another one (#701).
     Only the programs RESET_EVIDENCE_FROM names."""
-    lines = []
-    for name in sorted(glob.glob(path('/var/log/system/system_*.log')))[-2:]:
-        with open(name, 'r', encoding='utf-8', errors='replace') as handle:
-            for line in handle:
-                match = SYSLOG.match(line.rstrip('\n'))
-                if (match and RESET_EVIDENCE_FROM.match(match.group(3)) and
-                        since <= parse_stamp(match.group(2)) < boot - 5):
-                    lines.append('%s %s: %s' % (match.group(2), match.group(3), match.group(4).strip()))
-                    lines = lines[-20:]
-    return lines
+    return ['%s %s: %s' % (match.group(2), match.group(3), match.group(4).strip())
+            for _, match in lines_of(since, boot) if RESET_EVIDENCE_FROM.match(match.group(3))][-20:]
+
+
+def span(seconds):
+    """A stretch of time as a report says it: 45 s, 12 min, 46 h 50 min."""
+    seconds = max(0, int(seconds))
+    if seconds < 60:
+        return '%d s' % seconds
+    if seconds < 3600:
+        return '%d min' % (seconds // 60)
+    return '%d h %d min' % (seconds // 3600, seconds % 3600 // 60)
+
+
+def last_written(started, until):
+    """When the boot that ran from `started` until `until`, the next boot's start, last wrote: the system
+    log's last line in it, of any program - its time alone, so no program's words go out this way - and
+    the problem reporter's last look in it, by the time of summary.json, which every look saves, at boot
+    and every five minutes after, reporting on or off. Both by this appliance's clock.
+
+    A reset of a machine at work comes a minute or two after both, the firmware's start before the
+    kernel's among them; one of a machine that had stopped long before shows hours. An XGS 136r2's
+    restarts on #601 were of both kinds - some within two minutes of the last line, some after one or
+    two days in which it wrote not one line of the system log - and its reports did not tell them
+    apart, nor whether the logger alone had stopped or everything had (2026-12-07). Where the log holds
+    no line of that boot, it says so, not that the boot wrote none: a /var/log kept in memory loses them
+    all at a reset. A summary.json saved again in this boot, by a look before the one at boot, is left out.
+
+    A next boot that began by a clock not set yet (lost_its_time(), #1454) is years before both times, so
+    how long before it they were is not known, and both are given without it. Where the boot that ended
+    began by such a clock itself, or the clock was put back between the two starts, a time does not say
+    which boot a line is of, and none is given."""
+    if started < CLOCK_SET_BY:
+        return (' When that boot wrote last cannot be told: it began by a clock not set yet, and the times of '
+                'its lines do not tell them from an earlier boot\'s.')
+    lost = lost_its_time(started, until)
+    if until <= started and not lost:
+        return ' When that boot wrote last cannot be told: the next boot began by an earlier clock than it did.'
+    logged = max((when for when, _ in lines_of(started, until)), default=None)
+    said = ['the system log holds no line of that boot' if logged is None else
+            'the system log at %s' % iso(logged) if lost else
+            'the system log at %s, %s before the next boot began' % (iso(logged), span(until - logged))]
+    try:
+        looked = int(os.path.getmtime(os.path.join(STATE, 'summary.json')))
+    except OSError:
+        looked = None
+    if looked is not None and started <= looked and (lost or looked < until):
+        said.append('the problem reporter\'s five-minute look at %s' % iso(looked) +
+                    ('' if lost else ', %s before it' % span(until - looked)))
+    elif looked is not None and CLOCK_SET_BY <= looked < started:
+        said.append('no five-minute look of the problem reporter in that boot')
+    return ' What that boot wrote last, by this appliance\'s clock: %s.%s' % (
+        '; '.join(said), ' The next boot began by a clock not set yet, so how long before it that was is not '
+                         'known.' if lost else '')
 
 
 # In the kernel's environment, the record reset_reason.py kept at this boot, by its read_at: set as the
@@ -2518,7 +2765,8 @@ KERNEL_SYNC = re.compile(r'Syncing disks|All buffers synced|Final sync complete|
 # The chipset's bits for a reboot (19: software wrote 0x6 to port 0xCF9) and for a reset that came
 # after one began: the reset pin (16) and the hardware watchdog (25).
 REBOOT_BIT = 19
-RESET_AFTER_BITS = (16, 25)
+WATCHDOG_BIT = 25
+RESET_AFTER_BITS = (16, WATCHDOG_BIT)
 
 
 def kernel_rebooted(prior, kernel, reason):
@@ -2535,20 +2783,21 @@ def kernel_rebooted(prior, kernel, reason):
 
 
 # The boots that went before this check, judged at the next that gets as far, at most: each is judged
-# from the system log, read again for it, and a boot loop left for days is a thousand of them.
+# from the system log, read again for it, and a boot loop left for days is a thousand of them. The first
+# is one of those judged, the last boot this check ran in: how that one ended is how the loop began.
 UNREPORTED_KEEP = 20
 
 
 def unreported_boots(previous, boot):
     """The boots that began after `previous`, the last one this check ran in, and before `boot`, this
     one, and never got as far as this check: oldest first, each one's start as the early hook
-    05-xgs-report wrote it down - the last UNREPORTED_KEEP of them."""
+    05-xgs-report wrote it down."""
     try:
         with open(os.path.join(STATE, 'boots-unreported'), 'r', encoding='utf-8') as handle:
             words = handle.read().split()
     except OSError:
         words = []
-    return sorted({int(w) for w in words if w.isdigit() and previous < int(w) < boot})[-UNREPORTED_KEEP:]
+    return sorted({int(w) for w in words if w.isdigit() and previous < int(w) < boot})
 
 
 def unread_end(started, until):
@@ -2563,10 +2812,43 @@ def unread_end(started, until):
                     'it, which started at %s, went too before the problem reporter could look at boot. '
                     'The message buffer, a crash dump and the chipset\'s record are of the later reset, '
                     'so what the system log had last before that boot is all that is known of how this '
-                    'one ended.' % (iso(started), iso(until))),
+                    'one ended.' % (iso(started), iso(until))) + last_written(started, until),
         'evidence': last_lines_before(until, started),
         'signature': 'unexpected reset unread',
     }
+
+
+def stop_record_state():
+    """What a stop of the host leaves in this boot, as scripts/xgs/stop_record.py has it armed: {"stops":
+    the seconds after which the kernel writes its record, or None, "panics", "device"}; None where the
+    script is not there or says nothing."""
+    try:
+        state = json.loads(run(['/usr/local/opnsense/scripts/xgs/stop_record.py', 'show']) or 'null')
+    except ValueError:
+        return None
+    return state if isinstance(state, dict) else None
+
+
+# What the kernel says as it enters the debugger for a stop (kdb_enter(), sys/dev/watchdog/watchdog.c).
+RECORD_BEGUN = 'KDB: enter: watchdog'
+
+
+def no_record(armed, begun):
+    """Why a boot the hardware watchdog ended left no record of its stop, in a sentence for its report:
+    `armed`, stop_record_state() as that boot's look found it, and `begun`, whether its message buffer
+    shows that the kernel had begun to write. A record that was armed and was not written says what the
+    watchdog alone does not: the kernel's own clock had stopped too, not the host's programs only."""
+    if armed is None:
+        return ''
+    if not isinstance(armed.get('stops'), int):
+        return ' No record of a stop was armed as that boot began.'
+    what = 'to %s what each processor was doing' % (armed.get('device') or 'its dump device')
+    if begun:
+        return (' The host\'s programs had not run for %d s when its kernel began to write %s, as its message '
+                'buffer shows; the record did not get there.' % (armed['stops'], what))
+    return (' A record of a stop was armed as that boot began: %d s after the host\'s programs last ran%s, its '
+            'kernel was to write %s. None was written: the kernel\'s own clock had stopped as well, or that disk '
+            'took nothing.' % (armed['stops'], ', or at a panic' if armed.get('panics') else '', what))
 
 
 DUMP_SLACK = 5         # seconds either side of a boot's bounds, for a dump's own time against them
@@ -2664,12 +2946,16 @@ def from_reset():
     # P18). Each is judged between its start and the next one's: the boot just before this one with
     # everything that tells how it ended, the others with their last lines.
     chain = ([previous] if previous else []) + unreported_boots(previous, boot)
-    problems = [unread_end(started, until) for started, until in zip(chain, chain[1:])
+    # cut to UNREPORTED_KEEP as pairs, each boot with the one that began after it: cut before that, the
+    # last boot this ran in was judged up to the start of a boot days later in the loop, and by its lines
+    pairs = list(zip(chain, chain[1:]))
+    problems = [unread_end(started, until) for started, until in pairs[:1] + pairs[1:][1 - UNREPORTED_KEEP:]
                 if not clean_since(started, until)]
     # The boot that ended is the one the last look ran in when no other went between them.
     looked = bool(previous) and len(chain) == 1
     seen = record.get('dumps') if isinstance(record.get('dumps'), list) else None
     left = record.get('dump_left') if isinstance(record.get('dump_left'), bool) else None
+    armed = record.get('stop_record') if looked and isinstance(record.get('stop_record'), dict) else None
     previous = chain[-1] if chain else 0
     # A look run again in the boot whose look wrote `previous` down - by hand, after the clock was
     # stepped and moved kern.boottime - is in that same boot: none ended since (LOOKED).
@@ -2726,6 +3012,19 @@ def from_reset():
     on_device = bool(dumpdev) and succeeds(['/sbin/savecore', '-C', '/dev/' + dumpdev])
     if ended and (not orderly or panicked) and not saved:
         dumped = not orderly and on_device
+        # The chipset's own record names the cause where the logs cannot (#454); its named bits go
+        # into the signature, so that a watchdog reset and a sync flood are two problems, not one.
+        reason = reset_reason(boot)
+        named, said = [], ''
+        if reason:
+            bits = [b for b in reason.get('bits', []) if isinstance(b, dict)]
+            named = [str(b.get('bit')) for b in bits if 'no published meaning' not in str(b.get('reason'))]
+            said = (' The host\'s chipset recorded the reset as: %s (FCH S5_RESET_STATUS %s).' % (
+                '; '.join(str(b.get('reason')) for b in bits), reason.get('value'))
+                if bits else ' The host\'s chipset recorded no cause for the reset (FCH S5_RESET_STATUS 0).')
+        begun = any(RECORD_BEGUN in line for line in prior if line in kernel)
+        if begun or str(WATCHDOG_BIT) in named:
+            said += no_record(armed, begun)
         if orderly:
             why = ('Its shutdown began in order - its stop hooks ran, or reboot(8) wrote its record - but '
                    'the message buffer the restart kept holds a kernel panic, below: the kernel panicked '
@@ -2738,23 +3037,29 @@ def from_reset():
         elif kept:
             why = ('No crash dump was written and the message buffer survived: the machine was reset '
                    'without losing power, by a watchdog, a reset line or a reset button.')
+        elif dumpdev and named == [str(REBOOT_BIT)]:
+            # A restart by software alone, as the chipset recorded it, is no loss of power, whatever
+            # became of the memory: an XGS 136r2 kept no message buffer across any of its thirteen such
+            # restarts on #601, and each report said it had lost power or been reset by its hardware. A
+            # shutdown may still have begun: one whose records the disk did not take reads the same.
+            why = ('No crash dump was written and the message buffer did not survive, but the host\'s '
+                   'chipset recorded a restart by software, not a loss of power (below): the machine was '
+                   'restarted the way the kernel restarts it, after a panic too, with no shutdown recorded '
+                   'before it, and no dump reached ' + dumpdev + '. This host did not keep its memory across '
+                   'that restart.')
         elif dumpdev:
+            # After a restart by the watchdog, a panic would have left a dump only where its record was armed:
+            # OPNsense's own script is still printing on the two consoles of these appliances when the timer
+            # ends (docs/measurements/panic-record-2026-11-05.md).
             why = ('No crash dump was written and the message buffer did not survive, so memory was '
-                   'cleared: the machine lost power or was reset by its hardware. A kernel panic would '
-                   'have written a dump to ' + dumpdev + '.')
+                   'cleared: the machine lost power or was reset by its hardware. ' + (
+                       'A kernel panic can end the same way: with two consoles the debugger is still printing when '
+                       'the watchdog restarts the host, and has written no dump.'
+                       if str(WATCHDOG_BIT) in named and not (armed or {}).get('panics') else
+                       'A kernel panic would have written a dump to ' + dumpdev + '.'))
         else:
             why = ('No crash dump device is configured, so a panic cannot be told apart from a loss of '
                    'power; the message buffer did ' + ('' if kept else 'not ') + 'survive.')
-        # The chipset's own record names the cause where the logs cannot (#454); its named bits go
-        # into the signature, so that a watchdog reset and a sync flood are two problems, not one.
-        reason = reset_reason(boot)
-        named, said = [], ''
-        if reason:
-            bits = [b for b in reason.get('bits', []) if isinstance(b, dict)]
-            named = [str(b.get('bit')) for b in bits if 'no published meaning' not in str(b.get('reason'))]
-            said = (' The host\'s chipset recorded the reset as: %s (FCH S5_RESET_STATUS %s).' % (
-                '; '.join(str(b.get('reason')) for b in bits), reason.get('value'))
-                if bits else ' The host\'s chipset recorded no cause for the reset (FCH S5_RESET_STATUS 0).')
         evidence = ((['reset reason: ' + reason.get('value', '') + ' - ' + '; '.join(
             'bit %s: %s' % (b.get('bit'), b.get('reason')) for b in reason.get('bits', []))]
             if reason else []) + last_lines_before(boot, previous)
@@ -2765,7 +3070,7 @@ def from_reset():
                       'the appliance restarted without a shutdown'),
             'summary': ('The boot that started at %s began an orderly shutdown and did not finish it. %s%s'
                         if orderly else 'The boot that started at %s ended without an orderly shutdown. %s%s') % (
-                iso(previous), why, said),
+                iso(previous), why, said) + last_written(previous, boot),
             'evidence': evidence,
             # A panic's lines whole: cut to the usual 30 from the front, #1334 kept the backtrace's end
             # and lost its reset reason, the system log's last lines and what the kernel said before the
@@ -2776,9 +3081,10 @@ def from_reset():
                                                 'panic' if panicked else 'warm' if kept else 'cold')
                          + (' bits ' + ','.join(named) if named else ''),
         })
-    # and what this boot's savecore saved and left, for the next boot's look to tell a dump of its own
+    # and what this boot's savecore saved and left, for the next boot's look to tell a dump of its own, and
+    # what a stop of this boot would leave (no_record())
     save('boots.json', {'last_boot': boot, 'previous': previous, 'dumps': sorted(dumps_saved()),
-                        'dump_left': on_device})
+                        'dump_left': on_device, 'stop_record': stop_record_state()})
     # and this boot as written down there, for its stop hook to name in its line (LOOKED)
     if boot:
         run(['/bin/kenv', '%s=%d' % (LOOKED, boot)])

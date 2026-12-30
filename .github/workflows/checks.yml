@@ -937,13 +937,23 @@ jobs:
         run: python3 tools/test-hooks.py
 
       # watchdog.sh against stand-ins for the timer's driver and watchdogd: armed where the setting is on,
-      # once - a second start leaves the running watchdogd as it is - and a timer another watchdogd holds
-      # left to it, none started beside it; and install.sh arming it at the end of every install and
-      # update since 2026-11-17, so an appliance is watched before its first reboot: once its script and
-      # hooks are in place, with descriptor 9 closed, the install going on whatever watchdog.sh answers.
-      # tools/test-watchdog.py.
+      # once - a second start leaves the running watchdogd as it is, but one started for another time is
+      # started again - and a timer another watchdogd holds left to it, none started beside it; the record
+      # of a stop armed with it, and taken away with the setting; and install.sh arming it at the end of
+      # every install and update since 2026-11-17, so an appliance is watched before its first reboot: once
+      # its script and hooks are in place, with descriptor 9 closed, the install going on whatever
+      # watchdog.sh answers. tools/test-watchdog.py.
       - name: Hardware watchdog, at boot and at install
         run: python3 tools/test-watchdog.py
+
+      # stop_record.py, which that script calls, against a stand-in for the kernel's debugger and its timer:
+      # what is armed beside OPNsense's own scripts, once and undone whole; nothing without a dump device or
+      # over somebody else's; the timer's thirty seconds more, looked at after a pat; and the scripts run
+      # against the clock - a panic and a host whose programs stopped leave their record and are then
+      # restarted by what restarted them before, the timer never holds less than it did, and no host is
+      # restarted that the timer alone would have let be. tools/test-stop-record.py.
+      - name: What a host that stops leaves behind
+        run: python3 tools/test-stop-record.py
 
       # tunables-kenv.sh: the configuration's tunables put in the kernel's environment before the driver
       # loads, and those it no longer has taken out of it - not the owner's own (issue 669). With PHP, the

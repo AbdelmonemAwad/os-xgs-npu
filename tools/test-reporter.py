@@ -2267,6 +2267,151 @@ class ReporterTest(unittest.TestCase):
             'os-xgs-npu', 'unexpected-reset', 'unexpected reset cold bits 19,25'))
         # a record kept at another boot says nothing about this one
         self.assertIsNone(self.reporter.reset_reason(BOOT + 600))
+        # with the watchdog's bit beside the reboot's, the reset was the hardware's, as before
+        self.assertIn('lost power or was reset by its hardware', reset[0]['summary'])
+
+    def test_a_restart_by_software_with_the_buffer_lost_is_not_called_a_loss_of_power(self):
+        # #601, an XGS 136r2: bits 11 and 19 alone at each of thirteen restarts, the message buffer
+        # never kept, and each report said the machine had lost power or been reset by its hardware.
+        kept = {'boot': BOOT, 'value': '0x00080800', 'bits': [
+            {'bit': 11, 'reason': 'no published meaning'},
+            {'bit': 19, 'reason': 'software wrote 0x6 to port 0xCF9, as a reboot does'}]}
+        self.write('/var/db/os-xgs-npu/reset-reason.json', json.dumps(kept))
+        self.reporter.save('boots.json', {'last_boot': BOOT - 3600})
+        reset = self.reporter.from_reset()
+        self.assertEqual(len(reset), 1)
+        self.assertIn('recorded a restart by software, not a loss of power', reset[0]['summary'])
+        self.assertIn('no shutdown recorded before it, and no dump reached ada0p3', reset[0]['summary'])
+        self.assertNotIn('lost power or was reset by its hardware', reset[0]['summary'])
+        # the same problem as before: the fingerprint is the one its reports were filed under
+        self.assertEqual(reset[0]['signature'], 'unexpected reset cold bits 19')
+
+    def looked_at(self, when):
+        """The problem reporter's last look, as summary.json's time keeps it."""
+        self.reporter.save('summary.json', {'mode': 'automatic'})
+        os.utime(os.path.join(self.state, 'summary.json'), (when, when))
+
+    def test_a_reset_says_when_the_boot_that_ended_last_wrote(self):
+        # #601, an XGS 136r2: some restarts came within two minutes of the system log's last line, some
+        # after a day or two in which it wrote nothing at all, and the reports did not tell them apart.
+        self.reporter.save('boots.json', {'last_boot': BOOT - 3600})
+        self.write(self.log, ''.join([
+            self.line(13, 'dhcp6c', 'Sending Solicit on oxp3', self.stamp(BOOT - 900)),
+            self.line(13, 'sshd', 'Accepted publickey for alice from 192.0.2.9 port 51234', self.stamp(BOOT - 100))]), 'a')
+        self.looked_at(BOOT - 280)
+        reset = self.reporter.from_reset()
+        self.assertEqual(len(reset), 1)
+        summary = reset[0]['summary']
+        # the last line of any program, by its time alone: not its words, nor the program's name
+        self.assertIn('the system log at %s, 1 min before the next boot began' % self.reporter.iso(BOOT - 100), summary)
+        self.assertIn('five-minute look at %s, 4 min before it' % self.reporter.iso(BOOT - 280), summary)
+        for gone in ('alice', 'sshd', '192.0.2.9'):
+            self.assertNotIn(gone, summary)
+        # the fingerprint is the one it was: the time is said, not filed as another problem
+        self.assertEqual(reset[0]['signature'], 'unexpected reset cold')
+
+    def test_a_reset_after_a_silence_of_days_says_so(self):
+        # The boot began three days ago and wrote its last line two days ago, in the day file before
+        # the one in use; no file for the day between, as on #601 (2026-11-21).
+        started, last = BOOT - 3 * 86400, BOOT - 2 * 86400 - 3000
+        self.reporter.save('boots.json', {'last_boot': started})
+        self.write('/var/log/system/system_20261016.log', ''.join([
+            self.line(13, 'kernel', 'oxp3: link state changed to UP', self.stamp(started + 60)),
+            self.line(13, 'dhcp6c', 'Sending Renew on oxp3', self.stamp(last))]))
+        self.looked_at(last + 120)
+        summary = self.reporter.from_reset()[0]['summary']
+        self.assertIn('the system log at %s, 48 h 50 min before the next boot began' % self.reporter.iso(last), summary)
+        self.assertIn('five-minute look at %s, 48 h 48 min before it' % self.reporter.iso(last + 120), summary)
+
+    def test_what_the_boot_that_ended_did_not_write_is_said_and_this_boots_look_is_left_out(self):
+        self.reporter.save('boots.json', {'last_boot': BOOT - 3600})
+        # no line of the system log in that boot, and summary.json from a boot before it
+        self.looked_at(BOOT - 7200)
+        summary = self.reporter.from_reset()[0]['summary']
+        self.assertIn('the system log holds no line of that boot', summary)
+        self.assertIn('no five-minute look of the problem reporter in that boot', summary)
+        # a look in this boot before the one at boot saved summary.json again: it says nothing of that boot
+        self.reporter.save('boots.json', {'last_boot': BOOT - 3600})
+        self.looked_at(BOOT + 30)
+        summary = self.reporter.from_reset()[0]['summary']
+        self.assertNotIn('five-minute look', summary)
+        self.assertIn('the system log holds no line of that boot', summary)
+
+    def test_each_unread_boot_says_when_it_last_wrote(self):
+        self.reporter.save('boots.json', {'last_boot': BOOT - 7200})
+        self.started(BOOT - 3600)
+        self.write(self.log, ''.join([
+            self.line(13, 'kernel', 'the boot looked at last ends', self.stamp(BOOT - 5400)),
+            self.line(13, 'kernel', 'the boot gone before its look ends', self.stamp(BOOT - 3000))]), 'a')
+        self.looked_at(BOOT - 5500)
+        unread, last = self.reporter.from_reset()
+        self.assertEqual(unread['signature'], 'unexpected reset unread')
+        self.assertIn('the system log at %s, 30 min before the next boot began' % self.reporter.iso(BOOT - 5400),
+                      unread['summary'])
+        self.assertIn('five-minute look at %s, 31 min before it' % self.reporter.iso(BOOT - 5500), unread['summary'])
+        self.assertIn('the system log at %s, 50 min before the next boot began' % self.reporter.iso(BOOT - 3000),
+                      last['summary'])
+        self.assertIn('no five-minute look of the problem reporter in that boot', last['summary'])
+
+    def test_a_next_boot_whose_clock_lost_its_time_gives_no_time_between(self):
+        # #1454: an XGS 107r1's clock read 2020-07-01 as it booted. A boot that follows one by a set clock
+        # begins years before it by that clock, and the report said that the log held no line of that boot.
+        lost = int(datetime.datetime(2020, 7, 1, 0, 0, 10, tzinfo=datetime.timezone.utc).timestamp())
+        said = 'by a clock not set yet'
+
+        def summary(previous, boot):
+            self.reporter.save('boots.json', {'last_boot': previous})
+            self.machine.boot = boot
+            reset = self.reporter.from_reset()
+            self.assertEqual(len(reset), 1)
+            return reset[0]['summary'], reset[0]['evidence']
+        self.write('/var/log/system/system_20200701.log', self.line(6, 'kernel', 'this boot', self.stamp(lost + 5)))
+        self.write(self.log, self.line(6, 'kernel', 'that boot goes', self.stamp(BOOT - 130)), 'a')
+        self.looked_at(BOOT - 200)
+        text, evidence = summary(BOOT - 3600, lost)
+        self.assertIn('clock: the system log at %s; the problem reporter\'s five-minute look at %s. The next boot '
+                      'began %s, so how long' % (self.reporter.iso(BOOT - 130), self.reporter.iso(BOOT - 200), said), text)
+        self.assertNotIn('before the next boot began', text)
+        self.assertIn('that boot goes', '\n'.join(evidence))
+        self.assertNotIn('this boot', '\n'.join(evidence))
+        # this boot's own look saved summary.json by its own clock: it says nothing of that boot
+        self.looked_at(lost + 30)
+        text, _ = summary(BOOT - 3600, lost)
+        self.assertIn('the system log at %s. The next boot began %s' % (self.reporter.iso(BOOT - 130), said), text)
+        self.assertNotIn('five-minute look', text)
+        # that boot began by such a clock itself: a line's time does not say which boot it is of. No
+        # shutdown is on record: one of any day since 2020 is taken for that boot's end (clean_since())
+        self.machine.last = ''
+        for boot in (BOOT, lost + 60, lost - 60):
+            text, _ = summary(lost, boot)
+            self.assertIn('When that boot wrote last cannot be told: it began ' + said, text)
+            self.assertNotIn('What that boot wrote last', text)
+        # and a clock put back between the two starts, both set
+        text, _ = summary(BOOT, BOOT - 600)
+        self.assertIn('cannot be told: the next boot began by an earlier clock than it did', text)
+
+    def test_the_boot_before_a_long_loop_is_judged_up_to_the_loop_s_first(self):
+        # The last boot looked at ends, and seventy after it go before their look, an hour apart: until
+        # this change that boot was judged up to the twentieth from the last, by the lines of others.
+        loop = [BOOT - 3 * 86400 + i * 3600 for i in range(70)]
+        self.reporter.save('boots.json', {'last_boot': loop[0] - 5 * 3600})
+        self.started(*loop)
+        for when, text in [(loop[0] - 40, 'the boot looked at last ends')] + [(b + 60, 'a boot of the loop') for b in loop]:
+            self.write(time.strftime('/var/log/system/system_%Y%m%d.log', time.localtime(when)),
+                       self.line(6, 'kernel', text, self.stamp(when)), 'a')
+        problems = self.reporter.from_reset()
+        self.assertEqual(len(problems), self.reporter.UNREPORTED_KEEP + 1)
+        first = problems[0]
+        self.assertIn('The boot that started at %s ended' % self.reporter.iso(loop[0] - 5 * 3600), first['summary'])
+        self.assertIn('which started at %s, went too' % self.reporter.iso(loop[0]), first['summary'])
+        self.assertIn('the system log at %s, 40 s before the next boot began' % self.reporter.iso(loop[0] - 40),
+                      first['summary'])
+        self.assertEqual([line.split(': ', 1)[1] for line in first['evidence']], ['the boot looked at last ends'])
+        # and the last of the loop, each up to the one after it, as before
+        for problem, started in zip(problems[1:], loop[-self.reporter.UNREPORTED_KEEP:]):
+            self.assertIn('The boot that started at %s ended' % self.reporter.iso(started), problem['summary'])
+            self.assertIn('the system log at %s' % self.reporter.iso(started + 60), problem['summary'])
+            self.assertEqual([line.split(': ', 1)[1] for line in problem['evidence']][-1:], ['a boot of the loop'])
 
     def test_a_panic_without_a_dump_is_read_from_the_message_buffer(self):
         # 2026-10-26: an XGS 126 reset a minute into a boot, bit 19 alone and no dump; what the
@@ -2466,6 +2611,285 @@ class ReporterTest(unittest.TestCase):
         kinds = sorted(e['kind'] for e in self.reporter.entries().values())
         self.assertEqual(kinds, ['kernel-panic'])
         self.assertEqual(self.reporter.load('boots.json', {}).get('last_boot'), BOOT)
+
+    # -------------------------------------------------------------------------- the record of a stop
+
+    # What the debugger writes of a host that stopped, by its own formats (sys/ddb/db_command.c, db_ps.c,
+    # sys/amd64/amd64/db_trace.c, sys/kern/subr_pcpu.c) and in stop_record.py's order: made here, its
+    # functions as both appliances wrote them on 2026-12-29, the clock's trace without the one that called
+    # the debugger. Processor 2 runs the clock, 3 is in the coprocessor's driver, 4 is in a program, 5 did
+    # not answer, the others are idle.
+    NMI = ['cpustop_handler+0x27', 'ipi_nmi_handler+0x38', 'nmi_handle_intr+0xf', 'nmi_calltrap+0x8', 'trap 0x13']
+    CLOCK = ['kdb_enter+0x33', 'softclock_call_cc+0x16d', 'softclock_thread+0xe5', 'fork_exit+0x7b',
+             'fork_trampoline+0xe', 'trap 0xdf6ce9e0']
+    IDLE = NMI + ['acpi_cpu_c1+0x6', 'acpi_cpu_idle+0x2cd', 'cpu_idle_acpi+0x46', 'cpu_idle+0x9d',
+                  'sched_ule_idletd+0x546', 'fork_exit+0x7b', 'fork_trampoline+0xe', 'trap 0']
+    WAITS = ['sched_ule_sswitch+0x835', 'mi_switch+0xbe', 'sleepq_switch+0x10d', '_cv_wait+0x18e', 'zio_wait+0x2a5',
+             'dbuf_read+0x51f', 'zfs_lookup+0x4b', 'amd64_syscall+0x126', 'fast_syscall_common+0xf8']
+    POLL = ['npugiu_rx_refill+0x1a3', 'npugiu_poll+0x20c', 'taskqueue_run_locked+0x182', 'fork_exit+0x82',
+            'fork_trampoline+0xe', 'trap 0']
+    ON = {0: ('idle', 11, 100003, 'idle: cpu0', IDLE), 1: ('idle', 11, 100004, 'idle: cpu1', IDLE),
+          2: ('clock', 2, 100012, 'clock (0)', CLOCK), 3: ('kernel', 0, 100181, 'npugiu taskq_1', NMI + POLL),
+          4: ('php-cgi', 40311, 100702, 'php-cgi', NMI), 5: ('kernel', 0, 100233, 'zio_write_issue_0', WAITS[:4])}
+
+    @staticmethod
+    def traced(head, frames):
+        """One thread's trace under its heading, an address that differs for each frame."""
+        out = ['Tracing ' + head]
+        for i, frame in enumerate(frames):
+            out.append('--- %s, rip = 0xffffffff80%06x, rsp = 0xfffffe00d3990c%02x, rbp = 0xfffffe00d3990d%02x ---' % (
+                frame, i, i, i) if frame.startswith('trap ') else
+                '%s() at %s/frame 0xfffffe00d3990b%02x' % (frame.split('+')[0], frame, i))
+        return out
+
+    def ddb(self, on=None, whole=True, watchdogd='D  ', wmesg='zio->io 0xfffff80012345678', waits=None,
+            entered=2, script='stop.full'):
+        """ddb.txt as stop_record.py's script leaves it: the whole of it, or its short part."""
+        on = on or self.ON
+        script = script if whole else 'stop.brief'
+        command = 'db:1:%s>  ' % script
+        running = [self.traced('command %s pid %d tid %d td 0xfffff80003abc740 (CPU %d)' % (
+            name, pid, tid, cpu), frames) + [''] for cpu, (name, pid, tid, _, frames) in sorted(on.items())]
+        out = [command + 'bt'] + self.traced('pid %d tid %d td 0xfffff80003abc740' % on[entered][1:3], on[entered][4])
+        out += [command + 'acttrace', ''] + [line for block in running for line in block]
+        out += [command + 'show allpcpu', 'Current CPU: %d' % entered, '']
+        for cpu, (_, pid, tid, name, _) in sorted(on.items()):
+            out += ['cpuid        = %d' % cpu, 'dynamic pcpu = 0xfffffe009a4b5a00',
+                    'curthread    = 0xfffff80003abc740: pid %d tid %d critnest 1 "%s"' % (pid, tid, name),
+                    'idlethread   = 0xfffff80003abc000: tid %d "idle: cpu%d"' % (100003 + cpu, cpu), '']
+        if whole:
+            out += [command + 'run lockinfo', 'db:2:lockinfo> show locks', 'No such command; use "help" to list',
+                    command + 'ps', '  pid  ppid  pgrp   uid  state   wmesg   wchan               cmd',
+                    '40311 40100 40311    80  R       CPU 4                       php-cgi']
+            out += [' 4567     1  4567     0  %s     %s  watchdogd' % (watchdogd, wmesg)] if watchdogd else []
+            out += ['    0     0     0     0  DLs     (threaded)                  [kernel]',
+                    '100181                   Run     CPU 3                       [npugiu taskq_1]',
+                    command + 'alltrace', '']
+            out += [line for block in running for line in block]
+            out += self.traced('command watchdogd pid 4567 tid 100655 td 0xfffff80045abc740', waits or self.WAITS)
+        return '\n'.join(out) + '\n'
+
+    MSGBUF = ('---<<BOOT>>---\nan earlier boot\nKDB: stack backtrace:\n---<<BOOT>>---\nCopyright (c) The FreeBSD Project.\n'
+              + ''.join('[%d] npuep0: giu: line %d of this boot\n' % (900 + i, i) for i in range(20))
+              + '<6>[920] npup7: link state changed to UP\n'
+              # the console's page of addresses, which OPNsense writes as a boot ends, and a program's syslog line
+              + '<118>[76]  WAN Port1 (npup1) -> v4/DHCP4: 192.0.2.34/24\n<118>[76] \n<118>[76]  HTTPS: SHA256 1C 71\n'
+                '<13>Dec 29 23:20:01 fw someprogram[4242]: a line of its own\n'
+              + '[1043] KDB: stack backtrace:\n[1043] db_trace_self_wrapper() at db_trace_self_wrapper+0x2b/frame 0xf\n'
+                '[1043] wd_timeout_cb() at wd_timeout_cb+0x3a/frame 0xf\n[1043] KDB: enter: watchdog pre-timeout\n')
+
+    def stopped(self, number, ddb=None, msgbuf=None, when=None, panic=''):
+        """The record of a stop as savecore leaves it: no panic, so nothing after "Panic String:"."""
+        self.dump(number, 'x', [], when=when)
+        self.write('/var/crash/info.%d' % number,
+                   'Dump header from device: /dev/ada0p3\n  Architecture: amd64\n' +
+                   ('  Dumptime: %s\n' % time.strftime('%Y-%m-%d %H:%M:%S +0000', time.gmtime(when)) if when else '') +
+                   '  Magic: FreeBSD Text Dump\n  Panic String: %s\n  Dump Parity: 1234567890\n  Dump Status: good\n' % panic)
+        import io
+        import tarfile
+        with tarfile.open(os.path.join(self.root, 'var/crash/textdump.tar.%d' % number), 'w') as tar:
+            for name, body in (('ddb.txt', ddb or self.ddb()), ('msgbuf.txt', msgbuf or self.MSGBUF)):
+                data = body.encode('utf-8')
+                member = tarfile.TarInfo(name)
+                member.size = len(data)
+                tar.addfile(member, io.BytesIO(data))
+
+    def test_the_record_of_a_stop_says_what_each_processor_was_doing(self):
+        self.stopped(0)
+        problems = self.reporter.from_crash([])
+        self.assertEqual(len(problems), 1)
+        problem = problems[0]
+        self.assertEqual((problem['kind'], problem['title']),
+                         ('unexpected-reset', 'the host stopped, and its kernel wrote down what each processor was doing'))
+        self.assertEqual(problem['evidence'][:6], [
+            'cpu 5: DID NOT STOP when the debugger told it to; zio_write_issue_0 (kernel, pid 0), when last switched '
+            'out: sched_ule_sswitch+0x835 < mi_switch+0xbe < sleepq_switch+0x10d < _cv_wait+0x18e',
+            'cpu 3: npugiu taskq_1 (kernel, pid 0): npugiu_rx_refill+0x1a3 < npugiu_poll+0x20c < '
+            'taskqueue_run_locked+0x182 < fork_exit+0x82 < fork_trampoline+0xe',
+            'cpu 4: php-cgi (pid 40311): in its own program, not in the kernel',
+            "cpu 2: the kernel's clock, which wrote this",
+            'cpu 0, 1: idle',
+            'watchdogd (pid 4567): state D, "zio->io": _cv_wait+0x18e < zio_wait+0x2a5 < dbuf_read+0x51f < '
+            'zfs_lookup+0x4b < amd64_syscall+0x126 < fast_syscall_common+0xf8'])
+        # then what the kernel said before it, of that boot: not the clock's own backtrace, nor the boot before,
+        # nor what programs wrote on the console
+        said = ['msgbuf: [%d] npuep0: giu: line %d of this boot' % (900 + i, i) for i in range(6, 20)]
+        self.assertEqual(problem['evidence'][6:], said + ['msgbuf: <6>[920] npup7: link state changed to UP'])
+        for words in ('watchdogd, which tells the hardware watchdog every second',
+                      'it wrote down what each processor was doing, below, before the watchdog restarted the host. Processor',
+                      'Processor 5 did not stop when the debugger told it to. watchdogd was waiting ("zio->io"). '
+                      "Processor 3 was in the coprocessor's driver (npugiu_rx_refill).",
+                      'textdump.tar.0 in /var/crash'):
+            self.assertIn(words, problem['summary'])
+        # nothing of it is cut on its way into the queue
+        found = {}
+        self.reporter.remember(found, self.reporter.Scrubber(), problem)
+        self.assertEqual(list(found.values())[0]['evidence'], problem['evidence'])
+
+    def test_the_kernel_s_last_lines_are_of_the_boot_that_stopped(self):
+        # a host that stopped with few lines of its own, the boot before it still in the message buffer
+        self.stopped(0, msgbuf='---<<BOOT>>---\n' + '[88] octep0: a line of the boot before\n' * 20
+                     + '---<<BOOT>>---\n[61] npuep0: giu: the last line\n[192] KDB: stack backtrace:\n'
+                       '[192] KDB: enter: watchdog pre-timeout\n')
+        self.assertEqual([line for line in self.reporter.from_crash([])[0]['evidence'] if line.startswith('msgbuf: ')],
+                         ['msgbuf: [61] npuep0: giu: the last line'])
+
+    def test_a_stop_and_its_restart_are_one_problem_with_the_moment_it_stopped(self):
+        self.write(self.log, self.line(6, 'kernel', 'the last line', self.stamp(BOOT - 400)), 'a')
+        self.looked_at(BOOT - 500)
+        self.stopped(0, when=BOOT - 60)
+        self.reporter.save('boots.json', {'last_boot': BOOT - 3600, 'dumps': [], 'dump_left': False})
+        self.reporter.collect(at_boot=True)
+        entries = list(self.reporter.entries().values())
+        self.assertEqual([e['kind'] for e in entries], ['unexpected-reset'])
+        self.assertIn('the system log at %s, 6 min before the next boot began' % self.reporter.iso(BOOT - 400),
+                      entries[0]['summary'])
+        self.assertIn('five-minute look at %s, 8 min before it' % self.reporter.iso(BOOT - 500), entries[0]['summary'])
+
+    def test_a_stop_of_a_boot_further_back_gives_no_moment(self):
+        # the record's own time is not in the boot that ended last: what that boot wrote is another's
+        self.stopped(0, when=BOOT - 7200)
+        self.reporter.save('boots.json', {'last_boot': BOOT, 'previous': BOOT - 3600})
+        self.assertNotIn('wrote last', self.reporter.from_crash([])[0]['summary'])
+
+    def test_the_short_part_alone_says_what_is_missing(self):
+        self.stopped(0, self.ddb(whole=False))
+        problem = self.reporter.from_crash([])[0]
+        self.assertIn('cpu 0, 1: idle', problem['evidence'])
+        self.assertIn('the processes and the other threads were not written: the host was restarted first', problem['evidence'])
+        self.assertFalse(any('watchdogd' in line for line in problem['evidence']))
+
+    def test_what_kept_watchdogd_from_running_is_told(self):
+        busy = {cpu: ('kernel', 0, 100181 + cpu, 'npugiu taskq_%d' % cpu, self.NMI + self.POLL) for cpu in (0, 1, 3)}
+        busy[2] = self.ON[2]
+        for number, (ddb, said, signature) in enumerate((
+                # every processor at work, and watchdogd ready to run
+                (self.ddb(busy, watchdogd='R  ', wmesg='                          '),
+                 "watchdogd was ready to run, and was not run. Processor 0 was in the coprocessor's driver",
+                 'host stopped in npugiu_rx_refill'),
+                # gone: something ended it
+                (self.ddb(busy, watchdogd=''), 'watchdogd was not running.', 'host stopped no watchdogd'),
+                # waiting, with every processor idle but the clock's
+                (self.ddb({0: self.ON[0], 2: self.ON[2]}),
+                 'watchdogd was waiting ("zio->io"). No processor was in the coprocessor\'s drivers.',
+                 'host stopped waiting _cv_wait zio_wait dbuf_read'),
+                # a processor that did not answer comes before all of these
+                (self.ddb(), 'Processor 5 did not stop', 'host stopped silent zio_write_issue_0'))):
+            self.stopped(number, ddb)
+            problem = self.reporter.from_crash(['info.%d@%d' % (n, int(os.path.getmtime(os.path.join(
+                self.root, 'var/crash/info.%d' % n)))) for n in range(number)])[-1]
+            self.assertIn(said, problem['summary'])
+            self.assertEqual(problem['signature'], signature)
+
+    def test_a_watchdogd_stopped_by_a_signal_is_told(self):
+        # as a trial stops it, and as both appliances wrote it on 2026-12-29: state "Ts", nothing it waits for
+        self.stopped(0, self.ddb({0: self.ON[0], 2: self.ON[2]}, watchdogd='Ts ', wmesg='                          ',
+                                 waits=['sched_ule_sswitch+0x835', 'mi_switch+0xbe', 'msleep_spin_sbt+0x2a',
+                                        'kern_clock_nanosleep+0x24f', 'sys_nanosleep+0x3b']))
+        problem = self.reporter.from_crash([])[0]
+        self.assertIn("watchdogd had been stopped, as a signal stops a program. No processor was in the coprocessor's "
+                      'drivers.', problem['summary'])
+        self.assertIn('watchdogd (pid 4567): state Ts: kern_clock_nanosleep+0x24f < sys_nanosleep+0x3b', problem['evidence'])
+        self.assertEqual(problem['signature'], 'host stopped watchdogd stopped')
+
+    def test_the_same_stop_on_other_processors_is_the_same_problem(self):
+        moved = {cpu + 1: (name, pid + 7, tid + 9, text, frames) for cpu, (name, pid, tid, text, frames) in self.ON.items()}
+        self.stopped(0)
+        self.stopped(1, self.ddb(moved, entered=3))
+        first, second = self.reporter.from_crash([])
+        self.assertEqual(self.reporter.fingerprint(first['part'], first['kind'], first['signature']),
+                         self.reporter.fingerprint(second['part'], second['kind'], second['signature']))
+
+    def test_many_processors_at_work_are_cut_short(self):
+        many = {cpu: ('php-cgi', 4000 + cpu, 100700 + cpu, 'php-cgi', self.NMI) for cpu in range(40)}
+        many[40] = self.ON[2]
+        self.stopped(0, self.ddb(many, entered=40))
+        lines = self.reporter.from_crash([])[0]['evidence']
+        self.assertEqual(len([line for line in lines if line.startswith('cpu ')]), 25)
+        self.assertIn('and 16 more processors at work', lines)
+        self.assertLessEqual(len(lines), self.reporter.CRASH_EVIDENCE_LINES)
+
+    def test_a_panic_recorded_by_the_same_scripts_is_a_panic_as_before(self):
+        trace = ['kdb_enter+0x33', 'vpanic+0x136', 'panic+0x43', 'trap_pfault+0x3a', 'calltrap+0x8', 'key_allocsa+0x5d',
+                 'octep_ipsec_rx+0x20', 'octep_dp_oq_service+0x9', 'octep_dp_poll+0x5c']
+        on = dict(self.ON)
+        on[2] = ('kernel', 0, 100181, 'octep taskq', trace)
+        self.stopped(0, self.ddb(on), msgbuf='[5] Fatal trap 12: page fault\n[5] panic: page fault\n', panic='page fault')
+        self.dump(1, 'page fault', [frame.split('+')[0] for frame in trace])
+        ours, theirs = self.reporter.from_crash([])
+        self.assertEqual((ours['kind'], ours['title']), ('kernel-panic', 'kernel panic: page fault'))
+        self.assertEqual(ours['signature'], theirs['signature'])
+        self.assertIn('ddb: key_allocsa() at key_allocsa+0x5d/frame 0xfffffe00d3990b05', ours['evidence'])
+        # and so is the kernel's own panic for the timer, where its action is set to one
+        self.stopped(2, panic='watchdog pre-timeout, WD_SOFT_PANIC set')
+        self.assertEqual(self.reporter.from_crash([])[-1]['kind'], 'kernel-panic')
+
+    def test_a_dump_without_a_panic_is_not_named_by_the_line_after(self):
+        # "Panic String:" with nothing after it, and "Dump Parity: 1234567890" on the next line, which was
+        # taken for the panic: another title, and another issue, for each such dump
+        self.stopped(0, 'db:0:kdb.enter.break>  bt\nTracing pid 1 tid 100001 td 0xf\nkdb_enter() at kdb_enter+0x33/frame 0xf\n',
+                     msgbuf='[80] KDB: enter: watchdog pre-timeout\n---<<BOOT>>---\n[61] KDB: enter: Break to debugger\n')
+        problem = self.reporter.from_crash([])[0]
+        self.assertEqual((problem['kind'], problem['title']), ('kernel-panic', 'kernel panic: unknown'))
+
+    def watchdog_reset(self, armed, bits=(25,), previous=BOOT - 3600):
+        """The report of a boot that ended with those bits of the chipset's, `armed` what its look kept."""
+        self.write('/var/db/os-xgs-npu/reset-reason.json', json.dumps({
+            'boot': BOOT, 'value': '0x%08x' % sum(1 << b for b in bits),
+            'bits': [{'bit': b, 'reason': 'the hardware watchdog expired' if b == 25 else 'software wrote 0x6 to port 0xCF9'}
+                     for b in bits]}))
+        self.reporter.save('boots.json', dict({'last_boot': previous}, **({} if armed is None else {'stop_record': armed})))
+        reset = self.reporter.from_reset()
+        self.assertEqual(len(reset), 1)
+        return reset[0]
+
+    def test_a_watchdog_reset_says_whether_a_record_was_armed_and_that_none_was_written(self):
+        armed = {'stops': 131, 'panics': True, 'device': 'ada0p3'}
+        reset = self.watchdog_reset(armed)
+        self.assertIn("A record of a stop was armed as that boot began: 131 s after the host's programs last ran, or at a "
+                      'panic, its kernel was to write to ada0p3 what each processor was doing. None was written: the '
+                      "kernel's own clock had stopped as well, or that disk took nothing.", reset['summary'])
+        # said, not filed as another problem: its fingerprint is the one it was
+        self.assertEqual(reset['signature'], 'unexpected reset cold bits 25')
+        self.assertNotIn(', or at a panic', self.watchdog_reset(dict(armed, panics=False))['summary'])
+        self.assertIn('No record of a stop was armed as that boot began.',
+                      self.watchdog_reset({'stops': None, 'panics': False, 'device': ''})['summary'])
+        # and what a panic would have left is said as it is: a dump where its record was armed, and else not
+        # after a restart by the watchdog, which comes before OPNsense's script has written one
+        for record, bits, dumps in ((armed, (25,), True), (dict(armed, panics=False), (25,), False), (None, (19, 25), False),
+                                    (None, (16,), True)):
+            summary = self.watchdog_reset(record, bits)['summary']
+            self.assertEqual('A kernel panic would have written a dump to ada0p3.' in summary, dumps, (record, bits))
+            self.assertEqual('A kernel panic can end the same way' in summary, not dumps, (record, bits))
+        # a look from before this was kept, and a restart the watchdog had no part in, say nothing of it
+        for reset in (self.watchdog_reset(None), self.watchdog_reset(armed, bits=(19,))):
+            self.assertNotIn('record of a stop', reset['summary'])
+
+    def test_what_was_armed_is_said_of_its_own_boot_alone(self):
+        self.started(BOOT - 1800)
+        self.reporter.save('boots.json', {'last_boot': BOOT - 3600, 'stop_record': {'stops': 131, 'panics': True,
+                                                                                    'device': 'ada0p3'}})
+        self.write('/var/db/os-xgs-npu/reset-reason.json', json.dumps({
+            'boot': BOOT, 'value': '0x02000000', 'bits': [{'bit': 25, 'reason': 'the hardware watchdog expired'}]}))
+        for problem in self.reporter.from_reset():
+            self.assertNotIn('record of a stop', problem['summary'])
+
+    def test_a_record_begun_and_not_saved_is_told_by_the_message_buffer(self):
+        self.machine.dmesg = ('---<<BOOT>>---\nCopyright\n---<<BOOT>>---\nCopyright (c) The FreeBSD Project.\n'
+                              'KDB: stack backtrace:\nwd_timeout_cb() at wd_timeout_cb+0x3a/frame 0xf\n'
+                              'KDB: enter: watchdog pre-timeout\n---<<BOOT>>---\nCopyright (c) The FreeBSD Project.\n')
+        reset = self.watchdog_reset({'stops': 131, 'panics': True, 'device': 'ada0p3'}, bits=(19,))
+        self.assertIn("The host's programs had not run for 131 s when its kernel began to write to ada0p3 what each "
+                      'processor was doing, as its message buffer shows; the record did not get there.', reset['summary'])
+        self.assertTrue(any('KDB: enter: watchdog' in line for line in reset['evidence']))
+
+    def test_the_look_at_boot_keeps_what_a_stop_would_leave(self):
+        real, armed = self.machine.run, '{"stops": 131, "panics": true, "device": "ada0p3"}'
+        for answer, kept in ((armed + '\n', json.loads(armed)), ('', None), ('Traceback', None), ('[1]', None)):
+            self.reporter.run = lambda argv, timeout=10, answer=answer: (
+                answer if argv == ['/usr/local/opnsense/scripts/xgs/stop_record.py', 'show'] else real(argv, timeout))
+            self.reporter.from_reset()
+            self.assertEqual(self.reporter.load('boots.json', {})['stop_record'], kept)
 
     def test_a_dump_from_a_boot_before_does_not_hide_this_reset(self):
         # saved by this boot (the file is new) but written a day before - a boot further back panicked,

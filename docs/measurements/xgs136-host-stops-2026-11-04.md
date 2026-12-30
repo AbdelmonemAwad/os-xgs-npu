@@ -136,5 +136,9 @@ the coprocessor's ports on this appliance - the host's own logger ran on without
 - A BREAK on the console at a stop, once the console is free for it - with the PC's watch of the host
   held while the coprocessor is down on purpose: on this appliance both of the PC's ways to the host
   cross the coprocessor's ports, and they went silent for about 90 s in every run of #988's case.
+- The record of the next stop: `scripts/xgs/stop_record.py` arms one with the plugin's watchdog, a
+  panic's and that of a host whose programs have stopped while the kernel's clock runs
+  ([the hardware watchdog](../octep/appliance-defaults.md#the-hardware-watchdog)). A stop in which the
+  clock stops too leaves none, and the report of the restart says that.
 - The doorbell table, if the slow reads matter: it changes only when the coprocessor arms its
   doorbells, so it could be read once then and not four times for every doorbell.

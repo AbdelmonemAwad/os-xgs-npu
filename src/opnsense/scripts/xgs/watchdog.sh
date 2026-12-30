@@ -14,7 +14,7 @@
 #
 #   watchdog.sh start     load the timer's driver and start watchdogd, if the setting is on
 #   watchdog.sh stop      stop watchdogd, which disarms the timer on its way out
-#   watchdog.sh status    one line: armed, held by another watchdogd, or why not
+#   watchdog.sh status    armed, held by another watchdogd, or why not; and what is recorded of a stop
 #
 # WHY. Both appliances' hosts carry the AMD FCH watchdog timer - `amdsbwd0: <AMD FCH Rev 41h+
 # Watchdog Timer> at iomem 0xfed80b00` attaches on the XGS 3300 and on the XGS 136 alike
@@ -44,13 +44,23 @@
 # the software and the hardware timer while either is armed, and a watchdogd started beside it would
 # only fail.
 #
+# WHAT A STOP LEAVES. The timer's restart says that the host stopped and not why, so while this script's
+# watchdogd runs the kernel writes a record of it first (stop_record.py). Armed with each start - the
+# kernel forgets it with the timer - and at one that finds watchdogd running, as an update's install
+# does; said in the log, not in this script's answer. A shutdown leaves the debugger's part of it, for a
+# panic on the way down; the setting switched off takes it away, before watchdogd ends.
+#
 # Never fails the caller: a board without the timer, the setting off, or the timer held by another
 # watchdogd is reported and exits 0.
 
-TIMEOUT=128
+# What watchdogd asks for. The timer's driver is given the next power of two of nanoseconds, so with 136 as
+# with 128 the timer ends 131 s after a pat. The kernel takes a moment of its own only inside the time that
+# was asked for, and the record's moment is the end of those 131 s (stop_record.py).
+TIMEOUT=136
 PIDFILE=/var/run/xgs-watchdogd.pid
 OSWD_PIDFILE=/var/run/os-watchdog.pid
 CONF=/conf/config.xml
+RECORD=/usr/local/opnsense/scripts/xgs/stop_record.py
 
 wanted() {
 	# On unless the setting says 0; the model's own default is 1. It is read from a file that has its end:
@@ -126,6 +136,14 @@ say() {
 	/usr/bin/logger -t xgs-watchdog "$1"
 }
 
+# stop_record.py, its answer in the log: an appliance whose record cannot be armed is watched all the same.
+record() {
+	[ -f "${RECORD}" ] || return 0
+	said=$(/usr/local/bin/python3 "${RECORD}" "$@" 2>/dev/null)
+	[ -z "${said}" ] || /usr/bin/logger -t xgs-watchdog "${said}"
+	return 0
+}
+
 case ${1:-status} in
 start)
 	if ! wanted; then
@@ -133,8 +151,17 @@ start)
 		exec /bin/sh "$0" stop
 	fi
 	if running; then
-		echo "armed already, watchdogd $(/bin/cat "${PIDFILE}")"
-		exit 0
+		PID=$(/bin/cat "${PIDFILE}")
+		case " $(/bin/ps -o args= -p "${PID}" 2>/dev/null) " in
+		*" -t ${TIMEOUT} "* | "  ")
+			echo "armed already, watchdogd ${PID}"
+			record arm ${TIMEOUT}
+			exit 0
+			;;
+		esac
+		# an update's install finds the watchdogd of the release before it, which asked for another time
+		say "watchdogd ${PID} was started for another time; started again"
+		/bin/sh "$0" stop > /dev/null
 	fi
 	OW=$(oswatchdog)
 	if [ -n "${OW}" ]; then
@@ -161,6 +188,7 @@ start)
 	sleep 1
 	if running; then
 		say "armed: ${DESC}, ${TIMEOUT} s, watchdogd $(/bin/cat "${PIDFILE}")"
+		record arm ${TIMEOUT}
 	else
 		say "watchdogd did not start; the timer is not armed"
 	fi
@@ -168,6 +196,8 @@ start)
 stop)
 	if running; then
 		PID=$(/bin/cat "${PIDFILE}")
+		# first, while the timer runs: it is given its own time back with it
+		wanted || record disarm
 		/bin/kill -TERM "${PID}" 2>/dev/null
 		n=0
 		while /bin/kill -0 "${PID}" 2>/dev/null && [ ${n} -lt 50 ]; do
@@ -185,12 +215,14 @@ stop)
 			echo "not armed by this script; the timer is held by $(named "${OTHER}")"
 		else
 			echo "not armed"
+			wanted || record disarm
 		fi
 	fi
 	;;
 status)
 	if running; then
 		echo "armed: $(/sbin/sysctl -n dev.amdsbwd.0.%desc 2>/dev/null), ${TIMEOUT} s, watchdogd $(/bin/cat "${PIDFILE}")"
+		[ ! -f "${RECORD}" ] || /usr/local/bin/python3 "${RECORD}" status 2>/dev/null
 	elif OW=$(oswatchdog) && [ -n "${OW}" ]; then
 		echo "held by os-watchdog's watchdogd ${OW}; the next start takes it over"
 	elif OTHER=$(other_watchdogd) && [ -n "${OTHER}" ]; then
