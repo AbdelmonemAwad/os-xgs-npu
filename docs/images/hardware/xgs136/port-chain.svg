@@ -3,7 +3,7 @@
 
   <text x="20" y="30" font-size="17" font-weight="bold" fill="#111">The XGS 136's fourteen front ports, end to end</text>
   <text x="20" y="52" font-size="12.5" fill="#555">Labels and PHY addresses are read from the vendor's platform file, the lanes from U-Boot's log and the device tree, which agree.</text>
-  <text x="20" y="70" font-size="12.5" fill="#555">Solid: a path verified with a loopback cable, port by port. Dashed: F1 and F2, which a copper lead cannot loop and which are untested.</text>
+  <text x="20" y="70" font-size="12.5" fill="#555">Solid: a path verified with a loopback cable, port by port. Dashed: F1 and F2, looped with fibre modules by an owner (2026-12-08).</text>
 
   <!-- labels 1 to 8 -->
   <rect x="20" y="104" width="170" height="56" rx="7" fill="#f6f6f2" stroke="#777" stroke-width="1.6"/>
@@ -60,9 +60,8 @@
   <text x="560" y="398" font-size="11" fill="#333" text-anchor="middle">CP1 lane 2</text>
 
   <!-- MDIO -->
-  <path d="M 620 270 L 560 270 L 560 280" fill="none" stroke="#3f8f4f" stroke-width="1.6"/>
-  <path d="M 560 270 L 375 270 L 375 260" fill="none" stroke="#3f8f4f" stroke-width="1.6"/>
-  <text x="258" y="282" font-size="11" fill="#3f8f4f">MDIO from the coprocessor, handed to userspace</text>
+  <path d="M 620 270 L 375 270 L 375 260 M 482 270 L 482 290" fill="none" stroke="#3f8f4f" stroke-width="1.6"/>
+  <text x="258" y="282" font-size="11" fill="#3f8f4f">MDIO from CP0, handed to userspace</text>
 
   <!-- the coprocessor -->
   <rect x="620" y="90" width="320" height="350" rx="7" fill="#eef7ee" stroke="#3f8f4f" stroke-width="1.6"/>
