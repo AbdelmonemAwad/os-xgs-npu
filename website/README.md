@@ -112,4 +112,5 @@ with that same token, which for these needs **Actions: Read and write** on xgs-i
 They also need the Turnstile keys and the `MESSAGES` namespace, where three builds a day for each
 visitor are counted by a hashed address and a salt that last until the day ends. Without the
 permission GitHub refuses the build, and the page says builds from it are not open yet.
-`node website/worker/test-build.mjs` runs these routes against a stand-in GitHub.
+`node website/worker/test-build.mjs` runs these routes against a stand-in GitHub, and
+`node website/worker/test-notice.mjs` the notice of a release, as it is mailed.

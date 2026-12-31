@@ -697,20 +697,77 @@ async function sendText(env, to, subject, text, unsubscribe) {
  * Only the Markdown the changelog writes: "### " headings, "- " items, [text](https://...) links,
  * **bold**, `code` and ~~struck~~. Everything is escaped first and only those marks are put back, and
  * a link only ever to an https address - the notes come from GitHub, so they are treated as text.
+ *
+ * And the pictures of a release's page, each on lines of its own: <picture>, with its sources for a
+ * dark and a light page, a wide and a narrow one, and an <img> for whatever knows neither them nor an
+ * SVG; an <img> alone; ![words](address). A mail program is such a reader, so the notice takes the
+ * <img>, and its words for the plain part. Until 2026-12-31 nothing here knew them, and the notice of
+ * 1.0.0-beta.1 opened with the addresses of the sources as text. A picture is shown from the
+ * project's own repositories and its site alone; of one from elsewhere its words stay. Lines of
+ * nothing but tags, the <p align="center"> around a picture, are no text of the notes.
  */
+const WHOLE_PICTURE = /<picture\b[\s\S]*?<\/picture>/;
+const LONE_IMG = /<img\b(?:[^>"'\n]|"[^"\n]*"|'[^'\n]*')*>/;
+const WRITTEN_PICTURE = /!\[[^\]\n]*\]\([^)\s]+\)/;
+const PICTURE = new RegExp(
+  String.raw`^[ \t]*(?:<a\b[^>\n]*>\s*)?`
+    + `(?:${WHOLE_PICTURE.source}|${LONE_IMG.source}|${WRITTEN_PICTURE.source})`
+    + String.raw`(?:\s*<\/a>)?[ \t]*$`,
+  "gim",
+);
+const OWN_PICTURE = new RegExp(
+  String.raw`^https://(?:raw\.githubusercontent\.com/AbdelmonemAwad|npuforge\.org)/[\w.~%/-]+\.(?:png|jpe?g|gif|webp)$`, "i",
+);
+// where a picture stood, until its lines are read: a character no notes have (a private one of Unicode's)
+const STOOD = "\uE000";
+const TAGS_ALONE = /^(?:<\/?(?:p|div|center|a|br|hr|details|summary|table|thead|tbody|tr|td|th)\b[^<>]*>\s*)+$/i;
+
+function pictureOf(markup) {
+  const written = markup.match(/!\[([^\]\n]*)\]\(([^)\s]+)\)/);
+  const img = (markup.match(/<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/i) || [""])[0];
+  const of = (name) => {
+    const m = img.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i"));
+    return m ? unescapeXml(m[1] || m[2] || "").replace(/\s+/g, " ").trim() : "";
+  };
+  const src = img ? of("src") : written ? written[2] : "";
+  return { kind: "img", src: OWN_PICTURE.test(src) ? src : "", alt: img ? of("alt") : written ? written[1].trim() : "" };
+}
+
+/* The notes lead to the repository's own files by their path, [updating](docs/guide/updating.md), and
+   GitHub's page of the release makes an address of it. A message is on no page, so the address is
+   made here: the file as it is at the release's tag, a picture as the file itself. A link to a place
+   on the page alone, or of any other form, is its words. */
+function withAddresses(md, tag) {
+  return String(md || "").replace(/(!?)\[([^\]\n]+)\]\((?!https:\/\/)([^)\s]+)\)/g, (all, picture, words, to) => {
+    const path = to.replace(/^\.\//, "");
+    if (!/^[\w~%-][\w.~%/-]*(?:#[\w.-]*)?$/.test(path) || path.includes("..")) return picture ? all : words;
+    const at = picture ? `https://raw.githubusercontent.com/${REPO}/` : `https://github.com/${REPO}/blob/`;
+    return `${picture}[${words}](${at}${encodeURIComponent(tag)}/${path})`;
+  });
+}
+
 function notesBlocks(md) {
   const blocks = [];
+  const pictures = [];
   let para = [];
   const flush = () => {
     if (para.length) blocks.push({ kind: "p", text: para.join(" ") });
     para = [];
   };
-  for (const raw of String(md || "").replace(/\r/g, "").split("\n")) {
+  const text = String(md || "").replace(/[\r\uE000]/g, "").replace(PICTURE, (found) => {
+    pictures.push(pictureOf(found));
+    return `\n${STOOD}${pictures.length - 1}\n`;
+  });
+  for (const raw of text.split("\n")) {
     const line = raw.trim();
     const head = line.match(/^#{1,6}\s+(.*)$/);
     const item = line.match(/^[-*]\s+(.*)$/);
-    if (!line) {
+    if (!line || TAGS_ALONE.test(line)) {
       flush();
+    } else if (line[0] === STOOD) {
+      flush();
+      const picture = pictures[Number(line.slice(1))];
+      if (picture && (picture.src || picture.alt)) blocks.push(picture);
     } else if (head) {
       flush();
       blocks.push({ kind: "h", text: head[1] });
@@ -731,9 +788,12 @@ function notesBlocks(md) {
   return blocks;
 }
 
+function escaped(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 function inlineHtml(t) {
-  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  return esc(t)
+  return escaped(t).replace(/!\[([^\]]*)\]\([^)\s]+\)/g, "$1")
     .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" style="color:#c2410c;text-decoration:none;font-weight:600">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/~~([^~]+)~~/g, "<s>$1</s>")
@@ -741,12 +801,22 @@ function inlineHtml(t) {
 }
 
 function inlineText(t) {
-  return t.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1")
+  return t.replace(/!\[([^\]]*)\]\([^)\s]+\)/g, "$1").replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/~~([^~]+)~~/g, "$1").replace(/`([^`]+)`/g, "$1");
 }
 
-function notesHtml(md) {
-  return notesBlocks(md).map((b) => {
+// A picture at the width of the notice, or of its text: in pixels too, for a mail program that reads no
+// style. Its words stand in its place until the reader has it load pictures.
+function pictureHtml(b, width) {
+  return `<img src="${escaped(b.src)}" alt="${escaped(b.alt)}" width="${width}" style="display:block;width:100%;max-width:${width}px;`
+    + 'height:auto;border:0;font-size:13px;line-height:1.5;color:#4b5563">';
+}
+
+function notesHtml(blocks) {
+  return blocks.map((b) => {
+    if (b.kind === "img") {
+      return `<div style="margin:0 0 14px">${b.src ? pictureHtml(b, 584) : inlineHtml(b.alt)}</div>`;
+    }
     if (b.kind === "h") {
       return `<h3 style="margin:22px 0 8px;font-size:15px;color:#14171b;text-transform:uppercase;letter-spacing:.04em">${inlineHtml(b.text)}</h3>`;
     }
@@ -759,7 +829,8 @@ function notesHtml(md) {
 }
 
 function notesText(md) {
-  return notesBlocks(md).map((b) => {
+  return notesBlocks(md).filter((b) => b.kind !== "img" || b.alt).map((b) => {
+    if (b.kind === "img") return `[Picture: ${b.alt}]`;
     if (b.kind === "h") return inlineText(b.text).toUpperCase();
     if (b.kind === "ul") return b.items.map((i) => `- ${inlineText(i)}`).join("\n");
     return inlineText(b.text);
@@ -769,10 +840,11 @@ function notesText(md) {
 async function sendNotice(env, to, latest, leave) {
   const tag = latest.tag_name;
   const day = (latest.published_at || "").slice(0, 10);
+  const body = withAddresses(latest.body, tag);
   const text = [
     `os-xgs-npu ${tag} was published on ${day}.`,
     "",
-    notesText(latest.body),
+    notesText(body),
     "",
     `The whole release: ${latest.html_url}`,
     "An appliance offers it on its own page: XGS - Updates.",
@@ -782,7 +854,10 @@ async function sendNotice(env, to, latest, leave) {
     `Unsubscribe - the link and one press, nothing to sign in to: ${leave}`,
     `How the address is kept, and that nothing else is sent to it: ${SITE}/privacy/`,
   ].join("\n");
-  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const esc = escaped;
+  const notes = notesBlocks(body);
+  // a picture the notes open with stands across the notice, under its head
+  const lead = notes.length && notes[0].kind === "img" && notes[0].src ? notes.shift() : null;
   const html = '<!doctype html><html><body style="margin:0;padding:24px;background:#f3f4f1">'
     + '<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #dcdfe3;border-radius:10px;'
     + 'font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#14171b;overflow:hidden">'
@@ -790,7 +865,8 @@ async function sendNotice(env, to, latest, leave) {
     + '<div style="font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#f59e0b">npuforge release notice</div>'
     + `<div style="font-size:22px;font-weight:700;margin-top:4px">os-xgs-npu ${esc(tag)}</div>`
     + `<div style="font-size:13px;color:#c9cdd2;margin-top:2px">published ${esc(day)}</div></div>`
-    + `<div style="padding:22px 28px">${notesHtml(latest.body)}`
+    + (lead ? pictureHtml(lead, 640) : "")
+    + `<div style="padding:22px 28px">${notesHtml(notes)}`
     + `<p style="margin:22px 0 6px"><a href="${esc(latest.html_url)}" style="display:inline-block;padding:10px 18px;`
     + 'background:#c2410c;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600">The whole release on GitHub</a></p>'
     + '<p style="margin:12px 0 0;color:#4b5563">An appliance offers it on its own page: <strong>XGS - Updates</strong>.</p></div>'

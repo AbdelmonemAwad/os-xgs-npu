@@ -5,7 +5,7 @@ hide: [navigation]
 
 # Privacy
 
-*Last changed 2026-11-01. The page's history is in the
+*Last changed 2026-12-31. The page's history is in the
 [repository](https://github.com/AbdelmonemAwad/os-xgs-npu/commits/main/website/pages/privacy.md).*
 
 npuforge.org is the site of os-xgs-npu, an open-source project run by one person, Abdelmonem Awad,
@@ -68,6 +68,10 @@ is sent a welcome when it is confirmed, then one short message when a release is
 nothing else; every message has the link
 that stops them, and stopping deletes the address at once. The address is never used for anything
 else or given to anyone. The check that you are a person is Turnstile, as for the contact form.
+
+A notice may show a picture of the release's page. It is not in the message: your mail program
+fetches it from the project's repository on GitHub, or from this site, when you let it load
+pictures. Its address is the same in every message and says nothing of whom it was sent to.
 
 ## Building an image { #building }
 
