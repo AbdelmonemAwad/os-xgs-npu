@@ -58,6 +58,22 @@
     "link_text": "Wie es funktioniert (Englisch)",
     "link": "/docs/guide/how-it-works/"
   },
+  "life": {
+    "title": "Gute Hardware, ein zweites Leben",
+    "text": "Eines der Ziele dieses Projekts ist es, guter Hardware ein zweites Leben zu geben. Die Vereinten Nationen zählten 2022 weltweit 62 Millionen Tonnen Elektroschrott, und nur für 22,3 % davon ist eine ordnungsgemäße Sammlung und Verwertung dokumentiert. Ein Gerät, das wieder arbeitet, landet nicht auf diesem Berg, und an seiner Stelle muss kein neues hergestellt werden, mit den Rohstoffen und Emissionen, die das kostet.",
+    "link_text": "Global E-waste Monitor 2024 (ITU, UNITAR)",
+    "link": "https://ewastemonitor.info/the-global-e-waste-monitor-2024/",
+    "waste": "62 Millionen Tonnen",
+    "waste_what": "Elektroschrott im Jahr 2022, ein Quadrat für jede Million",
+    "share": "22,3 %",
+    "share_what": "nachweislich ordnungsgemäß gesammelt und verwertet",
+    "back": "wieder im Dienst",
+    "retired": "ausgemustert",
+    "running": "läuft mit OPNsense",
+    "models": "Modelle wieder im Dienst",
+    "source": "Quelle",
+    "models_link": "devices/"
+  },
   "features": {
     "title": "Was es tut",
     "items": [

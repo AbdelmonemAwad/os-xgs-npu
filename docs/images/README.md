@@ -24,9 +24,9 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
 | [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1048 |
-| [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, and its thanks | 12 |
+| [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, and an appliance's second life | 16 |
 
-1250 images in all.
+1254 images in all.
 
 ## The web interface
 
@@ -2334,6 +2334,10 @@ The page: [xgs3300-many-2026-10-19.md](../measurements/xgs3300-many-2026-10-19.m
 | [banner-light.svg](readme/banner-light.svg) | *no page yet* |
 | [contributors-dark.svg](readme/contributors-dark.svg) | [README.md](../../README.md) |
 | [contributors-light.svg](readme/contributors-light.svg) | [README.md](../../README.md) |
+| [life-dark.svg](readme/life-dark.svg) | [README.md](../../README.md) |
+| [life-light.svg](readme/life-light.svg) | [README.md](../../README.md) |
+| [life-narrow-dark.svg](readme/life-narrow-dark.svg) | [README.md](../../README.md) |
+| [life-narrow-light.svg](readme/life-narrow-light.svg) | [README.md](../../README.md) |
 | [notice-dark.svg](readme/notice-dark.svg) | [2026-10-25-update-opnsense-php2shell.md](../../website/news/2026-10-25-update-opnsense-php2shell.md), [2026-11-07-update-once-signed-releases.md](../../website/news/2026-11-07-update-once-signed-releases.md) |
 | [notice-light.svg](readme/notice-light.svg) | [2026-10-25-update-opnsense-php2shell.md](../../website/news/2026-10-25-update-opnsense-php2shell.md), [2026-11-07-update-once-signed-releases.md](../../website/news/2026-11-07-update-once-signed-releases.md) |
 | [status-dark.svg](readme/status-dark.svg) | *no page yet* |

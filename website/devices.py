@@ -303,6 +303,23 @@ def unit_svg(page, w, base, lcd=None, lit=None, layout=None):
         width, height, esc(w['panel_aria'].format(model=page['model'])), width - 2, height - 2, ''.join(parts))
 
 
+def life_svg(data, w, model='XGS 136'):
+    """The home page's section on a second life: an appliance's front inside the way that leads back to
+    work - out at the side, over the top, round, and in at its foot. The words over it and under it are
+    the page's own; site.css moves it."""
+    page = next(p for p in data['pages'] if p['model'] == model)
+    parts, width, height = panel_parts(page, w, lit={p['label'] for p in page['ports']})
+    scale = 488 / width
+    left, top, foot = 66, 58, 58 + height * scale
+    way = ('M4 140V42a26 26 0 0 1 26 -26H590a26 26 0 0 1 26 26V190a26 26 0 0 1 -26 26H532a26 26 0 0 1 -26 -26V%.1f' % (foot + 13))
+    return ('<svg class="nf-hw-svg nf-life__svg" viewBox="0 0 620 220" aria-hidden="true" direction="ltr">'
+            '<g class="nf-life__loop"><path class="nf-life__way" d="%s"/><path class="nf-life__back" pathLength="1" d="%s"/>'
+            '<path class="nf-life__tip" d="M506 %.1fl-9 12h18z"/></g>'
+            '<g class="nf-life__unit"><g transform="translate(%d %d) scale(%.4f)">'
+            '<rect class="nf-hw-panel" x="1" y="1" width="%d" height="%d" rx="8"/>%s</g></g></svg>') % (
+        way, way, foot + 4, left, top, scale, width - 2, height - 2, ''.join(parts))
+
+
 # The home page's drawing moves a little, as the bench does: some ports' lights on, their activity
 # blinking - for the look, as the port strip under the buttons, not any appliance's state - and the
 # XGS 3300's display showing in turn what the front panel plugin shows on it. The XGS 136's RJ45

@@ -58,6 +58,22 @@
     "link_text": "Nasıl çalışır (İngilizce)",
     "link": "/docs/guide/how-it-works/"
   },
+  "life": {
+    "title": "İyi donanıma ikinci bir hayat",
+    "text": "Bu projenin hedeflerinden biri, iyi donanıma ikinci bir hayat vermektir. Birleşmiş Milletler 2022'de 62 milyon ton elektronik atık saptadı; bunun yalnızca %22,3'ünün usulüne uygun toplanıp geri dönüştürüldüğü belgelendi. Yeniden çalışan bir cihaz bu yığına katılmaz ve yerine, gereken malzeme ve ortaya çıkan emisyonlarla birlikte, yenisinin üretilmesi gerekmez.",
+    "link_text": "Global E-waste Monitor 2024 (ITU, UNITAR)",
+    "link": "https://ewastemonitor.info/the-global-e-waste-monitor-2024/",
+    "waste": "62 milyon ton",
+    "waste_what": "2022'deki elektronik atık, her milyon için bir kare",
+    "share": "%22,3",
+    "share_what": "usulüne uygun toplanıp geri dönüştürüldüğü belgelenen kısım",
+    "back": "yeniden iş başında",
+    "retired": "emekli",
+    "running": "OPNsense ile çalışıyor",
+    "models": "yeniden iş başındaki modeller",
+    "source": "kaynak",
+    "models_link": "devices/"
+  },
   "features": {
     "title": "Ne yapar",
     "items": [

@@ -6799,6 +6799,7 @@
    "host_bay": null
   }
  ],
+ "at_work": 11,
  "others": [
   {
    "family": "OCTEON TX2",

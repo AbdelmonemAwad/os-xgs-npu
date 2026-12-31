@@ -58,6 +58,22 @@
     "link_text": "仕組み（英語）",
     "link": "/docs/guide/how-it-works/"
   },
+  "life": {
+    "title": "良いハードウェアに、第二の人生を",
+    "text": "良いハードウェアに第二の人生を与えることは、このプロジェクトの目標の一つです。国連の報告によると、2022年に発生した電子廃棄物は6,200万トンで、適切に回収・リサイクルされたと記録されているのはそのうち22.3%だけです。再び働き始めた機器はその山に加わらず、代わりの新品を作る必要もなく、そのための材料も排出も生じません。",
+    "link_text": "Global E-waste Monitor 2024 (ITU, UNITAR)",
+    "link": "https://ewastemonitor.info/the-global-e-waste-monitor-2024/",
+    "waste": "6,200万トン",
+    "waste_what": "2022年の電子廃棄物。四角ひとつが100万トン",
+    "share": "22.3%",
+    "share_what": "適切に回収・リサイクルされたと記録された割合",
+    "back": "再び現場へ",
+    "retired": "引退",
+    "running": "OPNsense で稼働中",
+    "models": "現場に戻った機種",
+    "source": "出典",
+    "models_link": "devices/"
+  },
   "features": {
     "title": "できること",
     "items": [
