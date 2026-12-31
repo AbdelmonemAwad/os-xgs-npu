@@ -75,17 +75,31 @@ else
 	TOTAL=255
 fi
 
+# The answer is read from rpc.last, which the driver copies under the lock it sends every command with.
+# The buffer it came in (rpc.buf) is one for every command, the driver's own among them: until
+# 2026-12-31 it was read here from memory after the answer, and with connections being made it held
+# another command's bytes by then in 197 of 2,729 reads, so a counter read 4,611,686,100,031,767,000.
+# When another command has been answered since ours, rpc.last names it, and ours is sent again.
 read_counters() {
-	sysctl "$DEV".rpc.cmd=44 "$DEV".rpc.s_index=0 "$DEV".rpc.e_index=$((TOTAL - 1)) \
-	       "$DEV".rpc.num_entries="$TOTAL" "$DEV".rpc.req_flags=0 > /dev/null || return 1
-	sysctl "$DEV".rpc.post=1 > /dev/null || return 1
-	pa=$(sysctl -n "$DEV".rpc.buf | sed -n 's/.*buffer at pa 0x\([0-9a-f]*\).*/\1/p')
-	[ -n "$pa" ] || { echo "the far side returned no buffer" >&2; return 1; }
-	# Two 32-bit words per counter, low word first; the first two words are the reply header.
-	dd if=/dev/mem bs=4096 skip=$((0x$pa / 4096)) count=1 2>/dev/null |
-	hexdump -v -e '1/4 "%u" "\n"' |
-	awk -v last=$((2 + 2 * TOTAL)) 'NR > 2 && NR <= last { if (NR % 2 == 1) lo = $1;
-	    else print (NR - 4) / 2, lo + $1 * 4294967296 }'
+	tries=0
+	while [ "$tries" -lt 50 ]; do
+		tries=$((tries + 1))
+		sysctl "$DEV".rpc.cmd=44 "$DEV".rpc.s_index=0 "$DEV".rpc.e_index=$((TOTAL - 1)) \
+		       "$DEV".rpc.num_entries="$TOTAL" "$DEV".rpc.req_flags=0 > /dev/null || return 1
+		sysctl "$DEV".rpc.post=1 > /dev/null || return 1
+		reply=$(sysctl -n "$DEV".rpc.last)
+		case $reply in
+		*"cmd 44 "*"rc 0x0000"*)
+			# "[index] hexadecimal decimal", without the ones that are zero
+			echo "$reply" | awk -v total="$TOTAL" '
+				/^ *\[/ { gsub(/[][]/, " "); v[$1] = $3 }
+				END { for (i = 0; i < total; i++) print i " " ((i in v) ? v[i] : 0) }'
+			return 0 ;;
+		*"cmd 44 "*) echo "$reply" | sed -n '3p' >&2; return 1 ;;
+		esac
+	done
+	echo "another command was answered after each of $tries reads" >&2
+	return 1
 }
 
 now=$(read_counters) || exit 1

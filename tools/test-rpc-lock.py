@@ -14,6 +14,10 @@ answer read after - and each runs its staging under one lock (the review of 2026
 then a read staged between the gate's rpc.cmd and its rpc.post had command 44 posted in the gate's
 place: the gate was not written, and the read's rc was taken for its answer.
 
+And a counter read takes no other command's answer for its own: the driver sends commands by itself,
+for every connection it moves into hardware, and one of them may be answered between a read's
+rpc.post and its look at the answer (2026-12-31).
+
     python3 tools/test-rpc-lock.py
 
 POSIX sh and util-linux flock(1), which stands in for FreeBSD's lockf(1). The driver is a sysctl(8)
@@ -31,6 +35,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 OFFLOAD = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'offload.sh')
 FPCNT = os.path.join(HERE, 'octep-fpcnt.sh')
+FPCNT_RAW = os.path.join(HERE, 'octep-fpcnt-raw.sh')
+PDCNT = os.path.join(HERE, 'octep-pdcnt.sh')
 
 failures = 0
 
@@ -72,8 +78,21 @@ try:
     sysctl = stub('sysctl', r'''D=%s
 if [ "$1" = -n ]; then
 	case $2 in
-	*.rpc.last) printf '\ncmd %%s\nrc 0x0000 (ok)  descriptor_done 1  magic_seed 0x0000  payload 0 bytes\n' "$(cat "$D/last")" ;;
-	*.rpc.buf) printf '\nbuffer at pa 0x0000000000001000, first 128 bytes\n' ;;
+	*.rpc.last)
+		n=$(cat "$D/last")
+		# the driver's own command, answered after the one that was posted: as often as the test says
+		if [ -s "$D/between" ]; then
+			sed -i 1d "$D/between"; n=23
+		fi
+		printf '\ncmd %%s A_COMMAND\n' "$n"
+		if [ -e "$D/refused" ]; then
+			printf 'did not complete: error 60\n'; exit 0
+		fi
+		printf 'rc 0x0000 (ok)  descriptor_done 1  magic_seed 0x0000  payload 1456 bytes\n'
+		case $n in
+		43|44) awk 'BEGIN { for (i = 1; i < 182; i++) printf "  [%%3d] 0x%%016x  %%d\n", i, i * 1000, i * 1000 }' ;;
+		*) printf '  [  0] 0x5a5a5a5a5a5a5a5a  6510615555426900570\n' ;;
+		esac ;;
 	*) [ -f "$D/$2" ] || exit 1; cat "$D/$2" ;;
 	esac
 	exit 0
@@ -94,10 +113,6 @@ for a; do
 	esac
 done
 exit 0''' % drv)
-    # the counters' page as hexdump(1) would print it from /dev/mem: the reply's two header words,
-    # then each counter's low and high word
-    stub('dd', 'cat > /dev/null 2>&1; exit 0')
-    stub('hexdump', 'awk \'BEGIN { print 0; print 0; for (i = 0; i < 256; i++) { print i; print 0 } }\'')
     logger = stub('logger', 'for m in "$@"; do :; done\necho "$m" >> %s' % os.path.join(run, 'logged'))
     # lockf [-k] [-t seconds] file command..., as the scripts use it, over flock(1): 75 when it waited
     # its seconds out, as lockf answers
@@ -116,6 +131,8 @@ exit 0''' % drv)
 
     offload = copy(OFFLOAD, 'offload.sh')
     fpcnt = copy(FPCNT, 'octep-fpcnt.sh')
+    raw = copy(FPCNT_RAW, 'octep-fpcnt-raw.sh')
+    pdcnt = copy(PDCNT, 'octep-pdcnt.sh')
     lock = os.path.join(run, 'rpc.lock')
     env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ.get('PATH', ''), RPC_LOCK=lock,
                XGS_CUT_HW='1', XGS_COPIES='0', CONFIG_READER='/nonexistent',
@@ -154,6 +171,39 @@ exit 0''' % drv)
           (True, 'offloading is on: the coprocessor accepted fw_cfg 0x7'))
     with open(os.path.join(drv, 'dev.octep.0.rpc.allow_write'), encoding='utf-8') as f:
         check('the write gate shut again', f.read().strip(), '0')
+
+    # A command of the driver's own answered after the read's: the read asks again until the answer is
+    # its own, three commands here, and no value of another command's stands among the counters.
+    def read(script, between=0, *args, **more):
+        driver()
+        with open(os.path.join(drv, 'between'), 'w', encoding='utf-8') as f:
+            f.write('x\n' * between)
+        if more.get('refused'):
+            open(os.path.join(drv, 'refused'), 'w').close()
+        e = dict(env, NAMES=os.path.join(HERE, 'pd-debug-cnt-names.txt')) if script == pdcnt else env
+        return subprocess.run(['sh', script, *args], capture_output=True, text=True, errors='replace', timeout=60, env=e)
+
+    def values(done):
+        return [int(line.split()[-1]) for line in done.stdout.splitlines()]
+
+    done = read(fpcnt, 0, '-a')
+    check('all of them, the zeros too', (done.returncode, values(done)), (0, [i * 1000 for i in range(182)]))
+    done = read(fpcnt, 2, '-a')
+    check('the driver\'s command answered twice in between: asked again, and its own answer read',
+          (done.returncode, values(done), posts()), (0, [i * 1000 for i in range(182)], ['44 2'] * 3))
+    check('without -a the zeros are left out', len(values(read(fpcnt, 1))), 181)
+    done = read(fpcnt, 99)
+    check('another command\'s every time: no counters, and said', (done.returncode, done.stdout, done.stderr),
+          (1, '', 'another command was answered after each of 50 reads\n'))
+    done = read(fpcnt, 0, refused=True)
+    check('a read that was not answered: no counters, and said', (done.returncode, done.stdout, done.stderr),
+          (1, '', 'did not complete: error 60\n'))
+    done = read(raw, 1)
+    check('the reader for scripts: the same, index and value alone', (done.returncode, done.stdout.splitlines()[:3]),
+          (0, ['0 0', '1 1000', '2 2000']))
+    done = read(pdcnt, 1, '-a')
+    check('the per-packet counters the same way', (done.returncode, values(done), posts()),
+          (0, [i * 1000 for i in range(128)], ['43 2'] * 2))
 
     # A reader that holds the lock and does not let go: after its wait - a second here, thirty on an
     # appliance - the gate is written all the same, and the log says so.
