@@ -488,7 +488,12 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 }
 .md-typeset a.nf-figure:hover { box-shadow: inset 0 -3px 0 var(--xgs-signal); }
 .nf-figure__value { font-size: 1.6rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; color: var(--xgs-copper); }
+/* A number reads from left to right and stands where its words begin. */
+[dir="rtl"] .nf-figure__value { text-align: right; }
+[dir="rtl"] .nf-figure__unit { font-family: var(--md-text-font); }
 .nf-figure__unit { font: 500 .6rem/1.7 var(--md-code-font); color: var(--xgs-signal); text-transform: uppercase; letter-spacing: .08em; }
+/* A unit of measure keeps its own letters: Mbit/s in capitals is another unit. */
+.nf-figure__unit--as { text-transform: none; letter-spacing: .03em; }
 .nf-figure__label { margin-top: .5rem; font-size: .66rem; line-height: 1.55; color: var(--xgs-muted); }
 
 .nf-appliance__family { font: 500 .6rem/1.4 var(--md-code-font); color: var(--xgs-signal); text-transform: uppercase; letter-spacing: .06em; }
@@ -548,8 +553,8 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .nf-hero__soon a { padding: .08rem .6rem; border: 1px dashed #e9b04c80; border-radius: 999px; color: #e6e9ed; font: 600 .62rem/1.7 var(--md-code-font); }
 .nf-hero__soon a:hover { color: #e8834a; border-color: #e8834a; }
 
-.nf-pages { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 2rem; align-items: center; }
-.nf-pages p { font-size: .76rem; line-height: 1.7; }
+.nf-show__text { max-width: 44rem; margin: 0 auto 1.2rem; text-align: center; }
+.nf-show__text p { font-size: .76rem; line-height: 1.7; }
 .md-typeset a.nf-window {
   display: block;
   border-radius: var(--nf-radius);
@@ -562,6 +567,31 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .nf-window__bar i { width: .5rem; height: .5rem; border-radius: 50%; background: #3a424d; }
 .nf-window__bar i:first-child { background: #e8834a; }
 .nf-window img { display: block; width: 100%; height: auto; }
+/* one picture for each of the site's looks: the other one is not shown, and a lazy one not fetched */
+.nf-look { display: none; }
+[data-md-color-scheme="default"] .nf-look--light, [data-md-color-scheme="slate"] .nf-look--dark { display: block; }
+
+/* The release check's half hour: a drawing as wide as the page has room, its words beside it as text. */
+.md-typeset .nf-run { width: auto; margin: 1rem 0; padding: .9rem 1.1rem 1rem; text-align: start; border: 1px solid var(--xgs-line); border-radius: var(--nf-radius); background: var(--xgs-surface); }
+.md-typeset .nf-run figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem 1rem; max-width: none; margin: 0 0 1rem; font-size: .72rem; font-style: normal; color: var(--xgs-text); }
+.nf-run__keys { display: flex; gap: 1rem; color: var(--xgs-muted); }
+.nf-run__key::before { content: ""; display: inline-block; width: 1rem; height: 3px; margin-inline-end: .35rem; vertical-align: middle; border-radius: 2px; background: var(--nf-run); }
+.nf-run__key--1, .nf-run__line--1 { --nf-run: var(--xgs-signal); }
+.nf-run__key--2, .nf-run__line--2 { --nf-run: var(--xgs-copper); }
+.nf-run__plot { position: relative; padding: 0 .5rem 1.3rem 1.9rem; font: 500 .56rem/1 var(--md-code-font); color: var(--xgs-muted); }
+.nf-run__area { position: relative; height: 11rem; }
+.nf-run__area svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.nf-run__area path { fill: none; vector-effect: non-scaling-stroke; }
+.nf-run__grid { stroke: var(--xgs-line); stroke-width: 1px; }
+.nf-run__base { stroke: var(--xgs-muted); stroke-width: 1px; }
+.nf-run__split { stroke: var(--xgs-muted); stroke-width: 1px; stroke-dasharray: 2 4; }
+.nf-run__line { stroke: var(--nf-run); stroke-width: 2.5px; stroke-linejoin: round; stroke-linecap: round; }
+.nf-run__y { position: absolute; top: 0; left: 0; width: 1.5rem; height: 11rem; text-align: right; }
+.nf-run__y span { position: absolute; right: 0; transform: translateY(-50%); }
+.nf-run__x { position: absolute; left: 1.9rem; right: .5rem; bottom: 0; height: .8rem; }
+.nf-run__x span { position: absolute; bottom: 0; transform: translateX(-50%); white-space: nowrap; }
+.nf-run__x span:first-child { transform: none; font-family: var(--md-text-font); }
+.nf-run__part { position: absolute; bottom: .5rem; padding: 0 .5rem; font-family: var(--md-text-font); white-space: nowrap; }
 
 .nf-band { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .nf-band__item {
@@ -588,7 +618,7 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
   .nf-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media screen and (max-width: 59.9375em) {
-  .nf-hero__inner, .nf-pages, .nf-band { grid-template-columns: minmax(0, 1fr); }
+  .nf-hero__inner, .nf-band { grid-template-columns: minmax(0, 1fr); }
   .nf-hero__inner { padding-top: 2rem; gap: 1.6rem; }
   .nf-hero h1 { font-size: 1.65rem; }
   .nf-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

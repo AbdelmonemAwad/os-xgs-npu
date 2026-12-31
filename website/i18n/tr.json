@@ -279,10 +279,42 @@
   "pages": {
     "title": "OPNsense gibi görünüyor, çünkü öyle",
     "text": "Menünün XGS bölümü her portun bağlantısıyla ön paneli, yardımcı işlemciyi, donanımdaki akışları, IPsec motorunu, alıcı-vericileri, güncellemeleri ve sorun raporlarını gösterir. Her sayfa bir cihazda, İngilizce ve Arapça olarak fotoğraflandı.",
-    "image": "/docs/images/screens/en/01-xgs-overview.png",
-    "alt": "Bir XGS 3300'de XGS: Overview: her portun bağlantısıyla çizilmiş ön panel ve yardımcı işlemci, donanım boşaltma, IPsec motoru, ön portlar, anahtar yongası ve son yeniden başlatma için kartlar",
+    "alt": "Bir XGS 3300'de XGS sayfaları birbiri ardına, imleç her sekmeyi açıyor: Overview, Ports, IPsec, Offloaded Flows, Updates ve Boot Records; her sayfanın altında 1.0.0-beta.1 ile ölçülen",
     "link_text": "Her sayfa, tek tek (İngilizce)",
     "link": "/docs/guide/the-pages/"
+  },
+  "check": {
+    "title": "1.0.0-beta.1 yayımlanmadan önce nelerden geçti",
+    "lede": "Bir cihazın kurduğu derlemenin ta kendisi, bir XGS 136 ve bir XGS 3300 üzerinde çalıştırıldı. Trafik laboratuvarın kendisinindi.",
+    "chart": "Saniyedeki yeni bağlantılar, dakika dakika",
+    "first": "önce incelenir",
+    "then": "incelenmez",
+    "minute": "{n}. dakika",
+    "alt": "Tam yük altında yarım saat boyunca saniyedeki yeni bağlantılar. XGS 136, bağlantılar önce incelenirken 11.000 ile 12.000 arasında, sonra yaklaşık 12.600 açtı; XGS 3300 ise 5.400 ile 13.300 arasında, sonra yaklaşık 12.900.",
+    "items": [
+      {
+        "value": "38.572.883",
+        "unit": "bağlantı",
+        "label": "ikisinden toplam, her birinde yarım saat tam yük altında. Hiçbir ön port durmadı."
+      },
+      {
+        "value": "87",
+        "unit": "saniye",
+        "label": "sonra XGS 136, bilerek durdurulan yardımcı işlemcisini yeniden başlamadan geri aldı; XGS 3300’de 172. IPsec tüneli varken XGS 136 bunun yerine yeniden başlar."
+      },
+      {
+        "value": "919",
+        "unit": "Mbit/s",
+        "label": "XGS 3300 üzerinden PPPoE ile yükleme, 880 indirme; XGS 136 üzerinden 856 ve 555"
+      },
+      {
+        "value": "37",
+        "unit": "sayfa",
+        "label": "tüm sekmeleriyle, iki cihazda da, İngilizce ve Arapça açıldı"
+      }
+    ],
+    "more": "Kontrolün tamamı (İngilizce)",
+    "link": "/docs/measurements/release-check-2026-12-31/"
   },
   "repos": {
     "title": "Projenin depoları",

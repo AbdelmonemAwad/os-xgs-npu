@@ -1572,45 +1572,47 @@ The page: [release-check-2026-12-29.md](../measurements/release-check-2026-12-29
 
 ### measurements/release-check-2026-12-31/ (37)
 
+The page: [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md).
+
 | image | what it shows | used on |
 |---|---|---|
-| [ends-dark.svg](measurements/release-check-2026-12-31/ends-dark.svg) |  | *no page yet* |
-| [ends-light.svg](measurements/release-check-2026-12-31/ends-light.svg) |  | *no page yet* |
-| [ends-narrow-dark.svg](measurements/release-check-2026-12-31/ends-narrow-dark.svg) |  | *no page yet* |
-| [ends-narrow-light.svg](measurements/release-check-2026-12-31/ends-narrow-light.svg) |  | *no page yet* |
-| [half-hour-dark.svg](measurements/release-check-2026-12-31/half-hour-dark.svg) |  | *no page yet* |
-| [half-hour-light.svg](measurements/release-check-2026-12-31/half-hour-light.svg) |  | *no page yet* |
-| [half-hour-narrow-dark.svg](measurements/release-check-2026-12-31/half-hour-narrow-dark.svg) |  | *no page yet* |
-| [half-hour-narrow-light.svg](measurements/release-check-2026-12-31/half-hour-narrow-light.svg) |  | *no page yet* |
-| [loads-dark.svg](measurements/release-check-2026-12-31/loads-dark.svg) |  | *no page yet* |
-| [loads-light.svg](measurements/release-check-2026-12-31/loads-light.svg) |  | *no page yet* |
-| [loads-narrow-dark.svg](measurements/release-check-2026-12-31/loads-narrow-dark.svg) |  | *no page yet* |
-| [loads-narrow-light.svg](measurements/release-check-2026-12-31/loads-narrow-light.svg) |  | *no page yet* |
-| [loads.png](measurements/release-check-2026-12-31/loads.png) |  | *no page yet* |
-| [pages-dark.svg](measurements/release-check-2026-12-31/pages-dark.svg) |  | *no page yet* |
-| [pages-light.svg](measurements/release-check-2026-12-31/pages-light.svg) |  | *no page yet* |
-| [pages-narrow-dark.svg](measurements/release-check-2026-12-31/pages-narrow-dark.svg) |  | *no page yet* |
-| [pages-narrow-light.svg](measurements/release-check-2026-12-31/pages-narrow-light.svg) |  | *no page yet* |
+| [ends-dark.svg](measurements/release-check-2026-12-31/ends-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [ends-light.svg](measurements/release-check-2026-12-31/ends-light.svg) | 17,285 connections that the server ended in four rounds, thousands at one moment, every client told within 0.31 s; and 1,739,477 ends of connections under full load that the drivers judged, none of them refused | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [ends-narrow-dark.svg](measurements/release-check-2026-12-31/ends-narrow-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [ends-narrow-light.svg](measurements/release-check-2026-12-31/ends-narrow-light.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [half-hour-dark.svg](measurements/release-check-2026-12-31/half-hour-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [half-hour-light.svg](measurements/release-check-2026-12-31/half-hour-light.svg) | Half an hour under full load on the XGS 136 and on the XGS 3300: new connections a second, minute by minute, and the totals: 21,108,425 and 17,464,458 connections, no end of a connection refused wrongly, no front port stopped | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [half-hour-narrow-dark.svg](measurements/release-check-2026-12-31/half-hour-narrow-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [half-hour-narrow-light.svg](measurements/release-check-2026-12-31/half-hour-narrow-light.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [loads-dark.svg](measurements/release-check-2026-12-31/loads-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [loads-light.svg](measurements/release-check-2026-12-31/loads-light.svg) | Three loads at once on both appliances with the Intrusion Detection on: 1.0.0-beta.1 opens, answers and inspects as much as 0.2.0-alpha.6 | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [loads-narrow-dark.svg](measurements/release-check-2026-12-31/loads-narrow-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [loads-narrow-light.svg](measurements/release-check-2026-12-31/loads-narrow-light.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [loads.png](measurements/release-check-2026-12-31/loads.png) | New connections a second beside the other loads: 11,312 to 11,888 through the XGS 136 with 0.2.0-alpha.6 and 11,230 to 11,532 with 1.0.0-beta.1, 9,050 to 11,874 and 10,330 to 10,968 through the XGS 3300 | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [pages-dark.svg](measurements/release-check-2026-12-31/pages-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [pages-light.svg](measurements/release-check-2026-12-31/pages-light.svg) | 37 pages with their tabs opened on both appliances in English and in Arabic; the only failed requests are those of a plugin that is not installed on that appliance | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [pages-narrow-dark.svg](measurements/release-check-2026-12-31/pages-narrow-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [pages-narrow-light.svg](measurements/release-check-2026-12-31/pages-narrow-light.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
 | [poster-dark.png](measurements/release-check-2026-12-31/poster-dark.png) |  | *no page yet* |
 | [poster-dark.svg](measurements/release-check-2026-12-31/poster-dark.svg) |  | *no page yet* |
 | [poster-light.png](measurements/release-check-2026-12-31/poster-light.png) |  | *no page yet* |
 | [poster-light.svg](measurements/release-check-2026-12-31/poster-light.svg) |  | *no page yet* |
 | [poster-narrow-dark.svg](measurements/release-check-2026-12-31/poster-narrow-dark.svg) |  | *no page yet* |
 | [poster-narrow-light.svg](measurements/release-check-2026-12-31/poster-narrow-light.svg) |  | *no page yet* |
-| [pppoe-dark.svg](measurements/release-check-2026-12-31/pppoe-dark.svg) |  | *no page yet* |
-| [pppoe-light.svg](measurements/release-check-2026-12-31/pppoe-light.svg) |  | *no page yet* |
-| [pppoe-narrow-dark.svg](measurements/release-check-2026-12-31/pppoe-narrow-dark.svg) |  | *no page yet* |
-| [pppoe-narrow-light.svg](measurements/release-check-2026-12-31/pppoe-narrow-light.svg) |  | *no page yet* |
-| [recovery-dark.svg](measurements/release-check-2026-12-31/recovery-dark.svg) |  | *no page yet* |
-| [recovery-light.svg](measurements/release-check-2026-12-31/recovery-light.svg) |  | *no page yet* |
-| [recovery-narrow-dark.svg](measurements/release-check-2026-12-31/recovery-narrow-dark.svg) |  | *no page yet* |
-| [recovery-narrow-light.svg](measurements/release-check-2026-12-31/recovery-narrow-light.svg) |  | *no page yet* |
-| [soaks.png](measurements/release-check-2026-12-31/soaks.png) |  | *no page yet* |
-| [speed-dark.svg](measurements/release-check-2026-12-31/speed-dark.svg) |  | *no page yet* |
-| [speed-light.svg](measurements/release-check-2026-12-31/speed-light.svg) |  | *no page yet* |
-| [speed-narrow-dark.svg](measurements/release-check-2026-12-31/speed-narrow-dark.svg) |  | *no page yet* |
-| [speed-narrow-light.svg](measurements/release-check-2026-12-31/speed-narrow-light.svg) |  | *no page yet* |
-| [speeds.png](measurements/release-check-2026-12-31/speeds.png) |  | *no page yet* |
+| [pppoe-dark.svg](measurements/release-check-2026-12-31/pppoe-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [pppoe-light.svg](measurements/release-check-2026-12-31/pppoe-light.svg) | A WAN by PPPoE: 555 and 856 Mbit/s through the XGS 136, 880 and 919 through the XGS 3300; 2,500 connections closed, reset or refused as they should be | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [pppoe-narrow-dark.svg](measurements/release-check-2026-12-31/pppoe-narrow-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [pppoe-narrow-light.svg](measurements/release-check-2026-12-31/pppoe-narrow-light.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [recovery-dark.svg](measurements/release-check-2026-12-31/recovery-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [recovery-light.svg](measurements/release-check-2026-12-31/recovery-light.svg) | A coprocessor stopped on purpose: the XGS 136 took it up again in 87 s and the XGS 3300 in 172 s, neither restarted; a client had no answer for 110 s and 135 s | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [recovery-narrow-dark.svg](measurements/release-check-2026-12-31/recovery-narrow-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [recovery-narrow-light.svg](measurements/release-check-2026-12-31/recovery-narrow-light.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [soaks.png](measurements/release-check-2026-12-31/soaks.png) | Two soaks of 30 minutes, both passed: 21,108,425 connections through the XGS 136 and 17,464,458 through the XGS 3300, no closing refused wrongly and no front port that stopped | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [speed-dark.svg](measurements/release-check-2026-12-31/speed-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [speed-light.svg](measurements/release-check-2026-12-31/speed-light.svg) | Speed of 1.0.0-beta.1 against 0.2.0-alpha.6 on both appliances: every median lies inside the spread of the runs | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [speed-narrow-dark.svg](measurements/release-check-2026-12-31/speed-narrow-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [speed-narrow-light.svg](measurements/release-check-2026-12-31/speed-narrow-light.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+| [speeds.png](measurements/release-check-2026-12-31/speeds.png) | 0.2.0-alpha.6 and 1.0.0-beta.1 on the same two appliances: in all fourteen rows each median lies within the other release's own scatter | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
 
 ### measurements/release-check-alpha15-1-2026-11-07/ (5)
 
@@ -2347,43 +2349,12 @@ Kept for a page that will use them - or for the wiki, which links here:
 
 - [hardware/xg330/xg330-front.jpg](hardware/xg330/xg330-front.jpg)
 - [measurements/release-check-2026-11-03/96-971-reporter-three-boxes.png](measurements/release-check-2026-11-03/96-971-reporter-three-boxes.png)
-- [measurements/release-check-2026-12-31/ends-dark.svg](measurements/release-check-2026-12-31/ends-dark.svg)
-- [measurements/release-check-2026-12-31/ends-light.svg](measurements/release-check-2026-12-31/ends-light.svg)
-- [measurements/release-check-2026-12-31/ends-narrow-dark.svg](measurements/release-check-2026-12-31/ends-narrow-dark.svg)
-- [measurements/release-check-2026-12-31/ends-narrow-light.svg](measurements/release-check-2026-12-31/ends-narrow-light.svg)
-- [measurements/release-check-2026-12-31/half-hour-dark.svg](measurements/release-check-2026-12-31/half-hour-dark.svg)
-- [measurements/release-check-2026-12-31/half-hour-light.svg](measurements/release-check-2026-12-31/half-hour-light.svg)
-- [measurements/release-check-2026-12-31/half-hour-narrow-dark.svg](measurements/release-check-2026-12-31/half-hour-narrow-dark.svg)
-- [measurements/release-check-2026-12-31/half-hour-narrow-light.svg](measurements/release-check-2026-12-31/half-hour-narrow-light.svg)
-- [measurements/release-check-2026-12-31/loads-dark.svg](measurements/release-check-2026-12-31/loads-dark.svg)
-- [measurements/release-check-2026-12-31/loads-light.svg](measurements/release-check-2026-12-31/loads-light.svg)
-- [measurements/release-check-2026-12-31/loads-narrow-dark.svg](measurements/release-check-2026-12-31/loads-narrow-dark.svg)
-- [measurements/release-check-2026-12-31/loads-narrow-light.svg](measurements/release-check-2026-12-31/loads-narrow-light.svg)
-- [measurements/release-check-2026-12-31/loads.png](measurements/release-check-2026-12-31/loads.png)
-- [measurements/release-check-2026-12-31/pages-dark.svg](measurements/release-check-2026-12-31/pages-dark.svg)
-- [measurements/release-check-2026-12-31/pages-light.svg](measurements/release-check-2026-12-31/pages-light.svg)
-- [measurements/release-check-2026-12-31/pages-narrow-dark.svg](measurements/release-check-2026-12-31/pages-narrow-dark.svg)
-- [measurements/release-check-2026-12-31/pages-narrow-light.svg](measurements/release-check-2026-12-31/pages-narrow-light.svg)
 - [measurements/release-check-2026-12-31/poster-dark.png](measurements/release-check-2026-12-31/poster-dark.png)
 - [measurements/release-check-2026-12-31/poster-dark.svg](measurements/release-check-2026-12-31/poster-dark.svg)
 - [measurements/release-check-2026-12-31/poster-light.png](measurements/release-check-2026-12-31/poster-light.png)
 - [measurements/release-check-2026-12-31/poster-light.svg](measurements/release-check-2026-12-31/poster-light.svg)
 - [measurements/release-check-2026-12-31/poster-narrow-dark.svg](measurements/release-check-2026-12-31/poster-narrow-dark.svg)
 - [measurements/release-check-2026-12-31/poster-narrow-light.svg](measurements/release-check-2026-12-31/poster-narrow-light.svg)
-- [measurements/release-check-2026-12-31/pppoe-dark.svg](measurements/release-check-2026-12-31/pppoe-dark.svg)
-- [measurements/release-check-2026-12-31/pppoe-light.svg](measurements/release-check-2026-12-31/pppoe-light.svg)
-- [measurements/release-check-2026-12-31/pppoe-narrow-dark.svg](measurements/release-check-2026-12-31/pppoe-narrow-dark.svg)
-- [measurements/release-check-2026-12-31/pppoe-narrow-light.svg](measurements/release-check-2026-12-31/pppoe-narrow-light.svg)
-- [measurements/release-check-2026-12-31/recovery-dark.svg](measurements/release-check-2026-12-31/recovery-dark.svg)
-- [measurements/release-check-2026-12-31/recovery-light.svg](measurements/release-check-2026-12-31/recovery-light.svg)
-- [measurements/release-check-2026-12-31/recovery-narrow-dark.svg](measurements/release-check-2026-12-31/recovery-narrow-dark.svg)
-- [measurements/release-check-2026-12-31/recovery-narrow-light.svg](measurements/release-check-2026-12-31/recovery-narrow-light.svg)
-- [measurements/release-check-2026-12-31/soaks.png](measurements/release-check-2026-12-31/soaks.png)
-- [measurements/release-check-2026-12-31/speed-dark.svg](measurements/release-check-2026-12-31/speed-dark.svg)
-- [measurements/release-check-2026-12-31/speed-light.svg](measurements/release-check-2026-12-31/speed-light.svg)
-- [measurements/release-check-2026-12-31/speed-narrow-dark.svg](measurements/release-check-2026-12-31/speed-narrow-dark.svg)
-- [measurements/release-check-2026-12-31/speed-narrow-light.svg](measurements/release-check-2026-12-31/speed-narrow-light.svg)
-- [measurements/release-check-2026-12-31/speeds.png](measurements/release-check-2026-12-31/speeds.png)
 - [readme/banner-dark.svg](readme/banner-dark.svg)
 - [readme/banner-light.svg](readme/banner-light.svg)
 - [readme/status-dark.svg](readme/status-dark.svg)

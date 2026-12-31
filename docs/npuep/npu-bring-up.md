@@ -179,7 +179,7 @@ The last line means that the coprocessor is up and waits for the host's driver.
 
 ### Reading that console without breaking it
 
-FreeBSD does not look for `uart2` by default. In `/boot/loader.conf.local`:
+On the XGS 136 FreeBSD does not look for `uart2` by default. In its `/boot/loader.conf.local`:
 
 ```
 hint.uart.2.at="isa"
@@ -187,6 +187,9 @@ hint.uart.2.port="0x3E8"
 hint.uart.2.flags="0x0"
 hint.uart.2.irq="3"
 ```
+
+These lines are that appliance's: do not copy them to another model. On an XGS 107 FreeBSD found the console by itself,
+at IRQ 5, and what an XGS 116 needs is not known yet ([#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)).
 
 Then **turn the echo off before you read it**:
 
@@ -219,3 +222,4 @@ hangs the machine, and only a power cycle helps. Read it in the background, with
   *release* value alone the pins read back correctly. What was read there was the reply before.
 - **2026-12-30:** this page said that only AMDA0201 had been driven on hardware. AMDA0208 has been too, on an
   owner's XGS 116.
+- **2026-12-31:** this page gave the UART lines without saying that they are the XGS 136's.

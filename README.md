@@ -82,6 +82,7 @@ Each point at full length, with every measurement: [docs/guide/what-works.md](do
 
 ## Pages
 
+<p>
 <a href="docs/guide/the-pages.md"><picture>
   <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-xgs-npu-dark.svg">
   <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-xgs-npu-light.svg">
@@ -89,6 +90,7 @@ Each point at full length, with every measurement: [docs/guide/what-works.md](do
   <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-xgs-npu-narrow-light.svg">
   <img src="https://npuforge.org/readme/tour/os-xgs-npu-light.svg" alt="XGS in OPNsense on an XGS 3300: the Overview with its tabs, Ports, IPsec, Offloaded Flows, Updates and Boot Records, one after the other, and under each page what was measured with 1.0.0-beta.1: 38,572,883 connections in two half hours, 926,825 of them in hardware, a stopped coprocessor taken up in 87 s, thousands of connections ended at one moment and every client told within 0.31 s, 919 Mbit/s over PPPoE, an update in 71 s" width="100%">
 </picture></a>
+</p>
 
 **The XGS section** on the second XGS 3300 with the lab's own connections running through it, and under each page what
 was measured with 1.0.0-beta.1 on the lab's two appliances. Fourteen of the fifteen pages of the section (Coprocessor

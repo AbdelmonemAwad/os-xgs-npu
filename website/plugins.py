@@ -292,6 +292,24 @@ def screenshot(p, w, lang):
         ' width="%d" height="%d"' % size if size else '', esc(w['shot_english' if english else 'shot_caption'].format(what=what)))
 
 
+def moving(p, w, lang):
+    """The plugin's pages one after another, the pointer opening each tab, with what was measured on it
+    beneath: the moving view of its README, served from readme/tour/, in the site's two looks, and on a
+    phone the one drawn for its width. It is a link to itself, as the page has less room than it is wide.
+    None while the four are not in the repository."""
+    place = 'readme/tour/' + p['repo']
+    names = [place + form + look + '.svg' for look in ('dark', 'light') for form in ('-', '-narrow-')]
+    if not all((HERE / 'pages' / n).is_file() for n in names):
+        return None
+    what = w['shot_page'] if p['menu'] else w['shot_gui']
+    one = ('<a class="nf-look nf-look--%s" href="/%s-%s.svg"><picture><source media="(max-width: 640px)" srcset="/%s-narrow-%s.svg">'
+           '<img src="/%s-%s.svg" alt="%s" width="1200" height="779" decoding="async" loading="lazy"></picture></a>')
+    alt = esc(w['shot_alt'].format(title=p['title']))
+    return '<figure class="nf-shot nf-shot--moving">%s<figcaption>%s</figcaption></figure>\n' % (
+        ''.join(one % (look, place, look, place, look, place, look, alt) for look in ('dark', 'light')),
+        esc(w['shot_english' if lang != 'en' else 'shot_caption'].format(what=what)))
+
+
 def front_matter(title, description, lang, edit, extra=''):
     fm = '---\ntitle: %s\ndescription: %s\nedit_url: %s/edit/main/%s\n' % (
         json.dumps(title, ensure_ascii=False), json.dumps(description, ensure_ascii=False), GH, edit)
@@ -316,7 +334,7 @@ def page_md(p, t, lang):
             if p['menu'].get(k):
                 md.append('    - %s' % w['menu_' + k].format(place='<strong>%s</strong>' % b(esc(p['menu'][k]))))
         md.append('')
-    shot = screenshot(p, w, lang)
+    shot = moving(p, w, lang) or screenshot(p, w, lang)
     if shot:
         md.append(shot)
     md += [para + '\n' for para in x['body']]
