@@ -130,6 +130,13 @@ with open(plugins.STATE, 'w') as handle:
 r = row()
 check('a check later than the update offers what it found', (r['take'], r['latest'], r['latest_sha']), (True, 'v1.0.0', 'old'))
 
+# The same where the check had nothing to offer: the release it named was the one installed then.
+with open(plugins.STATE, 'w') as handle:
+    json.dump({'at': 900, 'plugins': {'os-demo': dict(OLDER['plugins']['os-demo'], take=False)}}, handle)
+r = row()
+check('updated after a check with nothing to offer: the newest known is the one installed',
+      (r['take'], r['latest'], r['latest_sha']), (False, 'v1.0.1', 'abc'))
+
 # A reset, then the copy answers on the second ask: GitHub is not asked at all.
 plugins.ask = answers(RESET, FOUND)
 plugins.check()
