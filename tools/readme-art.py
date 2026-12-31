@@ -438,7 +438,7 @@ def state_icon(cx, cy, state, t, m=None, at=0.0):
     if state == 'm':
         out = []
         for i, h in enumerate((5, 8.5, 12)):
-            b = f'<rect x="{cx-6+i*4.6:.1f}" y="{cy+6-h}" width="3" height="{h}" rx="1" fill="{t["acc"]}"/>'
+            b = f'<rect x="{cx - 6 + i * 4.6:.1f}" y="{cy + 6 - h}" width="3" height="{h}" rx="1" fill="{t["acc"]}"/>'
             out.append(moves(m.again('transform:scaleY(.12)', at + 0.12 * i, 0.45), cx, cy + 6, b) if m else b)
         return ''.join(out)
     if state == 'wip':
@@ -462,8 +462,9 @@ def chip_tile(x, y, t, m=None):
     for i, (dx, dy) in enumerate(((1, 0), (0, 1)) if m else ()):
         beat = m.run([(0, 'opacity:0'), (0.7 * i + 0.05, 'opacity:0'), (0.7 * i + 0.35, 'opacity:1'),
                       (0.7 * i + 0.75, 'opacity:0'), (2.0, 'opacity:0')], 2.0)
-        pins = ' '.join(f'M{cx+k*dy-dx*(body/2+2)} {cy+k*dx-dy*(body/2+2)} {"h" if dx else "v"}-5 '
-                        f'M{cx+k*dy+dx*(body/2+2)} {cy+k*dx+dy*(body/2+2)} {"h" if dx else "v"}5' for k in (-8, 0, 8))
+        far, way = body / 2 + 2, 'h' if dx else 'v'
+        pins = ' '.join(f'M{cx + k * dy - dx * far} {cy + k * dx - dy * far} {way}-5 '
+                        f'M{cx + k * dy + dx * far} {cy + k * dx + dy * far} {way}5' for k in (-8, 0, 8))
         out.append(f'<path class="{beat}" d="{pins}" stroke="{t["acc"]}" stroke-width="2" stroke-linecap="round" '
                    f'fill="none" opacity="0"/>')
     out.append(f'<rect x="{bx}" y="{by}" width="{body}" height="{body}" rx="5" fill="{t["acc"]}" fill-opacity="0.10" '
@@ -497,7 +498,7 @@ def card(x, y, c, t, m):
     bw = CARD_W - 44
     out.append(text(x + CARD_W - 22, by + 1, f'{c["done"]:.1f} %', 17, t['fg'], 700, anchor='end'))
     out.append(f'<rect x="{x+22}" y="{by+12}" width="{bw}" height="9" rx="4.5" fill="{t["track"]}"/>')
-    full = f'<rect x="{x+22}" y="{by+12}" width="{bw*c["done"]/100:.1f}" height="9" rx="4.5" fill="{t["ok"]}"/>'
+    full = f'<rect x="{x + 22}" y="{by + 12}" width="{bw * c["done"] / 100:.1f}" height="9" rx="4.5" fill="{t["ok"]}"/>'
     out.append(moves(m.again('transform:scaleX(.02)', FILL, 1.5), x + 22, by + 12, full))
     return ''.join(out)
 
@@ -507,8 +508,11 @@ def stage_track(t, m, narrow=False):
     at = [(NM + 12, NSTAGE_Y + NSTAGE * i) for i in range(len(STAGES))] if narrow else \
          [(100 + 175 * i, 132) for i in range(len(STAGES))]
     last = max(i for i, (_, s) in enumerate(STAGES) if s in ('done', 'now'))
-    way = lambda i, colour: (f'<line x1="{at[0][0]}" y1="{at[0][1]}" x2="{at[i][0]}" y2="{at[i][1]}" '
-                             f'stroke="{colour}" stroke-width="2"/>')
+
+    def way(i, colour):
+        return (f'<line x1="{at[0][0]}" y1="{at[0][1]}" x2="{at[i][0]}" y2="{at[i][1]}" '
+                f'stroke="{colour}" stroke-width="2"/>')
+
     took = 0.35 * last
     back = 'transform:scale(1,0)' if narrow else 'transform:scale(0,1)'
     out = [way(len(STAGES) - 1, t['line']), moves(m.again(back, TRACK, took), *at[0], way(last, t['ok']))]
