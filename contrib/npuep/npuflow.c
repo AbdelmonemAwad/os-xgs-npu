@@ -5510,13 +5510,13 @@ npuflow_lif_count(struct npuflow_softc *sc, uint32_t lif, const uint8_t *p)
 		    le32dec(p + 8 * d);
 	}
 	/*
-	 * What came in is counted with each frame's FCS, four bytes a frame more than an interface
-	 * counts it; what went out is counted as an interface counts it. Measured on 2026-10-19: on F1,
-	 * 2,070,425,030 bytes in for 1,363,925 frames of 1,514 bytes - 1,517.97 a frame - and on Port8
-	 * 64 bytes in for each 60-byte acknowledgement, while the same frames leaving Port8 and F1 were
-	 * counted at 1,514 and 54. The XGS 3300's coprocessor counts both ways without the FCS.
+	 * What came in by a port behind the switch is counted with four bytes a frame more than an interface
+	 * counts, most likely the tag the switch puts into each; what came in by one of the coprocessor's own
+	 * MACs, and what went out, as an interface counts it. Measured: on 2026-10-19 F1 1,517.97 bytes for each
+	 * frame of 1,514 and Port8 64 for each of 60, on 2026-12-30 Port7 and Port8 1,446 for each of 1,442, and
+	 * Port11 1,442 and 142 for each of 1,442 and 142. The XGS 3300's coprocessor counts both ways without.
 	 */
-	if (by[0] >= 4 * pk[0])
+	if ((npuep_front_ports[n].tag & 0x8000) != 0 && by[0] >= 4 * pk[0])
 		by[0] -= 4 * pk[0];
 	for (d = 0; d < 2; d++) {
 		sc->lif_pkts[n][d] += pk[d];
