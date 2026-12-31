@@ -201,8 +201,9 @@ What the console gives on this appliance, all of it read-only:
   label 1 (an 88E6193X PHY) and 49 to 53 C on labels 9 to 12 (the AQR412C lanes).
 - **The port map, from the vendor's own platform data** (`AMDA0201-0003R00.txt` in the GPL
   release, confirmed by the tools): labels 1 to 8 are the 88E6193X's ports 1 to 8; F1 and F2
-  are its ports 9 and 10, SFP cages on `i2c1` (buses 2 and 1, 0x50 and 0x51) with GPIO lines
-  for presence, TX fault, TX disable, RX LOS and rate select; labels 9 to 12 are the four
+  are its ports 9 and 10, SFP cages on I2C buses 2 and 1 (0x50 and 0x51) with GPIO lines for
+  presence, TX fault, TX disable, RX LOS and rate select
+  ([line by line](../hardware/xgs136.md#the-two-sfp-cages)); labels 9 to 12 are the four
   lanes of the AQR412C on the CN9131's own ports, 9 and 10 rate-capped at 1G, 11 and 12 at
   2.5G and on the PoE module - one module, 62 W, status good, as `xgs-poe` reports.
 - The fast path's syslog (tag `dpdk`) says `mrvl_mtu_set(): MTU too big, max MTU possible
