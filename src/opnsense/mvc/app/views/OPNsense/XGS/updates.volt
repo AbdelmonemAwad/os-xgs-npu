@@ -67,6 +67,36 @@
     /* A box of its own, so in Arabic it does not run into a Latin name before it (os-fanctl0:08). */
     .xgs-progress .xgs-clock { display: inline-block; unicode-bidi: isolate; font-variant-numeric: tabular-nums;
                                opacity: 0.7; margin-inline-start: 8px; }
+
+    /* The installer's log breaks between words; Bootstrap's pre breaks at any letter. */
+    #apply-log { word-break: normal; overflow-wrap: anywhere; }
+
+    /* On a phone the table of changes and the table of plugins are lines under each other, each with its
+       column's name before it: as columns they were wider than the screen, and a plugin's button stood
+       outside it. The channel's list was as wide as its longest choice, and the table with it. */
+    @media (max-width: 767px) {
+        #maintabs { display: flex; flex-wrap: wrap; }
+        #status > table > tbody > tr > td:first-child { width: 96px !important; }
+        #status .bootstrap-select, #status .bootstrap-select > .btn { width: 100% !important; max-width: 100% !important; }
+        #status .bootstrap-select .filter-option-inner-inner { white-space: normal; }
+        #checkAct, #updateAct { margin-bottom: 4px; }
+        #changelog thead, #plugins thead, #plugin-rows .xgs-none { display: none; }
+        #changelog table, #changes, #plugins table, #plugin-rows,
+        #plugins tfoot, #plugins tfoot tr, #plugins tfoot td { display: block; }
+        #changes > tr, #plugin-rows > tr { display: grid; grid-template-columns: 1fr auto; padding: 4px 0;
+                                           border-top: 1px solid rgba(128, 128, 128, 0.2); }
+        #plugin-rows > tr.xgs-plugin-progress { border-top: 0; }
+        #plugins-checked { display: block; margin-inline-start: 0 !important; padding-top: 8px; }
+        #changes > tr > td, #plugin-rows > tr > td { border-top: 0; padding-top: 3px; padding-bottom: 3px; }
+        #changes > tr > td:nth-child(3), #changes > tr > td[colspan], #plugin-rows > tr > td[colspan] { grid-column: 1 / -1; padding-inline: 10px; }
+        #plugin-rows > tr > td:nth-child(5) { grid-area: 1 / 2; }
+        #plugin-rows > tr > td:nth-child(n+2):nth-child(-n+4) { grid-column: 1 / -1; position: relative; padding-inline-start: 118px; }
+        #plugin-rows > tr > td:nth-child(n+2):nth-child(-n+4)::before { position: absolute; inset-inline-start: 10px; font-size: 12px;
+                                                                        line-height: 20px; opacity: 0.7; }
+        #plugin-rows > tr > td:nth-child(2)::before { content: "{{ lang._('Installed') }}"; }
+        #plugin-rows > tr > td:nth-child(3)::before { content: "{{ lang._('Latest release') }}"; }
+        #plugin-rows > tr > td:nth-child(4)::before { content: "{{ lang._('Last update') }}"; }
+    }
 </style>
 
 <script>
@@ -87,9 +117,14 @@
         function short(sha) {
             return sha ? String(sha).substring(0, 12) : '';
         }
+        /* A date and its time are read from left to right as one piece. Without the two marks around
+           them (LRI, PDI) a line in Arabic or Persian showed "PM 7:57:29 ,12/31/2026". */
+        function ltr(text) {
+            return '\u2066' + text + '\u2069';
+        }
         /* The milliseconds go: toISOString() of a check time wrote 18:39:01.000 on the card. */
         function when(iso) {
-            return iso ? String(iso).replace('T', ' ').replace(/\.\d+Z$/, 'Z').replace('Z', ' UTC') : '';
+            return iso ? ltr(String(iso).replace('T', ' ').replace(/\.\d+Z$/, 'Z').replace('Z', ' UTC')) : '';
         }
         /* A release by its number, a commit by its first twelve characters, each linked to its page. */
         function link(ref) {
@@ -649,7 +684,7 @@
          * of the page read "Invalid Date" (0.1.0-alpha.3 to alpha.4).
          */
         function whenAt(at) {
-            return at ? new Date(at * 1000).toLocaleString() : '';
+            return at ? ltr(new Date(at * 1000).toLocaleString()) : '';
         }
 
         /*
@@ -794,7 +829,8 @@
                     $('<button type="button" class="btn btn-xs btn-primary xgs-plugin-update"/>')
                         .attr('data-name', p.name).prop('disabled', !p.take || p.running || queueRunning)
                         .text(p.running ? "{{ lang._('Updating...') }}" : "{{ lang._('Update') }}");
-                const $latest = $('<td/>');
+                /* The colour is the value's own, in a span: a column's name before it on a phone keeps the table's. */
+                const $latest = $('<span/>');
                 if (current) {
                     $latest.addClass('text-success').append($('<i class="fa fa-check fa-fw"/>'), document.createTextNode(latest));
                 } else {
@@ -803,12 +839,12 @@
                 $('<tr/>').append(
                     $('<td/>').append($('<b/>').text(p.name), '<br/>', $('<small class="text-muted"/>').text(WHAT[p.name] ? plain(WHAT[p.name]) : plain(p.what))),
                     p.not_installed ?
-                        $('<td class="text-muted"/>').text("{{ lang._('not installed') }}") :
+                        $('<td/>').append($('<span class="text-muted"/>').text("{{ lang._('not installed') }}")) :
                         $('<td/>').append(p.installed_tag ? $('<b/>').text(p.installed_tag + ' ') : '',
                             $('<code/>').text(p.installed || '-'), '<br/>',
-                            $('<small class="text-muted"/>').text(p.installed_date || '')),
-                    $latest,
-                    $('<td/>').append($('<span/>').text(plain(p.last_message))
+                            $('<small class="text-muted"/>').text(when(p.installed_date))),
+                    $('<td/>').append($latest),
+                    $('<td/>').toggleClass('xgs-none', !p.last_message && !p.last_at).append($('<span/>').text(plain(p.last_message))
                             .toggleClass('text-success', p.last_status === 'updated')
                             .toggleClass('text-danger', p.last_status === 'failed'), '<br/>',
                         $('<small class="text-muted"/>').text(whenAt(p.last_at))),
@@ -988,7 +1024,7 @@
                 $body.append(copro_row("{{ lang._('Writing U-Boot') }}",
                     "{{ lang._('Not offered: this plugin has no path to write the coprocessor\'s flash. The check only reads.') }}", 'text-muted'));
             }
-            $('#copro-at').text(d && d.at ? "{{ lang._('read') }}" + ' ' + new Date(d.at * 1000).toLocaleString() : '');
+            $('#copro-at').text(d && d.at ? "{{ lang._('read') }}" + ' ' + whenAt(d.at) : '');
             $('#copro-reading').toggle(reading);
             clearTimeout(coproPoll);
             if (reading) {

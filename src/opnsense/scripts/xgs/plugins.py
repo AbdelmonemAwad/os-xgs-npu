@@ -585,9 +585,10 @@ def listing():
         take = (not absent and bool(seen.get('take')) and bool(seen.get('sha'))
                 and seen.get('sha') != commit)
         # An update later than the check took a release the check did not see: the newest known is the
-        # one installed, and what the check found is older than it, not an update to it.
+        # one installed, and what the check found is older than it, not an update to it - also where
+        # the check had nothing to offer, as with a plugin that was not here yet or was up to date then.
         latest, latest_sha = seen.get('tag') or '', seen.get('sha') or ''
-        if take and last.get('status') == 'updated' and last.get('sha') == commit and commit and (
+        if last.get('status') == 'updated' and last.get('sha') == commit and commit and (
                 (last.get('at') or 0) > (found.get('at') or 0)):
             take, latest, latest_sha = False, last.get('tag') or '', commit
         # A failure older than a check that has since found the release, with nothing left to take,
