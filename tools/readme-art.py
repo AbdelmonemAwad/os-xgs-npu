@@ -12,8 +12,8 @@
 
     python3 tools/readme-art.py
 
-Writes docs/images/readme/{banner,status}-{dark,light}.svg. The README shows the version that
-matches the reader's GitHub theme through <picture>. The drawing is the one the author's profile
+Writes docs/images/readme/{banner,status}-{dark,light}.svg, the status board in a narrow form for a
+phone too. The README shows the version that matches the reader's GitHub theme through <picture>. The drawing is the one the author's profile
 uses, so the two read as one family.
 
 Every number below is copied from a page in docs/ that carries the measurement and how it was
@@ -326,10 +326,10 @@ for _card in CARDS:
                      measured_rows(_r[1]) if _r[0] == 'measured' else [_r])
     _card['rows'] = _rows
 
-FAMILIES = [
-    ('OCTEON TX2', 'described from vendor binaries, no hardware'),
-    ('OCTEON TX2 98XX', 'described from vendor binaries, no hardware'),
-    ('TOPAZ &#183; GR', 'no coprocessor, nothing to drive'),
+FAMILIES = [  # (family, where it stands, its circle)
+    ('OCTEON TX2', 'in the lab, its driver being written', 'wip'),
+    ('OCTEON TX2 98XX', 'described only, no hardware yet', 'no'),
+    ('TOPAZ &#183; GR', 'no coprocessor, nothing to drive', 'no'),
 ]
 
 STATS = [
@@ -358,6 +358,65 @@ NOTE_Y = CARD_Y + CARD_H + 26
 FAM_Y = NOTE_Y + 37
 STAT_Y = FAM_Y + 74
 H = STAT_Y + 74
+# The narrow board: the same parts below one another, 440 units shown 640 wide.
+NW, NM = 440, 20
+NSTAGE_Y, NSTAGE = 150, 32
+NCARD_Y = NSTAGE_Y + NSTAGE * (len(STAGES) - 1) + 62
+NNOTE_Y = NCARD_Y + 2 * (CARD_H + 18) + 12
+NFAM_Y = NNOTE_Y + 78
+NSTAT_Y = NFAM_Y + 62 * len(FAMILIES) + 8
+NH = NSTAT_Y + 36 * len(STATS) + 18
+
+NOTE = ('The same features on both cards: a full circle is run on that appliance, a half is built or partial, '
+        'an empty one is not built yet.',
+        'Every row is in docs/families/parity.md; every figure on a page in docs/measurements, with a photograph '
+        'of the run.')
+
+
+# ------------------------------------------------------------- motion ----
+# Once a turn the track runs to the stage the project is at, every row's mark is set again and the bars of
+# completion fill. The words and the figures stand still all the while, and a reader whose system asks for
+# less motion sees the finished board: it is what the elements are without their classes.
+TURN, BACK = 14.0, 0.5   # seconds: a turn, and the time in which what stood there goes back
+TRACK, ROWS, FILL = 0.7, 2.3, 4.6   # when the track starts, the first row's mark, the bars
+
+
+class Motion:
+    """The classes a drawing's moving parts wear, and their keyframes."""
+
+    def __init__(self):
+        self.names = {}
+
+    def run(self, frames, total=TURN):
+        """[(second, css), ...] of one round, as a class."""
+        steps = ''.join('%.4g%%{%s}' % (100 * at / total, css) for at, css in frames)
+        return self.names.setdefault((steps, total), 'm%d' % len(self.names))
+
+    def again(self, start, at, took, full='transform:none'):
+        """An element that goes back to `start` when the turn begins and is itself again from `at` on."""
+        ease = ';animation-timing-function:cubic-bezier(.2,.7,.2,1)'
+        return self.run([(0, full), (BACK, start), (at, start + ease), (at + took, full), (TURN, full)])
+
+    def style(self):
+        rules = ''.join('@keyframes %s{%s}.%s{animation:%s %gs infinite}' % (n, steps, n, n, total)
+                        for (steps, total), n in self.names.items())
+        return '<style>%s@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>' % rules
+
+
+def moves(name, x, y, what, extra=''):
+    """`what` in a group that wears the class, turned and scaled about (x, y)."""
+    return f'<g class="{name}" style="transform-origin:{x:g}px {y:g}px"{extra}>{what}</g>'
+
+
+def wrapped(words, limit):
+    """`words` in lines of at most `limit` characters."""
+    lines = ['']
+    for w in words.split(' '):
+        if len(lines[-1]) + 1 + len(w) > limit:
+            lines.append(w)
+        else:
+            lines[-1] = (lines[-1] + ' ' + w).strip()
+    return lines
 
 
 def text(x, y, s, size, fill, weight=400, anchor='start', mono=False, extra=''):
@@ -366,22 +425,33 @@ def text(x, y, s, size, fill, weight=400, anchor='start', mono=False, extra=''):
             f'fill="{fill}" text-anchor="{anchor}"{extra}>{s}</text>')
 
 
-def state_icon(cx, cy, state, t):
+def state_icon(cx, cy, state, t, m=None, at=0.0):
+    """A row's mark; with a Motion, set again at second `at` of each turn."""
+    pop = m.again('opacity:.2;transform:scale(.45)', at, 0.35, 'opacity:1;transform:none') if m else ''
     if state == 'ok':
-        return (f'<circle cx="{cx}" cy="{cy}" r="8" fill="{t["ok"]}"/>'
+        disc = f'<circle cx="{cx}" cy="{cy}" r="8" fill="{t["ok"]}"/>'
+        tick = m.again('stroke-dashoffset:1', at + 0.2, 0.3, 'stroke-dashoffset:0') if m else ''
+        return ((moves(pop, cx, cy, disc) if m else disc) +
                 f'<path d="M{cx-3.6} {cy+0.2} l2.4 2.5 l4.8 -5" fill="none" stroke="{t["card"]}" '
-                f'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>')
-    if state == 'wip':
-        return (f'<circle cx="{cx}" cy="{cy}" r="7.2" fill="none" stroke="{t["wip"]}" stroke-width="1.6"/>'
-                f'<path d="M{cx} {cy-7.2} A7.2 7.2 0 0 1 {cx} {cy+7.2} Z" fill="{t["wip"]}"/>')
+                f'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"' +
+                (f' pathLength="1" stroke-dasharray="1 1.2" class="{tick}"/>' if m else '/>'))
     if state == 'm':
-        return ''.join(f'<rect x="{cx-6+i*4.6:.1f}" y="{cy+6-h}" width="3" height="{h}" rx="1" fill="{t["acc"]}"/>'
-                       for i, h in enumerate((5, 8.5, 12)))
-    return f'<circle cx="{cx}" cy="{cy}" r="7.2" fill="none" stroke="{t["no"]}" stroke-width="1.6"/>'
+        out = []
+        for i, h in enumerate((5, 8.5, 12)):
+            b = f'<rect x="{cx - 6 + i * 4.6:.1f}" y="{cy + 6 - h}" width="3" height="{h}" rx="1" fill="{t["acc"]}"/>'
+            out.append(moves(m.again('transform:scaleY(.12)', at + 0.12 * i, 0.45), cx, cy + 6, b) if m else b)
+        return ''.join(out)
+    if state == 'wip':
+        mark = (f'<circle cx="{cx}" cy="{cy}" r="7.2" fill="none" stroke="{t["wip"]}" stroke-width="1.6"/>'
+                f'<path d="M{cx} {cy-7.2} A7.2 7.2 0 0 1 {cx} {cy+7.2} Z" fill="{t["wip"]}"/>')
+    else:
+        mark = f'<circle cx="{cx}" cy="{cy}" r="7.2" fill="none" stroke="{t["no"]}" stroke-width="1.6"/>'
+    return moves(pop, cx, cy, mark) if m else mark
 
 
-def chip_tile(x, y, t):
-    """A coprocessor glyph in a rounded tile: the package, its die, three pins a side and a pin-one mark."""
+def chip_tile(x, y, t, m=None):
+    """A coprocessor glyph in a rounded tile: the package, its die, three pins a side and a pin-one mark.
+    With a Motion, light goes in at one pair of sides and out at the other."""
     size, body, die = 56, 28, 12
     cx, cy = x + size / 2, y + size / 2
     bx, by = cx - body / 2, cy - body / 2
@@ -389,6 +459,14 @@ def chip_tile(x, y, t):
     for k in (-8, 0, 8):
         out.append(f'<path d="M{cx+k} {by-2} v-5 M{cx+k} {by+body+2} v5 M{bx-2} {cy+k} h-5 M{bx+body+2} {cy+k} h5" '
                    f'stroke="{t["sub"]}" stroke-width="1.6" stroke-linecap="round" fill="none"/>')
+    for i, (dx, dy) in enumerate(((1, 0), (0, 1)) if m else ()):
+        beat = m.run([(0, 'opacity:0'), (0.7 * i + 0.05, 'opacity:0'), (0.7 * i + 0.35, 'opacity:1'),
+                      (0.7 * i + 0.75, 'opacity:0'), (2.0, 'opacity:0')], 2.0)
+        far, way = body / 2 + 2, 'h' if dx else 'v'
+        pins = ' '.join(f'M{cx + k * dy - dx * far} {cy + k * dx - dy * far} {way}-5 '
+                        f'M{cx + k * dy + dx * far} {cy + k * dx + dy * far} {way}5' for k in (-8, 0, 8))
+        out.append(f'<path class="{beat}" d="{pins}" stroke="{t["acc"]}" stroke-width="2" stroke-linecap="round" '
+                   f'fill="none" opacity="0"/>')
     out.append(f'<rect x="{bx}" y="{by}" width="{body}" height="{body}" rx="5" fill="{t["acc"]}" fill-opacity="0.10" '
                f'stroke="{t["acc"]}" stroke-width="1.8"/>')
     out.append(f'<rect x="{cx-die/2}" y="{cy-die/2}" width="{die}" height="{die}" rx="2.5" fill="{t["acc"]}"/>')
@@ -396,14 +474,13 @@ def chip_tile(x, y, t):
     return ''.join(out)
 
 
-def card(x, c, t):
-    y = CARD_Y
+def card(x, y, c, t, m):
     out = [f'<rect x="{x}" y="{y}" width="{CARD_W}" height="{CARD_H}" rx="12" fill="{t["card"]}" stroke="{t["line"]}"/>',
-           chip_tile(x + 22, y + 14, t),
+           chip_tile(x + 22, y + 14, t, m),
            text(x + 92, y + 39, c['name'], 20, t['fg'], 700),
            text(x + 92, y + 59, c['chip'], 12.5, t['sub']),
            f'<line x1="{x+22}" y1="{y+80}" x2="{x+CARD_W-22}" y2="{y+80}" stroke="{t["line"]}"/>']
-    ry = y + 92
+    ry, at = y + 92, ROWS
     for row in c['rows']:
         if row[0] == 'section':
             ry += SECTION
@@ -411,7 +488,8 @@ def card(x, c, t):
             continue
         state, label, value = row
         ry += ROW
-        out.append(state_icon(x + 30, ry - 4, state, t))
+        out.append(state_icon(x + 30, ry - 4, state, t, m, at))
+        at += 0.17
         out.append(text(x + 48, ry, label, 13.5, t['fg'], 600))
         out.append(text(x + CARD_W - 22, ry, value, 12.5, t['sub'], anchor='end', mono=True))
     by = y + CARD_H - 52
@@ -420,29 +498,45 @@ def card(x, c, t):
     bw = CARD_W - 44
     out.append(text(x + CARD_W - 22, by + 1, f'{c["done"]:.1f} %', 17, t['fg'], 700, anchor='end'))
     out.append(f'<rect x="{x+22}" y="{by+12}" width="{bw}" height="9" rx="4.5" fill="{t["track"]}"/>')
-    out.append(f'<rect x="{x+22}" y="{by+12}" width="{bw*c["done"]/100:.1f}" height="9" rx="4.5" fill="{t["ok"]}"/>')
+    full = f'<rect x="{x + 22}" y="{by + 12}" width="{bw * c["done"] / 100:.1f}" height="9" rx="4.5" fill="{t["ok"]}"/>'
+    out.append(moves(m.again('transform:scaleX(.02)', FILL, 1.5), x + 22, by + 12, full))
     return ''.join(out)
 
 
-def stage_track(t):
-    xs = [100, 275, 450, 625, 800]
-    y = 132
-    out = [f'<line x1="{xs[0]}" y1="{y}" x2="{xs[-1]}" y2="{y}" stroke="{t["line"]}" stroke-width="2"/>']
+def stage_track(t, m, narrow=False):
+    """The stages on one line, or below one another in the narrow board."""
+    at = [(NM + 12, NSTAGE_Y + NSTAGE * i) for i in range(len(STAGES))] if narrow else \
+         [(100 + 175 * i, 132) for i in range(len(STAGES))]
     last = max(i for i, (_, s) in enumerate(STAGES) if s in ('done', 'now'))
-    out.append(f'<line x1="{xs[0]}" y1="{y}" x2="{xs[last]}" y2="{y}" stroke="{t["ok"]}" stroke-width="2"/>')
-    for x, (label, state) in zip(xs, STAGES):
+
+    def way(i, colour):
+        return (f'<line x1="{at[0][0]}" y1="{at[0][1]}" x2="{at[i][0]}" y2="{at[i][1]}" '
+                f'stroke="{colour}" stroke-width="2"/>')
+
+    took = 0.35 * last
+    back = 'transform:scale(1,0)' if narrow else 'transform:scale(0,1)'
+    out = [way(len(STAGES) - 1, t['line']), moves(m.again(back, TRACK, took), *at[0], way(last, t['ok']))]
+    for i, ((x, y), (label, state)) in enumerate(zip(at, STAGES)):
+        reached = TRACK + took * (1 - (1 - i / last) ** 0.6) if i <= last else 0
         if state == 'done':
-            out.append(state_icon(x, y, 'ok', dict(t, card=t['bg'])))
+            out.append(f'<circle cx="{x}" cy="{y}" r="8.5" fill="{t["bg"]}"/>')
+            out.append(state_icon(x, y, 'ok', dict(t, card=t['bg']), m, reached))
             colour, weight = t['fg'], 500
         elif state == 'now':
+            beat = m.run([(0, 'opacity:.55;transform:scale(1)'), (1.6, 'opacity:0;transform:scale(2)'),
+                          (2.8, 'opacity:0;transform:scale(2)')], 2.8)
+            out.append(moves(beat, x, y, f'<circle cx="{x}" cy="{y}" r="12" fill="none" stroke="{t["acc"]}" '
+                             f'stroke-width="1.6"/>', ' opacity="0"'))
             out.append(f'<circle cx="{x}" cy="{y}" r="12" fill="{t["bg"]}" stroke="{t["acc"]}" stroke-width="2"/>'
                        f'<circle cx="{x}" cy="{y}" r="5" fill="{t["acc"]}"/>')
             colour, weight = t['acc'], 700
         else:
             out.append(f'<circle cx="{x}" cy="{y}" r="8" fill="{t["bg"]}" stroke="{t["no"]}" stroke-width="1.6"/>')
             colour, weight = t['sub'], 500
-        out.append(text(x, y + 30, label, 12.5, colour, weight, anchor='middle'))
-    out.append(text(W / 2, y + 58, STAGE_NOTE, 12.5, t['sub'], anchor='middle', extra=' font-style="italic"'))
+        out.append(text(x + 24, y + 4.5, label, 13.5, colour, weight) if narrow else
+                   text(x, y + 30, label, 12.5, colour, weight, anchor='middle'))
+    out.append(text(NM, at[-1][1] + 38, STAGE_NOTE, 12.5, t['sub'], extra=' font-style="italic"') if narrow else
+               text(W / 2, 190, STAGE_NOTE, 12.5, t['sub'], anchor='middle', extra=' font-style="italic"'))
     return ''.join(out)
 
 
@@ -452,7 +546,8 @@ def alt_text():
     for c in CARDS:
         rows = '; '.join(f'{r[1]}: {r[2]}' for r in c['rows'] if r[0] != 'section')
         parts.append(f'{c["name"]}, {c["chip"]}: {rows}; weighted completion {c["done"]:.1f} per cent.')
-    parts.append('OCTEON TX2 and TX2 98XX described only; TOPAZ and GR have no coprocessor.')
+    parts.append('OCTEON TX2 is in the lab, its driver being written; TX2 98XX described only; TOPAZ and GR '
+                 'have no coprocessor.')
     parts.append('; '.join(f'{a} {b}' for a, b in STATS) + '.')
     s = ' '.join(parts)
     for a, b in (('&#183;', 'and'), ('&#8217;', "'"), ('&amp;', 'and'), ('&#8220;', ''), ('&#8221;', '')):
@@ -460,36 +555,46 @@ def alt_text():
     return s.replace('"', '')
 
 
-def status(theme):
-    t = THEMES[theme]
-    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
-           f'role="img" aria-label="{alt_text()}">',
-           f'<rect width="{W}" height="{H}" rx="14" fill="{t["bg"]}"/>',
-           f'<rect x="40" y="34" width="3" height="20" rx="1.5" fill="{t["acc"]}"/>',
-           text(56, 51, 'os-xgs-npu &#8212; where it stands', 20, t['fg'], 700),
-           text(56, 74, 'WHAT RUNS ON EACH APPLIANCE, AND HOW FAR ALONG IT IS', 11.5, t['kk'],
-                mono=True, extra=' letter-spacing="1.4"'),
-           f'<rect x="672" y="33" width="188" height="28" rx="14" fill="none" stroke="{t["wip"]}" stroke-width="1.4"/>',
-           text(766, 52, 'BEING COMPLETED', 11.5, t['wip'], 700, anchor='middle', mono=True, extra=' letter-spacing="1.6"'),
-           stage_track(t),
-           card(40, CARDS[0], t),
-           card(460, CARDS[1], t)]
-    out.append(text(40, NOTE_Y, 'The same features on both cards: a full circle is run on that appliance, a half is '
-                    'built or partial, an empty one is not built yet.', 11.5, t['sub']))
-    out.append(text(40, NOTE_Y + 17, 'Every row is in docs/families/parity.md; every figure on a page in '
-                    'docs/measurements, with a photograph of the run.', 11.5, t['sub']))
-    for i, (name, desc) in enumerate(FAMILIES):
-        fx = 40 + i * 280
-        out.append(f'<rect x="{fx}" y="{FAM_Y}" width="260" height="52" rx="10" fill="none" stroke="{t["line"]}" stroke-dasharray="4 4"/>')
-        out.append(state_icon(fx + 22, FAM_Y + 20, 'no', t))
-        out.append(text(fx + 40, FAM_Y + 24, name, 13, t['fg'], 600))
-        out.append(text(fx + 40, FAM_Y + 42, desc, 11.5, t['sub']))
+def family(x, y, w, name, desc, state, t, m):
+    """A family without a card of its own; round the one that is being worked on the line moves."""
+    worked = state == 'wip'
+    walks = m.run([(0, 'stroke-dashoffset:8;animation-timing-function:linear'), (0.9, 'stroke-dashoffset:0')], 0.9)
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="52" rx="10" fill="none" stroke="{t["wip" if worked else "line"]}" '
+            f'stroke-dasharray="4 4"' + (f' class="{walks}"/>' if worked else '/>') +
+            state_icon(x + 22, y + 20, state, t) + text(x + 40, y + 24, name, 13, t['fg'], 600) +
+            text(x + 40, y + 42, desc, 11.5, t['sub']))
+
+
+def status(theme, narrow=False):
+    t, m = THEMES[theme], Motion()
+    w, h, x = (NW, NH, NM) if narrow else (W, H, 40)
+    says = ('WHAT RUNS ON EACH APPLIANCE,', 'AND HOW FAR ALONG IT IS')
+    px, py = (x, 92) if narrow else (672, 33)
+    out = [f'<rect width="{w}" height="{h}" rx="14" fill="{t["bg"]}"/>',
+           f'<rect x="{x}" y="{26 if narrow else 34}" width="3" height="20" rx="1.5" fill="{t["acc"]}"/>',
+           text(x + 16, 43 if narrow else 51, 'os-xgs-npu &#8212; where it stands', 20, t['fg'], 700)]
+    for i, words in enumerate(says if narrow else (' '.join(says),)):
+        out.append(text(x + 16, 63 + 15 * i if narrow else 74, words, 11 if narrow else 11.5, t['kk'], mono=True,
+                        extra=' letter-spacing="1.4"'))
+    out += [f'<rect x="{px}" y="{py}" width="188" height="28" rx="14" fill="none" stroke="{t["wip"]}" stroke-width="1.4"/>',
+            text(px + 94, py + 19, 'BEING COMPLETED', 11.5, t['wip'], 700, anchor='middle', mono=True, extra=' letter-spacing="1.6"'),
+            stage_track(t, m, narrow)]
+    for i, c in enumerate(CARDS):
+        out.append(card(NM, NCARD_Y + i * (CARD_H + 18), c, t, m) if narrow else card(40 + 420 * i, CARD_Y, c, t, m))
+    lines = [q for words in NOTE for q in wrapped(words, 72)] if narrow else NOTE
+    for i, words in enumerate(lines):
+        out.append(text(x, (NNOTE_Y if narrow else NOTE_Y) + (16 if narrow else 17) * i, words, 11.5, t['sub']))
+    for i, (name, desc, state) in enumerate(FAMILIES):
+        out.append(family(NM, NFAM_Y + 62 * i, NW - 2 * NM, name, desc, state, t, m) if narrow else
+                   family(40 + i * 280, FAM_Y, 260, name, desc, state, t, m))
     for i, (big, small) in enumerate(STATS):
-        sx = 40 + i * 280
-        out.append(text(sx, STAT_Y + 26, big, 22, t['acc'], 700))
-        out.append(text(sx, STAT_Y + 48, small, 12, t['sub']))
-    out.append('</svg>')
-    return '\n'.join(out) + '\n'
+        if narrow:
+            out.append(text(x, NSTAT_Y + 26 + 36 * i, big, 21, t['acc'], 700) + text(x + 122, NSTAT_Y + 24 + 36 * i, small, 12.5, t['sub']))
+        else:
+            out.append(text(40 + i * 280, STAT_Y + 26, big, 22, t['acc'], 700) + text(40 + i * 280, STAT_Y + 48, small, 12, t['sub']))
+    size = 'width="640" height="%d"' % round(NH * 640 / NW) if narrow else f'width="{W}" height="{H}"'
+    return '\n'.join([f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" {size} role="img" '
+                      f'aria-label="{alt_text()}">', m.style()] + out + ['</svg>']) + '\n'
 
 
 def banner(theme, name='os-xgs-npu', says='Sophos XGS hardware, back as OPNsense firewalls',
@@ -753,7 +858,8 @@ if __name__ == '__main__':
         sys.exit(0)
     for theme in THEMES:
         (OUT / f'status-{theme}.svg').write_text(status(theme), encoding='utf-8', newline='\n')
+        (OUT / f'status-narrow-{theme}.svg').write_text(status(theme, narrow=True), encoding='utf-8', newline='\n')
         (OUT / f'banner-{theme}.svg').write_text(banner(theme), encoding='utf-8', newline='\n')
         (OUT / f'notice-{theme}.svg').write_text(notice(theme), encoding='utf-8', newline='\n')
-    print(f'wrote {OUT}/{{banner,status,notice}}-{{dark,light}}.svg (status {W}x{H}), '
+    print(f'wrote {OUT}/{{banner,status,status-narrow,notice}}-{{dark,light}}.svg (status {W}x{H}), '
           + ', '.join(f"{c['name']} {c['done']:.1f}%" for c in CARDS))

@@ -35,9 +35,11 @@ firewall's own connections and IPsec associations, so its fast path forwards the
 Two of the six coprocessor families answer now, on silicon that shares nothing.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/status-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/status-light.svg">
-  <img src="https://npuforge.org/readme/status-light.svg" alt="os-xgs-npu status: the stage it is at, one card per appliance with what has been tested and measured on it and its weighted completion, the families without hardware, and the figures that keep it honest" width="100%">
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/status-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="https://npuforge.org/readme/status-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/status-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/status-narrow-light.svg">
+  <img src="https://npuforge.org/readme/status-light.svg" alt="os-xgs-npu status: the stage it is at, one card per appliance with what has been tested and measured on it and its weighted completion, where the other families stand, and the figures that keep it honest" width="100%">
 </picture>
 
 <p align="center"><b>Contents:</b> <a href="#at-a-glance">At a glance</a> &middot; <a href="#pages">Pages</a> &middot; <a href="#families">Families</a> &middot; <a href="#getting-it-onto-an-appliance">Getting it onto an appliance</a> &middot; <a href="#measured">Measured</a> &middot; <a href="#documentation">Documentation</a> &middot; <a href="#forms">Forms</a> &middot; <a href="#contributors">Contributors</a> &middot; <a href="#licence">Licence</a><br>
@@ -68,12 +70,29 @@ Two of the six coprocessor families answer now, on silicon that shares nothing.
 
 Each point at full length, with every measurement: [docs/guide/what-works.md](docs/guide/what-works.md#at-a-glance-in-full).
 
+<p>
+<picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/images/readme/thanks-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="docs/images/readme/thanks-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/thanks-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/thanks-narrow-light.svg">
+  <img src="docs/images/readme/thanks-light.svg" alt="With thanks to the OPNsense project and Deciso, for OPNsense itself, the open firewall this whole project is built on, and for the openness and advice they have given it along the way. os-xgs-npu is an independent project, not affiliated with or endorsed by OPNsense, Deciso or Sophos." width="100%">
+</picture>
+</p>
+
 ## Pages
 
-<a href="docs/guide/the-pages.md"><img src="docs/images/screens/en/01-xgs-overview.png" alt="XGS: Overview on an XGS 3300: the front panel drawn with each port's link, cards for the coprocessor, hardware offloading, the IPsec engine, the front ports, the switch chip and the last restart, and the board's limits" width="100%"></a>
+<a href="docs/guide/the-pages.md"><picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-xgs-npu-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-xgs-npu-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-xgs-npu-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-xgs-npu-narrow-light.svg">
+  <img src="https://npuforge.org/readme/tour/os-xgs-npu-light.svg" alt="XGS in OPNsense on an XGS 3300: the Overview with its tabs, Ports, IPsec, Offloaded Flows, Updates and Boot Records, one after the other, and under each page what was measured with 1.0.0-beta.1: 38,572,883 connections in two half hours, 926,825 of them in hardware, a stopped coprocessor taken up in 87 s, thousands of connections ended at one moment and every client told within 0.31 s, 919 Mbit/s over PPPoE, an update in 71 s" width="100%">
+</picture></a>
 
-**XGS: Overview** on the second XGS 3300. Fourteen of the fifteen pages of the XGS section (Coprocessor Ping is
-not described yet), the dashboard and the pages of the twenty-two plugins built so far, each with what it is for:
+**The XGS section** on the second XGS 3300 with the lab's own connections running through it, and under each page what
+was measured with 1.0.0-beta.1 on the lab's two appliances. Fourteen of the fifteen pages of the section (Coprocessor
+Ping is not described yet), the dashboard and the pages of the twenty-two plugins built so far, each with what it is for:
 **[docs/guide/the-pages.md](docs/guide/the-pages.md)**.
 
 ## Families
