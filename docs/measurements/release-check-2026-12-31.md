@@ -53,6 +53,22 @@ it. Each then took the tree with the updater of 0.2.0-alpha.5 itself, and was st
 | The project's settings | the same 48 as before | the same 48 as before |
 | The front ports after the start, and `verify.sh` | there; 15 passed, 0 failed | there; 10 passed, 0 failed |
 
+### From the releases channel, once it was out
+
+1.0.0-beta.1 was published at 13:18, and its signed kernel modules were there at 13:28. Both appliances ran
+0.2.0-alpha.6, their channel set to the releases, and were asked for it at 13:28 by the request that the button of
+**XGS: Updates** makes:
+
+| | XGS 136 | XGS 3300 |
+|---|---|---|
+| The update, its driver taken ready built from the signed library, five plugins brought up to date in the same run | done after 84 s | done after 87 s |
+| The installed module | npuep.ko `3a98bb7b`, the one measured here | octep.ko `1749147f`, the one measured here |
+| The start into it | 8 stages of 8, 77.1 s | 8 stages of 8, 120.1 s |
+| `verify.sh` | 15 passed, 0 failed | 10 passed, 0 failed |
+
+Between the update and the restart the display of the XGS 3300 said `Old driver runs` and `0.2.0-alpha.6`; after it,
+`Driver octep` and `1.0.0-beta.1`.
+
 ## Speed
 
 0.2.0-alpha.6 was started three times on 29 and 30 December and this release three times on 31 December, with the same
@@ -190,8 +206,6 @@ Overview named the hardware watchdog as what had ended the run, and on each appl
 
 - An XGS 87, 107, 116, 126, 138, 2100, 2300 or 3100: none runs in the lab. Vendor versions other than 21 on the XGS 136
   and 22 on the XGS 3300.
-- The update from 0.2.0-alpha.6 through the releases channel: both appliances take it once the release is out, and what
-  came of it is written here.
 - A pair of appliances with CARP and pfsync, last measured in November
   ([carp-failover-2026-11-15.md](carp-failover-2026-11-15.md)). An update from a release before 0.2.0-alpha.5.
 - A recovery beside an Intrusion Detection that inspects the management port as well.
