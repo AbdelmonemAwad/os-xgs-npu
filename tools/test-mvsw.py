@@ -644,7 +644,8 @@ the_reader(sem_t **s)
 	}
 }
 
-/* It is ended by a signal at any moment, over and over, and "turns mend" gives back what it has left. */
+/* It is ended by a signal at any moment, over and over, and "turns mend" gives back what it has left. Forty times,
+   and on until one has been ended with its turns: on a machine with other work to do that has taken more. */
 static void
 end_readers(sem_t **s)
 {
@@ -653,7 +654,7 @@ end_readers(sem_t **s)
 	long reads;
 	pid_t p;
 
-	for (i = 0; i < 40; i++) {
+	for (i = 0; i < 40 || ((hung == 0 || left == 0) && i < 400); i++) {
 		if ((p = tied()) == 0)
 			the_reader(s);
 		usleep((unsigned)(500 + i * 37 % 900));
