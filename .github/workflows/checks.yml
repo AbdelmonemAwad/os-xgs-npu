@@ -517,6 +517,12 @@ jobs:
       - name: The Captive Portal's clients on the coprocessor
         run: python3 tools/test-live-users.py
 
+      # On the XGS 87 to 138 what the coprocessor forwarded is added to each front port's counters as an
+      # interface counts it, to the byte: the four bytes a frame that only the ports behind the switch have
+      # in its count come off those ports alone. tools/test-port-count.py.
+      - name: The bytes of a front port in hardware, behind the switch or not
+        run: python3 tools/test-port-count.py
+
       # On the XGS 2100 to 3300 no connection, no live user and no state of pf is given what another
       # connection carried in the same slot of the coprocessor's table, however the one before it ended -
       # a reclaim refused or not asked for, the rules loaded again, a vendor version whose answer has not
