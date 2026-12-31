@@ -339,6 +339,15 @@ if [ -f ${LIB}/xgs/waits.py ]; then
 	python3 ${LIB}/xgs/waits.py watch ${DRV} $$ "${STEP}" < /dev/null > /dev/null 2>&1 &
 	WAITS=$!
 fi
+# WHAT IS MISSING BEFORE ANYTHING IS TAKEN AWAY, for the look at the end (whole.py, below), which the appliance is
+# restarted for: an interface on a port this appliance does not have, say. No restart brings that, so it is no reason
+# for one. Not asked where the driver has no front port at all, as on an OCTEON TX whose bring-up did not finish:
+# all that is configured on them is missing then. fastpath.py goes by the file too, for a recovery ended at its cap.
+LACKED=/var/run/xgs-recover.lacked
+rm -f "${LACKED}"		# not ": >", a special built-in: where /var takes no file the shell would end here, and the recovery with it
+if ifconfig -l 2>/dev/null | tr ' ' '\n' | grep -q -E '^(oxp|npup)[0-9]'; then
+	timeout -k 5 30 python3 ${LIB}/xgs/whole.py 2>/dev/null > "${LACKED}"
+fi
 
 # The ARMADA's driver, before anything is done: where it is in PCI, what it is unloaded and loaded by, and what
 # would leave a coprocessor nothing takes back.
@@ -731,10 +740,10 @@ fi
 # WHAT IS THERE DECIDES, NOT HOW THE RELOAD ENDED (#1502). Until 2026-12-29 one that stopped by itself was a recovery
 # that failed, with nothing done for it while the fast path answered, and one ended at its limit was a recovery done,
 # whatever it had left out. whole.py holds the front ports' interfaces against the configuration: with nothing
-# missing the recovery goes on; with something missing (3) it ends with NOT_WHOLE's words, which fastpath.py restarts
-# the appliance for. Where it cannot be told, each is taken as before.
+# missing that was there before the recovery it goes on; with something missing (3) it ends with NOT_WHOLE's words,
+# which fastpath.py restarts the appliance for. Where it cannot be told, each is taken as before.
 if [ "${rc}" -ne 0 ]; then
-	lacks=$(python3 ${LIB}/xgs/whole.py 2>/dev/null)
+	lacks=$(python3 ${LIB}/xgs/whole.py "${LACKED}" 2>/dev/null)
 	case "$?:${lacks}" in
 	0:?*)	say "${lacks}: the recovery goes on"
 		[ -n "${reload_warning}" ] || reload_warning=" (its reload of the interfaces did not finish; see above)" ;;
@@ -792,6 +801,10 @@ if [ "${hb}" -ne 1 ]; then
 		daemon -f /usr/local/bin/python3 ${LIB}/xgs/switch_qos.py reapply --boot
 		say "the switch's queues are set again in the background (switch_qos.py)"
 	fi
+	# And the PoE ports the owner switched off or holds to 15.4 W: the coprocessor's reset puts every one back on,
+	# at 30 W. By the start hook, which looks itself whether there are any and goes to the background.
+	POE=/usr/local/etc/rc.syshook.d/start/66-xgs-poe
+	[ -x "${POE}" ] && "${POE}"
 	exit 0
 fi
 say "the fast path did not answer within 120 s of the driver coming up"

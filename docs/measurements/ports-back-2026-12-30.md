@@ -56,7 +56,8 @@ the fast path was stopped on purpose, so that the appliance took the coprocessor
 | twice | everything | says so, and the recovery goes on | over in 122 s | over in 212 s |
 | twice | one port without its address | names the port and what it lacks, and restarts itself | restarted in the same second | restarted a second later |
 
-The third row's port lost its address by hand behind each of the two reloads.
+The third row's port lost its address by hand behind each of the two reloads. In the picture it is called by the name
+its owner gave it; since later that day the log has OPNsense's own word for it, `opt3` or the like.
 
 ![The third row on the XGS 3300, from its log: the reload did not finish, is asked once more for 300 s at most, did not finish the second time either; missing: Port6 to 136 Port7 (oxp7), without its address; the appliance restarts itself a second later; and in the boot after it 16 front ports, the address on its port, and whole.py's line that the front ports' interfaces have all that the configuration gives them](../images/measurements/ports-back-2026-12-30/reload-3300.png)
 
@@ -76,6 +77,11 @@ A copy of the recovery's script was run on the XGS 136 as if no front port worke
 107w and once with that of an XGS 138. Both times it said that the host does not reset the coprocessor of this model,
 unloaded nothing and stopped nothing, and the front ports went on working. With the appliance's own number the same copy
 went on to the driver's unload, where a stand-in ended it.
+
+A restart of the appliance does start the coprocessor of an XGS 87 anew. Its owner's support bundle of 2026-11-21
+([1204](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1204)) has the coprocessor's own uptime every twenty seconds:
+1,028 seconds at 22:20:53, then a restart of the appliance without its power taken away, and 162 seconds at 22:24:10. It
+had begun 35 seconds after the first of the two, and nothing had pulsed its reset.
 
 ## Not tried
 

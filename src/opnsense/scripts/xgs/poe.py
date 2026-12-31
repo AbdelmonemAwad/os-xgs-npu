@@ -192,52 +192,77 @@ def limit_steps(state, af):
     return steps
 
 
-def apply(tries=1):
-    """Each PoE port switched, and its limit set, as the configuration has it; what reads back
-    afterwards."""
-    for attempt in range(max(1, tries)):
-        state = read()
-        if (state['present'] and state['settings_read']) or state.get('reason'):
-            break
-        if attempt + 1 < tries:
-            time.sleep(20)
-    if not state['present'] or not state['settings_read']:
-        return state
-    off = {p['label'] for p in state['ports'] if p['kept_off']}
-    af = {p['label'] for p in state['ports'] if p['kept_af']}
-    # the limit first, so that a port switched on comes up with the one the owner chose
-    steps = limit_steps(state, af)
+def known(state):
+    """Whether a look read both the ports and what the owner set for them."""
+    return bool(state['present'] and state.get('settings_read'))
+
+
+def steps_for(state):
+    """The tool's commands that bring the ports a look read to what the owner chose. The limit first, so that a
+    port switched on comes up with it."""
+    steps = limit_steps(state, {p['label'] for p in state['ports'] if p['kept_af']})
     for port in state['ports']:
-        if port['label'] in off and not port['switched_off']:
+        if port['kept_off'] and not port['switched_off']:
             steps.append('xgs-poe -p %s -o OFF' % port['label'])
-        elif port['label'] not in off and port['switched_off']:
+        elif not port['kept_off'] and port['switched_off']:
             steps.append('xgs-poe -p %s -o ON' % port['label'])
-    if not steps:
-        state['changed'] = []
-        return state
-    out, error = coprocessor(8 + 2 * len(steps), '; '.join(steps))
+    return steps
+
+
+def carry_out(steps, af):
+    """Those commands given, and the look afterwards."""
+    _, error = coprocessor(8 + 2 * len(steps), '; '.join(steps))
     # a limit set either way makes the controller look for the device again, and it is powered
     # again a second or two later (measured 2026-10-29): read once it has been, not in between
     if any(' -a ' in s for s in steps):
         time.sleep(3)
     after = read()
     # a limit the tool answered "busy" to does not read back: set once more, a few seconds on
-    again = limit_steps(after, af)
+    again = [s for s in limit_steps(after, af) if s in steps]
     if again:
         time.sleep(5)
-        out, retry_error = coprocessor(8 + 2 * len(again), '; '.join(again))
+        _, retry_error = coprocessor(8 + 2 * len(again), '; '.join(again))
         error = error or retry_error
         after = read()
-    after['changed'] = [s.split()[2] + ' ' + s.split()[4].lower() for s in steps]
-    for change in after['changed']:
-        label, to = change.split()
-        port = next((p for p in after.get('ports', []) if p['label'] == label), {})
-        if to in ('at', 'af'):
-            log('port %s limited to %s, as XGS: Ports has it; it reads %s' % (label, to.upper(), port.get('limit_w', 'nothing')))
-        else:
-            log('port %s switched %s, as XGS: Ports has it; it reads %s' % (label, to, port.get('detection', 'nothing')))
     after['error'] = error or after['error']
     return after
+
+
+def apply(tries=1):
+    """Each PoE port switched, and its limit set, as the configuration has it; what reads back afterwards.
+    Looked at and set up to `tries` times, 20 s apart, until it reads so: right behind a boot or a recovery the
+    console the commands go by can be another caller's for some seconds, and one it refused was never given
+    (2026-12-30: a port of an XGS 136 left on after a recovery, and the log said it was off). A limit the tool
+    took is not set again in a later look, whatever it reads: each time takes a device's power for a moment."""
+    given, taken = [], []
+    for attempt in range(max(1, tries)):
+        if attempt:
+            time.sleep(20)
+        state = read()
+        if state.get('reason'):
+            return state
+        steps = [s for s in steps_for(state) if s not in taken] if known(state) else []
+        if steps:
+            given += [s for s in steps if s not in given]
+            state = carry_out(steps, {p['label'] for p in state['ports'] if p['kept_af']})
+            if not state['error']:
+                taken += [s for s in steps if ' -a ' in s]
+        if known(state) and all(s in taken for s in steps_for(state)):
+            break
+    # only what reads as the owner chose was changed; without a look at the end nothing is said to be
+    left = steps_for(state) if known(state) else given
+    state['changed'] = [s.split()[2] + ' ' + s.split()[4].lower() for s in given if s not in left]
+    for step in given:
+        label, to = step.split()[2], step.split()[4]
+        port = next((p for p in state['ports'] if p['label'] == label), {})
+        done, what, reads = (('limited to ' + to, 'limit', port.get('limit_w')) if ' -a ' in step else
+                             ('switched ' + to.lower(), 'power', port.get('detection')))
+        if step in left:
+            log('port %s NOT %s, as XGS: Ports has it: %s' % (
+                label, done, state['error'].split('\n')[0] or 'its %s reads %s' % (what, reads or 'nothing')))
+        else:
+            log('port %s %s, as XGS: Ports has it; it reads %s' % (label, done, reads))
+    return state
 
 
 def cycle(label):

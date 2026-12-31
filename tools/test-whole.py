@@ -15,9 +15,10 @@ asked behind a recovery whose reload of the interfaces did not end as it should 
 
 The configuration, the interfaces, the DHCP clients and pf are made up here, in the forms OPNsense 26.7.11 keeps
 them in and FreeBSD 15's ifconfig, ps and pfctl print them: a port with fixed addresses, one by DHCP, a bridge
-with its members, a VLAN, a LAGG, virtual addresses. Each is taken away in turn and has to be said, by the name
-the owner gave the interface; and nothing is said of what is as it should be, nor of an interface that is none of
-the front ports'. An appliance is restarted for what this says, so a word too much costs as much as one missing.
+with its members, a VLAN, a LAGG, virtual addresses. Each is taken away in turn and has to be said, by OPNsense's
+own word for the interface; and nothing is said of what is as it should be, nor of an interface that is none of
+the front ports'. An appliance is restarted for what this says, so a word too much costs as much as one missing:
+what was missing before the recovery began is left out, where recover.sh gives it as a file.
 
     python3 tools/test-whole.py
 """
@@ -129,32 +130,32 @@ class Missing(unittest.TestCase):
 
     def test_a_device_that_is_not_there(self):
         at, end = IFCONFIG.index('vlan0.20: '), IFCONFIG.index('lagg0: ')
-        self.assertEqual(said(ifconfig=IFCONFIG[:at] + IFCONFIG[end:]), ['Guests (vlan0.20): no such interface'])
+        self.assertEqual(said(ifconfig=IFCONFIG[:at] + IFCONFIG[end:]), ['opt4 (vlan0.20): no such interface'])
 
     def test_a_front_port_that_is_not_there(self):
         self.assertEqual(said(ifconfig=self.without('oxp4: %s\n' % UP, '\tmember: oxp4 flags=143<LEARNING,DISCOVER,'
                                                     'AUTOEDGE,AUTOPTP>\n')),
-                         ['Office (bridge0): oxp4 is not in it', 'opt2 (oxp4): no such interface'])
+                         ['lan (bridge0): oxp4 is not in it', 'opt2 (oxp4): no such interface'])
 
     def test_each_address_that_is_not_there(self):
         for line, words in (
                 ('\tinet 198.51.100.1 netmask 0xffffff00 broadcast 198.51.100.255\n',
-                 'Servers (oxp0): without its address 198.51.100.1'),
-                ('\tinet6 2001:db8:0:1::1 prefixlen 64\n', 'Servers (oxp0): without its address 2001:db8:0:1::1'),
+                 'opt1 (oxp0): without its address 198.51.100.1'),
+                ('\tinet6 2001:db8:0:1::1 prefixlen 64\n', 'opt1 (oxp0): without its address 2001:db8:0:1::1'),
                 ('\tinet 192.0.2.1 netmask 0xffffff00 broadcast 192.0.2.255\n',
-                 'Office (bridge0): without its address 192.0.2.1'),
+                 'lan (bridge0): without its address 192.0.2.1'),
                 ('\tinet 198.51.100.129 netmask 0xffffff80 broadcast 198.51.100.255\n',
-                 'Guests (vlan0.20): without its address 198.51.100.129'),
+                 'opt4 (vlan0.20): without its address 198.51.100.129'),
                 ('\tinet 198.51.100.2 netmask 0xffffffff broadcast 198.51.100.2\n',
-                 'Servers (oxp0): without its virtual address 198.51.100.2'),
+                 'opt1 (oxp0): without its virtual address 198.51.100.2'),
                 ('\tinet 203.0.113.3 netmask 0xffffff00 broadcast 203.0.113.255 vhid 1\n',
-                 'Core (lagg0): without its virtual address 203.0.113.3')):
+                 'opt5 (lagg0): without its virtual address 203.0.113.3')):
             with self.subTest(line=line.split()[1]):
                 self.assertEqual(said(ifconfig=self.without(line)), [words])
 
     def test_a_bridge_without_one_of_its_members(self):
         self.assertEqual(said(ifconfig=self.without('\tmember: oxp5 flags=143<LEARNING,DISCOVER,AUTOEDGE,AUTOPTP>\n')),
-                         ['Office (bridge0): oxp5 is not in it'])
+                         ['lan (bridge0): oxp5 is not in it'])
 
     def test_a_port_by_dhcp_that_asks_or_has_an_address_is_as_it_should_be(self):
         lease = '\tinet 192.0.2.77 netmask 0xffffff00 broadcast 192.0.2.255\n'
@@ -168,10 +169,34 @@ class Missing(unittest.TestCase):
         self.assertEqual(said(ifconfig=IFCONFIG.replace(lease, '\tinet6 fe80::3%oxp3 prefixlen 64 scopeid 0xb\n'),
                               clients=()), ['wan (oxp3): no address, and no DHCP client asks for one'])
 
+    def test_a_port_by_dhcp_without_a_link_lacks_no_client(self):
+        """FreeBSD's dhclient gives up after some ten seconds without a link, and OPNsense starts it when there is
+        one: until 2026-12-30 a WAN whose cable was out was said to be missing its client, for ever."""
+        lease, port = '\tinet 192.0.2.77 netmask 0xffffff00 broadcast 192.0.2.255\n', 'oxp3: %s\n' % UP
+        for status, words in (('no carrier', []), ('active', ['wan (oxp3): no address, and no DHCP client asks for one'])):
+            with self.subTest(status=status):
+                self.assertEqual(said(ifconfig=self.without(lease).replace(port, port + '\tstatus: %s\n' % status),
+                                      clients=()), words)
+        # each port's own link, and not the one's before it
+        have = whole.devices('oxp3: %s\n\tstatus: no carrier\noxp4: %s\noxp5: %s\n\tstatus: active\n' % (UP, UP, UP))
+        self.assertEqual([have[name][3] for name in ('oxp3', 'oxp4', 'oxp5')], [False, True, True])
+        # what is fixed is missing all the same
+        self.assertEqual(said(ifconfig=self.without('\tinet 198.51.100.1 netmask 0xffffff00 broadcast 198.51.100.255\n')
+                              .replace('\tstatus: active\n', '\tstatus: no carrier\n')),
+                         ['opt1 (oxp0): without its address 198.51.100.1'])
+
+    def test_the_owner_s_own_names_are_in_no_line(self):
+        """They can be anybody's, and the lines can be in a problem report."""
+        lines = said(ifconfig='lo0: %s\n' % UP, clients=(), runs=False)
+        self.assertEqual(len(lines), 9, lines)
+        for name in ('Office', 'Servers', 'Guests', 'Core', 'Off', 'MGMT'):
+            self.assertIn('<descr>%s</descr>' % name, CONFIG)
+            self.assertNotIn(name, '\n'.join(lines))
+
     def test_down_is_said_where_something_needs_it_up(self):
-        for name, words in (('oxp0', 'Servers (oxp0): not up'), ('oxp3', 'wan (oxp3): not up'),
-                            ('oxp4', 'opt2 (oxp4): not up'), ('bridge0', 'Office (bridge0): not up'),
-                            ('vlan0.20', 'Guests (vlan0.20): not up'), ('lagg0', 'Core (lagg0): not up')):
+        for name, words in (('oxp0', 'opt1 (oxp0): not up'), ('oxp3', 'wan (oxp3): not up'),
+                            ('oxp4', 'opt2 (oxp4): not up'), ('bridge0', 'lan (bridge0): not up'),
+                            ('vlan0.20', 'opt4 (vlan0.20): not up'), ('lagg0', 'opt5 (lagg0): not up')):
             with self.subTest(name=name):
                 self.assertEqual(said(ifconfig=self.down(name)), [words])
 
@@ -195,7 +220,7 @@ class Missing(unittest.TestCase):
         config, text = CONFIG.replace('oxp', 'npup'), IFCONFIG.replace('oxp', 'npup')
         self.assertEqual(said(config, text, ('npup3',)), [])
         self.assertEqual(said(config, text.replace('npup0: %s\n' % UP, 'npup0: %s\n' % DOWN), ('npup3',)),
-                         ['Servers (npup0): not up'])
+                         ['opt1 (npup0): not up'])
 
     def test_a_bridge_named_as_its_own_member_ends(self):
         """No configuration OPNsense makes, and no reason to go round for ever."""
@@ -238,12 +263,12 @@ class AsItIsRun(unittest.TestCase):
         self.write(name, '#!/bin/sh\n%s\n' % body)
         os.chmod(os.path.join(self.tmp.name, name), 0o755)
 
-    def run_it(self):
+    def run_it(self, *words):
         env = dict(os.environ, XGS_CONFIG_WAIT='0', **{
             'XGS_WHOLE_' + name.upper(): os.path.join(self.tmp.name, name) for name in ('ifconfig', 'ps', 'pfctl')})
         env['XGS_WHOLE_CONFIG'] = os.path.join(self.tmp.name, 'config.xml')
-        done = subprocess.run([sys.executable, '-B', '-W', 'error', SCRIPT], capture_output=True, text=True, env=env,
-                              timeout=60)
+        done = subprocess.run([sys.executable, '-B', '-W', 'error', SCRIPT, *words], capture_output=True, text=True,
+                              env=env, timeout=60)
         self.assertEqual(done.stderr, '')
         return done.returncode, done.stdout
 
@@ -255,9 +280,33 @@ class AsItIsRun(unittest.TestCase):
                    .replace('\tinet 192.0.2.77 netmask 0xffffff00 broadcast 192.0.2.255\n', ''))
         self.command('ps', 'echo "dhclient: igb0 (dhclient)"')
         self.command('pfctl', 'case $2 in info) echo "Status: Disabled for 0 days" ;; esac')
-        self.assertEqual(self.run_it(), (3, 'Office (bridge0): without its address 192.0.2.1\n'
+        self.assertEqual(self.run_it(), (3, 'lan (bridge0): without its address 192.0.2.1\n'
                                             'wan (oxp3): no address, and no DHCP client asks for one\n'
                                             'pf does not run\n'))
+
+    def test_what_was_missing_before_the_recovery_is_left_out(self):
+        """recover.sh asks it before anything is taken away, and gives that answer back afterwards."""
+        lan = '\tinet 192.0.2.1 netmask 0xffffff00 broadcast 192.0.2.255\n'
+        self.write('interfaces', IFCONFIG.replace('oxp4: %s\n' % UP, ''))
+        before = self.run_it()
+        self.assertEqual(before, (3, 'opt2 (oxp4): no such interface\n'))
+        path = os.path.join(self.tmp.name, 'before')
+        self.write('before', before[1])
+        self.assertEqual(self.run_it(path), (0, "the front ports' interfaces have all that they had before the recovery\n"))
+        # one thing more is said alone
+        self.write('interfaces', IFCONFIG.replace('oxp4: %s\n' % UP, '').replace(lan, ''))
+        self.assertEqual(self.run_it(path), (3, 'lan (bridge0): without its address 192.0.2.1\n'))
+        # with the file empty, or not there, everything is
+        for name, text in (('before', ''), ('not there', None)):
+            with self.subTest(name=name):
+                if text is not None:
+                    self.write(name, text)
+                self.assertEqual(self.run_it(os.path.join(self.tmp.name, name)), (
+                    3, 'lan (bridge0): without its address 192.0.2.1\nopt2 (oxp4): no such interface\n'))
+        # and what is no longer missing is no matter of before
+        self.write('before', before[1])
+        self.write('interfaces', IFCONFIG)
+        self.assertEqual(self.run_it(path), (0, "the front ports' interfaces have all that the configuration gives them\n"))
 
     def test_what_cannot_be_asked_is_not_said_to_be_missing(self):
         self.command('ps', 'exit 1')

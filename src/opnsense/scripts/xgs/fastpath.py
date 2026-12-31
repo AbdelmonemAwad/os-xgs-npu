@@ -104,6 +104,8 @@ REBOOT = '/usr/local/etc/rc.reboot'
 RECOVER = os.environ.get('XGS_FASTPATH_RECOVER', '/usr/local/opnsense/scripts/xgs/recover.sh')
 RECOVER_LOCK = '/var/run/xgs-recover.lock'	# recover.sh's own, held while it runs
 RECOVER_STEP = '/var/run/xgs-recover.step'  # and the step it is in (its step())
+RECOVER_LACKED = '/var/run/xgs-recover.lacked'  # and what the front ports lacked before it (whole.py)
+UPDATE_LOCK = '/var/db/os-xgs-npu/update/apply.lock'  # update.py's own, held while it installs
 WAITS = os.environ.get('XGS_FASTPATH_WAITS', '/usr/local/opnsense/scripts/xgs/waits.py')
 # The last words of a line of recover.sh's that says the front ports are down though the fast path may
 # answer: the coprocessor's network agent, which gives them their links, did not come (#1297). The
@@ -115,6 +117,8 @@ NO_PORTS = 'no front port works'
 # time to.
 NOT_WHOLE = 'the front ports are not whole'
 WHOLE = os.environ.get('XGS_FASTPATH_WHOLE', '/usr/local/opnsense/scripts/xgs/whole.py')
+# And of one that was done although that reload did not come to its end: nothing it looked at was missing.
+RELOAD_SHORT = '(its reload of the interfaces did not finish; see above)'
 IDS_PORTS = os.environ.get('XGS_FASTPATH_IDS', '/usr/local/opnsense/scripts/xgs/ids-ports.sh')
 STAMPED = re.compile(r'\d\d:\d\d:\d\d ')		# how recover.sh's say begins a line; run_recover's own have no time
 # This script's own, held for a whole check: the recovery and the restart that may follow it are
@@ -337,6 +341,13 @@ def restarted_enough(kept, state):
             % (state, kept['dark_restarts']))
 
 
+def let_go(kept, hb, boot):
+    """Whether the driver has let go of the coprocessor because it was told to, in this boot's one try at front ports
+    that have never worked (recover.sh ports, on the OCTEON TX), which did not end well: no stop of the fast path, and
+    no reason for the restart that decide() would ask for it."""
+    return bool(boot and hb and hb.get('gone') and kept.get('dark_boot') == boot and not kept.get('ports_worked'))
+
+
 def decide_dark(why, seconds, minutes, kept, now, boot):
     """What to do for front ports none of which works, as decide() answers. Pure, for the tests."""
     if why is None or minutes == 0 or seconds < max(DARK_SECONDS, 60 * minutes if minutes > 1 else 0):
@@ -355,7 +366,8 @@ def decide_dark(why, seconds, minutes, kept, now, boot):
         return 'none', state
     return restart_or_refuse(0, kept.get('restarts', []), now, state + (
         ' - restarting the appliance, as XGS: Settings says' if minutes > 1 else ', and taking the coprocessor up '
-        'again in place has not brought one back - restarting the appliance'), state)
+        'again in place has not brought one back - restarting the appliance' if tried else ', and the coprocessor was '
+        'already taken up again %d times in 24 hours - restarting the appliance' % len(recent)), state)
 
 
 def decide(hb, minutes, restarts, now, recoveries=(), failed=False):
@@ -405,12 +417,12 @@ def log(priority, message):
         pass
 
 
-def recovering():
-    """Whether recover.sh is running now: it holds its lock for as long as it runs."""
+def held(path):
+    """Whether somebody holds this lock file. It is taken and let go here at once, and never made."""
     if fcntl is None:
         return False
     try:
-        fd = os.open(RECOVER_LOCK, os.O_RDONLY)
+        fd = os.open(path, os.O_RDONLY)
     except OSError:
         return False
     try:
@@ -420,6 +432,11 @@ def recovering():
     finally:
         os.close(fd)
     return False
+
+
+def recovering():
+    """Whether recover.sh is running now: it holds its lock for as long as it runs."""
+    return held(RECOVER_LOCK)
 
 
 def collect_report():
@@ -532,9 +549,9 @@ def write_waits(group, why):
 
 def lacks():
     """What the front ports' interfaces are without of their configuration (whole.py, 3), its lines; none
-    where nothing is missing and where it cannot be told."""
+    where nothing is missing that was there before the recovery, and where it cannot be told."""
     try:
-        done = subprocess.run([WHOLE], capture_output=True, text=True, errors='replace', timeout=60,
+        done = subprocess.run([WHOLE, RECOVER_LACKED], capture_output=True, text=True, errors='replace', timeout=60,
                               stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return []
@@ -646,6 +663,8 @@ def check():
     # asked for another - two restarts counted against the day's three.
     if boot and kept.get('restarting') == boot:
         return 0
+    if let_go(kept, hb, boot):
+        return 0
     action, reason = decide(hb, minutes, kept.get('restarts', []), now,
                             kept.get('recoveries', []), failed_now(kept, hb, boot))
     ports = False
@@ -659,6 +678,10 @@ def check():
             save_state(kept)
         why = dark(hb)
         action, reason = decide_dark(why, dark_for(why), minutes, kept, now, boot)
+        # An owner who updates an appliance without front ports does it over MGMT: neither cuts that. The next
+        # minute's check asks again.
+        if action in ('recover', 'restart') and held(UPDATE_LOCK):
+            return 0
         ports = action == 'recover'
         if action == 'restart':
             kept['dark_restarts'] = kept.get('dark_restarts', 0) + 1
@@ -688,14 +711,21 @@ def check():
         log('notice', 'recover: ' + line)
     if ok:
         # The fast path came back by itself before anything was restarted (recover.sh's still_stopped):
-        # not a recovery, so not one of the day's RECOVERIES_PER_DAY.
+        # not a recovery, so not one of the day's RECOVERIES_PER_DAY. Nor this boot's one try for front ports none
+        # of which works, whose minutes begin anew.
         if any(line.endswith('nothing restarted') for line in lines):
             kept = load_state()
-            mine = kept.get('recoveries', [])
-            if now in mine:
-                mine.remove(now)
-                kept['recoveries'] = mine
-                save_state(kept)
+            kept['recoveries'] = [t for t in kept.get('recoveries', []) if t != now]
+            if ports:
+                kept.pop('dark_boot', None)
+                kept.pop('dark_tried', None)
+                dark_for(None)
+            save_state(kept)
+        # An error line, as in unfinished(): it makes a problem report of it.
+        if any(line.endswith(RELOAD_SHORT) for line in lines):
+            log('err', 'the coprocessor was taken up again in place, but OPNsense\'s reload of its interfaces did not '
+                'finish. The front ports have what they had before; MGMT, the tunnels and the services were not '
+                'looked at, and the console\'s "Reload all services" sets them up again')
         send_reports()
         return 0
     # Not back: this stop is restarted for, now - the next check would only find it the same.
@@ -751,8 +781,12 @@ def show():
     minutes = setting()
     kept = load_state()
     now = int(time.time())
-    action, reason = decide(hb, minutes, kept.get('restarts', []), now, kept.get('recoveries', []),
-                            failed_now(kept, hb, boot_time()))
+    if let_go(kept, hb, boot_time()):
+        action, reason = 'none', ('no front port has ever worked on this appliance, and taking the coprocessor up again '
+                                  'for them has not brought one up: left as it is until the appliance is restarted')
+    else:
+        action, reason = decide(hb, minutes, kept.get('restarts', []), now, kept.get('recoveries', []),
+                                failed_now(kept, hb, boot_time()))
     why = dark(hb) if action == 'none' else None
     if why:
         try:

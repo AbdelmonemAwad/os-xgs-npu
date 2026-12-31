@@ -88,7 +88,7 @@ def sysctl(answer):
 with tempfile.TemporaryDirectory() as d:
     pm.SWITCH_STATE = os.path.join(d, 'switch-jumbo.state')
     pm.run = sysctl('1\n1\n')
-    now = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d UTC set by the network agent from each port's MTU$")
+    now = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d UTC looked at: the network agent sets each port's limit from its MTU$")
     check('an agent there and no word of the boot yet', bool(now.match(pm.switch_state('armada') or '')), True)
     check('no word of the boot on the other family', pm.switch_state('octeontx'), None)
     with open(pm.SWITCH_STATE, 'w', encoding='utf-8') as f:

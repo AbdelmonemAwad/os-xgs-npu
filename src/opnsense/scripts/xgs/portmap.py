@@ -181,7 +181,7 @@ def switch_state(fam):
 
     On the ARMADA family that script waits for the network agent at the boot, and writes that nothing is
     set where it does not come. The driver goes on looking for it and gives it each port's MTU once it is
-    there: that is what is said from then on."""
+    there: that is what is said from then on, with the time of this look, for when it began is not kept."""
     try:
         with open(SWITCH_STATE, encoding='utf-8') as f:
             said = f.read().strip()
@@ -190,7 +190,8 @@ def switch_state(fam):
     if fam == 'armada' and 'network agent' not in (said or ''):
         agent = run(['/sbin/sysctl', '-n', 'dev.npuep.0.nwa.ready', 'dev.npuep.0.nwa.mtu_follow']).split()
         if agent == ['1', '1']:
-            return time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()) + " set by the network agent from each port's MTU"
+            return time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()) + \
+                " looked at: the network agent sets each port's limit from its MTU"
     return said
 
 

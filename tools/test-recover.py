@@ -152,8 +152,9 @@ class Appliance(unittest.TestCase):
         self.script(os.path.join(self.bin, 'uname'), 'echo "%s"' % KERNEL_NOW)
         self.stub(os.path.join('..', 'rc.reload_all'),
                   'cat "%s/reload-said"\nexit $(cat "%s/reload-exit")' % (d, d))
-        self.reload_seconds = 300
+        self.reload_seconds, self.look_seconds = 300, 30
         self.late = '120 $((RELOAD_SECONDS - 20))'
+        self.lacked = os.path.join(d, 'recover.lacked')
         self.env = dict(os.environ, PATH=self.bin + os.pathsep + '/usr/bin:/bin', XGS_RECOVER_LOCKED='1',
                         TMPDIR=os.path.join(d, 'tmp'))
 
@@ -208,6 +209,9 @@ class Appliance(unittest.TestCase):
                 ('LOCK=/var/run/xgs-recover.lock', 'LOCK=%s' % os.path.join(d, 'recover.lock')),
                 ('STEP=/var/run/xgs-recover.step', 'STEP=%s' % os.path.join(d, 'recover.step')),
                 ('step 120 $((RELOAD_SECONDS - 20)) ', 'step %s ' % self.late),
+                ('LACKED=/var/run/xgs-recover.lacked', 'LACKED=%s' % self.lacked),
+                ('timeout -k 5 30 python3 ', 'timeout -k 1 %d python3 ' % self.look_seconds),
+                ('POE=/usr/local/etc/rc.syshook.d/start/66-xgs-poe', 'POE=%s' % os.path.join(d, '66-xgs-poe')),
                 ('/var/db/os-xgs-npu/switch-jumbo.state', os.path.join(d, 'switch-jumbo.state')),
                 ('/var/db/os-xgs-npu/switch-qos.json', os.path.join(d, 'switch-qos.json')),
                 ('/var/db/os-xgs-npu/switch-qos.state', os.path.join(d, 'switch-qos.state')),
@@ -307,6 +311,97 @@ class Reload(object):
                                              'are not whole'])
                 self.assertNotIn('taken up in place in', done.stdout)
                 self.assertEqual((self.ids(), len(self.calls('daemon'))), ((['ids-ports.sh stop'], 1), 1))
+
+    # what was missing before anything was taken away is none of the recovery's doing, and no reason for a restart,
+    # which would not bring it either (2026-12-30)
+    def lacks(self, before, after, there=None):
+        """whole.py's stand-in: what is missing before the interfaces are reloaded and what afterwards, a line for
+        each; the lines of the file it is given are left out, as the real one leaves them. there is ifconfig -l."""
+        there = there or 'lo0 igb0 ' + ('mvmgmt0 npup1 npup2' if self.FAMILY == 'armada' else 'oxmgmt0 oxp0 oxp1')
+        for name, lines in (('lacks-before', before), ('lacks-after', after)):
+            self.write(name, '\n'.join(lines) or None)
+        self.write(os.path.join('scripts', 'xgs', 'whole.py'), 'import os, sys, time\nd = %r\n'
+                   'have = lambda p: [line for line in open(p).read().splitlines() if line] if os.path.exists(p) else []\n'
+                   'open(os.path.join(d, "calls"), "a").write("whole.py %%s\\n" %% " ".join('
+                   'os.path.basename(a) for a in sys.argv[1:]))\n'
+                   'after = os.path.exists(os.path.join(d, "reloaded"))\n'
+                   'time.sleep(60 if "never" in have(os.path.join(d, "lacks-before")) and not after else 0)\n'
+                   'known = have(sys.argv[1]) if len(sys.argv) > 1 else []\n'
+                   'new = [n for n in have(os.path.join(d, "lacks-after" if after else "lacks-before")) if n not in known]\n'
+                   'print("\\n".join(new) or "they have all")\nsys.exit(3 if new else 0)' % self.dir)
+        if self.FAMILY == 'armada':
+            self.stub('python3', 'case $1 in */whole.py) exec "%s" "$@" ;; esac' % sys.executable)
+        self.script(os.path.join(self.bin, 'ifconfig'),
+                    'if [ "$1" = -l ]; then echo "%s"; else [ "$1" = npup1 ]; fi' % there)
+        self.stub(os.path.join('..', 'rc.reload_all'), ': > "%s/reloaded"\nexit 255' % self.dir)
+
+    AWAY = 'opt9 (oxp15): no such interface'
+
+    def test_what_was_missing_before_it_is_no_reason_for_a_restart(self):
+        self.lacks([self.AWAY], [self.AWAY])
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual([c.strip() for c in self.calls('whole.py')], ['whole.py', 'whole.py recover.lacked'])
+        self.assertIn('they have all: the recovery goes on', done.stdout)
+        self.assertIn('taken up in place in', done.stdout)
+        self.assertNotIn(self.AWAY, done.stdout)
+        # asked before the driver goes
+        self.assertEqual(self.order('whole.py', 'ids-ports.sh', 'kldunload', 'rc.reload_all')[:3],
+                         ['whole.py', 'ids-ports.sh', 'kldunload'])
+
+    def test_what_is_missing_since_is_said_alone(self):
+        self.lacks([self.AWAY], [self.AWAY, 'lan (bridge0): without its address 192.0.2.1'])
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual([line.split(' ', 1)[1] for line in done.stdout.splitlines() if 'missing: ' in line],
+                         ['  missing: lan (bridge0): without its address 192.0.2.1'])
+        self.assertIn('the front ports are not whole', done.stdout.splitlines()[-1])
+
+    def test_without_a_front_port_nothing_is_asked_before(self):
+        """All that is configured on them is missing then. And an earlier recovery's answer is none for this one."""
+        self.lacks([self.AWAY], [self.AWAY], there='lo0 igb0 oxmgmt0 xoxp1 bridge0')
+        self.write('recover.lacked', self.AWAY)
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual([c.strip() for c in self.calls('whole.py')], ['whole.py recover.lacked'])
+        self.assertIn('  missing: ' + self.AWAY, done.stdout)
+
+    def test_a_look_before_that_cannot_be_kept_does_not_end_the_recovery(self):
+        """A /var that takes no file: all that is missing afterwards is said to be."""
+        self.lacked = os.path.join(self.dir, 'full', 'recover.lacked')
+        self.lacks([self.AWAY], [self.AWAY])
+        done = self.recover()
+        self.assertEqual((done.returncode, len(self.calls('rc.reload_all'))), (1, 2), done.stdout + done.stderr)
+        self.assertIn('  missing: ' + self.AWAY, done.stdout)
+        self.assertNotIn('recover.lacked', done.stderr)
+
+    def test_a_look_before_that_does_not_end_holds_nothing_up(self):
+        self.look_seconds = 1
+        self.lacks(['never'], [self.AWAY])
+        done = self.recover()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(len(self.calls('whole.py')), 2)
+        self.assertIn('  missing: ' + self.AWAY, done.stdout)
+
+    # the coprocessor's reset puts every PoE port back on (2026-12-30): the start hook that switches off again
+    # what the owner switched off is run behind a recovery, as at boot
+    def test_the_poe_ports_are_set_again_behind_a_recovery_that_was_done(self):
+        hook = os.path.join('..', '66-xgs-poe')
+        self.stub(hook, 'exit 1')		# whatever it ends with
+        done = self.recover()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual([c.strip() for c in self.calls('66-xgs-poe')], ['66-xgs-poe'])
+        self.assertEqual(self.order('rc.reload_all', '66-xgs-poe', 'daemon')[-1], '66-xgs-poe')
+        for how in ('not done', 'not there'):
+            with self.subTest(how=how):
+                open(os.path.join(self.dir, 'calls'), 'w').close()
+                if how == 'not done':
+                    self.write('reload-exit', '255')
+                else:
+                    self.write('reload-exit', '0')
+                    os.unlink(os.path.normpath(os.path.join(self.bin, hook)))
+                self.assertEqual(self.recover().returncode, 1 if how == 'not done' else 0)
+                self.assertEqual(self.calls('66-xgs-poe'), [])
 
     def test_what_cannot_be_told_is_taken_as_before(self):
         """whole.py's own 2, Python's 1 for a script that broke, and one that said nothing: a reload that stopped
