@@ -71,6 +71,18 @@ class StatusController extends ApiControllerBase
     }
 
     /**
+     * The system disk where it is an eMMC, for the Overview's System disk rows: the wear the card
+     * estimates for itself, read from its EXT_CSD, and OPNsense's own settings that write less to
+     * it, as scripts/xgs/emmc.py reads them; {"emmc": false} where the system disk is no eMMC.
+     * Read only: nothing on the card, nothing in config.xml is written.
+     */
+    public function emmcAction()
+    {
+        $decoded = json_decode((new Backend())->configdRun('xgs emmc'), true);
+        return is_array($decoded) ? $decoded : ['emmc' => false, 'error' => 'unread'];
+    }
+
+    /**
      * The coprocessor itself, for the Overview's Coprocessor tab - its software and versions, its
      * chips, its flash and eMMC - as scripts/xgs/coprocessor.py reads them: what was read last on a
      * GET; on a POST read again, with `read` "collect", or with "slots" also opening each eMMC

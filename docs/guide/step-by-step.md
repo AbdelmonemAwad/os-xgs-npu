@@ -266,6 +266,9 @@ and the installer offers it. Everything else in step 7 is the same: in step 4, t
   kernel update the appliance then stays on the last kernel that has it, until the plugin is back.
 - **Going back to a USB disk.** Put the vendor's system back on the eMMC with the vendor's own image
   first, so that only one installed system is left, and then install onto the USB disk as in step 7.
+- **The eMMC wears with what is written to it.** XGS: Overview shows the wear the card estimates for
+  itself, and lists the settings of OPNsense's own that would write less to it, each with what it
+  costs: [the system on an eMMC](writes-to-the-emmc.md).
 
 ## 8. The first boot from the disk
 

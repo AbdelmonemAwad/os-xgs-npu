@@ -126,6 +126,18 @@ the second with its memory module at 48.9 C; the XGS 136's fan at 5,192 rpm. Sin
 the XGS 3300, also the port chips: the switch, the SFP+ cages' PHY and the expansion module's PHY
 where one is fitted ([the sensors' finding](../findings/the-sensors-answer-on-the-host-bus.md)).
 
+Where the system is on an eMMC - an XGS 87 installed onto its own - rows of their own, **System
+disk**, under Appliance health: the card, its eMMC version and its size, **Estimated life used** for
+its two types of memory with a bar, and **Reserved blocks**, as the card estimates them itself, read
+from its EXT_CSD at each refresh; over 80 % used or the reserved blocks at their warning in amber,
+beyond the estimated life or urgent in red, and said at the top of the page as well. A last row lists
+the settings of OPNsense's own that would write less to the card and differ on the appliance - the
+`/var/log` and `/tmp` RAM disks, the swap file, Reporting: Health's graphs, NetFlow's local capture,
+and while `/var/log` is in memory a remote logging target and the preserved log files - each with a
+link to its page, and nothing on XGS: Overview changes them
+([the system on an eMMC](writes-to-the-emmc.md)). Not run on an XGS 87 yet; where the system is on a
+USB disk or an SSD, none of this is shown.
+
 Since 2026-10-25 a **Coprocessor** tab describes the coprocessor itself, read on it by
 `scripts/xgs/coprocessor.py` when the tab's **Read now** is pressed and kept until the next read. At
 its top, as on the Status tab, a card each for its vendor build, its chip, the copy of its system it runs

@@ -180,6 +180,8 @@ rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/service_aliases.php"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/pppoe_reconnect.php"
 # The gateway quality alerts and what they remember between looks.
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/gw_probe.py" "${DESTDIR}/var/db/os-xgs-npu/gw-probe.json"
+# The system disk's eMMC on XGS: Overview, and its decoder.
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ext_csd.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/emmc.py"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/status.py"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/offload.sh"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/update.py"

@@ -15,7 +15,7 @@ security of these interfaces rests on is [assurance-case.md](assurance-case.md).
 
 ## The web API
 
-62 endpoints in 13 controllers, each at `/api/xgs/<controller>/<endpoint>` on the firewall's web GUI,
+63 endpoints in 13 controllers, each at `/api/xgs/<controller>/<endpoint>` on the firewall's web GUI,
 called as every OPNsense API call is - with an API key and secret, or from a page of a logged-in
 user - and allowed only to a user who holds a privilege that grants it (the controller's line, from
 [ACL.xml](../src/opnsense/mvc/app/models/OPNsense/XGS/ACL/ACL.xml)). Every answer is JSON.
@@ -167,6 +167,7 @@ Granted by the privileges "XGS: Overview, Ports, Transceivers, IPsec, Offloaded 
 |:---|:---|:---|:---|:---|
 | `get` | GET |  | `xgs status` | The coprocessor's state as scripts/xgs/status.py reports it, for XGS: Overview. |
 | `history` | GET |  | `xgs healthhistory` | The Overview's graphs: the coprocessor's load, memory in use and connections in hardware, one sample every five minutes for seven days, as scripts/xgs/health.py keeps them. |
+| `emmc` | GET |  | `xgs emmc` | The system disk where it is an eMMC, for the Overview's System disk rows: the wear the card estimates for itself, read from its EXT_CSD, and OPNsense's own settings that write less to it, as scripts/xgs/emmc.py reads them; {"emmc": false} where the system disk is no eMMC. Read only: nothing on the card, nothing in config.xml is written. |
 | `coprocessor` | GET or POST | `read` | `xgs coprocessor show`<br>`xgs coprocessor collect`<br>`xgs coprocessor slots` | The coprocessor itself, for the Overview's Coprocessor tab - its software and versions, its chips, its flash and eMMC - as scripts/xgs/coprocessor.py reads them: what was read last on a GET; on a POST read again, with `read` "collect", or with "slots" also opening each eMMC partition nothing has mounted read-only for a moment. |
 | `fastpath` | GET |  | `xgs fpcounters show` | The coprocessor's fast-path counters that are not zero, named for its software, as scripts/xgs/fpcounters.py reads them - for the Datapath counters tab. |
 | `counters` | GET | the grid's `current`, `rowCount`, `sort`, `searchPhrase` | `xgs status` | The datapath counters as rows for the Overview's grid: the name, the value, and what it counts, as the status script describes it. |
@@ -206,7 +207,7 @@ Granted by the privilege "XGS: Updates".
 
 ## configd actions
 
-48 actions, from [actions_xgs.conf](../src/opnsense/service/conf/actions.d/actions_xgs.conf). configd runs them as root for the web API, the boot hooks and the cron
+49 actions, from [actions_xgs.conf](../src/opnsense/service/conf/actions.d/actions_xgs.conf). configd runs them as root for the web API, the boot hooks and the cron
 jobs, and a root shell can run any of them: `configctl xgs status`. configd reads a dot in a
 section's name as a level, so `[update.status]` is `configctl xgs update status`. *Parameters*
 `%s` take the words after the action, in order; *used by* names the endpoints that run it.
@@ -247,6 +248,7 @@ section's name as a level, so `[update.status]` is `configctl xgs update status`
 | `xgs flows` |  | Report the connections the coprocessor forwards by itself, from the driver's table, as JSON | [`flows.py`](../src/opnsense/scripts/xgs/flows.py) | `flows/get`, `flows/left`, `flows/search` |
 | `xgs flowsummary` |  | The figures of the connections the coprocessor forwards, without the table, for the dashboard | [`flows.py`](../src/opnsense/scripts/xgs/flows.py) `summary` | `flows/summary` |
 | `xgs flowrelease` | `%s %s` | Take one connection out of the coprocessor and keep it with the host until pf lets it go | [`flows.py`](../src/opnsense/scripts/xgs/flows.py) `release` | `offload/release` |
+| `xgs emmc` |  | The wear the system disk's eMMC estimates for itself, and the settings that write less to it, as JSON | [`emmc.py`](../src/opnsense/scripts/xgs/emmc.py) | `status/emmc` |
 | `xgs healthhistory` |  | The coprocessor's load, memory and connections in hardware over seven days, for the Overview's graphs | [`health.py`](../src/opnsense/scripts/xgs/health.py) `history` | `status/history` |
 | `xgs ftwstatus` |  | The XGS 3300's fail-to-wire pair: armed, normal or bypass, its watchdog and last trigger | `/bin/sh` [`ftw-status.sh`](../src/opnsense/scripts/xgs/ftw-status.sh) `-k 2>&1` | `ports/ftw` |
 | `xgs coprocessor show` |  | Report the coprocessor's software versions, its chips, its flash and its eMMC, as last read | [`coprocessor.py`](../src/opnsense/scripts/xgs/coprocessor.py) `show` | `status/coprocessor`, `updates/coprocessor` |
@@ -1490,6 +1492,8 @@ the variables it reads, where it reads any.
 | [`scripts/xgs/cp_overlay.py`](../src/opnsense/scripts/xgs/cp_overlay.py) | The Captive Portal's accounting, told what the coprocessor carried - an overlay on OPNsense's own file, put only on the versions of it it was written for. | `cp_overlay.py sync` - on while it is wanted, off when it is not (below); print JSON<br>`cp_overlay.py apply` - put the overlay on if the file is a version it knows; print JSON<br>`cp_overlay.py remove` - put the original back; print JSON<br>`cp_overlay.py status` - print JSON: whether it is on, and why not |  | boot hook start/67-xgs-cp-overlay, pkg trigger |
 | [`scripts/xgs/cp_users.py`](../src/opnsense/scripts/xgs/cp_users.py) | The Captive Portal's logged-in clients as the coprocessor's live users, so its zones can run in hardware - XGS: Settings, "Captive Portal clients in hardware" (general.cp_hardware). | `cp_users.py` - one pass: decide the zones, write the table, read the counts; print JSON<br>`cp_users.py --for 58` - the same every 2 seconds for 58 seconds (cron, every minute)<br>`cp_users.py --status` - print the last run's record |  | cron.d/xgs-cp |
 | [`scripts/xgs/defaults.php`](../src/opnsense/scripts/xgs/defaults.php) | The appliance's own settings in OPNsense's own pages - docs/octep/appliance-defaults.md. | `defaults.php` - set what this appliance needs and nothing is chosen for yet, once each<br>`defaults.php --check` - say what would be set, change nothing |  | boot hook start/74-xgs-defaults |
+| [`scripts/xgs/emmc.py`](../src/opnsense/scripts/xgs/emmc.py) | The system disk where it is an eMMC, for XGS: Overview: the wear the card estimates for itself, and the settings that cut what is written to it. | `emmc.py` - as JSON: {"emmc": false} where no disk of the root filesystem is an eMMC; else the disk, its EXT_CSD decoded by ext_csd.py or why it was not read, and the settings | `MOUNTS`, `XGS_EMMC_CONFIG`, `SYSTEMDISK`, `XGS_EMMC_DEV` | configd `xgs emmc` |
+| [`scripts/xgs/ext_csd.py`](../src/opnsense/scripts/xgs/ext_csd.py) | The wear an eMMC estimates for itself, decoded from the 512 bytes of its EXT_CSD. | `ext_csd.py <hex>` - an EXT_CSD as 1024 hex characters, as Linux's debugfs prints it: decoded, as JSON<br>`ext_csd.py -` - the same, the hex read from standard input |  |  |
 | [`scripts/xgs/failclose.py`](../src/opnsense/scripts/xgs/failclose.py) | Drop when the inspection stops - XGS: Settings, "Drop when the inspection stops" (general.failclose). | `failclose.py` - once: set the knob as config.xml says, print JSON<br>`failclose.py --for 58` - the same, again every two seconds (cron) |  | cron.d/xgs-failclose, boot hook early/07-npuep |
 | [`scripts/xgs/fastpath-monit.sh`](../src/opnsense/scripts/xgs/fastpath-monit.sh) | THE FAST PATH'S HEARTBEAT FOR MONIT (decision row 9, 2026-11-13): a program for Services: Monit, a Service of type Custom whose Service Test is "status != 0". | `fastpath-monit.sh` |  |  |
 | [`scripts/xgs/fastpath.py`](../src/opnsense/scripts/xgs/fastpath.py) | What is done when the coprocessor's fast path stops answering its heartbeat - the owner's choice. | `fastpath.py check` - once a minute (xgs_cron): take the coprocessor up again, or restart the appliance, as the setting says<br>`fastpath.py show` - the heartbeat and what this would do now, as JSON | `XGS_FASTPATH_CONFIG`, `XGS_FASTPATH_STATE`, `XGS_FASTPATH_RECOVER`, `XGS_FASTPATH_WAITS`, `XGS_FASTPATH_WHOLE`, `XGS_FASTPATH_IDS`, `XGS_FASTPATH_DARK` | the plugin's cron |
