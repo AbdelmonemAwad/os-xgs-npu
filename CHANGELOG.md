@@ -13,6 +13,169 @@ release on an appliance you can reach before you trust it with a network you dep
 
 Nothing yet.
 
+## 1.0.0-beta.1 - 2026-12-31
+
+The first beta. Front ports that stay dark after a start are taken up again by the appliance itself, connections
+through an IPsec tunnel go into hardware beside Traffic Priority, what ends a connection in hardware is judged by the
+drivers themselves, and an appliance that stops leaves a record of what it was doing.
+
+Beta means that the main part of the work is done and holds: connections and IPsec run in the coprocessor's hardware
+beside the firewall's own rules, a coprocessor that stops is taken up again or the appliance restarts for it, and
+updates are signed releases, taken with one button. What the XGS 136 and the XGS 3300, the two measured here, still
+lack is in the [parity page](docs/families/parity.md), what is known not to work on any model in
+[docs/guide/limitations.md](docs/guide/limitations.md). It comes with no warranty: try it on an appliance you can reach
+before you trust it with a network you depend on.
+- **Front ports that stay dark:** an appliance could start with its coprocessor answering and no front port brought up,
+  and stay like that until somebody restarted it (#1503). It takes its coprocessor up again by itself now, once in a
+  boot, about seven minutes after such a start. Where that does not help, or cannot be done, as on the XGS 87, 107 and
+  138 (#1050), it restarts: three times at most until a front port works again. Nothing of this happens while a front
+  port has a link, and one without a cable counts as brought up. An appliance none of whose front ports has worked
+  since this update is not restarted for them. "When the fast path stops" in XGS: Settings decides about this as well:
+  at "Say so, and nothing more" nothing is done, and with a restart after some minutes the appliance goes straight to
+  that.
+- **A recovery of the coprocessor:** where OPNsense's reload of its interfaces stops in the middle, it is asked for
+  once more (#1502). Where it has not gone through after that, the front ports' interfaces are held against what they
+  had before the recovery: with nothing of it missing the recovery is done, and with something missing the system log
+  names it and the appliance restarts. The Intrusion Detection, which is stopped while the driver is away, is started
+  again also where a recovery is ended at its limit of fifteen minutes.
+- **Connections through an IPsec tunnel:** on the XGS 3300, while a class of Traffic Priority had a queue in the
+  switch, no IPv4 connection through a tunnel went into hardware (#1507). They do now, on both drivers. The exception
+  is a connection that a rule or a class gives a mark (a DSCP other than 0) on its way into the tunnel: it stays with
+  the firewall. The tunnel's own header now carries the mark of each packet that the firewall hands over to be
+  encrypted. It had been 0 in all of them, so that a provider saw no priority in a tunnel's traffic. For a connection
+  in hardware it still is 0 (#1553).
+- **The end of a connection in hardware:** the drivers judge it themselves now, by how far the coprocessor says the
+  connection has got. What does not belong to it goes no further, and nothing has to be set. Left out, as before:
+  connections through a tunnel, those of a rule that keeps a sloppy state, and those that were in hardware when the
+  rules were loaded again, the WAN had a new lease or an acceleration setting was changed. The bytes that hardware
+  counted for a connection no longer go to a newer one from the same port.
+- **A station that goes to another port of the same bridge:** its TCP connections go on, and each goes into hardware
+  again by the new port once the station has sent something from there: within a second in the trial on the XGS 3300,
+  within five on the XGS 136. On the XGS 2100 to 3300 what was sent to it kept leaving by the old port for as long as
+  its connection stayed in hardware. That is still so for UDP, and for a connection that was in hardware when the rules
+  were last loaded.
+- **An appliance that stops,** where its host has AMD's own watchdog timer, as the XGS 136 and the XGS 3300 have, a
+  dump device is set and the host's watchdog is on, as it is by default: what each processor was doing is written down
+  before the timer restarts it. A stop left nothing until now, and behind a panic the timer could restart the appliance
+  before its record was written. The timer restarts it 161 seconds after its last sign of life; it had been 131. The
+  record is then in a problem report, in XGS: Problem Reports (for #988, #1005 and #1297). Where the kernel has stopped
+  as well, nothing can be written, and the report says so.
+- **XGS 87 to 138:** a front port that the coprocessor refused at first is asked for again. A late answer of the
+  coprocessor's network agent can no longer stop the host. The log of the start says when that agent does not answer.
+- **XGS 126, 136 and 138, the counters of the front ports:** what comes in by hardware through a port that does not
+  hang on the switch - Port9 to Port12 of the XGS 126 and 136, Port5, Port6, F1 and F2 of the XGS 138 - was added to
+  that port's counters four bytes a frame low, 0.3 % of full frames. Those four bytes are no longer taken off there.
+  With the Intrusion Detection on, the first MiB of each connection, which it looks at before the connection goes into
+  hardware, is still counted on Port1 instead of the port it came by.
+- **Power over Ethernet:** a port that its owner switched off, or holds to 15.4 W, is so again behind a recovery
+  of the coprocessor; it had come back on, at 30 W, until the next start. A command for it that the coprocessor's
+  console refuses, there or at a start, is given again, up to nine times in three minutes. Where the port still does
+  not read so after that, the system log says it.
+- **Small things:** a command cut off on a coprocessor's console that asks for a password no longer leaves the
+  switch's bus taken (for #1534). XGS: IPsec keeps the names of its connections while a configuration is being saved;
+  it had shown their addresses instead.
+  An appliance on the update channel "Test: every change merged, its checks passed" is offered a change once that
+  change's own checks have passed. A failed run that an issue or a comment had started no longer holds it back.
+  A start of an appliance with OPNsense's ntopng plugin is no longer called failed in XGS: Boot Records (for #1432):
+  the plugin starts ntopng twice, and the error of the second start was counted.
+  XGS: Overview, tab Datapath counters, no longer shows numbers without meaning at times on an XGS 2100 to 3300 with
+  traffic: the answer to another command could be read in place of the counters.
+- **The table of models:** the README's table and each model's page on the site say which ones owners run, with a link
+  to what its owner wrote: the XGS 87, 107, 107w, 116, 116w, 126, 2100, 2300 and 3100.
+- **Problem reports:** the host ID that FreeBSD makes of the board's UUID is withheld. A report of a restart says
+  when the system log was last written, and where a dump device is set, a restart by software is no longer called a
+  loss of power (for #601). A recovery is no longer reported as a driver that is not attached.
+
+ahmedbebars asked for both headers of a tunnel's packet to be looked at (#1507): the tunnel's own is all that a switch
+or a provider can see, and it had no mark.
+
+npuep and octep both changed, so on every model the new driver takes effect at the next boot: restart the
+appliance after the update. The look at the front ports and the record of a stop begin with the update itself.
+
+An appliance on 0.1.0-alpha.14 or earlier takes this release once with the updater from before, which checks no
+signature; the updater it installs takes only signed releases from then on
+([docs/guide/updating.md](docs/guide/updating.md)).
+
+Tried before this release, on 30 and 31 December 2026, both appliances updated from 0.2.0-alpha.6 by its own updater,
+from an archive, as the release was not public yet:
+- the XGS 136 (vendor version 21): npuep built on the appliance, the start drawn as eight stages, 8 PASS in 76.8 s,
+  `verify.sh` 15 passed and 0 failed; every tab of its 37 pages opened in English and in Arabic, with no failed request
+  but that of one plugin which is not installed there;
+- the second XGS 3300 (vendor version 22): octep built on the appliance, 8 PASS in 120.7 s, `verify.sh` 10 passed and
+  0 failed, and its 37 pages in the same way;
+- 30 minutes of connection soak through the XGS 136, twenty of them with the Intrusion Detection on: 21,108,425
+  connections, 559,299 made in hardware, no port frozen, none of 1,119,537 closings refused, 76,051,350 frames sent to
+  be inspected, of which the driver lost 19 and netmap's queue in front of Suricata 20,014 (0.03 %), the coprocessor's
+  free memory 50 % at the start and at the end;
+- the same through the second XGS 3300: 17,464,458 connections, 367,526 made in hardware, no port frozen, none of
+  619,940 closings refused, 51,814,738 frames sent to be inspected, the driver lost none and the queue 534 (0.001 %);
+- the speed against 0.2.0-alpha.6, which had been started three times on 29 and 30 December, and this release three
+  times, on the same two appliances with the same cables: the same within the scatter of the runs, in hardware and by
+  the host;
+- connections in hardware that something other than their two ends tries to end, over IPv4 and IPv6, with the Intrusion
+  Detection on and off: 186 attempts, none of which ended one or closed a side of it, among them one of 300,000 resets
+  on each appliance;
+- thousands of connections that end at the same moment, as they should: 4,401 and 4,480 reset by the server on the XGS
+  136 and the XGS 3300, 4,214 and 4,190 closed by it, of 5,000 asked for each time, of which the test server did not
+  take the rest; every client was told within 0.31 seconds, and no end refused;
+- the coprocessor stopped on purpose on each: taken up again in place after 87 s on the XGS 136, which had had no IPsec
+  tunnel since its start, and after 172 s on the XGS 3300; a client behind them was 110 and 135 s without an answer.
+  With a tunnel the XGS 136 restarts instead, as before, and did so in this check;
+- a WAN by PPPoE on a front port of each: eight transfers of 150 MB came whole on each, and 1,250 connections ended as
+  they should on each: 1,000 closed and 200 reset by the server, 50 to a port that nobody listens on. Such connections
+  stay with the host, as before;
+- the update from 0.2.0-alpha.5, by that release's own updater: 210 s on the XGS 136, which brought its 21 plugins up
+  to date in the same run, 69 s on the XGS 3300, with every file and every setting in its place;
+- RELEASING.md's lab checks: npuep refuses to be unloaded while it is in use, octep to be detached while a ring is
+  held, and the XGS 3300's coprocessor writes nothing into the host's memory once its rings are stopped (40,713 words
+  in the second before, 0 in the second after);
+- on two builds of 30 December, with the drivers as they were on that day and the scripts that these trials rest on:
+  each appliance stopped whole, its watchdog held back for good, and a record of every processor written after 130 s,
+  the new kernel 191 s (XGS 136) and 181 s (XGS 3300) after the stop; a start of the XGS 3300 whose front ports were
+  kept from coming, which after 437 s without one took its coprocessor up again and had all 16 back 185 s later; a PoE
+  port of the XGS 136 that its owner had switched off, off again behind a recovery;
+- each change's own trial or test, recorded in its pull request;
+- npuep and octep built with the kernel's module flags and warnings as errors: no warning; every check of the checks
+  workflow passed on the commit.
+
+Not tried before this release:
+- the update from 0.2.0-alpha.6 to this release through XGS: Updates' releases channel: it will be tried on both
+  appliances as soon as this release is out;
+- an XGS 87, 107, 116, 126, 138, 2100, 2300 or 3100: none runs in the lab. Vendor versions other than 21 on the XGS 136
+  and 22 on the XGS 3300; an owner's XGS 136 with version 22 runs 0.2.0-alpha.6 (#1432), and on another one, with
+  version 23, its driver is loaded and ready (#625);
+- a pair of appliances with CARP and pfsync, last measured in November; an update from a release before 0.2.0-alpha.5;
+- a station that is carried from one port of a bridge to another: the trial moved the far end's link instead;
+- shown by tests alone: a recovery ended at fifteen minutes and a reload of the interfaces at 300 seconds, a
+  coprocessor that refuses every port, an appliance on which no front port ever worked, a console with a password;
+- a recovery beside an Intrusion Detection that inspects the management port as well;
+- traffic of people: the lab's is made by programs.
+
+### Fixes
+
+- The switch's bus is given back after any login on the console, and the main channel goes by a commit's own checks ([#1546](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1546))
+- Front ports that stay dark are brought back by the appliance itself, and a stopped reload is asked again ([#1548](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1548))
+- Connections through a tunnel go into hardware again, and its header carries the packet's DSCP ([#1552](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1552))
+- An XGS 87, 107 or 138 keeps its driver when its front ports stay dark, and restarts ([#1554](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1554))
+- The closing check: the drivers judge the FINs and resets of connections in hardware themselves, and look once more before pf ([#1556](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1556))
+- A recovery is held against what was there before it, and three smaller things of it ([#1557](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1557))
+- The switch's four bytes are taken off only what comes in by a port behind it ([#1558](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1558))
+- XGS: Boot Records: a start script whose service runs already is no failure ([#1560](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1560))
+- XGS: Overview: the fast-path counters are read from their own answer ([#1561](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1561))
+
+### Improvements and additions
+
+- A host that stops leaves a record of what each processor was doing ([#1547](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1547))
+- A pull request builds the drivers it changes, and no driver is published that its kernel would refuse ([#1550](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1550))
+- The project is in beta ([#1559](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1559))
+
+### Documentation
+
+- The check of 0.2.0-alpha.6 before its release as a page, and a release's number reads right on the site's Arabic pages ([#1545](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1545))
+- The table of models says which ones owners run, with a link to each owner's words ([#1551](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1551))
+- README: the pages, the measurements and the status card as moving pictures ([#1562](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1562))
+- The XGS 136's drawings show which part each front port hangs on, and the reset page is rewritten in plain steps ([#1555](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1555))
+
 ## 0.2.0-alpha.6 - 2026-12-29
 
 The fixes and additions merged since 0.2.0-alpha.5, gathered: port forwards go into hardware, downloads that
