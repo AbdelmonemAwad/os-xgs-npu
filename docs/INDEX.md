@@ -142,7 +142,7 @@
 | 117 | [Why the front ports' interface table is not confirmed, said by the driver, 2026-10-24](measurements/iftable-why-2026-10-24.md) | | | 2026-10-24 | 2027-04-22 |
 | 118 | [An image from the builder on the XGS 136: installed, updated, its configuration restored. 2026-10-21](measurements/image-136-2026-10-21.md) | | | 2026-10-21 | 2027-04-19 |
 | 119 | [Where a connection sent to inspection goes, measured - and then the inspector made, 2026-10-23](measurements/inspect-2026-10-23.md) | | | 2026-12-26 | 2027-06-24 |
-| 120 | [Many connections in the inspection at once, and the frames lost there, measured, 2026-12-27](measurements/inspect-table-2026-12-27.md) | | | 2026-12-27 | 2027-06-25 |
+| 120 | [Many connections in the inspection at once, and the frames lost there, measured, 2026-12-27](measurements/inspect-table-2026-12-27.md) | | | 2026-12-30 | 2027-06-28 |
 | 121 | [IPS on XGS 136 with Inspect, then hardware: 948 Mbit/s at 2 % CPU against 934 at 36 %, and TLS recognised in both modes, 2026-11-11](measurements/ips-speed-2026-11-11.md) | | | 2026-11-11 | 2027-05-10 |
 | 122 | [Inspection threads per port: four netmap rings give Suricata four threads a port, and five times the inspected rate where one thread was the limit, 2026-11-15](measurements/ips-threads-2026-11-15.md) | | | 2026-11-15 | 2027-05-14 |
 | 123 | [IPsec in both engines, XGS 3300 and XGS 136: no gap between directions, and twenty IKE handshakes in 0.28 s, 2026-11-11](measurements/ipsec-directions-2026-11-11.md) | | | 2026-11-11 | 2027-05-10 |
@@ -199,7 +199,7 @@
 | 174 | [Five recoveries in place on the XGS 3300: the Intrusion Detection's log, and a channel that was not open, 2026-12-28](measurements/recovery-3300-2026-12-28.md) | | | 2026-12-28 | 2027-06-26 |
 | 175 | [The XGS 3300's fail-to-wire relay: read, and driven on its failure path, 2026-11-11](measurements/relay-3300-2026-11-11.md) | | | 2026-11-11 | 2027-05-10 |
 | 176 | [The review before the next release, 2026-11-03](measurements/release-check-2026-11-03.md) | | | 2026-11-04 | 2027-05-03 |
-| 177 | [The check of 0.2.0-alpha.6 before its release, 2026-12-29](measurements/release-check-2026-12-29.md) | | | 2026-12-29 | 2027-06-27 |
+| 177 | [The check of 0.2.0-alpha.6 before its release, 2026-12-29](measurements/release-check-2026-12-29.md) | | | 2026-12-30 | 2027-06-28 |
 | 178 | [The check of 1.0.0-beta.1 before its release, 2026-12-31](measurements/release-check-2026-12-31.md) | | | 2026-12-31 | 2027-06-29 |
 | 179 | [The check before 0.1.0-alpha.15.1, 2026-11-07](measurements/release-check-alpha15-1-2026-11-07.md) | | | 2026-11-07 | 2027-05-06 |
 | 180 | [The check before 0.1.0-alpha.15.2, 2026-11-07](measurements/release-check-alpha15-2-2026-11-07.md) | | | 2026-11-07 | 2027-05-06 |

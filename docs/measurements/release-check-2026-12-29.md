@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-29 -->
+<!-- reviewed: 2026-12-30 -->
 # The check of 0.2.0-alpha.6 before its release, 2026-12-29
 
 Main at `bf2b4ddc`, checked against 0.2.0-alpha.5 on the lab's two appliances with OPNsense 26.7.11: the XGS 136
@@ -56,12 +56,20 @@ between the candidate's two starts.
 The frames 0.2.0-alpha.5 loses are those of two connections that took each other's place in the table by which an
 inspected frame is given back ([1482](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1482)).
 
+**Corrected on 2026-12-30: that column counts what the drivers lose, and it is not all.** Suricata reads the inspected
+frames from a queue of netmap's that holds 1,024. What arrives while the queue is full is dropped there, and only the
+interface counts it: `netstat -id`, the column Idrop of `oxips0`. The same loads on 2026-12-30, with 0.2.0-alpha.6 and
+92 to 94 % of the XGS 136's processors busy, lost about 8,400 of 9.7 million frames that way on it, 46 a second, and
+about 26 of 9.3 million on the XGS 3300. TCP sends such a frame again; a UDP datagram is gone.
+
 ## The soaks
 
 ![Two soaks of 30 minutes, both passed: 21,594,565 connections through the XGS 136 and 17,547,369 through the XGS 3300, no closing refused wrongly and no front port that stopped](../images/measurements/release-check-2026-12-29/soaks.png)
 
 New connections were inspected before they went into hardware for the first twenty minutes, and not for the last ten.
-125,252,118 frames were inspected in those twenty minutes on the two, and 2 of them were lost.
+~~125,252,118 frames were inspected in those twenty minutes on the two, and 2 of them were lost.~~ 125,252,118 frames
+were sent to be inspected in those twenty minutes on the two. The driver lost 2 of them on the XGS 136, and netmap's
+queue in front of Suricata dropped 19,742 of that appliance's 74,332,096, 0.03 %. None was lost on the XGS 3300.
 
 The path is checked before and after each soak by five minutes at line rate in both directions at once. After the one
 on the XGS 3300 the way back read 374 Mbit/s, where the lab's own floor for that adapter is 420. The same build,

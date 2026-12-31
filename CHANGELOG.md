@@ -270,14 +270,15 @@ Tried before this release, on 2026-12-29, each installed by XGS: Updates from ma
 - the second XGS 3300 (vendor version 22): octep built on the appliance, 8 PASS in 118.6 s and
   120.2 s, `verify.sh` 10 passed and 0 failed, and its 37 pages in the same way;
 - 30 minutes of connection soak through the XGS 136, twenty of them with the Intrusion Detection on:
-  21,594,565 connections, 552,147 made in hardware, 74,332,096 frames inspected and 2 of them lost, no port
+  21,594,565 connections, 552,147 made in hardware, 74,332,096 frames sent to be inspected, 2 of them lost by
+  the driver and 19,742 dropped by netmap's queue in front of Suricata (corrected on 2026-12-30), no port
   frozen, none of 1,124,259 closings refused that the firewall would have taken, the coprocessor's free
   memory 50 % at the start and at the end;
 - the same through the second XGS 3300: 17,547,369 connections, 361,149 made in hardware, 50,920,022 frames
   inspected and none lost, no port frozen, none of 631,807 closings refused;
 - the speed against 0.2.0-alpha.5, each release started twice or more in turns on the same two appliances: the
   same within the scatter of the runs, in hardware and by the host. With the Intrusion Detection on, under a
-  heavy load, 0.2.0-alpha.5 lost 26 to 44 inspected frames a second on both, this one 0.0 to 1.2;
+  heavy load, the drivers of 0.2.0-alpha.5 lost 26 to 44 inspected frames a second on both, this one's 0.0 to 1.2;
 - a port forward's connections in hardware, nine kinds of nine whole; downloads that went on while Hardware
   offloading was switched off for three seconds, eight of eight; a packet capture on the XGS 3300 beside
   datagrams of 4,000 bytes, 400 of 400 whole, the coprocessor answering throughout;
