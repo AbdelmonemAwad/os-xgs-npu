@@ -344,7 +344,7 @@ and check that `php -v` reads **8.5.12** or later: an image, and an appliance in
 
 **XGS → Overview** shows every front port and the coprocessor behind it:
 
-![XGS, Overview on an appliance](../images/screens/en/01-xgs-overview.png)
+![XGS: Overview on an XGS 3300: the front panel drawn with each port's link, cards for the coprocessor, hardware offloading, the IPsec engine, the front ports, the switch chip and the last restart, and the board's limits](../images/screens/en/01-xgs-overview.png)
 
 **XGS → Updates** offers each new release of the driver; the plugins are updated from its Plugins tab, and each update of the project brings
 them to their latest release too. [Updating](updating.md) shows an update from start to end.

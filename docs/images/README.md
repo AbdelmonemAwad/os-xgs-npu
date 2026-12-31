@@ -23,10 +23,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1011 |
-| [readme/](readme/) | The README's banner, status board and contributors, drawn by tools/readme-art.py | 8 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1048 |
+| [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, and its thanks | 12 |
 
-1209 images in all.
+1250 images in all.
 
 ## The web interface
 
@@ -1570,6 +1570,48 @@ The page: [release-check-2026-12-29.md](../measurements/release-check-2026-12-29
 | [soaks.png](measurements/release-check-2026-12-29/soaks.png) | Two soaks of 30 minutes, both passed: 21,594,565 connections through the XGS 136 and 17,547,369 through the XGS 3300, no closing refused wrongly and no front port that stopped | [release-check-2026-12-29.md](../measurements/release-check-2026-12-29.md) |
 | [speeds.png](measurements/release-check-2026-12-29/speeds.png) | 0.2.0-alpha.5 and the candidate side by side on both appliances: in all fourteen rows each median lies within the other release's own scatter | [release-check-2026-12-29.md](../measurements/release-check-2026-12-29.md) |
 
+### measurements/release-check-2026-12-31/ (37)
+
+| image | what it shows | used on |
+|---|---|---|
+| [ends-dark.svg](measurements/release-check-2026-12-31/ends-dark.svg) |  | *no page yet* |
+| [ends-light.svg](measurements/release-check-2026-12-31/ends-light.svg) |  | *no page yet* |
+| [ends-narrow-dark.svg](measurements/release-check-2026-12-31/ends-narrow-dark.svg) |  | *no page yet* |
+| [ends-narrow-light.svg](measurements/release-check-2026-12-31/ends-narrow-light.svg) |  | *no page yet* |
+| [half-hour-dark.svg](measurements/release-check-2026-12-31/half-hour-dark.svg) |  | *no page yet* |
+| [half-hour-light.svg](measurements/release-check-2026-12-31/half-hour-light.svg) |  | *no page yet* |
+| [half-hour-narrow-dark.svg](measurements/release-check-2026-12-31/half-hour-narrow-dark.svg) |  | *no page yet* |
+| [half-hour-narrow-light.svg](measurements/release-check-2026-12-31/half-hour-narrow-light.svg) |  | *no page yet* |
+| [loads-dark.svg](measurements/release-check-2026-12-31/loads-dark.svg) |  | *no page yet* |
+| [loads-light.svg](measurements/release-check-2026-12-31/loads-light.svg) |  | *no page yet* |
+| [loads-narrow-dark.svg](measurements/release-check-2026-12-31/loads-narrow-dark.svg) |  | *no page yet* |
+| [loads-narrow-light.svg](measurements/release-check-2026-12-31/loads-narrow-light.svg) |  | *no page yet* |
+| [loads.png](measurements/release-check-2026-12-31/loads.png) |  | *no page yet* |
+| [pages-dark.svg](measurements/release-check-2026-12-31/pages-dark.svg) |  | *no page yet* |
+| [pages-light.svg](measurements/release-check-2026-12-31/pages-light.svg) |  | *no page yet* |
+| [pages-narrow-dark.svg](measurements/release-check-2026-12-31/pages-narrow-dark.svg) |  | *no page yet* |
+| [pages-narrow-light.svg](measurements/release-check-2026-12-31/pages-narrow-light.svg) |  | *no page yet* |
+| [poster-dark.png](measurements/release-check-2026-12-31/poster-dark.png) |  | *no page yet* |
+| [poster-dark.svg](measurements/release-check-2026-12-31/poster-dark.svg) |  | *no page yet* |
+| [poster-light.png](measurements/release-check-2026-12-31/poster-light.png) |  | *no page yet* |
+| [poster-light.svg](measurements/release-check-2026-12-31/poster-light.svg) |  | *no page yet* |
+| [poster-narrow-dark.svg](measurements/release-check-2026-12-31/poster-narrow-dark.svg) |  | *no page yet* |
+| [poster-narrow-light.svg](measurements/release-check-2026-12-31/poster-narrow-light.svg) |  | *no page yet* |
+| [pppoe-dark.svg](measurements/release-check-2026-12-31/pppoe-dark.svg) |  | *no page yet* |
+| [pppoe-light.svg](measurements/release-check-2026-12-31/pppoe-light.svg) |  | *no page yet* |
+| [pppoe-narrow-dark.svg](measurements/release-check-2026-12-31/pppoe-narrow-dark.svg) |  | *no page yet* |
+| [pppoe-narrow-light.svg](measurements/release-check-2026-12-31/pppoe-narrow-light.svg) |  | *no page yet* |
+| [recovery-dark.svg](measurements/release-check-2026-12-31/recovery-dark.svg) |  | *no page yet* |
+| [recovery-light.svg](measurements/release-check-2026-12-31/recovery-light.svg) |  | *no page yet* |
+| [recovery-narrow-dark.svg](measurements/release-check-2026-12-31/recovery-narrow-dark.svg) |  | *no page yet* |
+| [recovery-narrow-light.svg](measurements/release-check-2026-12-31/recovery-narrow-light.svg) |  | *no page yet* |
+| [soaks.png](measurements/release-check-2026-12-31/soaks.png) |  | *no page yet* |
+| [speed-dark.svg](measurements/release-check-2026-12-31/speed-dark.svg) |  | *no page yet* |
+| [speed-light.svg](measurements/release-check-2026-12-31/speed-light.svg) |  | *no page yet* |
+| [speed-narrow-dark.svg](measurements/release-check-2026-12-31/speed-narrow-dark.svg) |  | *no page yet* |
+| [speed-narrow-light.svg](measurements/release-check-2026-12-31/speed-narrow-light.svg) |  | *no page yet* |
+| [speeds.png](measurements/release-check-2026-12-31/speeds.png) |  | *no page yet* |
+
 ### measurements/release-check-alpha15-1-2026-11-07/ (5)
 
 The page: [release-check-alpha15-1-2026-11-07.md](../measurements/release-check-alpha15-1-2026-11-07.md).
@@ -2294,6 +2336,10 @@ The page: [xgs3300-many-2026-10-19.md](../measurements/xgs3300-many-2026-10-19.m
 | [notice-light.svg](readme/notice-light.svg) | [2026-10-25-update-opnsense-php2shell.md](../../website/news/2026-10-25-update-opnsense-php2shell.md), [2026-11-07-update-once-signed-releases.md](../../website/news/2026-11-07-update-once-signed-releases.md) |
 | [status-dark.svg](readme/status-dark.svg) | *no page yet* |
 | [status-light.svg](readme/status-light.svg) | *no page yet* |
+| [thanks-dark.svg](readme/thanks-dark.svg) | [README.md](../../README.md) |
+| [thanks-light.svg](readme/thanks-light.svg) | [README.md](../../README.md) |
+| [thanks-narrow-dark.svg](readme/thanks-narrow-dark.svg) | [README.md](../../README.md) |
+| [thanks-narrow-light.svg](readme/thanks-narrow-light.svg) | [README.md](../../README.md) |
 
 ## Not on any page yet
 
@@ -2301,6 +2347,43 @@ Kept for a page that will use them - or for the wiki, which links here:
 
 - [hardware/xg330/xg330-front.jpg](hardware/xg330/xg330-front.jpg)
 - [measurements/release-check-2026-11-03/96-971-reporter-three-boxes.png](measurements/release-check-2026-11-03/96-971-reporter-three-boxes.png)
+- [measurements/release-check-2026-12-31/ends-dark.svg](measurements/release-check-2026-12-31/ends-dark.svg)
+- [measurements/release-check-2026-12-31/ends-light.svg](measurements/release-check-2026-12-31/ends-light.svg)
+- [measurements/release-check-2026-12-31/ends-narrow-dark.svg](measurements/release-check-2026-12-31/ends-narrow-dark.svg)
+- [measurements/release-check-2026-12-31/ends-narrow-light.svg](measurements/release-check-2026-12-31/ends-narrow-light.svg)
+- [measurements/release-check-2026-12-31/half-hour-dark.svg](measurements/release-check-2026-12-31/half-hour-dark.svg)
+- [measurements/release-check-2026-12-31/half-hour-light.svg](measurements/release-check-2026-12-31/half-hour-light.svg)
+- [measurements/release-check-2026-12-31/half-hour-narrow-dark.svg](measurements/release-check-2026-12-31/half-hour-narrow-dark.svg)
+- [measurements/release-check-2026-12-31/half-hour-narrow-light.svg](measurements/release-check-2026-12-31/half-hour-narrow-light.svg)
+- [measurements/release-check-2026-12-31/loads-dark.svg](measurements/release-check-2026-12-31/loads-dark.svg)
+- [measurements/release-check-2026-12-31/loads-light.svg](measurements/release-check-2026-12-31/loads-light.svg)
+- [measurements/release-check-2026-12-31/loads-narrow-dark.svg](measurements/release-check-2026-12-31/loads-narrow-dark.svg)
+- [measurements/release-check-2026-12-31/loads-narrow-light.svg](measurements/release-check-2026-12-31/loads-narrow-light.svg)
+- [measurements/release-check-2026-12-31/loads.png](measurements/release-check-2026-12-31/loads.png)
+- [measurements/release-check-2026-12-31/pages-dark.svg](measurements/release-check-2026-12-31/pages-dark.svg)
+- [measurements/release-check-2026-12-31/pages-light.svg](measurements/release-check-2026-12-31/pages-light.svg)
+- [measurements/release-check-2026-12-31/pages-narrow-dark.svg](measurements/release-check-2026-12-31/pages-narrow-dark.svg)
+- [measurements/release-check-2026-12-31/pages-narrow-light.svg](measurements/release-check-2026-12-31/pages-narrow-light.svg)
+- [measurements/release-check-2026-12-31/poster-dark.png](measurements/release-check-2026-12-31/poster-dark.png)
+- [measurements/release-check-2026-12-31/poster-dark.svg](measurements/release-check-2026-12-31/poster-dark.svg)
+- [measurements/release-check-2026-12-31/poster-light.png](measurements/release-check-2026-12-31/poster-light.png)
+- [measurements/release-check-2026-12-31/poster-light.svg](measurements/release-check-2026-12-31/poster-light.svg)
+- [measurements/release-check-2026-12-31/poster-narrow-dark.svg](measurements/release-check-2026-12-31/poster-narrow-dark.svg)
+- [measurements/release-check-2026-12-31/poster-narrow-light.svg](measurements/release-check-2026-12-31/poster-narrow-light.svg)
+- [measurements/release-check-2026-12-31/pppoe-dark.svg](measurements/release-check-2026-12-31/pppoe-dark.svg)
+- [measurements/release-check-2026-12-31/pppoe-light.svg](measurements/release-check-2026-12-31/pppoe-light.svg)
+- [measurements/release-check-2026-12-31/pppoe-narrow-dark.svg](measurements/release-check-2026-12-31/pppoe-narrow-dark.svg)
+- [measurements/release-check-2026-12-31/pppoe-narrow-light.svg](measurements/release-check-2026-12-31/pppoe-narrow-light.svg)
+- [measurements/release-check-2026-12-31/recovery-dark.svg](measurements/release-check-2026-12-31/recovery-dark.svg)
+- [measurements/release-check-2026-12-31/recovery-light.svg](measurements/release-check-2026-12-31/recovery-light.svg)
+- [measurements/release-check-2026-12-31/recovery-narrow-dark.svg](measurements/release-check-2026-12-31/recovery-narrow-dark.svg)
+- [measurements/release-check-2026-12-31/recovery-narrow-light.svg](measurements/release-check-2026-12-31/recovery-narrow-light.svg)
+- [measurements/release-check-2026-12-31/soaks.png](measurements/release-check-2026-12-31/soaks.png)
+- [measurements/release-check-2026-12-31/speed-dark.svg](measurements/release-check-2026-12-31/speed-dark.svg)
+- [measurements/release-check-2026-12-31/speed-light.svg](measurements/release-check-2026-12-31/speed-light.svg)
+- [measurements/release-check-2026-12-31/speed-narrow-dark.svg](measurements/release-check-2026-12-31/speed-narrow-dark.svg)
+- [measurements/release-check-2026-12-31/speed-narrow-light.svg](measurements/release-check-2026-12-31/speed-narrow-light.svg)
+- [measurements/release-check-2026-12-31/speeds.png](measurements/release-check-2026-12-31/speeds.png)
 - [readme/banner-dark.svg](readme/banner-dark.svg)
 - [readme/banner-light.svg](readme/banner-light.svg)
 - [readme/status-dark.svg](readme/status-dark.svg)
