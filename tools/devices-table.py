@@ -339,7 +339,6 @@ def readme_block():
     return '\n'.join(out)
 
 
-
 def at_work():
     """How many models with a driver have run with this project, here or at an owner who said so."""
     return sum(1 for p in pages() if p['driver'] for v in p['variants'] if v['run'] or v['owner'])
