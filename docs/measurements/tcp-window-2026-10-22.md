@@ -134,7 +134,7 @@ before, and its take-back leaves pf sloppy. Under four streams at 10 Gbit/s that
 20 seconds; a connection the fast path never gives back stays checked to its end.
 
 Since 2026-12-28 it goes back with its numbers, the check still off (`tcp_revive` 3, the default): the fast
-path drops nothing by them and moves them on, and pf judges the connection's FIN and RST by them and takes
+path drops nothing by them and moves them on, the connection's FIN and RST are judged by them, and pf takes
 them at a take-back
 ([how](closing-check-2026-10-24.md#a-connection-given-back-and-revived)).
 
@@ -177,8 +177,8 @@ host. That is where this stops, open in [679](https://github.com/AbdelmonemAwad/
 - **A FIN or RST is not checked in hardware**: the fast path hands it to the host
   (`TO_KN_TCP_FIN_SYN_RST`) and gives the connection back, and pf, sloppy for it, takes it - ~~so a
   blind reset is judged by nobody, as before~~. **Since 2026-10-24 pf judges it:** each driver holds
-  such a frame until pf has the fast path's numbers, and a blind reset is refused
-  ([measured](closing-check-2026-10-24.md)).
+  such a frame until pf has the fast path's numbers, and a blind reset is refused; since 2026-12-31 the
+  driver judges it by them itself ([measured](closing-check-2026-10-24.md)).
 - **A rule's `sloppy` is kept**, and **a tunnel's connection is sent unchecked**, on both families.
 - ~~**IPv6 was not measured** with the check, nor a translated connection.~~ Both were measured on
   2026-10-27 on the XGS 3300: every segment outside the window dropped in hardware with the check on,

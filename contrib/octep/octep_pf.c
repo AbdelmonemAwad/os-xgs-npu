@@ -862,6 +862,14 @@ octep_pf_over(const struct octep_pf_state *st)
 	return (st->src_state >= TCPS_CLOSING && st->dst_state >= TCPS_CLOSING);
 }
 
+/* Has one side of this state closed and been acknowledged? What pf asks of a segment is less then: octep_pf_takes. */
+int
+octep_pf_late(const struct octep_pf_state *st)
+{
+
+	return (st->src_state >= TCPS_FIN_WAIT_2 || st->dst_state >= TCPS_FIN_WAIT_2);
+}
+
 /*
  * Is a state pf holds on this tuple younger than age_ms - made after the flow table's entry for it?
  *
@@ -1218,13 +1226,10 @@ octep_pf_end(const struct pf_state_key *k, int i, const struct octep_pf_tuple *t
 
 /*
  * How far past the right edge the fast path last saw pf lets a sender go once the connection is
- * handed back, and how far apart the fast path's own numbers may be and still be a window. See
- * octep_pf_handback.
+ * handed back. See octep_pf_handback.
  */
 #define	OCTEP_PF_HANDBACK_ROOM	(4u << 20)
 #define	OCTEP_PF_HANDBACK_ROOM_MAX (1u << 28)
-#define	OCTEP_PF_HANDBACK_SPAN	(1u << 30)
-#define	OCTEP_PF_FIN_DATA		(1u << 16)	/* more than one frame carries */
 /*
  * The room a pfsync peer's copy is given past the right edge the fast path last saw, when the numbers
  * are written for it (octep_pf_numbers): what a sender may move between two keep-alive passes, five
@@ -1233,6 +1238,94 @@ octep_pf_end(const struct pf_state_key *k, int i, const struct octep_pf_tuple *t
  * for a stale one. Here, where the state stays sloppy, the room checks nothing.
  */
 #define	OCTEP_PF_PEER_ROOM	(1u << 30)
+
+/*
+ * What pf is to hold of a connection's two sides, from the fast path's numbers for it: octep_pf_handback says
+ * how, and writes it into pf's states, and octep_pf_takes judges a segment by it. 0 when the numbers do not look
+ * like a window.
+ */
+int
+octep_pf_sides(const uint8_t *seq, const uint8_t *scale, int for_peer, struct octep_pf_side *side)
+{
+	uint32_t end[2], maxend[2], maxwin[2], room, w;
+	int k;
+
+	for (k = 0; k < 2; k++) {
+		end[k] = le32dec(seq + OCTEP_TCP_SEEN(k));
+		maxend[k] = le32dec(seq + OCTEP_TCP_SEEN(k) + 4);
+		maxwin[k] = le32dec(seq + OCTEP_TCP_SEEN(k) + 8);
+		if ((end[k] == 0 && maxend[k] == 0) ||
+		    maxend[k] - end[k] + OCTEP_PF_HANDBACK_SPAN >= 2 * OCTEP_PF_HANDBACK_SPAN ||
+		    maxwin[k] >= OCTEP_PF_HANDBACK_SPAN)
+			return (0);
+	}
+	for (k = 0; k < 2; k++) {
+		room = maxwin[k ^ 1] < OCTEP_PF_HANDBACK_ROOM_MAX / 2 ? 2 * maxwin[k ^ 1] :
+		    OCTEP_PF_HANDBACK_ROOM_MAX;
+		if (room < OCTEP_PF_HANDBACK_ROOM)
+			room = OCTEP_PF_HANDBACK_ROOM;
+		if (for_peer)
+			room = OCTEP_PF_PEER_ROOM;
+		side[k].lo = end[k];
+		side[k].hi = end[k] + room + imin(maxend[k] - end[k], maxwin[k ^ 1]);
+		w = scale[k] < 15 ? (uint32_t)(((uint64_t)maxwin[k] + (1u << scale[k]) - 1) >> scale[k]) : 0;
+		side[k].win = MIN(w, 65535);
+	}
+	return (1);
+}
+
+/*
+ * Would pf take this segment of side d's, a FIN's or a RST's, if it held those numbers of the two sides? Its own
+ * arithmetic (pf_tcp_track_full), of a connection both ends of which it has seen established: the closing task
+ * asks it here in pf's place, whose states follow a connection in hardware without its numbers.
+ *
+ *  - The data ends within what the other side has room for, and begins no more than that side's largest window
+ *    behind what this one has sent. A segment that carries nothing is taken at the number the side stands at.
+ *  - It acknowledges no more than OCTEP_PF_ACK_SPAN past what the other side has sent, and no more than so many
+ *    windows' worth of it behind that. One without an acknowledgement passes this, and so does a reset with 0 there.
+ *  - A reset's own number is the one its side stands at or next to it; or it is within that window with an
+ *    acknowledgement of exactly what the other side has sent.
+ *
+ * One thing is asked less of it than pf asks. pf goes by the largest window a side has ever said, and the fast
+ * path knows those since the connection was made alone: so no window counts as less than OCTEP_PF_ACK_SPAN here,
+ * which a side that sends its FIN again once the other one's window has closed needs.
+ *
+ * late is pf's second question, for what the first turned down of a connection one side of which has closed and
+ * been acknowledged (octep_pf_late): the acknowledgement does not count then, nor how far the segment is ahead or
+ * behind by up to OCTEP_PF_ACK_SPAN more. Here more is asked than pf asks, which takes any reset without data then
+ * whatever its number: it is held to the same bounds as data would be.
+ */
+#define	OCTEP_PF_ACK_SPAN	(0xffff + 1500)		/* pf's MAXACKWINDOW */
+int
+octep_pf_takes(const struct octep_pf_side *side, const uint8_t *scale, int d, const struct octep_tcp_seg *s,
+    int late)
+{
+	const struct octep_pf_side *own = &side[d], *other = &side[d ^ 1];
+	uint32_t ack = s->ack, seq = s->seq, end, back;
+	int32_t skew;
+	int rst = (s->flags & TH_RST) != 0, sws = 0, dws = 0;
+
+	if ((s->flags & TH_SYN) == 0) {
+		sws = scale[d];
+		dws = scale[d ^ 1];
+	}
+	back = MAX(other->win << dws, OCTEP_PF_ACK_SPAN);
+	end = seq + s->len + ((s->flags & TH_SYN) != 0);
+	if (seq == end && (s->flags & TH_FIN) == 0)
+		seq = end = own->lo;
+	if ((s->flags & TH_ACK) == 0 || (rst && ack == 0))
+		ack = other->lo;
+	skew = (int32_t)(other->lo - ack);
+	if ((int32_t)(own->hi - end) >= 0 && (int32_t)(seq - (own->lo - back)) >= 0 &&
+	    skew >= -OCTEP_PF_ACK_SPAN && skew <= OCTEP_PF_ACK_SPAN << sws &&
+	    (!rst || s->seq - (own->lo - 1) <= 2 || (skew == 0 && (s->flags & TH_ACK) != 0 &&
+	    s->seq - (own->lo - back) <= back + 1)))
+		return (1);
+	return (late && (int32_t)(own->hi + OCTEP_PF_ACK_SPAN - end) >= 0 &&
+	    (int32_t)(seq - (own->lo - OCTEP_PF_ACK_SPAN)) >= 0 &&
+	    (!rst || ((int32_t)(own->hi + OCTEP_PF_ACK_SPAN - s->seq) >= 0 &&
+	    (int32_t)(s->seq - (own->lo - back)) >= 0)));
+}
 
 /*
  * Give pf the fast path's window numbers for a connection taken back from it, on every state pf
@@ -1246,10 +1339,6 @@ octep_pf_end(const struct pf_state_key *k, int i, const struct octep_pf_tuple *t
  * sequence numbers are the fast path's alone, never compared with pf's: pf's stopped when the
  * connection went to hardware, and after four gigabytes the comparison of two sequence numbers
  * says nothing about which is the later - the first version kept pf's seqhi when it looked ahead.
- * But for a side whose FIN pf has taken, whose own number stays if it is less than OCTEP_PF_FIN_DATA
- * ahead: the fast path counts nothing of a closing frame, a FIN often carries the side's last data,
- * and the next closing frame is judged by numbers given again (octep_dp_closing_task) - a reset sent
- * after such a FIN has the number after its data, and pf takes a reset at no other.
  *
  * Not exactly from there, and the difference is the frames between. The fast path stops forwarding
  * the connection a moment before it answers the reclaim, and the frames of that moment reach pf
@@ -1273,28 +1362,28 @@ octep_pf_end(const struct pf_state_key *k, int i, const struct octep_pf_tuple *t
  * the first version compared them and refused a download of four gigabytes as implausible.
  * Nor is anything written to a state that rewrites what the fast path cannot, or one whose ends
  * are not the tuples'. A rule's own keep state (sloppy) is left as the rule made it. Returns how
- * many states took the numbers. With for_peer (octep_pf_numbers) the same numbers are written for a pfsync
- * peer's copy of a connection still in hardware: the sloppy mark stays, and the room is OCTEP_PF_PEER_ROOM.
+ * many states took the numbers. how is OCTEP_PF_BACK for all that. With OCTEP_PF_PEER (octep_pf_numbers) the
+ * same numbers are written for a pfsync peer's copy of a connection still in hardware: the sloppy mark stays,
+ * and the room is OCTEP_PF_PEER_ROOM. With OCTEP_PF_TELL (octep_pf_tell) the mark stays as well, and only a
+ * state that has it takes them: any other has its own.
  */
+#define	OCTEP_PF_BACK	0
+#define	OCTEP_PF_PEER	1
+#define	OCTEP_PF_TELL	2
 static int
 octep_pf_write_numbers(const struct octep_pf_tuple *tup, const uint8_t *seq, const uint8_t *scale,
-    int for_peer)
+    int how)
 {
+	struct octep_pf_side side[2];
 	struct pf_state_key_cmp key;
 	struct pf_kstate *s;
 	struct pf_state_peer *p[2];
 	const u_int dirs[2] = { PF_IN, PF_OUT };
-	uint32_t end[2], maxend[2], maxwin[2], room, w;
 	uint64_t seen[8];
-	int t, d, order, i, k, o, dup, ok, n = 0, ns = 0;
+	int t, d, order, i, k, o, dup, n = 0, ns = 0;
 
-	if (!octep_pf_present())
+	if (!octep_pf_sides(seq, scale, how == OCTEP_PF_PEER, side) || !octep_pf_present())
 		return (0);
-	for (k = 0; k < 2; k++) {
-		end[k] = le32dec(seq + OCTEP_TCP_SEEN(k));
-		maxend[k] = le32dec(seq + OCTEP_TCP_SEEN(k) + 4);
-		maxwin[k] = le32dec(seq + OCTEP_TCP_SEEN(k) + 8);
-	}
 	for (t = 0; t < 2; t++) {
 		for (d = 0; d < 2; d++) {
 			for (order = 0; order < octep_pf_combs(&tup[t]); order++) {
@@ -1314,45 +1403,21 @@ octep_pf_write_numbers(const struct octep_pf_tuple *tup, const uint8_t *seq, con
 				/* pf's src is the end that sent the packet that made the state */
 				o = (s->key[PF_SK_WIRE] == NULL) ? -1 :
 				    octep_pf_end(s->key[PF_SK_WIRE], s->direction == PF_IN ? 0 : 1, tup);
-				if (o < 0 || octep_pf_rewrites(s)) {
+				if (o < 0 || octep_pf_rewrites(s) ||
+				    (how == OCTEP_PF_TELL && (s->state_flags & PFSTATE_SLOPPY) == 0)) {
 					PF_STATE_UNLOCK(s);
 					continue;
 				}
 				p[0] = o ? &s->src : &s->dst;
 				p[1] = o ? &s->dst : &s->src;
-				ok = 1;
-				for (k = 0; k < 2; k++)
-					if ((end[k] == 0 && maxend[k] == 0) ||
-					    maxend[k] - end[k] + OCTEP_PF_HANDBACK_SPAN >=
-					    2 * OCTEP_PF_HANDBACK_SPAN ||
-					    maxwin[k] >= OCTEP_PF_HANDBACK_SPAN)
-						ok = 0;
-				if (!ok) {
-					PF_STATE_UNLOCK(s);
-					continue;
-				}
 				for (k = 0; k < 2; k++) {
-					room = maxwin[k ^ 1] < OCTEP_PF_HANDBACK_ROOM_MAX / 2 ?
-					    2 * maxwin[k ^ 1] : OCTEP_PF_HANDBACK_ROOM_MAX;
-					if (room < OCTEP_PF_HANDBACK_ROOM)
-						room = OCTEP_PF_HANDBACK_ROOM;
-					if (for_peer)
-						room = OCTEP_PF_PEER_ROOM;
-					if (p[k]->state < TCPS_CLOSING ||
-					    p[k]->seqlo - end[k] >= OCTEP_PF_FIN_DATA)
-						p[k]->seqlo = end[k];
-					p[k]->seqhi = end[k] + room +
-					    imin(maxend[k] - end[k], maxwin[k ^ 1]);
-					w = (scale[k] < 15) ?
-					    (uint32_t)(((uint64_t)maxwin[k] + (1u << scale[k]) - 1) >>
-					    scale[k]) : 0;
-					if (w > 65535)
-						w = 65535;
-					if (w > p[k]->max_win)
-						p[k]->max_win = (uint16_t)w;
+					p[k]->seqlo = side[k].lo;
+					p[k]->seqhi = side[k].hi;
+					if (side[k].win > p[k]->max_win)
+						p[k]->max_win = (uint16_t)side[k].win;
 				}
-				if (!for_peer && (s->state_flags & PFSTATE_SLOPPY) != 0 && (s->rule == NULL ||
-				    (s->rule->rule_flag & PFRULE_STATESLOPPY) == 0))
+				if (how == OCTEP_PF_BACK && (s->state_flags & PFSTATE_SLOPPY) != 0 &&
+				    (s->rule == NULL || (s->rule->rule_flag & PFRULE_STATESLOPPY) == 0))
 					s->state_flags &= ~PFSTATE_SLOPPY;
 				n++;
 				PF_STATE_UNLOCK(s);
@@ -1366,7 +1431,22 @@ int
 octep_pf_handback(const struct octep_pf_tuple *tup, const uint8_t *seq, const uint8_t *scale)
 {
 
-	return (octep_pf_write_numbers(tup, seq, scale, 0));
+	return (octep_pf_write_numbers(tup, seq, scale, OCTEP_PF_BACK));
+}
+
+/*
+ * The numbers a FIN or a RST was refused by, for a connection that stays in hardware (octep_closing_judge). pf
+ * judges nothing by them; it answers by them. An end that has started again and takes the same port sends a SYN on
+ * a connection that stands, and pf drops it and asks back in the other end's name with the number it has for
+ * the sender (pf_send_challenge_ack). What comes back is a reset of that number: the one from before the
+ * connection went into hardware, refused. With pf told, the one after the next SYN is right. Else none was, and pf
+ * keeps such a connection for a day.
+ */
+int
+octep_pf_tell(const struct octep_pf_tuple *tup, const uint8_t *seq, const uint8_t *scale)
+{
+
+	return (octep_pf_write_numbers(tup, seq, scale, OCTEP_PF_TELL));
 }
 
 /*
@@ -1383,7 +1463,7 @@ int
 octep_pf_numbers(const struct octep_pf_tuple *tup, const uint8_t *seq, const uint8_t *scale)
 {
 
-	return (octep_pf_write_numbers(tup, seq, scale, 1));
+	return (octep_pf_write_numbers(tup, seq, scale, OCTEP_PF_PEER));
 }
 
 /*

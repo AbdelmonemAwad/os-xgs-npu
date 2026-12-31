@@ -2288,6 +2288,7 @@ npugiu_rx_queue(struct npugiu_softc *sc, int q, int budget, struct mbuf **head,
 		int nmr = 0;			/* and that ring: the one of this receive queue */
 		struct npuep_pf_tuple ct;	/* a FIN's or a RST's, for npuflow_closing_hold */
 		int closing = 0;
+		uint16_t cvid = 0;		/* and the VLAN it came by */
 		int hold = 0;			/* why its buffer is held back a pass, see late_why */
 		int stamped = 0;		/* its buffer carried the marker, now gone (#890) */
 		uint64_t ba;
@@ -2557,6 +2558,18 @@ npugiu_rx_queue(struct npugiu_softc *sc, int q, int budget, struct mbuf **head,
 					    (uint32_t)len));
 				}
 			}
+			/* and a TCP segment whose frame names none, whatever the reason: a FIN or a RST may be in it */
+			if (!closing && (et == ETHERTYPE_VLAN || et == ETHERTYPE_QINQ)) {
+				l2 = npuflow_l3_off(src + NPUGIU_HDR_LEN, (uint32_t)len, &et);
+				named = 0;	/* behind more tags than the lines above look through */
+				vid = 0xffff;	/* no connection in hardware comes by such a one */
+			}
+			cvid = vid;
+			if (!closing && ((et == ETHERTYPE_IP && len >= l2 + 20) ||
+			    (et == ETHERTYPE_IPV6 && len >= l2 + 40)) &&
+			    npuflow_closing_may(src + NPUGIU_HDR_LEN + l2, et == ETHERTYPE_IPV6, named))
+				closing = npuflow_closing_look(src + NPUGIU_HDR_LEN + l2, len - l2,
+				    npugiu_port_of_tag(sc, port), vid, &ct);
 		}
 
 		/*
@@ -2677,11 +2690,12 @@ npugiu_rx_queue(struct npugiu_softc *sc, int q, int budget, struct mbuf **head,
 			else
 				(*itail)->m_nextpkt = m;
 			*itail = m;
-		} else if (closing && m->m_pkthdr.rcvif != NULL && npuflow_closing_hold(m, &ct, closing)) {
+		} else if (closing && m->m_pkthdr.rcvif != NULL &&
+		    npuflow_closing_hold(m, &ct, closing, 0, n, cvid)) {
 			/*
 			 * A FIN or a RST of a connection in hardware whose window the fast path checks:
-			 * held, and handed up by npuflow_closing_task once pf has the fast path's numbers
-			 * to judge it by (issue #679). Or a SYN right behind such a one.
+			 * held, and handed up by npuflow_closing_task if pf would take it by the fast
+			 * path's numbers (issue #679). Or a SYN right behind such a one. Or dropped.
 			 */
 		} else if (nmp != NULL) {
 			/* Not held: to the port's netmap ring after all, from the buffer still ours. */
@@ -3697,6 +3711,7 @@ npugiu_tick(void *arg)
 	if (!sc->running)
 		return;
 
+	npuflow_rx_pass(NPUFLOW_RX_TICK);
 	npugiu_drain(sc);
 	npugiu_hb_tick(sc);
 
@@ -3727,6 +3742,7 @@ npugiu_tick(void *arg)
 			npugiu_nm_kick(sc, kick);
 		GIU_LOCK(sc);
 	}
+	npuflow_rx_pass(NPUFLOW_RX_TICK);
 }
 
 /*
@@ -3776,6 +3792,7 @@ npugiu_rx_task(void *arg, int pending __unused)
 	uint32_t kick[NPUGIU_NUM_QS];
 	int done = 0, nm;
 
+	npuflow_rx_pass(NPUFLOW_RX_DOORBELL);
 	GIU_LOCK(sc);
 	if (sc->running && sc->datapath) {
 		done = npugiu_rx(sc, sc->rx_budget, &head, &tail, &ihead, &itail);
@@ -3786,6 +3803,7 @@ npugiu_rx_task(void *arg, int pending __unused)
 	GIU_UNLOCK(sc);
 	if (head != NULL || ihead != NULL)
 		npugiu_deliver(head, ihead);
+	npuflow_rx_pass(NPUFLOW_RX_DOORBELL);
 	if (nm)
 		npugiu_nm_kick(sc, kick);
 	if (done >= sc->rx_budget && sc->rx_tq != NULL)

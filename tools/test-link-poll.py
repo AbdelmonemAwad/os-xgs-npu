@@ -133,6 +133,8 @@ struct octep_softc {
 	volatile uint64_t	 dp_fast_make_held[OCTEP_FLOW_CAND_SLOTS / 64];
 	unsigned		 dp_fast_make_per_sec;
 	uint32_t		 dp_auto;
+	uint32_t		 dp_closing_gate, dp_closing_check;
+	uint32_t		 dp_conn_nlive;
 	struct timeout_task	 dp_link_task;
 };
 
@@ -212,6 +214,7 @@ octep_dp_link_change(struct octep_softc *sc, struct octep_dp_if *dif, int up)
 				sc->dp_nhop[k].used = 0;
 }
 
+static void octep_gate_place(struct octep_softc *sc, int on) { (void)on; unlocked(sc, "a hook put before pf locked"); }
 static void octep_rpc_platform_learn(struct octep_softc *sc) { unlocked(sc, "the platform read locked"); }
 static void octep_dp_vlan_lifs(struct octep_softc *sc) { (void)sc; }
 static void octep_flow_keepalive(struct octep_softc *sc) { (void)sc; }

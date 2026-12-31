@@ -19,6 +19,7 @@
 #define	_NPUFLOW_H_
 
 #include <sys/types.h>
+#include <netinet/in.h>
 
 /* A connection as the frame names it. Network order throughout, as pf keeps it. */
 struct npuep_pf_tuple {
@@ -163,6 +164,19 @@ struct npuep_tcp_seg {
 };
 
 /*
+ * Frames of a connection in the table that came by another front port or VLAN than its direction's do: a station
+ * that has gone there, or a stranger who sends in its name. The first of them and the last (npuflow_cand_far).
+ */
+struct npuep_flow_far {
+	uint32_t		 id, rev;	/* the entry the fast path has made for them */
+	uint16_t		 tag, vlan;
+	int			 port, when;
+	uint32_t		 n;		/* how many, 0 for none */
+	uint8_t			 mac[12];
+	struct npuep_tcp_seg	 first, last;
+};
+
+/*
  * A candidate: a flow the fast path has made an entry for and punted a frame of, with the
  * identity that frame carried. The fast path names the entry; the host can only load it.
  */
@@ -221,6 +235,13 @@ struct npuep_flow_cand {
 	 */
 	uint8_t			 fm_due;
 	uint32_t		 fm_run;
+	/*
+	 * ours: the last of them came while the table held its connection, by that direction's own port, so it names
+	 * the connection's own entry (npuflow_cand_fits). far is beside the rest, which it leaves as it is: with
+	 * frames 0 it is all there is here.
+	 */
+	uint8_t			 ours;
+	struct npuep_flow_far	 far;
 	/* What the sweep found out, for the page; nothing is sent in this slice. */
 	uint8_t			 pf_seen;
 	uint8_t			 pf_settled;
@@ -257,7 +278,21 @@ int	npuep_pf_mark_sloppy(const struct npuep_pf_tuple *t);
 int	npuep_pf_count(const struct npuep_pf_tuple *tup, const uint64_t *pk, const uint64_t *by);
 int	npuep_pf_tcp_scan(const struct npuep_pf_tuple *tup, struct npuep_pf_tcp *out);
 int	npuep_pf_tos_scan(const struct npuep_pf_tuple *tup, uint16_t dscp[2]);
+/* how far apart the fast path's own numbers of one direction may be and still be a window: npuep_pf_handback */
+#define	NPUEP_PF_HANDBACK_SPAN	(1u << 30)
+#define	NPUEP_PF_FIN_DATA	(1u << 16)	/* more than one frame carries: how far a FIN takes its side's number */
+/* One side of a connection as pf has it: its seqlo, its seqhi, its max_win. */
+struct npuep_pf_side {
+	uint32_t	lo;		/* the highest number it has sent */
+	uint32_t	hi;		/* the highest it may send */
+	uint32_t	win;		/* the largest window it has said, unscaled */
+};
+int	npuep_pf_sides(const uint8_t *seq, const uint8_t *scale, int for_peer, struct npuep_pf_side *side);
+int	npuep_pf_takes(const struct npuep_pf_side *side, const uint8_t *scale, int d, const struct npuep_tcp_seg *s,
+	    int late);
+int	npuep_pf_late(const struct npuep_pf_state *st);
 int	npuep_pf_handback(const struct npuep_pf_tuple *tup, const uint8_t *seq, const uint8_t *scale);
+int	npuep_pf_tell(const struct npuep_pf_tuple *tup, const uint8_t *seq, const uint8_t *scale);
 int	npuep_pf_numbers(const struct npuep_pf_tuple *tup, const uint8_t *seq, const uint8_t *scale);
 bool	npuep_pf_pfsync_up(void);
 int	npuep_pf_peer_room(const struct npuep_pf_tuple *t);
@@ -270,6 +305,11 @@ int	npuep_nhop_resolve_via(int af, uint16_t ifindex, const uint32_t *gw, int hin
 	    struct npuep_nhop *out);
 /* npuflow.c: a front port lost its link - its connections are taken back by the next sweep */
 void	npuflow_port_down(int port);
+
+/* npuflow.c: a receive pass begins, and once more when all it took is with the stack */
+#define	NPUFLOW_RX_TICK		0
+#define	NPUFLOW_RX_DOORBELL	1
+void	npuflow_rx_pass(int which);
 
 /* npugiu.c: the ports, for the next-hop code and the candidate table. */
 int	npugiu_port_count(void);
@@ -284,6 +324,8 @@ int	npuflow_tuple_from_ip6(const uint8_t *ip, uint32_t len, struct npuep_pf_tupl
 void	npuflow_board(uint32_t max_conn, uint32_t max_nhop);
 int	npuep_frame_bridged(int port, const uint8_t *mac);
 int	npuep_ports_one_bridge(int a, int b);
+int	npuep_ports_one_lagg(int a, int b);
+int	npuep_lif_of(void *ifp, uint16_t *vlan);
 int	npuep_nhop_bridged(int out_port, const uint8_t *mac, struct npuep_nhop *out);
 void	npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 	    const struct npuep_pf_tuple *t, int closing, const struct npuep_tcp_seg *seg,
@@ -291,8 +333,28 @@ void	npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 int	npuflow_tcp_closing(const uint8_t *ip, uint32_t len, int v6);
 struct mbuf;
 #define	NPUFLOW_CLOSING_SYN	2	/* npuflow_closing_behind's answer: a SYN that waits behind a held frame */
+#define	NPUFLOW_CLOSING_DROP	3	/* npuflow_closing_look's: a FIN or a RST that goes no further */
+#define	NPUFLOW_CLOSING_SHORT	4	/* and where it cannot be told: as that, unless there is more to read */
 int	npuflow_closing_behind(const struct npuep_pf_tuple *t, const struct npuep_tcp_seg *s);
-int	npuflow_closing_hold(struct mbuf *m, const struct npuep_pf_tuple *t, int kind);
+int	npuflow_closing_look(const uint8_t *ip, uint32_t len, int port, uint16_t vlan, struct npuep_pf_tuple *t);
+uint32_t npuflow_l3_off(const uint8_t *f, uint32_t len, uint16_t *et);
+
+/*
+ * Whether a frame is one for npuflow_closing_look: a TCP segment whose frame names no microflow, or one that is
+ * wrapped. The receive path asks it of every frame.
+ */
+static __inline int
+npuflow_closing_may(const uint8_t *ip, int v6, int named)
+{
+
+	if (v6)
+		return (ip[6] == IPPROTO_TCP ? !named : ip[6] == IPPROTO_FRAGMENT || ip[6] == IPPROTO_HOPOPTS ||
+		    ip[6] == IPPROTO_ROUTING || ip[6] == IPPROTO_DSTOPTS || ip[6] == IPPROTO_AH);
+	return (ip[9] == IPPROTO_AH || (ip[9] == IPPROTO_TCP && (!named || ((ip[6] & 0x3f) | ip[7]) != 0)));
+}
+
+int	npuflow_closing_hold(struct mbuf *m, const struct npuep_pf_tuple *t, int kind, int gate, int port,
+	    uint16_t vlan);
 void	npuflow_undo_nat(uint8_t *f, uint32_t flen, int port, uint32_t id);
 void	npuflow_tcp_seg(const uint8_t *ip, uint32_t len, struct npuep_tcp_seg *s);
 void	npuflow_cmsg_rx(const uint8_t *f, uint32_t flen);

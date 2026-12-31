@@ -161,8 +161,18 @@ npuep_nhop_hint_fits(struct ifnet *route_ifp, struct ifnet *port)
 	return (lp != NULL && lp->lp_ifp == port && lp->lp_softc == route_ifp->if_softc);
 }
 
-int
-npuep_ports_one_bridge(int a, int b)
+/* A front port's lagg, by the same record. */
+static void *
+npuep_port_lagg(struct ifnet *ifp)
+{
+	const struct npuep_lagg_member *lp = ifp->if_lagg;
+
+	return ((lp != NULL && lp->lp_ifp == ifp) ? lp->lp_softc : NULL);
+}
+
+/* Whether what holds of one front port holds of another: of, which bridge or which lagg it is in. */
+static int
+npuep_ports_one(int a, int b, void *(*of)(struct ifnet *))
 {
 	struct epoch_tracker et;
 	struct ifnet *x, *y;
@@ -176,10 +186,24 @@ npuep_ports_one_bridge(int a, int b)
 	if (x == NULL || y == NULL)
 		return (0);
 	NET_EPOCH_ENTER(et);
-	bx = npuep_port_bridge(x);
-	by = npuep_port_bridge(y);
+	bx = of(x);
+	by = of(y);
 	NET_EPOCH_EXIT(et);
 	return (bx != NULL && bx == by);
+}
+
+int
+npuep_ports_one_bridge(int a, int b)
+{
+
+	return (npuep_ports_one(a, b, npuep_port_bridge));
+}
+
+int
+npuep_ports_one_lagg(int a, int b)
+{
+
+	return (npuep_ports_one(a, b, npuep_port_lagg));
 }
 
 /*
@@ -206,6 +230,32 @@ npuep_nhop_vlan_port(struct ifnet *ifp, uint16_t *vlan)
 			*vlan = vt;
 			return (i);
 		}
+	return (-1);
+}
+
+/*
+ * The front port, and in *vlan the VLAN, a packet came by that the stack has taken in by the interface arg: a port's
+ * own, a VLAN's on one, or a lagg's, for which any of its members stands. -1 for every other, a bridge among them,
+ * where nothing says by which of its members. In the net epoch.
+ */
+int
+npuep_lif_of(void *arg, uint16_t *vlan)
+{
+	struct ifnet *ifp = arg, *p;
+	int i, n = npugiu_port_count();
+
+	*vlan = 0;
+	if (ifp != NULL && if_gettype((if_t)ifp) == IFT_L2VLAN) {
+		if (vlan_trunkdev_p == NULL || vlan_tag_p == NULL || (p = VLAN_TRUNKDEV(ifp)) == NULL ||
+		    VLAN_TAG(ifp, vlan) != 0)
+			return (-1);
+		ifp = p;
+	}
+	for (i = 0; i < n && ifp != NULL; i++) {
+		p = (struct ifnet *)npugiu_port_ifp(i);
+		if (p == ifp || (p != NULL && npuep_nhop_is_lagg(ifp) && npuep_port_lagg(p) == ifp->if_softc))
+			return (i);
+	}
 	return (-1);
 }
 

@@ -14,7 +14,9 @@ Both drivers now hold such a frame, for a connection whose window the fast path 
 connection's numbers from the fast path - `CONN_GET_FP_TCP_STATE`, which leaves it where it is, in
 hardware or given back - give them to pf and clear the sloppy mark, as a take-back does
 (`octep_pf_handback`, `npuep_pf_handback`), and hand the frame up: pf judges it as it judges any frame
-of a connection it follows, and refuses a blind reset. Then the mark goes back on.
+of a connection it follows, and refuses a blind reset. Then the mark goes back on. (Since 2026-12-31 the drivers
+judge it by those numbers themselves and pf's states stay as they are,
+[below](#judged-by-the-drivers-and-once-more-in-front-of-pf).)
 `dp.closing_check` and `flow.closing_check`, 1 by default; 0 hands the frame up at once, as before.
 
 ## A blind reset into an idle connection
@@ -79,11 +81,13 @@ to `FIN_WAIT` and `TIME_WAIT` as they end.
   the builds measured here. Since 2026-12-28 its FINs and RSTs are held and judged too,
   [below](#a-connection-given-back-and-revived).
 - **A tunnel's connection** is not checked by window, and is not held.
-- A frame that cannot wait - the queue full, the numbers not had - goes up as before and is counted
-  (`dp.closing_passed`, `flow.closing_passed`).
-- **`net.isr.dispatch` set to `deferred` or `hybrid`**, where FreeBSD's default is `direct`: the frame can wait
+- A frame ~~that cannot wait - the queue full, the numbers not had -~~ whose numbers are not had goes up as
+  before and is counted (`dp.closing_passed`, `flow.closing_passed`). One that found the queue full did too
+  until 2026-12-30; since then it goes no further, [below](#the-same-end-in-another-shape).
+- ~~**`net.isr.dispatch` set to `deferred` or `hybrid`**, where FreeBSD's default is `direct`: the frame can wait
   in the kernel's queue until the driver has marked pf's states sloppy again, and is taken at its word then,
-  while `closing_checked` and `closing_refused` count it. Read in FreeBSD's source on 2026-12-28, not tried.
+  while `closing_checked` and `closing_refused` count it.~~ Read in FreeBSD's source on 2026-12-28. Since 2026-12-31
+  the drivers judge with each of the three alike, [below](#judged-by-the-drivers-and-once-more-in-front-of-pf).
 
 ## A connection given back and revived
 
@@ -91,8 +95,9 @@ Since 2026-12-28 such a connection goes back to hardware with its numbers and th
 the default), where it went back without any. They are the ones the fast path stopped at, completed with what
 crossed the host while it was given back: the end of the data and the acknowledgement of each direction's
 latest segment. With the check off the fast path drops nothing by them and moves them on with every segment.
-That was read in its code, on vendor versions 21 and 22, and the driver waits to see it: until the numbers of
-one such connection have come back further than they were sent (`tcp_follows`), none of theirs is used. Then:
+That was read in its code, on vendor versions 21 and 22, and since 2026-12-31 the driver takes it as known of these
+two from its start. Of another it waits to see it, as it did of every one before: until the numbers of one such
+connection have come back further than they were sent (`tcp_follows`), none of theirs is used. Then:
 
 - **Its FIN and its RST are held, and pf judges them**, as those of a connection whose window is checked. The
   numbers are completed again for that, and a FIN or a RST on the four numbers of a newer connection goes up
@@ -110,9 +115,10 @@ What is left. Its data segments are not checked in hardware until it is made aga
 left a doubt about where one direction's data ends, that direction's FIN or RST is taken anywhere from one
 below what the other side acknowledged to the edge it offered and 4 MB more, about a thousandth of the numbers,
 where it needs the exact number otherwise. A connection that was in hardware when the rules were loaded again,
-the WAN had a new lease or an acceleration setting was changed is judged by nobody afterwards, as before. And
+the WAN had a new lease or an acceleration setting was changed is judged by nobody afterwards, as before. ~~And
 while the coprocessor's table of microflows is full, frames cross the host unnamed and are not noted: a RST
-after them, or a FIN after more than 4 MB of them, is refused.
+after them, or a FIN after more than 4 MB of them, is refused.~~ Since 2026-12-30 those are noted too,
+[below](#the-same-end-in-another-shape).
 
 An end that has started again and takes the same port for a new connection has to reset the old one first. pf
 drops its SYN, answers for the other end with the number it has for the old connection, and is sent a reset of
@@ -262,23 +268,115 @@ driver was writing a line on the console then, with the lock held that the reset
 ([console-line-2026-12-28.md](console-line-2026-12-28.md)). With the change 120 resets were held for 0.05
 milliseconds in the middle and 0.73 at the longest.
 
+## The same end in another shape
+
+A FIN or a RST does not always come as one plain packet. Since 2026-12-30, on both families:
+
+- **Every FIN and every RST a front port receives is held**, whether its frame names a microflow or not, in
+  fragments, behind an IPv6 packet's extension headers or an IPv4 packet's authentication headers, which are walked as
+  pf walks them, and behind up to four VLAN tags, which FreeBSD takes off one after another. All the pieces of one in
+  fragments are held, for pf judges it when its last has come. The later ones are known by the first, which is
+  remembered for 90 seconds from the last piece that came; pf keeps what it has of a packet for up to seventy. A later
+  one that comes before the first is known by nothing and goes up, and the first waits until it is with pf, so that no
+  piece makes the packet whole unjudged. There is room for 8,192 first ones, in rows of eight under a key made anew at
+  each start, so that nobody can aim at the row of another's. A place is free again when its time is over, not when
+  the rest of its packet has come: the driver puts no packet together.
+- **None goes by for want of room.** With 64 waiting in one of 4,096 places, which the four numbers choose, or 8,192
+  in all, the next goes no further. A first fragment for which there is no room goes no further either, unless
+  acceleration is off and nothing is in hardware, when pf judges it by its own numbers. Nor does one that ends inside
+  its TCP header, or a segment whose header is said to be longer than its packet: no honest sender makes either
+  (RFC 8200, 4.5). `closing_dropped` counts them. A FIN is sent again by its own sender, and a reset by whoever is
+  sent more data.
+- **Numbers too far apart to be a window are put right first.** On a connection given back and revived, an
+  acknowledgement of what was never sent carries the edge of what the other end may send with it, up to a gigabyte
+  ahead. The edge stands at the end of that end's data and the window it was last offered.
+- **What waits is judged 1,024 at a time**, so that the driver's other work goes on beside it: a server that stops has
+  all its connections reset in one moment.
+- **A segment that names no microflow is noted as it passes**, if it is one like any other in the middle of a
+  connection and its checksum is right, so that the numbers are right for the FIN or the RST behind it. The fast path
+  names none while its table of microflows is full, nor for a frame the inspector has handed on.
+
+### What it costs, 2026-12-29
+
+npuep.ko `29fd28e6` on the XGS 136 (vendor version 21) and octep.ko `cd3d9472` on the second XGS 3300 (vendor version
+22). The same loads as in [the release's check](release-check-2026-12-29.md), with that release and with
+the change:
+
+| through | | v0.2.0-alpha.6 | with the change |
+|---|---|---|---|
+| XGS 136 | download, Mbit/s | 921, 920 | 925, 902, 922 |
+| | upload, Mbit/s | 933, 917 | 939, 932, 933 |
+| | new connections a second | 16,357, 15,537 | 15,521, 16,015, 14,922 |
+| | download and upload, acceleration off | 877, 883 and 624, 618 | 860, 862, 874 and 626, 555, 639 |
+| | download under the Intrusion Detection | not measured | 921, 916, 917 |
+| XGS 3300 | download, Mbit/s | 899, 891 | 895, 892, 866 |
+| | upload, Mbit/s | 869, 856 | 819, 881, 856 |
+| | new connections a second | 25,799, 23,570 | 22,068, 24,329, 23,420 |
+| | download and upload, acceleration off | 871, 876 and 865, 860 | 898, 896, 887 and 834, 865, 831 |
+| | download under the Intrusion Detection | 889, 896 | 897, 884, 898 |
+
+The averages differ by 6 per cent at the most, for new connections through the XGS 3300, where the runs of one and the
+same build lie 9 and 10 per cent apart.
+
+## Judged by the drivers, and once more in front of pf
+
+Until 2026-12-31 a driver gave pf the numbers, took the sloppy mark off its states, handed the frame up and put the
+mark on again. Now:
+
+- **The driver judges the frame itself**, by the numbers it has read and by pf's own rule: a FIN that fits the
+  window, a RST at the very number or one beside it. pf's states stay as they are, and what is refused goes no
+  further, so that `closing_refused` counts it and pf's `state-mismatch` does not. pf is told the numbers with the
+  first one refused, for it answers by them when an end has started again.
+- **The same look once more, right in front of pf** (`closing_gate`, 1 by default), at what no front port has received
+  and at what was on its way to pf when its connection went into hardware. What the receive pass has judged carries a
+  mark and goes by.
+- **Each direction is known by the front port and the VLAN its frames come by.** What comes in a connection's numbers
+  by another one is neither noted nor attached to it in hardware (`other_port`), and a FIN or a RST among it is judged
+  by what that direction alone has said: a reset at the end of its data or one beside it, a FIN within a megabyte of
+  it with an acknowledgement as that end would send it next. A station that has gone to another port of the same
+  bridge is known by the first segment it sends from there, which goes on where it left off. Its connection is taken
+  out of hardware then and made again by the new port, both ways (`port_moved`). And it is given back to pf where that
+  end has said nothing more by its own port for one to two seconds while frames in its name come by another
+  (`port_quiet`): with many of those, none of the station's own need be the first. On the XGS 2100 to 3300 what was sent
+  to it left by the old one before, for as long as the connection stayed in hardware. The ports of one lagg are one.
+
+What is left. Two ends behind one and the same port and VLAN are not told apart by it. Whether a station has gone to
+another port is asked once a second at the most: while somebody else sends in its name, it can be seen up to a second
+late, and a reset it sends in that second is not taken. A connection whose ends are not judged is not known by its ports
+either: UDP, one through a tunnel, one whose rule keeps a sloppy state. On the XGS 2100 to 3300 what is sent to a station
+of such a one goes on leaving by the port it was behind. What one end says has come of the other's data, up to 4 MB past
+the end of it, is taken for that end when a connection is put back into hardware, for frames of it may have crossed the
+host unseen. What no receive pass has judged cannot be held in front of pf where it comes by a bridge or out of a tunnel,
+and is dropped there: a FIN is sent again, a reset is not. On vendor version 23 the end of a connection that is given
+back and revived goes unjudged after each start until the numbers of one have been seen to move. And whoever knows a
+connection's numbers can end it, as any TCP connection.
+
 ## The instruments
 
 - `dev.octep.0.dp.closing_check` and `dev.npuep.0.flow.closing_check`: 1, the default, holds a FIN or
   a RST of a connection in hardware whose window is checked, or that was revived with its numbers, until
   pf has the fast path's numbers; 0 hands it up at once.
-- `dp.closing_checked`, `flow.closing_checked`: FINs and RSTs pf judged with the fast path's numbers;
+- `dp.closing_checked`, `flow.closing_checked`: FINs and RSTs judged with the fast path's numbers, by pf until
+  2026-12-31 and by the driver since;
   `dp.closing_passed`, `flow.closing_passed`: those handed up without them.
 - `flow.closing_other` (npuep, since 2026-12-07; `dp.closing_other` too since 2026-12-28): FINs and RSTs
   on the four numbers of a connection in the table but of a newer connection on a reused port, handed up
   untouched for pf to judge by their own state. The fast path's numbers were the old connection's, and pf
   dropped such a FIN as a bad state. Since 2026-12-28 those of a connection pf has had the end of as well.
-- Since 2026-12-28, of `closing_checked`: `closing_refused`, those pf refused, and `closing_followed`, those
+- `dp.closing_dropped`, `flow.closing_dropped`, since 2026-12-30: FINs and RSTs that went no further, for which
+  there was no room to wait, first fragments that could not be kept, those whose TCP header is not whole, and
+  fragments that waited a tenth of a second for the receive pass that took what came before them.
+- Since 2026-12-28, of `closing_checked`: `closing_refused`, those refused, and `closing_followed`, those
   of a revived connection. `closing_waited`: FINs and RSTs of a connection just taken out that waited until
   pf had its numbers. `closing_syn`: SYNs that waited behind a FIN or a RST of the same four numbers.
   `over_out`: connections taken out at a frame that came after pf had seen both their ends close, or a reset.
 - `tcp_revive`: 3, the default, revives with the numbers and the check off; 0 with neither, as before.
   `tcp_followed` counts such revivals, `tcp_given` the take-backs of a connection given back already whose
   numbers pf took, and `tcp_unsure` the times a connection's numbers were not to be relied on. `tcp_follows`
-  is 1 once the fast path has been seen to move them on.
-- pf's own `state-mismatch` (`pfctl -si`) counts the ones it refused.
+  is 1 once it is known that the fast path moves them on.
+- Since 2026-12-31: `closing_gate`, 1 by default, the look in front of pf, and 0 without it; `closing_gated`, the FINs
+  and RSTs held there. `other_port`, what came of a connection by another port or VLAN than its direction's;
+  `port_moved`, the directions that went on by one; and `port_quiet`, the connections given back since a direction had
+  said nothing by its own for more than a second.
+- pf's own `state-mismatch` (`pfctl -si`) counts the ones it refused itself: all of them until 2026-12-31, and since then
+  those of a connection that is not in hardware.

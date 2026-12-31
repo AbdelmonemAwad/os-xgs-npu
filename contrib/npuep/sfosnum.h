@@ -161,6 +161,16 @@ sfosnum_sa_add_shift(int sfos)
 	return (-1);
 }
 
+/*
+ * Whether a version's fast path moves a connection's numbers on with every segment while it does not check its window:
+ * read in the code of 21 and 22, and seen on both. Of any other the drivers wait to see it (tcp_follows).
+ */
+static inline int
+sfosnum_tcp_follows(int sfos)
+{
+	return (sfos == 21 || sfos == 22);
+}
+
 /* The named fast-path counters a version's LO_WORKER_SYS_CNT_READ array begins with. */
 static inline int
 sfosnum_fpcntr_named(int sfos)
