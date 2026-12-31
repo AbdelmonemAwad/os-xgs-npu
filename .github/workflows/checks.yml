@@ -879,6 +879,11 @@ jobs:
       - name: The build page's Worker routes
         run: node website/worker/test-build.mjs
 
+      # The notice of a release as it is mailed: the notes' Markdown and pictures in both its parts, a
+      # picture from the project's own addresses alone, everything else escaped, one notice a release.
+      - name: The release notice's mail
+        run: node website/worker/test-notice.mjs
+
       # The Worker's project, statistics and counters answers kept at the edge with their max-age, and
       # handed to a browser as no-cache, on a miss and on a hit (#568).
       - name: The Worker's answers kept at the edge
