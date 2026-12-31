@@ -58,6 +58,22 @@
     "link_text": "Cómo funciona (en inglés)",
     "link": "/docs/guide/how-it-works/"
   },
+  "life": {
+    "title": "Buen hardware, una segunda vida",
+    "text": "Uno de los objetivos de este proyecto es dar una segunda vida al buen hardware. Las Naciones Unidas contabilizaron 62 millones de toneladas de residuos electrónicos en 2022, y solo consta que el 22,3 % se recogiera y reciclara correctamente. Un equipo que vuelve a trabajar no acaba en ese montón, y no hace falta fabricar otro nuevo en su lugar, con los materiales y las emisiones que eso supone.",
+    "link_text": "Global E-waste Monitor 2024 (ITU, UNITAR)",
+    "link": "https://ewastemonitor.info/the-global-e-waste-monitor-2024/",
+    "waste": "62 millones de toneladas",
+    "waste_what": "de residuos electrónicos en 2022, un cuadrado por cada millón",
+    "share": "22,3 %",
+    "share_what": "consta que se recogió y recicló correctamente",
+    "back": "de vuelta al trabajo",
+    "retired": "retirado",
+    "running": "funciona con OPNsense",
+    "models": "modelos de vuelta al trabajo",
+    "source": "fuente",
+    "models_link": "devices/"
+  },
   "features": {
     "title": "Qué hace",
     "items": [

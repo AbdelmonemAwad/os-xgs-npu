@@ -34,6 +34,30 @@ an OPNsense plugin around them. They hand the front ports back - and then hand t
 firewall's own connections and IPsec associations, so its fast path forwards them without the host.
 Two of the six coprocessor families answer now, on silicon that shares nothing.
 
+**Good hardware, a second life.** That is one of this project's goals. The United Nations counted 62 million
+tonnes of electronic waste in 2022, and only 22.3% of it is documented as properly collected and recycled
+([Global E-waste Monitor 2024](https://ewastemonitor.info/the-global-e-waste-monitor-2024/), ITU and UNITAR). An
+appliance that goes back to work stays out of that pile, and no new one has to be made in its place, with the
+materials and the emissions that takes.
+
+<p align="center">
+<picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/images/readme/life-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="docs/images/readme/life-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/life-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/life-narrow-light.svg">
+  <img src="docs/images/readme/life-light.svg" alt="Good hardware, a second life: one of the project’s goals. The United Nations counted 62 million tonnes of electronic waste in 2022, 22.3% of it documented as properly collected and recycled. An XGS 136 that was retired goes back to work, running OPNsense, and stays out of that pile. Source: Global E-waste Monitor 2024, ITU and UNITAR" width="100%">
+</picture>
+</p>
+
+<p align="center">
+  <a href="https://ewastemonitor.info/the-global-e-waste-monitor-2024/"><img alt="electronic waste in 2022: 62 million tonnes" src="https://img.shields.io/badge/e--waste%202022-62%20million%20tonnes-555555.svg?style=flat-square"></a>
+  <a href="https://ewastemonitor.info/the-global-e-waste-monitor-2024/"><img alt="documented as properly collected and recycled: 22.3%" src="https://img.shields.io/badge/documented%20as%20recycled-22.3%25-yellow.svg?style=flat-square"></a>
+<!-- models back at work: written by tools/devices-table.py -->
+  <a href="#every-model"><img alt="models back at work: 11" src="https://img.shields.io/badge/models%20back%20at%20work-11-2ea44f.svg?style=flat-square"></a>
+<!-- /models back at work -->
+</p>
+
 <picture>
   <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/status-dark.svg">
   <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="https://npuforge.org/readme/status-light.svg">

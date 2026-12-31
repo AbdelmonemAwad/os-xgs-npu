@@ -111,12 +111,13 @@ def on_config(config):
         lang: anniversary.home(catalogues[lang]['devices'])
         for lang in LANGS if 'devices' in catalogues.get(lang, {})} if anniversary.shown() else {}
     # The home page's picture, the two appliances run here drawn, in each language's words.
-    config.extra['hero'] = {}
+    config.extra['hero'], config.extra['life'] = {}, {}
     if config.extra['devices'].get('pages'):
         for lang in LANGS:
             base = home_of(lang).rstrip('/')
             if lang in catalogues and 'devices' in catalogues[lang]:
                 config.extra['hero'][lang] = devices.hero_svg(config.extra['devices'], catalogues[lang]['devices'], base)
+                config.extra['life'][lang] = devices.life_svg(config.extra['devices'], catalogues[lang]['devices'])
                 lcd = ((catalogues[lang].get('appliances') or {}).get('lab') or {}).get('lcd')
                 config.extra.setdefault('units', {})[lang] = {
                     p['slug']: devices.unit_svg(p, catalogues[lang]['devices'], base,

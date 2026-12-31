@@ -43,6 +43,7 @@ DATA = os.path.join(ROOT, 'website', 'data', 'devices.json')
 SITE = 'https://npuforge.org'
 GH = 'https://github.com/AbdelmonemAwad/os-xgs-npu'
 START, END = '<!-- devices: written by tools/devices-table.py -->', '<!-- /devices -->'
+WORK_START, WORK_END = '<!-- models back at work: written by tools/devices-table.py -->', '<!-- /models back at work -->'
 OTHERS_START, OTHERS_END = '<!-- every other model: written by tools/devices-table.py -->', '<!-- /every other model -->'
 # Where the families page takes the block when it has no markers yet: before its hardware section.
 OTHERS_BEFORE = '\n## \U0001f5a5\ufe0f Hardware'
@@ -338,6 +339,19 @@ def readme_block():
     return '\n'.join(out)
 
 
+
+def at_work():
+    """How many models with a driver have run with this project, here or at an owner who said so."""
+    return sum(1 for p in pages() if p['driver'] for v in p['variants'] if v['run'] or v['owner'])
+
+
+def work_block():
+    """The badge with that count, under the README's picture of an appliance that goes back to work."""
+    n = at_work()
+    return '\n'.join([WORK_START, '  <a href="#every-model"><img alt="models back at work: %d" src="https://img.shields.io/badge/'
+                      'models%%20back%%20at%%20work-%d-2ea44f.svg?style=flat-square"></a>' % (n, n), WORK_END])
+
+
 def others_block():
     """The models with no driver, on the families page: the two tables the README carried until
     2026-12-20, word for word, their links pointed from docs/guide."""
@@ -366,7 +380,7 @@ def others_block():
 
 
 def data():
-    return {'pages': pages(), 'others': others(), 'modules': modules(), 'sources': facts.SOURCES, 'metrics': facts.METRICS}
+    return {'pages': pages(), 'at_work': at_work(), 'others': others(), 'modules': modules(), 'sources': facts.SOURCES, 'metrics': facts.METRICS}
 
 
 def between(text, start, end, block, anchor, where):
@@ -382,6 +396,7 @@ def write_or_check(check):
     stale = []
     for path, rel, start, end, block, anchor in (
             (README, 'README.md', START, END, readme_block(), '\nWhat has run on which board, and why there are two drivers'),
+            (README, 'README.md', WORK_START, WORK_END, work_block(), '\n## At a glance'),
             (FAMILIES_PAGE, 'docs/guide/families-and-hardware.md', OTHERS_START, OTHERS_END, others_block(), OTHERS_BEFORE)):
         text = open(path, encoding='utf-8').read()
         new = between(text, start, end, block, anchor, rel)

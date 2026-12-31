@@ -108,6 +108,40 @@
     <p><a class="nf-more" href="{{ href(t.problem.link) }}">{{ t.problem.link_text }}</a></p>
   </section>
 
+  {#- One of the project's goals. The pile: a square for each of the report's 62 million tonnes, the lowest
+      row landing first, and the 22.3% of them that are documented as recycled in green - thirteen whole
+      squares and most of a fourteenth. Beside it an appliance that was on its way there. The count of the
+      models is the devices table's own (tools/devices-table.py). #}
+  <section class="nf-section nf-life">
+    <h2>{{ t.life.title }}</h2>
+    <p class="nf-section__lede">{{ t.life.text }}</p>
+    <div class="nf-life__scene">
+      <div class="nf-life__waste">
+        <p class="nf-life__figure"><b>{{ t.life.waste }}</b> <span>{{ t.life.waste_what }}</span></p>
+        <svg class="nf-life__pile" viewBox="0 0 507 123" aria-hidden="true">
+          {%- for i in range(62) %}
+          <rect class="nf-life__ton" style="--i:{{ (3 - i // 16) * 16 + i % 16 }}" x="{{ i % 16 * 32 }}" y="{{ i // 16 * 32 }}" width="27" height="27" rx="5"/>
+          {%- endfor %}
+          {%- for i in range(14) %}
+          <rect class="nf-life__done" style="--i:{{ i }}" x="{{ i * 32 }}" y="0" width="{{ 27 if i < 13 else 22.3 }}" height="27" rx="5"/>
+          {%- endfor %}
+        </svg>
+        <p class="nf-life__figure nf-life__figure--done"><b><bdi dir="ltr">{{ t.life.share }}</bdi></b> <span>{{ t.life.share_what }}</span></p>
+      </div>
+      <div class="nf-life__return">
+        {{ config.extra.life.get(page.meta.lang or "en", "")|safe }}
+        <span class="nf-life__word"><span>{{ t.life.back }}</span></span>
+        <p class="nf-life__state"><b><bdi dir="ltr">XGS 136</bdi></b> <span class="nf-life__was" aria-hidden="true">{{ t.life.retired }}</span><span class="nf-life__now">{{ t.life.running }}</span></p>
+      </div>
+    </div>
+    <p class="nf-life__badges">
+      {%- if config.extra.devices.at_work %}
+      <a class="nf-badge" href="{{ href(t.life.models_link) }}"><span>{{ t.life.models }}</span><b>{{ config.extra.devices.at_work }}</b></a>
+      {%- endif %}
+      <a class="nf-badge" href="{{ t.life.link }}"><span>{{ t.life.source }}</span><b dir="ltr">{{ t.life.link_text }}</b></a>
+    </p>
+  </section>
+
   <section class="nf-section">
     <h2>{{ t.features.title }}</h2>
     <div class="nf-grid nf-grid--3">

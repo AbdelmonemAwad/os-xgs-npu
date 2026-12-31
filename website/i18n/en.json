@@ -58,6 +58,22 @@
     "link_text": "How it works",
     "link": "docs/guide/how-it-works/"
   },
+  "life": {
+    "title": "Good hardware, a second life",
+    "text": "One of this project's goals is to give good hardware a second life. The United Nations counted 62 million tonnes of electronic waste in 2022, and only 22.3% of it is documented as properly collected and recycled. An appliance that goes back to work stays out of that pile, and no new one has to be made in its place, with the materials and the emissions that takes.",
+    "link_text": "Global E-waste Monitor 2024 (ITU, UNITAR)",
+    "link": "https://ewastemonitor.info/the-global-e-waste-monitor-2024/",
+    "waste": "62 million tonnes",
+    "waste_what": "of electronic waste in 2022, a square for each million",
+    "share": "22.3%",
+    "share_what": "documented as properly collected and recycled",
+    "back": "back to work",
+    "retired": "retired",
+    "running": "running OPNsense",
+    "models": "models back at work",
+    "source": "source",
+    "models_link": "devices/"
+  },
   "features": {
     "title": "What it does",
     "items": [

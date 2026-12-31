@@ -58,6 +58,22 @@
     "link_text": "Comment ça marche (en anglais)",
     "link": "/docs/guide/how-it-works/"
   },
+  "life": {
+    "title": "Du bon matériel, une seconde vie",
+    "text": "L'un des objectifs de ce projet est de donner une seconde vie à du bon matériel. Les Nations unies ont recensé 62 millions de tonnes de déchets électroniques en 2022, dont seulement 22,3 % sont documentés comme correctement collectés et recyclés. Un appareil qui reprend du service ne rejoint pas ce tas, et il n'est pas nécessaire d'en fabriquer un neuf à sa place, avec les matériaux et les émissions que cela demande.",
+    "link_text": "Global E-waste Monitor 2024 (ITU, UNITAR)",
+    "link": "https://ewastemonitor.info/the-global-e-waste-monitor-2024/",
+    "waste": "62 millions de tonnes",
+    "waste_what": "de déchets électroniques en 2022, un carré par million",
+    "share": "22,3 %",
+    "share_what": "documentés comme correctement collectés et recyclés",
+    "back": "de retour au travail",
+    "retired": "retiré du service",
+    "running": "fonctionne sous OPNsense",
+    "models": "modèles de retour au travail",
+    "source": "source",
+    "models_link": "devices/"
+  },
   "features": {
     "title": "Ce qu'il fait",
     "items": [
