@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-27 -->
+<!-- reviewed: 2026-12-30 -->
 # Many connections in the inspection at once, and the frames lost there, measured, 2026-12-27
 
 Issue [1482](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1482): with **Inspect, then hardware** on and
@@ -59,7 +59,9 @@ one in the twenty minutes on the first, and none on the second.
 ## What it settles, and what not
 
 - The counters are `dev.octep.0.dp.ips_nomd` and `dev.npuep.0.ips.nomd`, beside `dp.ips_rx` and `ips.rx`.
-- A frame Suricata itself drops is not in them.
+- A frame Suricata itself drops is not in them. Nor is one that never reaches it: netmap's queue in front of
+  Suricata holds 1,024 frames and drops what arrives while it is full, which `netstat -id` counts for `oxips0`
+  ([how many that is](release-check-2026-12-29.md#under-load-with-the-intrusion-detection-on)).
 - The half hour before the change and after it ran the same commands. The number of connections in the
   inspection at one moment was not counted.
 - `tools/test-inspector.py` fills one place with four connections and a fifth, and a table with 1,500 of a
