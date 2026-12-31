@@ -14,7 +14,8 @@ A connection made with a user the fast path has not got is given back at its nex
 recovery in place the table was written before commands could be sent: the user was not added, its entry
 stood, and nobody added it later, so every connection of that client was made and given back once a
 second until the client logged in again (measured 2026-12-28). A user that is not taken is not listed now,
-so scripts/xgs/cp_users.py finds it missing and writes the table again.
+so scripts/xgs/cp_users.py finds it missing and writes the table again. The same for one that goes: until
+its delete is answered it stays listed, for the coprocessor may still have it, and is asked for again.
 
 The handlers of both drivers are cut out and compiled with stand-ins for the kernel and the coprocessor,
 every warning fatal; and cp_users.py runs against a driver that takes some and not others.
@@ -119,6 +120,11 @@ sysctl_handle_string(struct sysctl_oid *oidp __unused, char *val, size_t len, st
 /* The coprocessor's own table, and how it answers now. */
 static uint8_t far[65536];
 static int ready, refuses, silent, commands;
+static int mute, waits;		/* a connection's user is not answered, and how often that was waited for */
+static int stuck;		/* a take-out is not answered */
+static int counts;		/* the first user's count grows while a command is under way */
+#define	OUT_OF_TABLE(uid)	do { for (int i = 0; i < NLU; i++) CHECK(LU[i].luid != (uid), \
+		"a user is out of the table before its connections are taken out: one could be made with it"); } while (0)
 static int
 answer(uint32_t uid, int add)
 {
@@ -151,17 +157,18 @@ static struct octep_softc {
 #define	LU			SC.dp_lu
 #define	FAILED			SC.dp_lu_failed
 #define	TUPLE			struct octep_pf_tuple
+#define	CONN(i)			SC.dp_conn[i]
+#define	TAKE_OUT_ANSWERS	1
 static int octep_rpc_live_uid(struct octep_softc *sc, int add, uint32_t uid)
-{ CHECK(sc->mtx.held == 1, "a command under the lock"); return (answer(uid, add)); }
+{ CHECK(sc->mtx.held == 1, "a command under the lock"); LU[0].pkts[0] += counts; return (answer(uid, add)); }
 static int octep_rpc_conn_luid(struct octep_softc *sc __unused, const struct octep_conn *c __unused, uint32_t uid)
-{ return (ready && !silent && far[uid] ? 0 : EIO); }
+{ waits += mute; return (mute ? ETIMEDOUT : ready && !silent && far[uid] ? 0 : EIO); }
 static int octep_dp_handback_room(struct octep_softc *sc __unused) { return (0); }
 static void octep_dp_handback_run(struct octep_softc *sc __unused) { }
 static int octep_conn_takeout(struct octep_softc *sc __unused, struct octep_conn *c, int how __unused)
-{ c->used = 0; return (0); }
+{ OUT_OF_TABLE(c->luid); c->used = 0; return (stuck ? ETIMEDOUT : 0); }
 static void ours(void) { SC.rpc_ready = ready; }
-static struct octep_conn *conn(void)
-{ SC.dp_conn_nlive = 1; SC.dp_conn_live[0] = 2; SC.dp_conn[2].used = 1; return (&SC.dp_conn[2]); }
+static void in_hardware(int n) { SC.dp_conn_nlive = n; SC.dp_conn_live[0] = 2; SC.dp_conn_live[1] = 3; }
 '''
 
 NPUEP = r'''
@@ -180,6 +187,8 @@ static struct npuflow_conn table[4];
 #define	LU			SC.lu
 #define	FAILED			SC.lu_failed
 #define	TUPLE			struct npuep_pf_tuple
+#define	CONN(i)			table[i]
+#define	TAKE_OUT_ANSWERS	0
 #define	FLOW_LOCK(sc)		mtx_lock(&(sc)->mtx)
 #define	FLOW_UNLOCK(sc)		mtx_unlock(&(sc)->mtx)
 static int stalled;
@@ -190,17 +199,25 @@ npuflow_luid_set(uint32_t uid, int add, int *rc)
 	int error;
 
 	CHECK(SC.mtx.held == 0 && SC.sx.held == 1, "a command waits: not under the table's lock");
-	*rc = 0;
+	LU[0].pkts[0] += counts;
 	error = stalled ? ESHUTDOWN : answer(uid, add);
+	*rc = (error == EIO);
 	stalled |= (error == ETIMEDOUT);
 	return (error);
 }
 static int npuflow_conn_luid(uint32_t ci __unused, uint32_t rev __unused, uint32_t uid, int *rc)
-{ *rc = 0; return (ready && !silent && far[uid] ? 0 : EIO); }
-static void npuflow_takeout(struct npuflow_softc *sc, int ci) { sc->conn[ci].used = 0; }
+{
+	*rc = 0;
+	if (stalled)
+		return (ESHUTDOWN);
+	waits += mute;
+	stalled |= mute;
+	return (mute ? ETIMEDOUT : ready && !silent && far[uid] ? 0 : EIO);
+}
+static void npuflow_takeout(struct npuflow_softc *sc, int ci)
+{ OUT_OF_TABLE(sc->conn[ci].luid); sc->conn[ci].used = 0; }
 static void ours(void) { stalled = 0; SC.conn = table; }
-static struct npuflow_conn *conn(void)
-{ SC.conn_nlive = 1; SC.conn_live[0] = 2; table[2].used = 1; return (&table[2]); }
+static void in_hardware(int n) { SC.conn_nlive = n; SC.conn_live[0] = 2; SC.conn_live[1] = 3; }
 '''
 
 STEPS = r'''
@@ -230,6 +247,26 @@ get(void)
 	return (page.s);
 }
 
+/* The one connection in hardware. */
+static typeof(&CONN(0))
+conn(void)
+{
+
+	in_hardware(1);
+	CONN(2).used = 1;
+	return (&CONN(2));
+}
+
+static int
+listed(uint16_t uid)
+{
+	int i, n;
+
+	for (i = n = 0; i < NLU; i++)
+		n += (LU[i].luid == uid);
+	return (n);
+}
+
 /* The user a connection between these two addresses is made with now. */
 static uint16_t
 made_with(TUPLE tup[2], uint32_t a, uint32_t b)
@@ -247,6 +284,7 @@ int
 main(void)
 {
 	const char *one = "a4:c0000201=72", *two = "a4:c0000201=72 a4:c0000202=80 a4:c0000203=80 a4:c0000204=91";
+	const char *three = "a4:c0000202=80 a4:c0000203=80 a4:c0000204=91 a4:c0000205=95";
 	uint64_t failed;
 
 	/* after a recovery in place: a new driver, and commands cannot be sent yet */
@@ -282,6 +320,53 @@ main(void)
 	CHECK(NLU == 0 && commands == 1, "one wait, not one for each");
 	silent = 0;
 	CHECK(put(two) == 0 && NLU == 4 && commands == 3, "and all of them once it answers");
+
+	/* a delete without an answer: the coprocessor may have the user yet, so it stays, and is asked for again */
+	(void)made_with(conn()->tuple, 0xc0000201, 0xc6336401);
+	CONN(2).luid = 72;
+	silent = 1;
+	failed = FAILED;
+	CHECK(put(three) == 0 && commands == 1 && FAILED == failed + 1, "a delete without an answer ends the write");
+	CHECK(NLU == 4 && listed(72) == 1 && listed(95) == 0, "the user stays listed, and the one that came is not yet");
+	CHECK(CONN(2).used && CONN(2).luid == 72, "and its connection stays in hardware with it");
+	CHECK(made_with(CONN(3).tuple, 0xc0000201, 0xc6336401) == 72, "one made now is made with the user it still is");
+	silent = 0;
+	CHECK(put(three) == 0 && commands == 2 && !far[72] && far[95], "the next write deletes the one and adds the other");
+	CHECK(NLU == 4 && listed(72) == 0 && listed(95) == 1, "and they are listed so");
+	CHECK(!CONN(2).used, "and the connection of the user that went is out");
+
+	/* a delete refused is an answer: the coprocessor has no such user, and the rest of the write goes on */
+	conn()->luid = 95;
+	refuses = 95;
+	CHECK(put(two) == 0 && commands == 2 && listed(95) == 0 && listed(72) == 1, "one refused is gone from the table");
+	CHECK(!CONN(2).used, "with its connection");
+	refuses = far[95] = 0;
+
+	/* what is counted for a user that stays while another's delete is under way is kept */
+	LU[0].pkts[0] = 5;
+	counts = 7;
+	CHECK(put(one) == 0 && commands == 2 && NLU == 1 && LU[0].luid == 72, "two users go, one stays");
+	CHECK(LU[0].pkts[0] == 5 + 2 * 7, "with all that was counted for it, to the last command");
+	counts = 0;
+
+	/* a take-out without an answer: nothing more is asked, and what came waits for the next write */
+	conn()->luid = 72;
+	stuck = TAKE_OUT_ANSWERS;
+	CHECK(put(three) == 0 && listed(72) == 0 && !far[72], "the user went");
+	CHECK(TAKE_OUT_ANSWERS ? commands == 1 && NLU == 0 : commands == 4 && NLU == 4, "none is added after a stuck take-out");
+	stuck = 0;
+	CHECK(put(three) == 0 && NLU == 4, "and all of them at the next write");
+
+	/* two connections of a user that comes, and no answer for the first: the second is not waited for */
+	(void)put("");
+	(void)made_with(conn()->tuple, 0xc0000201, 0xc6336401);
+	(void)made_with(CONN(3).tuple, 0xc0000201, 0xc6336402);
+	in_hardware(2);
+	CONN(3).used = 1;
+	CONN(2).luid = CONN(3).luid = 0;
+	mute = 1;
+	CHECK(put(one) == 0 && listed(72) == 1 && waits == 1, "one wait for the connections, not one for each");
+	CHECK(CONN(2).luid == 0 && CONN(3).luid == 0, "and neither is said to have the user");
 	return (wrong);
 }
 '''

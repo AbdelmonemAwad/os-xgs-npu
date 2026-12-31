@@ -480,7 +480,8 @@ def armada():
         r'\b(?:NPURPC|RPC)_\w+', maker + function(FLOW, 'npuflow_put_mflow')))) if n != 'NPURPC_FLOW_REQ_LEN')
     return (TOP + ARMADA + constant(NPUEP_H, 'NPURPC_FLOW_REQ_LEN') + constants + constant(FLOW, 'NPUFLOW_MFLOW_TO') +
             struct(FLOW_H, 'npuep_pf_tuple') + struct(FLOW_H, 'npuep_pf_state') + struct(FLOW_H, 'npuep_nhop') +
-            struct(FLOW_H, 'npuep_tcp_seg') + struct(FLOW_H, 'npuep_flow_cand') + struct(IPSEC_H, 'npuipsec_flow') +
+            struct(FLOW_H, 'npuep_tcp_seg') + struct(FLOW_H, 'npuep_flow_far') + struct(FLOW_H, 'npuep_flow_cand') +
+            struct(IPSEC_H, 'npuipsec_flow') +
             'struct npuflow_conn {\n%s\n};\n' % '\n'.join(re.sub(r',$', ';', f) for f in fields) +
             struct_of(FLOW, 'npuflow_softc', maker, '\tstruct mtx mtx;\n') + ARMADA_STANDINS +
             function(FLOW, 'npuflow_put_mflow') + maker + ARMADA_MAIN)

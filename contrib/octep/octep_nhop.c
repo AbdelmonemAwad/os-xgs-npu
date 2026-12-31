@@ -154,6 +154,59 @@ octep_nhop_hint_fits(struct ifnet *route_ifp, struct ifnet *port)
 	return (lp != NULL && lp->lp_ifp == port && lp->lp_softc == route_ifp->if_softc);
 }
 
+/* A front port's lagg, by the same record. */
+static void *
+octep_port_lagg(struct ifnet *ifp)
+{
+	const struct octep_lagg_member *lp = ifp->if_lagg;
+
+	return ((lp != NULL && lp->lp_ifp == ifp) ? lp->lp_softc : NULL);
+}
+
+/* Whether two front ports are members of one lagg. */
+int
+octep_ports_one_lagg(struct octep_softc *sc, int a, int b)
+{
+	struct epoch_tracker et;
+	void *x, *y;
+
+	if (a < 0 || b < 0 || a >= OCTEP_DP_IF_MAX || b >= OCTEP_DP_IF_MAX ||
+	    sc->dp_if[a].ifp == NULL || sc->dp_if[b].ifp == NULL)
+		return (0);
+	NET_EPOCH_ENTER(et);
+	x = octep_port_lagg((struct ifnet *)sc->dp_if[a].ifp);
+	y = octep_port_lagg((struct ifnet *)sc->dp_if[b].ifp);
+	NET_EPOCH_EXIT(et);
+	return (x != NULL && x == y);
+}
+
+/*
+ * The front port, by its dp_if index, and in *vlan the VLAN, a packet came by that the stack has taken in by the
+ * interface arg: a port's own, a VLAN's on one, or a lagg's, for which any of its members stands. -1 for every
+ * other, a bridge among them, where nothing says by which of its members. In the net epoch.
+ */
+int
+octep_lif_of(struct octep_softc *sc, void *arg, uint16_t *vlan)
+{
+	struct ifnet *ifp = arg, *p;
+	int i;
+
+	*vlan = 0;
+	if (ifp != NULL && if_gettype((if_t)ifp) == IFT_L2VLAN) {
+		if (vlan_trunkdev_p == NULL || vlan_tag_p == NULL || (p = VLAN_TRUNKDEV(ifp)) == NULL ||
+		    VLAN_TAG(ifp, vlan) != 0)
+			return (-1);
+		ifp = p;
+	}
+	for (i = 0; i < OCTEP_DP_IF_MAX && ifp != NULL; i++) {
+		p = (struct ifnet *)sc->dp_if[i].ifp;
+		if (p == ifp || (p != NULL && strcmp(if_getdname((if_t)ifp), "lagg") == 0 &&
+		    octep_port_lagg(p) == ifp->if_softc))
+			return (i);
+	}
+	return (-1);
+}
+
 /*
  * Resolve one destination to a front port and a MAC.
  *

@@ -28,6 +28,7 @@
 #include <sys/socket.h>
 #include <sys/bus.h>
 #include <sys/endian.h>
+#include <sys/hash.h>
 #include <sys/lock.h>
 #include <sys/mutex.h>
 #include <sys/sbuf.h>
@@ -42,9 +43,13 @@
 #include <net/if_types.h>
 #include <net/if_vlan_var.h>
 #include <net/ethernet.h>
+#include <net/netisr.h>
+#include <net/pfil.h>
 #include <net/vnet.h>
 #include <net/pfvar.h>
 #include <netinet/in.h>
+#include <netinet/ip.h>
+#include <netinet/ip_var.h>	/* V_inet_pfil_head: npuflow_gate_place */
 #include <netinet/ip6.h>
 #include <netinet6/ip6_var.h>
 
@@ -52,6 +57,7 @@
 #include "npuflow.h"
 #include "npuipsec.h"
 #include "npuips.h"
+#include "sfosnum.h"
 
 /*
  * A next-hop table entry, shared by every flow direction that leaves the same way: keyed by the
@@ -99,6 +105,7 @@ struct npuflow_conn {
 	/* a direction arrives tagged or leaves by a VLAN: the tag written (discovery 10) */
 	uint8_t		vlan_rw;
 	uint16_t	vlan_out[2];	/* the VLANs its two next hops leave by, 0 untagged */
+	uint8_t		said[2];	/* what each direction had said when it was asked about: npuflow_said_same */
 	struct npuep_pf_tuple tuple[2];	/* [0] original (opener->responder), [1] reply */
 	uint32_t	mf_id[2];	/* the two microflow ids, as the fast path made them */
 	uint32_t	mf_rev[2];
@@ -138,15 +145,15 @@ struct npuflow_conn {
 	 * are this connection's: what moved while it held the slot, [0] the opener's direction.
 	 * hw_moved is when a count last grew, in seconds of uptime; 0 until a message has named it.
 	 * hw_pf_* is how much of that the keepalive has added to pf's states for it.
-	 */
-	uint32_t	hw_raw[2][2];
-	/*
-	 * 1 while hw_raw holds the totals a reclaim answered with (npuflow_tail), not a message's: a
-	 * message the coprocessor sent before that reclaim and this host reads after it is behind them,
-	 * and is passed over (npuflow_hw_behind). The slot's, as hw_raw is; cleared by the first
-	 * message that is not behind.
+	 *
+	 * hw_raw_ans is 1 while hw_raw holds the totals a reclaim answered with (npuflow_tail), not a
+	 * message's: a message the coprocessor sent before that reclaim and this host reads after it is
+	 * behind them, and is passed over (npuflow_hw_behind). The slot's, as hw_raw is; cleared by the
+	 * first message that is not behind.
 	 */
 	uint8_t		hw_raw_ans;
+	uint32_t	hw_raw[2][2];
+	uint32_t	fin_end[2];	/* the number behind each side's FIN (fin): npuflow_tcp_ended */
 	uint64_t	hw_pkts[2];
 	uint64_t	hw_bytes[2];
 	uint64_t	hw_pf_pkts[2];
@@ -160,6 +167,12 @@ struct npuflow_conn {
 	 * drop_alive, when it was dropped, and hw_moved - and taken out like any other once they stop.
 	 */
 	uint8_t		dropped;
+	/*
+	 * Beside in_port: the VLAN each direction comes in by, 0 untagged. And the second, its low byte, in which
+	 * it was last asked whether that direction's station has gone to another port (npuflow_claim).
+	 */
+	uint16_t	in_vlan[2];
+	uint8_t		claimed[2];
 	time_t		drop_alive;
 	/*
 	 * Its microflows were given the action that has the fast path ask that verdict for every frame
@@ -205,7 +218,13 @@ struct npuflow_conn {
 	 */
 	uint8_t		tcp_on;
 	uint8_t		tcp_able;
-	uint8_t		over;		/* pf has had its end: npuflow_closing_task */
+	/*
+	 * What pf has had of its end (npuflow_closing_up). over: all of it, and what comes on its four
+	 * numbers now is another's. fin: the sides whose FIN it has had, a bit each, and two bits up from
+	 * it whether the number behind that FIN is known, in fin_end further up.
+	 */
+	uint8_t		over;
+	uint8_t		fin;
 	uint8_t		tcp[NPUFLOW_CONN_TCP_LEN];
 	int		tcp_wait;
 	int		tcp_noted;
@@ -392,6 +411,26 @@ struct npuflow_live_user {
 	time_t			 moved;		/* when they last moved, wall clock; 0 never */
 };
 
+/*
+ * The first piece of each FIN and RST that came in fragments, by which the later ones are known: they name no
+ * ports. Kept for 90 seconds from the last piece that came. pf gives up a packet it waits for the rest of sixty
+ * seconds after its first and looks every ten, but no further than the first packet that is younger, and each
+ * piece puts its packet behind all the others: it can be there for seventy after its last (pf_fillup_fragment,
+ * pf_purge_fragments). In rows, found by the packet's two addresses and its number under a key of this load's
+ * own: a stranger cannot aim at a row, and leaves an end's own piece without room only by keeping most of the
+ * table full, with a hundred and more of them a second; pf itself has room for five thousand pieces of
+ * anything. A segment that is sent again has another number, so another row.
+ */
+#define	NPUFLOW_PIECES		8192
+#define	NPUFLOW_PIECE_ROW	8
+#define	NPUFLOW_PIECE_KEPT	90
+struct npuflow_piece {
+	struct npuep_pf_tuple	t;
+	struct npuep_tcp_seg	s;
+	uint32_t		id;		/* the packet's own number */
+	time_t			until;
+};
+
 struct npuflow_softc {
 	struct mtx		 mtx;	/* the candidate and flow tables' fields, for the readers */
 	struct sx		 sx;	/* serialises make/takeout/sweep: each sleeps inside an RPC */
@@ -467,6 +506,8 @@ struct npuflow_softc {
 	int			 tcp_window;
 	int			 tcp_revive;	/* flow.tcp_revive: octep.h's dp_tcp_revive */
 	int			 tcp_follows;	/* flow.tcp_follows: octep.h's dp_tcp_follows */
+	int			 far_due;	/* a candidate's far is to be asked about: npuflow_claims */
+	uint64_t		 other_port, port_moved, port_quiet;	/* octep.h's dp_other_port and so on */
 	uint64_t		 tcp_followed, tcp_given, tcp_unsure;
 	uint64_t		 tcp_checked, tcp_unchecked, tcp_rewrites, tcp_handback, tcp_kept;
 	/* made with pf's DSCP mark, and not made for one the fast path cannot write (discovery 8) */
@@ -592,19 +633,29 @@ struct npuflow_softc {
 	int			 netmap_gate_cut;
 	uint64_t		 netmap_cut_refused;
 	uint64_t		 netmap_given;
-	/* FINs and RSTs held for pf to judge with the fast path's numbers (npuflow_closing_hold) */
+	/* FINs and RSTs held to be judged by the fast path's numbers (npuflow_closing_hold) */
 	struct task		 closing_task;
 	struct mbufq		 closing_q;
 	int			 closing_check;	/* flow.closing_check */
 	uint64_t		 closing_checked, closing_passed, closing_followed, closing_waited;
-	uint64_t		 closing_refused;	/* of closing_checked, those pf did not take */
+	uint64_t		 closing_refused;	/* of closing_checked, those that went no further */
+	/* and the same look right in front of pf: npuflow_gate_in */
+	int			 closing_gate;	/* flow.closing_gate */
+	uint32_t		 gate_turn;	/* how often it was put at the head: which of its names is next */
+	struct pfil_hook	*gate[2];	/* for IPv4 and for IPv6, while they are there */
+	uint64_t		 closing_gated;	/* held by it */
 	/* how many are held, by their four numbers' hash, and the SYNs that waited behind one of them */
 #define	NPUFLOW_CLOSING_AT	4096
 	uint16_t		 closing_at[NPUFLOW_CLOSING_AT];
 	uint64_t		 closing_syn;
+	uint64_t		 closing_dropped;	/* FINs and RSTs that went no further unjudged */
+	/* FINs' and RSTs' first pieces, in rows, and those rows' key: npuflow_tables_alloc */
+	struct npuflow_piece	*pieces;
+	uint32_t		 pieces_key;
+	time_t			 pieces_until;	/* the last of them; none is looked for after it */
 	/* the tuples of the one just taken out, its numbers on their way to pf; NULL for none */
 	const struct npuep_pf_tuple *closing_wait;
-	uint64_t		 closing_other;	/* a newer connection's FIN or RST: npuflow_closing_task */
+	uint64_t		 closing_other;	/* a newer connection's FIN or RST: npuflow_closing_judge */
 	uint64_t		 ka_newer;	/* taken out for a newer connection: npuflow_keepalive */
 	uint64_t		 revive_newer;	/* not revived for a newer connection: npuflow_revive */
 	uint64_t		 over_out;	/* taken out, pf having seen both its ends close: npuflow_letgo */
@@ -642,9 +693,15 @@ static void	npuflow_fast(void *, int);
 static int	npuflow_conn_find(struct npuflow_softc *, const struct npuep_pf_tuple *);
 static void	npuflow_tcp_note(struct npuflow_conn *, const struct npuep_pf_tuple *,
 		    const struct npuep_tcp_seg *);
+static int	npuflow_cand_far(struct npuflow_softc *, struct npuep_flow_cand *, const struct npuflow_conn *,
+		    const struct npuep_pf_tuple *, const struct npuep_flow_far *);
+struct npuflow_nm_seen;
+static int	npuflow_conn_netmap(const struct npuflow_conn *, struct npuflow_nm_seen *);
+static void	npuflow_gate_place(struct npuflow_softc *, int);
 static void	npuflow_takeout_how(struct npuflow_softc *, int, int);
 static void	npuflow_give_pf(struct npuflow_softc *, int);
 static int	npuflow_pf_own(const struct npuep_pf_tuple *, int);
+static int	npuflow_pf_newer(const struct npuep_pf_tuple *, int);
 static void	npuflow_tail(struct npuflow_softc *, int, const struct npuep_pf_tuple *, uint16_t, uint8_t,
 		    const uint8_t *);
 static int	npuflow_sysctl_auto(SYSCTL_HANDLER_ARGS);
@@ -783,6 +840,25 @@ npuflow_tcp_closing(const uint8_t *ip, uint32_t len, int v6)
 	return ((ip[off + 13] & 0x05) != 0);	/* FIN 0x01, RST 0x04 */
 }
 
+/* The TCP header at off of a packet of tot bytes, len of them at hand. */
+static void
+npuflow_tcp_read(const uint8_t *ip, uint32_t len, uint32_t off, uint32_t tot, struct npuep_tcp_seg *s)
+{
+	uint32_t thl;
+
+	if (len < off + 20)
+		return;
+	thl = (uint32_t)(ip[off + 12] >> 4) * 4;
+	if (thl < 20 || tot < off + thl)
+		return;
+	s->seq = be32dec(ip + off + 4);
+	s->ack = be32dec(ip + off + 8);
+	s->flags = ip[off + 13];
+	s->win = be16dec(ip + off + 14);
+	s->len = tot - off - thl;
+	s->valid = 1;
+}
+
 /*
  * A TCP segment's numbers, from an IPv4 or IPv6 packet: the OCTEON TX driver's octep_dp_tcp_seg,
  * for the window of a connection whose pf numbers have stopped (issue #679). An IPv4 fragment, an
@@ -791,7 +867,7 @@ npuflow_tcp_closing(const uint8_t *ip, uint32_t len, int v6)
 void
 npuflow_tcp_seg(const uint8_t *ip, uint32_t len, struct npuep_tcp_seg *s)
 {
-	uint32_t ihl, thl, tot;
+	uint32_t ihl, tot;
 
 	s->valid = 0;
 	if (len < 40)
@@ -808,17 +884,104 @@ npuflow_tcp_seg(const uint8_t *ip, uint32_t len, struct npuep_tcp_seg *s)
 			return;
 	} else
 		return;
-	if (len < ihl + 20)
-		return;
-	thl = (uint32_t)(ip[ihl + 12] >> 4) * 4;
-	if (thl < 20 || tot < ihl + thl)
-		return;
-	s->seq = be32dec(ip + ihl + 4);
-	s->ack = be32dec(ip + ihl + 8);
-	s->flags = ip[ihl + 13];
-	s->win = be16dec(ip + ihl + 14);
-	s->len = tot - ihl - thl;
-	s->valid = 1;
+	npuflow_tcp_read(ip, len, ihl, tot, s);
+}
+
+/*
+ * A TCP segment in what npuflow_tcp_seg and the tuples' readers pass by: one that comes in IPv4 or IPv6
+ * fragments, or behind an IPv6 packet's extension headers or an IPv4 packet's authentication headers. pf puts
+ * the pieces together and walks the headers before it looks for a connection's state, so to it what is in there
+ * is a segment like any other (pf_walk_header, pf_walk_header6). 0 when it is none of these; else which, with
+ * its addresses, its ports where they are in it, the number its pieces are known by, whether more of them are
+ * to come, where in what was cut this one ends, and in s what a whole header says, its data as far as this piece
+ * has them. Which header that is does not change with a later piece: where two overlap pf takes the first one's
+ * bytes, at the packet's start the bytes of the one that begins there (pf_fillup_fragment). And NPUFLOW_WRAP_SHORT
+ * where the packet goes on behind the len bytes at hand and what says all this does too: of a frame of this driver's
+ * never, of a packet the stack has it may be (npuflow_gate_in).
+ */
+#define	NPUFLOW_WRAP_WHOLE	1	/* behind such headers */
+#define	NPUFLOW_WRAP_FIRST	2	/* the first piece */
+#define	NPUFLOW_WRAP_LATER	3	/* another one: it names no ports */
+#define	NPUFLOW_WRAP_BLIND	4	/* a first piece that ends before the ports, which no honest sender makes */
+#define	NPUFLOW_WRAP_SHORT	5	/* not to be told from the bytes at hand */
+#define	NPUFLOW_IP_HEADERS	20	/* as many as pf walks: PF_HDR_LIMIT */
+static int
+npuflow_tcp_wrapped(const uint8_t *ip, uint32_t len, struct npuep_pf_tuple *t, struct npuep_tcp_seg *s,
+    uint32_t *id, int *more, uint32_t *ends)
+{
+	uint32_t off, end, hdr, tot;
+	uint8_t next;
+	int i, how = 0;
+
+	bzero(t, sizeof(*t));
+	bzero(s, sizeof(*s));
+	*id = 0;
+	*more = 0;
+	*ends = 0;
+	if (len >= 20 && (ip[0] >> 4) == 4) {
+		off = (uint32_t)(ip[0] & 0x0f) * 4;
+		tot = be16dec(ip + 2);
+		next = ip[9];
+		hdr = be16dec(ip + 6) & 0x3fff;		/* where in its packet it belongs, and whether more follows */
+		if ((next != IPPROTO_AH && (next != IPPROTO_TCP || hdr == 0)) || off < 20)
+			return (0);
+		how = hdr == 0 ? NPUFLOW_WRAP_WHOLE : (hdr & 0x1fff) == 0 ? NPUFLOW_WRAP_FIRST : NPUFLOW_WRAP_LATER;
+		*more = (ip[6] & 0x20) != 0;
+		*id = be16dec(ip + 4) | (uint32_t)next << 16;	/* pf tells its packets apart by the protocol too */
+		*ends = (hdr & 0x1fff) * 8 + tot - off;
+		t->af = AF_INET;
+		memcpy(&t->sip, ip + 12, 4);
+		memcpy(&t->dip, ip + 16, 4);
+	} else if (len >= 40 && (ip[0] >> 4) == 6) {
+		off = 40;
+		tot = 40 + (uint32_t)be16dec(ip + 4);
+		next = ip[6];
+		t->af = AF_INET6;
+		memcpy(t->sip6, ip + 8, 16);
+		memcpy(t->dip6, ip + 24, 16);
+		t->sip = npuflow_fold6(t->sip6);
+		t->dip = npuflow_fold6(t->dip6);
+		if (next == IPPROTO_TCP)
+			return (0);
+	} else
+		return (0);
+	end = MIN(len, tot);
+	for (i = 0; next != IPPROTO_TCP && how != NPUFLOW_WRAP_LATER; i++) {
+		if (next != IPPROTO_AH && (t->af == AF_INET || (next != IPPROTO_FRAGMENT &&
+		    next != IPPROTO_HOPOPTS && next != IPPROTO_ROUTING && next != IPPROTO_DSTOPTS)))
+			return (0);
+		if (i < NPUFLOW_IP_HEADERS && len < tot && len < off + 8)
+			return (NPUFLOW_WRAP_SHORT);
+		if (i == NPUFLOW_IP_HEADERS || end < off + 8)
+			return (how == NPUFLOW_WRAP_FIRST ? NPUFLOW_WRAP_BLIND : 0);
+		if (next == IPPROTO_FRAGMENT) {
+			*id = be32dec(ip + off + 4);
+			*more = ip[off + 3] & 1;
+			*ends = (be16dec(ip + off + 2) & 0xfff8) + tot - off - 8;
+			if ((be16dec(ip + off + 2) & 0xfff8) != 0)
+				how = NPUFLOW_WRAP_LATER;
+			else if (*more)
+				how = NPUFLOW_WRAP_FIRST;
+		}
+		/* a fragment's has no length of its own, and an AH counts its in words of four */
+		hdr = next == IPPROTO_FRAGMENT ? 8 : next == IPPROTO_AH ? ((uint32_t)ip[off + 1] + 2) * 4 :
+		    ((uint32_t)ip[off + 1] + 1) * 8;
+		next = ip[off];
+		off += hdr;
+	}
+	if (how == 0)
+		how = NPUFLOW_WRAP_WHOLE;
+	t->proto = IPPROTO_TCP;
+	if (how == NPUFLOW_WRAP_LATER)
+		return (how);
+	if (len < tot && len < off + 20)
+		return (NPUFLOW_WRAP_SHORT);
+	if (end < off + 4)
+		return (how == NPUFLOW_WRAP_FIRST ? NPUFLOW_WRAP_BLIND : 0);
+	memcpy(&t->sport, ip + off, 2);
+	memcpy(&t->dport, ip + off + 2, 2);
+	npuflow_tcp_read(ip, end, off, tot, s);
+	return (how);
 }
 
 /* flow.fast_make's held slots, a bit each: refused between sweeps, the sweep's until it has been round. */
@@ -914,6 +1077,49 @@ npuflow_fast_ask(struct npuflow_softc *sc, struct npuep_flow_cand *c, uint32_t s
 	return (1);
 }
 
+/* The second, its low byte: npuflow_claim asks once in each. */
+static __inline uint8_t
+npuflow_second(void)
+{
+
+	return ((uint8_t)((u_int)ticks / (u_int)hz));
+}
+
+/*
+ * BY WHICH PORT. A direction's frames come by one front port and one VLAN, and the fast path tells its entries
+ * apart by them: what comes in the name of one end by the other end's port is none of the connection's own
+ * entries', and moves nothing in hardware. It is to move nothing here either. One machine inside a network can
+ * send in the names of both ends, and then each number it makes up bears the other out - data as the one,
+ * what takes it as the other - so that by what crosses the host alone the two are the connection's.
+ *
+ * So of a connection whose ends are judged by its numbers, a frame that comes by another port than its
+ * direction's is not noted, does not become that direction's candidate, and is no part of what its FIN and its
+ * reset are judged by (npuflow_far_takes). A station does go from one port to another: the first frame it sends
+ * from there goes on where it left off, by what it has said itself (npuflow_claim).
+ *
+ * Whether port and vlan are the port and the VLAN of the connection's direction d. The members of a lagg are one
+ * port. Caller holds FLOW_LOCK.
+ */
+static int
+npuflow_lif_is(const struct npuflow_conn *c, int d, int port, uint16_t vlan)
+{
+
+	return (port >= 0 && c->in_port[d] != 0 && vlan == c->in_vlan[d] && (port == c->in_port[d] - 1 ||
+	    npuep_ports_one_lagg(port, c->in_port[d] - 1)));
+}
+
+/*
+ * And whether a frame of direction d that came by them is that direction's own: 1 as well where its port is not
+ * known, or the connection is not judged. Nor is one that has had its end, or that dies on the coprocessor.
+ */
+static int
+npuflow_lif_own(const struct npuflow_softc *sc, const struct npuflow_conn *c, int d, int port, uint16_t vlan)
+{
+
+	return (!c->tcp_on || c->over || c->dropped || sc->tcp_revive != 3 || c->in_port[d] == 0 ||
+	    (c->tcp_on == NPUFLOW_TCP_FOLLOWED && !sc->tcp_follows) || npuflow_lif_is(c, d, port, vlan));
+}
+
 /*
  * From the receive path, for every punted frame whose metadata named a microflow. Called with
  * the datapath's lock held and nothing else; this takes its own lock only, never sleeps, and
@@ -934,16 +1140,32 @@ npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 {
 	struct npuflow_softc *sc = npuflow_sc;
 	struct npuep_flow_cand *c;
+	struct npuep_flow_far f;
 	uint32_t s;
-	int ci, kick = 0, letgo = 0;
+	int ci, d, kick = 0, letgo = 0;
 
 	if (sc == NULL || id == 0)
 		return;
 	s = npuflow_cand_slot(t);
 	c = &sc->cand[s];
 	FLOW_LOCK(sc);
+	ci = npuflow_conn_find(sc, t);
+	d = ci >= 0 && !npuflow_tuple_same(&sc->conn[ci].tuple[0], t);
+	if (ci >= 0 && !npuflow_lif_own(sc, &sc->conn[ci], d, port, vlan)) {
+		/* not by its direction's port: the let-go pass asks whether the station has gone there */
+		f = (struct npuep_flow_far){ .id = id, .rev = rev, .tag = tag, .vlan = vlan, .port = port,
+		    .when = ticks, .n = 1, .first = *seg, .last = *seg };
+		memcpy(f.mac, mac, sizeof(f.mac));
+		sc->other_port++;
+		letgo = npuflow_cand_far(sc, c, &sc->conn[ci], t, &f) && sc->autom && !sc->detaching;
+		sc->far_due |= letgo;
+		kick = letgo && (u_int)(ticks - sc->fast_last) >= (u_int)NPUFLOW_FAST_GAP;
+		goto out;
+	}
 	if (c->frames != 0 && npuflow_tuple_same(&c->tuple, t)) {
 		/* The same connection; the fast path may have given it a new entry since. */
+		if (ci < 0 || sc->conn[ci].over)
+			c->far.n = 0;	/* what came by another port before that is not the next one's move */
 		c->id = id;
 		c->rev = rev;
 		c->tag = tag;
@@ -975,9 +1197,9 @@ npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 		sc->pushed++;
 	}
 	c->over |= (uint8_t)over;	/* until another tuple takes the place */
+	c->ours = ci >= 0 && npuflow_lif_is(&sc->conn[ci], d, port, vlan);
 	if (c->fm_run != UINT32_MAX)
 		c->fm_run++;
-	ci = npuflow_conn_find(sc, t);
 	/* with flow.auto 0 too: the connections in the table live on, and end by these */
 	if (ci >= 0 && sc->conn[ci].tcp_on && sc->tcp_revive == 3)
 		npuflow_tcp_note(&sc->conn[ci], t, seg);
@@ -1009,6 +1231,7 @@ npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,
 		kick = (letgo || sc->fm_n != 0) &&
 		    (u_int)(ticks - sc->fast_last) >= (u_int)NPUFLOW_FAST_GAP;
 	}
+out:
 	FLOW_UNLOCK(sc);
 	if (letgo)
 		atomic_store_rel_int(&sc->fast_letgo, 1);
@@ -1060,6 +1283,7 @@ npuflow_tables_alloc(struct npuflow_softc *sc)
 {
 	struct npuflow_conn *conn;
 	struct npuflow_nhop_ent *nhop;
+	struct npuflow_piece *pieces;
 	uint32_t *head, *fr, *live, hbits, cap, ncap, i;
 	uintmax_t ram_cap;
 	size_t per;
@@ -1087,6 +1311,7 @@ npuflow_tables_alloc(struct npuflow_softc *sc)
 	fr = malloc((size_t)cap * sizeof(*fr), M_DEVBUF, M_WAITOK);
 	live = malloc((size_t)cap * sizeof(*live), M_DEVBUF, M_WAITOK | M_ZERO);
 	nhop = malloc((size_t)ncap * sizeof(*nhop), M_DEVBUF, M_WAITOK | M_ZERO);
+	pieces = malloc(NPUFLOW_PIECES * sizeof(*pieces), M_DEVBUF, M_WAITOK | M_ZERO);
 	/* Popped from the top, so the first index handed out is 2. */
 	for (i = 0; i + 2 < cap; i++)
 		fr[i] = cap - 1 - i;
@@ -1106,6 +1331,8 @@ npuflow_tables_alloc(struct npuflow_softc *sc)
 	sc->nhop_cap = ncap;
 	sc->nhop_hi = 2;
 	sc->nhop_mtu = UINT16_MAX;
+	sc->pieces_key = arc4random();
+	sc->pieces = pieces;
 	FLOW_UNLOCK(sc);
 	device_printf(sc->dev, "flow table: %u connections, %u chains, %u next hops, %ju bytes - "
 	    "%s (the board's %u; a 16th of %ju MB of memory holds %ju)\n", cap, 1u << hbits, ncap,
@@ -1125,8 +1352,10 @@ npuflow_tables_free(struct npuflow_softc *sc)
 	free(sc->conn_free, M_DEVBUF);
 	free(sc->conn_live, M_DEVBUF);
 	free(sc->nhop, M_DEVBUF);
+	free(sc->pieces, M_DEVBUF);
 	sc->conn = NULL;
 	sc->nhop = NULL;
+	sc->pieces = NULL;
 	sc->conn_cap = sc->conn_nlive = sc->conn_nfree = sc->nhop_cap = 0;
 }
 
@@ -1212,6 +1441,8 @@ npuflow_sweep(void *arg, int pending __unused)
 	 * a connection the firewall has finished with. Both run inside curvnet, which the keepalive's
 	 * pf lookups and the make's route lookups need as much as the annotate pass above.
 	 */
+	npuflow_gate_place(sc, sc->closing_gate != 0 && sc->closing_check != 0 && !sc->detaching &&
+	    (sc->autom || sc->conn_nlive != 0));
 	sx_xlock(&sc->sx);
 	t0 = sbinuptime();
 	if (sc->conn == NULL && !sc->detaching && (sc->board_conn != 0 ||
@@ -1397,6 +1628,7 @@ npuflow_tcp_rearm(uint8_t *b, const uint8_t *seq)
 #define	NPUFLOW_TH_SYN	0x02
 #define	NPUFLOW_TH_RST	0x04
 #define	NPUFLOW_TH_ACK	0x10
+#define	NPUFLOW_TH_URG	0x20
 #define	NPUFLOW_TCP_SEG_ROOM	(16u << 20)
 #define	NPUFLOW_TCP_SEG_ROOM_MAX (1u << 28)
 static int
@@ -1496,6 +1728,97 @@ npuflow_tcp_note(struct npuflow_conn *c, const struct npuep_pf_tuple *t,
 }
 
 /*
+ * A frame of a connection in the table that came by another port than its direction's (npuflow_lif_own): kept in its
+ * tuple's place beside the candidate there, the first such frame and the last. One that comes by a third port is
+ * passed over, but a second without any more and the next one begins the record anew. Only of a segment like any
+ * other in the middle of a connection. 1 when it is to be asked about: npuflow_claim. Caller holds FLOW_LOCK.
+ */
+static int
+npuflow_cand_far(struct npuflow_softc *sc, struct npuep_flow_cand *c, const struct npuflow_conn *cn,
+    const struct npuep_pf_tuple *t, const struct npuep_flow_far *f)
+{
+	struct npuep_tcp_seg first;
+	uint32_t n = 0;
+	int d = npuflow_tuple_same(&cn->tuple[0], t) ? 0 : 1;
+
+	if (f->port < 0 || !f->last.valid || (f->last.flags & (NPUFLOW_TH_FIN | NPUFLOW_TH_SYN | NPUFLOW_TH_RST |
+	    NPUFLOW_TH_ACK)) != NPUFLOW_TH_ACK)
+		return (0);
+	if (!npuflow_tuple_same(&c->tuple, t)) {
+		if (c->frames != 0)
+			sc->replaced++;
+		bzero(c, sizeof(*c));
+		c->tuple = *t;
+	}
+	first = f->first;
+	if (c->far.n != 0 && (u_int)(ticks - c->far.when) < (u_int)hz) {
+		if (c->far.port != f->port || c->far.vlan != f->vlan)
+			return (0);
+		first = c->far.first;
+		n = MIN(c->far.n, UINT32_MAX - 1);
+	}
+	c->far = *f;
+	c->far.first = first;
+	c->far.n = n + 1;
+	return (cn->claimed[d] != npuflow_second());
+}
+
+/* Whether the checksum of a TCP segment is right, off bytes of IP header in front of it, tot in all. */
+static int
+npuflow_tcp_sum_ok(const uint8_t *ip, uint32_t off, uint32_t tot)
+{
+	uint32_t i, sum = IPPROTO_TCP + tot - off;
+
+	for (i = off == 40 ? 8 : 12; i + 1 < tot; i += 2)	/* from the addresses on */
+		sum += be16dec(ip + i);
+	if (i < tot)
+		sum += (uint32_t)ip[i] << 8;
+	while ((sum >> 16) != 0)
+		sum = (sum & 0xffff) + (sum >> 16);
+	return (sum == 0xffff);
+}
+
+/*
+ * A frame of a connection in the table that names no microflow: the fast path has no room for one, or the
+ * inspector has handed it on. What it says of the connection's numbers is noted as what one says that names
+ * its own, so that they are right for the FIN or the RST behind it.
+ *
+ * Only of a segment like any other in the middle of a connection. The fast path names no microflow either for
+ * a frame it hands up for what it is - IPv4 options, a time to live that ends here, a wrong checksum - and it
+ * has not held that to the window: anybody can send one in another's name.
+ */
+static void
+npuflow_tcp_note_unnamed(struct npuflow_softc *sc, const struct npuep_pf_tuple *t,
+    const struct npuep_tcp_seg *s, const uint8_t *ip, uint32_t len, int port, uint16_t vlan)
+{
+	uint32_t off = 20, tot;
+	int ci;
+
+	if (sc->conn == NULL || sc->conn_used == 0 || sc->tcp_revive != 3 || !s->valid)
+		return;
+	if (t->af == AF_INET6) {
+		off = 40;
+		tot = 40 + be16dec(ip + 4);
+		if (ip[7] < 2)
+			return;
+	} else {
+		tot = be16dec(ip + 2);
+		if (ip[0] != 0x45 || ip[8] < 2 || (be16dec(ip + 6) & 0xbfff) != 0)
+			return;
+	}
+	if (tot > len || (s->flags & (NPUFLOW_TH_FIN | NPUFLOW_TH_SYN | NPUFLOW_TH_RST | NPUFLOW_TH_URG |
+	    NPUFLOW_TH_ACK)) != NPUFLOW_TH_ACK)
+		return;
+	FLOW_LOCK(sc);
+	ci = npuflow_conn_find(sc, t);
+	/* the sum last: every frame the inspector hands on comes here, and few are of one in the table */
+	if (ci >= 0 && sc->conn[ci].tcp_on && npuflow_lif_own(sc, &sc->conn[ci],
+	    !npuflow_tuple_same(&sc->conn[ci].tuple[0], t), port, vlan) && npuflow_tcp_sum_ok(ip, off, tot))
+		npuflow_tcp_note(&sc->conn[ci], t, s);
+	FLOW_UNLOCK(sc);
+}
+
+/*
  * And the last frame of each direction in an entry just made of them. Its numbers are pf's, read a moment
  * ago, and the receive path has a frame before pf does and notes it only for a connection the table holds:
  * one that came at that moment is in neither, and a reset right behind it, which has to name the very
@@ -1509,18 +1832,19 @@ npuflow_tcp_note_made(struct npuflow_softc *sc, struct npuflow_conn *n)
 
 	for (d = 0; d < 2 && n->tcp_on && sc->tcp_revive == 3; d++) {
 		c = &sc->cand[npuflow_cand_slot(&n->tuple[d])];
-		if (c->frames != 0 && npuflow_tuple_same(&c->tuple, &n->tuple[d]))
+		if (c->frames != 0 && npuflow_tuple_same(&c->tuple, &n->tuple[d]) &&
+		    npuflow_lif_own(sc, n, d, c->port, c->vlan))
 			npuflow_tcp_note(n, &c->tuple, &c->seg);
 	}
 }
 
 /*
- * The numbers pf is to judge a connection by: seq as the fast path answered it, completed with what
- * crossed the host since. 1 when they can be relied on. -1 when what crossed the host and the fast
- * path's own number are too far apart to say which is ahead. 0 for a followed connection's while the
- * fast path has not been seen to move such a one's on (tcp_follows), or with another flow.tcp_revive:
- * read in its code on vendor versions 21 and 22, and shown here by the first one whose numbers come
- * back further than they were sent. seq holds the best that can be said in each case.
+ * The numbers a connection's FIN or reset is judged by, and pf takes it back by: seq as the fast path answered
+ * it, completed with what crossed the host since. 1 when they can be relied on. -1 when what crossed the host and
+ * the fast path's own number are too far apart to say which is ahead. 0 for a followed connection's while it is not
+ * known that the fast path moves such a one's on (tcp_follows), or with another flow.tcp_revive. It is known from
+ * the first revival of the versions whose code was read (sfosnum_tcp_follows), and of another once the numbers of
+ * one come back further than they were sent. seq holds the best that can be said in each case.
  *
  * A STRANGER'S SEGMENTS move them too. With the check off, and with it on until the first segment each
  * way, the fast path takes one up to a gigabyte outside the window: its direction's data then ends where
@@ -1561,6 +1885,24 @@ npuflow_tcp_fits(uint32_t v, uint32_t from, uint32_t span)
 	return (v - from + NPUFLOW_TCP_ROOM <= span + NPUFLOW_TCP_ROOM);
 }
 
+/*
+ * A side that has closed ends behind its FIN. The fast path counts nothing of one, which often carries the side's last
+ * data, and pf, sloppy, takes it without moving its number; a reset sent after it has the number behind that,
+ * and is taken at no other. So the entry remembers it: npuflow_closing_up. Caller as npuflow_tcp_numbers'.
+ */
+static void
+npuflow_tcp_ended(const struct npuflow_conn *c, uint8_t *seq)
+{
+	uint8_t *p;
+	int d;
+
+	for (d = 0; d < 2; d++) {
+		p = seq + NPUFLOW_TCP_SEEN(d);
+		if ((c->fin & (4 << d)) != 0 && c->fin_end[d] - le32dec(p) < NPUEP_PF_FIN_DATA)
+			le32enc(p, c->fin_end[d]);
+	}
+}
+
 static int
 npuflow_tcp_numbers(struct npuflow_softc *sc, const struct npuflow_conn *c,
     const struct npuep_pf_tuple *t, const struct npuep_tcp_seg *s, uint8_t *seq)
@@ -1576,6 +1918,7 @@ npuflow_tcp_numbers(struct npuflow_softc *sc, const struct npuflow_conn *c,
 			sc->tcp_follows = 1;
 	}
 	if (sc->tcp_revive != 3) {
+		npuflow_tcp_ended(c, seq);
 		if (c->tcp_on != NPUFLOW_TCP_FOLLOWED)
 			return (1);
 		sc->tcp_unsure++;
@@ -1652,17 +1995,168 @@ npuflow_tcp_numbers(struct npuflow_softc *sc, const struct npuflow_conn *c,
 	}
 	for (d = 0; d < 2; d++) {
 		p = seq + NPUFLOW_TCP_SEEN(d);
+		o = seq + NPUFLOW_TCP_SEEN(d ^ 1);
 		by = imax((int32_t)(end[d] - sent[d]), (int32_t)(top[d] - low[d]));
 		le32enc(p, end[d]);
-		if (by > 0)		/* and what the other side lets it send, by as much */
-			le32enc(p + 4, le32dec(p + 4) + (uint32_t)by);
-		le32enc(seq + NPUFLOW_TCP_SEEN(d ^ 1) + 12, top[d] + 1);
+		w = le32dec(p + 4) + (uint32_t)imax(by, 0);	/* what the other side lets it send, on by as much */
+		/* an acknowledgement of what was never sent can have moved it to where pf is given nothing at all */
+		if (w - end[d] + NPUEP_PF_HANDBACK_SPAN >= 2 * NPUEP_PF_HANDBACK_SPAN)
+			w = end[d] + le32dec(o + 8);
+		le32enc(p + 4, w);
+		le32enc(o + 12, top[d] + 1);
 	}
+	npuflow_tcp_ended(c, seq);
 	if (c->tcp_on == NPUFLOW_TCP_FOLLOWED && !sc->tcp_follows)
 		ok = imin(ok, 0);
 	if (ok <= 0)
 		sc->tcp_unsure++;
 	return (ok);
+}
+
+/*
+ * What direction d alone has said, in its own frames by its own port: where its data ends, what it has acknowledged,
+ * and how far it lets the other side go. Of seq, as the fast path answered it, and what crossed the host since.
+ * The other side has moved none of it. Caller holds FLOW_LOCK.
+ */
+static void
+npuflow_tcp_said(const struct npuflow_conn *c, int d, const uint8_t *seq, uint32_t *end, uint32_t *ack,
+    uint32_t *edge)
+{
+	uint32_t data = le32dec(c->tcp + NPUFLOW_TCP_NOTE(d)), took = le32dec(c->tcp + NPUFLOW_TCP_NOTE(d) + 4);
+
+	*end = le32dec(seq + NPUFLOW_TCP_SEEN(d));
+	*ack = le32dec(seq + NPUFLOW_TCP_SEEN(d) + 12);
+	*edge = le32dec(seq + NPUFLOW_TCP_SEEN(d ^ 1) + 4);
+	if (npuflow_tcp_noted(c) != 2) {
+		if (data != 0 && data - *end <= NPUFLOW_TCP_NOTE_FAR)
+			*end = data;
+		if (took != 0 && took - *ack <= NPUFLOW_TCP_NOTE_FAR) {
+			*edge += took - *ack;
+			*ack = took;
+		}
+	}
+	if ((c->fin & (4 << d)) != 0 && c->fin_end[d] - *end < NPUEP_PF_FIN_DATA)
+		*end = c->fin_end[d];
+}
+
+/*
+ * Whether an acknowledgement goes on where the direction's last one was: up to the edge it offered, and one more for a
+ * FIN; or a little behind, for frames that have passed one another.
+ */
+#define	NPUFLOW_FAR_DATA	(16 << 20)	/* how far from its data's end a station goes on at most, either way */
+#define	NPUFLOW_FAR_BACK	(128 << 10)	/* and how far behind its last acknowledgement */
+#define	NPUFLOW_FAR_FIN		(1 << 20)	/* and how far ahead its FIN may end */
+static int
+npuflow_said_acks(uint32_t a, uint32_t ack, uint32_t edge)
+{
+
+	return (a - ack + NPUFLOW_FAR_BACK <= (uint32_t)imax((int)(edge - ack), 0) + 1 + NPUFLOW_FAR_BACK);
+}
+
+/*
+ * Whether pf is to have a FIN or a RST of direction d that came by another port than that direction's. By what the
+ * direction alone has said: whoever sends it may be at the other end's port, and have moved what that end has said
+ * to whatever it likes. A reset at the very end of its data or one beside it, as pf takes one; a FIN there, sent
+ * again, or behind the last data of a station that has just gone to that port. Caller holds FLOW_LOCK.
+ */
+static int
+npuflow_far_takes(const struct npuflow_conn *c, int d, const uint8_t *seq, const struct npuep_tcp_seg *s)
+{
+	uint32_t end, ack, edge;
+
+	npuflow_tcp_said(c, d, seq, &end, &ack, &edge);
+	if ((s->flags & NPUFLOW_TH_RST) != 0)
+		return (s->seq - end + 1 <= 2);
+	return ((s->flags & NPUFLOW_TH_ACK) != 0 && s->seq + s->len - end + 1 <= NPUFLOW_FAR_FIN + 1 &&
+	    npuflow_said_acks(s->ack, ack, edge));
+}
+
+/*
+ * What came by the port that a candidate's far names is its candidate from here on. ours: by the connection's own
+ * station. Caller holds FLOW_LOCK.
+ */
+static void
+npuflow_far_cand(struct npuep_flow_cand *c, int ours)
+{
+	const struct npuep_flow_far *f = &c->far;
+
+	c->id = f->id;
+	c->rev = f->rev;
+	c->tag = f->tag;
+	c->port = f->port;
+	c->vlan = f->vlan;
+	c->when = f->when;
+	c->frames = f->n;
+	c->closing = 0;
+	c->ours = (uint8_t)ours;
+	c->seg = f->last;
+	memcpy(c->mac, f->mac, sizeof(c->mac));
+	c->far.n = 0;
+}
+
+/*
+ * Whether a direction has said no more for a second or longer, by where its data ends and what it acknowledges: found
+ * the same three times, each in another second. *said has seven bits made of the two, and an eighth from the second
+ * time on: a byte that an entry had to spare. One change in 128 gives the same seven, and two of those in a row have
+ * the connection made again for nothing. Mixed twice, or an end that goes on at a constant speed could give them
+ * every time.
+ */
+static int
+npuflow_said_same(uint8_t *said, uint32_t end, uint32_t ack)
+{
+	uint32_t h = end + ack * 31;
+	uint8_t now;
+
+	h = (h ^ h >> 15) * 0x9e3779b1U;
+	now = (uint8_t)((h ^ h >> 15) * 0x9e3779b1U >> 25);
+	if (*said == (now | 0x80))
+		return (1);
+	*said = *said == now ? now | 0x80 : now;
+	return (0);
+}
+
+/*
+ * Whether the station of direction d has gone to the port that its candidate's far names, with the connection's
+ * numbers as the fast path has them. The first frame from there goes on where the direction left off, by what it
+ * alone has said: no further from its data's end than the window the other side has opened, and with an
+ * acknowledgement as it would have sent next. The later ones are no measure: the numbers stand still, and a station
+ * that sends at the wire's speed is far past them by then. A stranger's has both to hit, as one in 240 million does
+ * where the windows are 64 KB and one in 32,000 where they are 16 MB, and is asked about once a second.
+ *
+ * If it has, that port is the direction's from here on, and what came by it its candidate. The entry it names is
+ * another than the one in hardware, so the let-go pass takes the connection out and has it made again. The
+ * record is used up either way.
+ *
+ * He need not hit anything to be in the way. With a frame in the station's name each millisecond he is the first by
+ * another port always, and what is sent to a station that has gone would leave by the port it was behind for good. So
+ * a direction that has said no more by its own port for a second, while frames in its name come by another, has its
+ * connection taken out as well, and pf judges what comes until it is made again. A station that is where it was
+ * and has nothing to say loses nothing by that. Caller holds FLOW_LOCK.
+ */
+static int
+npuflow_claim(struct npuflow_softc *sc, struct npuflow_conn *cn, int d, struct npuep_flow_cand *c,
+    const uint8_t *seq)
+{
+	const struct npuep_flow_far *f = &c->far;
+	uint32_t end, ack, edge, span;
+	int fits;
+
+	cn->claimed[d] = npuflow_second();
+	npuflow_tcp_said(cn, d, seq, &end, &ack, &edge);
+	span = MIN(le32dec(seq + NPUFLOW_TCP_SEEN(d ^ 1) + 8), NPUFLOW_FAR_DATA) + NPUFLOW_FAR_BACK;
+	fits = f->first.seq + f->first.len - end + span <= 2 * span && npuflow_said_acks(f->first.ack, ack, edge);
+	if (fits) {
+		cn->in_port[d] = (uint8_t)(f->port + 1);
+		cn->in_vlan[d] = f->vlan;
+		npuflow_far_cand(c, 1);
+		npuflow_tcp_note(cn, &c->tuple, &c->seg);
+		sc->port_moved++;
+	} else if (npuflow_said_same(&cn->said[d], end, ack)) {
+		npuflow_far_cand(c, 0);
+		sc->port_quiet++;
+	}
+	c->far.n = 0;
+	return (fits);
 }
 
 /*
@@ -1672,15 +2166,14 @@ npuflow_tcp_numbers(struct npuflow_softc *sc, const struct npuflow_conn *c,
  * read for it.
  */
 static int
-npuflow_tcp_usable(struct npuflow_softc *sc, uint32_t ci, uint32_t rev,
-    const struct npuep_pf_tuple *t, const struct npuep_tcp_seg *s, uint8_t *seq)
+npuflow_tcp_usable(struct npuflow_softc *sc, uint32_t ci, uint32_t rev, uint8_t *seq)
 {
 	int on = sc->tcp_revive != 3;
 
 	FLOW_LOCK(sc);
 	if (sc->conn[ci].used && sc->conn[ci].conn_rev == rev) {
 		on = sc->conn[ci].tcp_on;
-		if (on != 0 && npuflow_tcp_numbers(sc, &sc->conn[ci], t, s, seq) <= 0 &&
+		if (on != 0 && npuflow_tcp_numbers(sc, &sc->conn[ci], NULL, NULL, seq) <= 0 &&
 		    on == NPUFLOW_TCP_FOLLOWED)
 			on = 0;
 	}
@@ -2027,12 +2520,16 @@ npuflow_conn_alloc(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2],
 	c->sa_rev = 0;
 	c->sa_dir = 0;
 	c->in_port[0] = c->in_port[1] = 0;
+	c->in_vlan[0] = c->in_vlan[1] = 0;
+	c->claimed[0] = c->claimed[1] = (uint8_t)(npuflow_second() - 1);
+	memset(c->said, 0, sizeof(c->said));
 	c->sa_pushed_pkts = c->sa_pushed_bytes = 0;
 	c->tcp_on = 0;			/* npuflow_make sets it when it has a window to send */
 	c->tcp_able = 0;
 	c->tcp_wait = 0;
 	c->tcp_noted = 0;
 	c->over = 0;
+	c->fin = 0;
 	c->when = ticks;
 	/* this connection's counts start at nothing; hw_raw is the slot's, and stays */
 	memset(c->hw_pkts, 0, sizeof(c->hw_pkts));
@@ -2354,19 +2851,21 @@ npuflow_undo_nat(uint8_t *f, uint32_t flen, int port, uint32_t id)
  *
  * So the receive path holds such a frame, for a connection whose window the fast path checks, and
  * this task reads the connection's numbers from the fast path - CONN_GET_FP_TCP_STATE, which leaves
- * it where it is, in hardware or given back - gives them to pf and clears the sloppy mark
- * (npuep_pf_handback, the take-back's own), and hands the frame up: pf judges it as it judges any
- * frame of a connection it follows. Then the mark goes back on, for the frames of the connection the
- * host meets later. One that cannot wait - the queue full, the numbers not had - goes up as before,
- * counted. They come in bursts: twenty connections ending at once sent 919 of them, most of them
- * resets answering data still on its way, so the numbers are read once for each connection in what
- * the task finds waiting, and the queue holds NPUFLOW_CLOSING_QLEN - at 64 it overflowed 411 times.
+ * it where it is, in hardware or given back - and judges the frame by them as pf would, had it them
+ * (npuep_pf_takes). One pf would take goes up, any other no further (flow.closing_refused). One whose
+ * numbers are not had goes up as before, counted. They come in bursts: twenty connections ending at once
+ * sent 919 of them, most of them resets answering data still on its way, so the numbers are read once
+ * for each connection in what the task finds waiting. pf's states stay sloppy all the while:
+ * octep_dp_closing_hold says why, and npuflow_closing_up what the entry remembers in pf's place.
  *
  * And for a connection revived with its numbers and the check off (NPUFLOW_TCP_FOLLOWED), whose
  * numbers the fast path moves on as it does a checked one's. Completed for either with what crossed
  * the host while the connection was given back (npuflow_tcp_numbers), frame by frame, as a connection
- * ends in the same moment as its last data. Those of a followed one are not used until the fast path
- * has been seen to move such a one's on (flow.tcp_follows): its frame goes up as before.
+ * ends in the same moment as its last data. Those of a followed one are not used until it is known that
+ * the fast path moves them on (flow.tcp_follows): its frame goes up as before. Where the code of the
+ * coprocessor's version was read, that is known from the driver's start, and the numbers are used from the
+ * first such connection on: vendor versions 21 and 22. Of another it is known once one connection's have come
+ * back further than they were sent.
  *
  * And, with flow.tcp_revive 3, for one the table has just let go while its numbers are on their way
  * to pf (closing_wait, npuflow_takeout_how): the take-out answers a give-back, and what a blind
@@ -2375,10 +2874,88 @@ npuflow_undo_nat(uint8_t *f, uint32_t flen, int port, uint32_t id)
  * And a SYN behind such a frame, the next connection of a client that has just reset the last one on the
  * same port: it goes up after it, unjudged, where it went by it before and pf dropped it. The OCTEON TX
  * driver's octep_dp_closing_hold says what that cost and how it is found (closing_at).
+ *
+ * And such a frame that is wrapped (npuflow_tcp_wrapped): in fragments, or behind an IPv6 packet's extension
+ * headers or an IPv4 packet's authentication headers, which are walked here as pf walks them. Every
+ * piece of one in fragments is held, for pf has it when its last has come, and judged by the header the first one
+ * has; the later ones are known by the first (pieces). One that comes before the first is known by nothing, and
+ * goes up as any frame does: it is with pf before the first is handed up (npuflow_rx_settled), so none makes the
+ * packet whole unjudged. One whose TCP header is not whole no honest sender makes: held, it goes no further.
+ *
+ * And one whose frame names no microflow, which the fast path does not for IPv4 options, a time to live that
+ * ends here or a wrong checksum: npuflow_closing_look. Of a connection whose other frames name none either,
+ * those are noted as they pass (npuflow_tcp_note_unnamed).
+ *
+ * And one that comes by another port than its direction's (npuflow_lif_own) is held as any is, and judged by what
+ * that direction alone has said: npuflow_far_takes.
+ *
+ * And none for want of room: with NPUFLOW_CLOSING_EACH waiting on the same four numbers, or the queue full, it
+ * goes no further (flow.closing_dropped). Nor does one whose TCP header is not whole, or is said to be longer
+ * than its packet, which no honest sender makes. octep_dp_closing_hold has the measurements and the reasons.
  */
-#define	NPUFLOW_CLOSING_QLEN	256
+#define	NPUFLOW_CLOSING_QLEN	8192
+#define	NPUFLOW_CLOSING_EACH	64
+#define	NPUFLOW_CLOSING_RUN	1024	/* and how many npuflow_closing_task takes at a time */
 #define	NPUFLOW_CLOSING_NOCONN	UINT32_MAX	/* in place of a connection's place, in such a SYN's mbuf */
 #define	NPUFLOW_CLOSING_CACHE	8	/* connections whose numbers one pass keeps */
+
+/*
+ * Where a frame's IP header is, and in *et what stands there, behind as many VLAN tags as there are: FreeBSD
+ * takes one off after another, a service tag like any other (ether_input_internal, vlan_input).
+ */
+#define	NPUFLOW_TAGS	4
+uint32_t
+npuflow_l3_off(const uint8_t *f, uint32_t len, uint16_t *et)
+{
+	uint32_t l2 = ETHER_HDR_LEN;
+	int i;
+
+	*et = be16dec(f + 12);
+	for (i = 0; i < NPUFLOW_TAGS && (*et == ETHERTYPE_VLAN || *et == ETHERTYPE_QINQ) &&
+	    len >= l2 + ETHER_VLAN_ENCAP_LEN; i++) {
+		l2 += ETHER_VLAN_ENCAP_LEN;
+		*et = be16dec(f + l2 - 2);
+	}
+	return (l2);
+}
+
+/*
+ * THE RECEIVE PASSES, the tick's and the doorbell's (npugiu_tick, npugiu_rx_task). Each takes its frames off the
+ * rings first and hands them up when it has them all: counted as it begins and as it ends, so odd while frames
+ * it has looked at are not with the stack yet. The fence is for npuflow_piece_known, which looks at pieces_until
+ * without the lock: a pass that did not see a first piece written down is seen here by whoever wrote it.
+ */
+static volatile u_int npuflow_rx_passes[2];
+
+void
+npuflow_rx_pass(int which)
+{
+
+	atomic_add_int(&npuflow_rx_passes[which], 1);
+	atomic_thread_fence_seq_cst();
+}
+
+/*
+ * Waits until what the passes had taken when this was called is with the stack; 0 where that is not so within a
+ * tenth of a second, as when a pass is kept from its CPU. Not from a pass.
+ */
+static int
+npuflow_rx_settled(void)
+{
+	u_int i, n;
+	int left = hz / 10;
+
+	atomic_thread_fence_seq_cst();
+	for (i = 0; i < nitems(npuflow_rx_passes); i++) {
+		n = atomic_load_acq_int(&npuflow_rx_passes[i]);
+		while ((n & 1) != 0 && atomic_load_acq_int(&npuflow_rx_passes[i]) == n) {
+			if (left-- <= 0)
+				return (0);
+			pause("npurxp", 1);
+		}
+	}
+	return (1);
+}
 
 /* Is t of a connection just taken out, its numbers still on their way to pf? Caller holds FLOW_LOCK. */
 static int
@@ -2389,11 +2966,12 @@ npuflow_closing_due(const struct npuflow_softc *sc, const struct npuep_pf_tuple 
 	    npuflow_tuple_same(&sc->closing_wait[1], t)));
 }
 
+/* The hash's top bits: a client's ports one after another, its connections to one server, differ in those alone. */
 static __inline uint32_t
 npuflow_closing_slot(const struct npuep_pf_tuple *t)
 {
 
-	return (npuflow_hash32(t) >> 16 & (NPUFLOW_CLOSING_AT - 1));
+	return (npuflow_hash32(t) >> 20 & (NPUFLOW_CLOSING_AT - 1));
 }
 
 /*
@@ -2410,40 +2988,206 @@ npuflow_closing_behind(const struct npuep_pf_tuple *t, const struct npuep_tcp_se
 	    sc->closing_at[npuflow_closing_slot(t)] != 0 ? NPUFLOW_CLOSING_SYN : 0);
 }
 
-/* kind: NPUFLOW_CLOSING_SYN for a SYN, else the frame is a FIN or a RST. */
-int
-npuflow_closing_hold(struct mbuf *m, const struct npuep_pf_tuple *t, int kind)
+static int
+npuflow_piece_is(const struct npuflow_piece *p, const struct npuep_pf_tuple *t, uint32_t id)
 {
-	struct npuflow_softc *sc = npuflow_sc;
-	uint16_t *at;
-	int ci, held = 0;
 
-	if (sc == NULL || sc->detaching || (sc->closing_check == 0 && kind != NPUFLOW_CLOSING_SYN))
-		return (0);
-	at = &sc->closing_at[npuflow_closing_slot(t)];
+	return (p->until > time_uptime && p->id == id && p->t.af == t->af && p->t.sip == t->sip &&
+	    p->t.dip == t->dip && memcmp(p->t.sip6, t->sip6, sizeof(t->sip6)) == 0 &&
+	    memcmp(p->t.dip6, t->dip6, sizeof(t->dip6)) == 0);
+}
+
+/* The row its packet's first piece is in, or would be. */
+static struct npuflow_piece *
+npuflow_piece_row(const struct npuflow_softc *sc, const struct npuep_pf_tuple *t, uint32_t id)
+{
+	uint32_t k[3] = { t->sip, t->dip, id };
+
+	return (&sc->pieces[(murmur3_32_hash32(k, nitems(k), sc->pieces_key) &
+	    (NPUFLOW_PIECES / NPUFLOW_PIECE_ROW - 1)) * NPUFLOW_PIECE_ROW]);
+}
+
+/*
+ * A FIN's or a RST's first piece, written down. 0 when there is no room for it, or when a packet of the same
+ * number between the same two addresses is another connection's: pf takes the first one's header for both.
+ */
+static int
+npuflow_piece_keep(struct npuflow_softc *sc, const struct npuep_pf_tuple *t, uint32_t id, uint32_t ends,
+    const struct npuep_tcp_seg *s)
+{
+	struct npuflow_piece *p, *row = npuflow_piece_row(sc, t, id), *to = NULL;
+	int i, same = 0;
+
 	FLOW_LOCK(sc);
-	ci = sc->conn != NULL ? npuflow_conn_find(sc, t) : -1;
-	if (kind == NPUFLOW_CLOSING_SYN) {
-		if (*at != 0 && mbufq_len(&sc->closing_q) < NPUFLOW_CLOSING_QLEN / 2) {
-			m->m_pkthdr.PH_loc.thirtytwo[0] = NPUFLOW_CLOSING_NOCONN;
-			m->m_pkthdr.PH_loc.thirtytwo[1] = 0;
-			(void)mbufq_enqueue(&sc->closing_q, m);
-			sc->closing_syn++;
-			held = 1;
+	for (i = 0; i < NPUFLOW_PIECE_ROW && !same; i++) {
+		p = &row[i];
+		same = npuflow_piece_is(p, t, id);
+		if (same ? p->t.sport == t->sport && p->t.dport == t->dport :
+		    to == NULL && p->until <= time_uptime)
+			to = p;
+		else if (same)
+			to = NULL;
+	}
+	if (to != NULL) {
+		if (!same) {
+			to->t = *t;
+			to->s = *s;
+			to->s.len -= ends;	/* what is in front of its data, for the later ones */
+			to->id = id;
 		}
-	} else if (ci >= 0 ? sc->conn[ci].tcp_on && !sc->conn[ci].making : npuflow_closing_due(sc, t)) {
-		if (mbufq_full(&sc->closing_q))
-			sc->closing_passed++;
-		else {
-			/* 0 is no connection's place */
-			m->m_pkthdr.PH_loc.thirtytwo[0] = ci >= 0 ? (uint32_t)ci : 0;
-			m->m_pkthdr.PH_loc.thirtytwo[1] = ci >= 0 ? sc->conn[ci].conn_rev : 0;
-			(void)mbufq_enqueue(&sc->closing_q, m);
-			held = 1;
+		to->until = sc->pieces_until = time_uptime + NPUFLOW_PIECE_KEPT;
+	}
+	FLOW_UNLOCK(sc);
+	return (to != NULL);
+}
+
+/*
+ * Whether a later piece is of one of those: its ports then, and what the first piece's header said, with the data
+ * up to where this one ends. That is kept as long again: NPUFLOW_PIECES.
+ */
+static int
+npuflow_piece_known(struct npuflow_softc *sc, struct npuep_pf_tuple *t, uint32_t id, uint32_t ends,
+    struct npuep_tcp_seg *s)
+{
+	struct npuflow_piece *p, *row;
+	int i, known = 0;
+
+	if (sc->pieces_until <= time_uptime)
+		return (0);
+	row = npuflow_piece_row(sc, t, id);
+	FLOW_LOCK(sc);
+	for (i = 0; i < NPUFLOW_PIECE_ROW && !known; i++) {
+		p = &row[i];
+		known = npuflow_piece_is(p, t, id);
+		if (known) {
+			t->sport = p->t.sport;
+			t->dport = p->t.dport;
+			*s = p->s;
+			s->len += ends;
+			p->until = sc->pieces_until = time_uptime + NPUFLOW_PIECE_KEPT;
 		}
 	}
-	*at += held;
 	FLOW_UNLOCK(sc);
+	return (known);
+}
+
+/*
+ * What a TCP segment is whose frame names no microflow, or that is wrapped: 1 a FIN or a RST, with its tuple,
+ * NPUFLOW_CLOSING_SYN a SYN that has one held in front of it, NPUFLOW_CLOSING_DROP one that goes no further, 0
+ * none of these.
+ */
+int
+npuflow_closing_look(const uint8_t *ip, uint32_t len, int port, uint16_t vlan, struct npuep_pf_tuple *t)
+{
+	struct npuflow_softc *sc = npuflow_sc;
+	struct npuep_pf_tuple in;
+	struct npuep_tcp_seg s;
+	uint32_t ends, id;
+	int how, kind, more, v6 = (ip[0] >> 4) == 6;
+
+	if (sc == NULL || sc->detaching)
+		return (0);
+	how = npuflow_tcp_wrapped(ip, len, &in, &s, &id, &more, &ends);
+	if (how == 0) {
+		if (!(v6 ? npuflow_tuple_from_ip6(ip, len, &in) : npuflow_tuple_from_ip(ip, len, &in)))
+			return (0);
+		npuflow_tcp_seg(ip, len, &s);
+		kind = npuflow_tcp_closing(ip, len, v6) ? 1 : npuflow_closing_behind(&in, &s);
+		if (kind == 0)
+			npuflow_tcp_note_unnamed(sc, &in, &s, ip, len, port, vlan);
+		*t = in;
+		return (kind);
+	}
+	if (sc->closing_check == 0 || sc->pieces == NULL ||
+	    (how == NPUFLOW_WRAP_LATER && !npuflow_piece_known(sc, &in, id, ends, &s)))
+		return (0);
+	if (how == NPUFLOW_WRAP_BLIND || how == NPUFLOW_WRAP_SHORT)
+		return (how == NPUFLOW_WRAP_BLIND ? NPUFLOW_CLOSING_DROP : NPUFLOW_CLOSING_SHORT);
+	/*
+	 * One without the whole header does not say what it is, nor one whose header is said to be longer than what
+	 * it is in, which pf does not mind: as one that closes.
+	 */
+	kind = how == NPUFLOW_WRAP_LATER || !s.valid || (s.flags & (NPUFLOW_TH_FIN | NPUFLOW_TH_RST)) != 0 ? 1 :
+	    npuflow_closing_behind(&in, &s);
+	/* with acceleration off and nothing in hardware pf judges it by its own numbers: no room is needed */
+	if (kind == 1 && how == NPUFLOW_WRAP_FIRST && !npuflow_piece_keep(sc, &in, id, ends, &s) &&
+	    (sc->autom || sc->conn_nlive != 0 || sc->closing_wait != NULL))
+		return (NPUFLOW_CLOSING_DROP);
+	*t = in;
+	return (kind);
+}
+
+/*
+ * Holds the frame, or drops it, and says so; 0 where it is none to be judged. kind is NPUFLOW_CLOSING_SYN for a SYN,
+ * else the frame is a FIN or a RST. gate is 0 from a receive pass, and what the gate may do with it
+ * (npuflow_gate_in): hold it, or drop what is to be held. A connection with a port in netmap mode is not looked at
+ * there: its frames reach pf as other mbufs, without what says that they have been judged, and a second time in the
+ * queue a FIN would be behind the SYN that waited for it. Such a connection is on its way back to the host
+ * (npuflow_netmap_out).
+ *
+ * One whose connection is still being made is held as well. pf judges that by its own numbers until the entry is
+ * there and its states are marked, and could do so a moment too late; the task comes to it after the make, which
+ * runs on the same thread (npuflow_closing_task).
+ *
+ * port and vlan are what it came by, port -1 where that is no front port. The task is told whether it was another
+ * than its direction's, as it is while no entry says what that is. Not of one with no front port: nobody there has
+ * moved any of the connection's numbers.
+ */
+#define	NPUFLOW_GATE_HOLD	1
+#define	NPUFLOW_GATE_DROP	2
+#define	NPUFLOW_GATE_HELD	0x80000000u	/* beside rev and at in its mbuf: held by it, from its IP header on */
+#define	NPUFLOW_HELD_FAR	0x40000000u	/* and this: it came by another port than its direction's */
+int
+npuflow_closing_hold(struct mbuf *m, const struct npuep_pf_tuple *t, int kind, int gate, int port, uint16_t vlan)
+{
+	struct npuflow_softc *sc = npuflow_sc;
+	uint32_t at, place = 0, rev = 0;
+	int ci, far = port >= 0, held = 0, room;
+
+	if (kind < NPUFLOW_CLOSING_DROP) {
+		if (sc == NULL || sc->detaching || (sc->closing_check == 0 && kind != NPUFLOW_CLOSING_SYN))
+			return (0);
+		at = npuflow_closing_slot(t);
+		FLOW_LOCK(sc);
+		ci = sc->conn != NULL ? npuflow_conn_find(sc, t) : -1;
+		room = mbufq_len(&sc->closing_q);
+		if (kind == NPUFLOW_CLOSING_SYN) {
+			held = sc->closing_at[at] != 0 && room < NPUFLOW_CLOSING_QLEN / 2;
+			place = NPUFLOW_CLOSING_NOCONN;
+			sc->closing_syn += held;
+		} else if (ci >= 0 ? sc->conn[ci].tcp_on && (gate == 0 || !npuflow_conn_netmap(&sc->conn[ci], NULL)) :
+		    npuflow_closing_due(sc, t)) {
+			held = 1;
+			if (gate == NPUFLOW_GATE_DROP || room >= NPUFLOW_CLOSING_QLEN ||
+			    sc->closing_at[at] >= NPUFLOW_CLOSING_EACH)
+				kind = NPUFLOW_CLOSING_DROP;
+			else if (ci >= 0) {		/* 0 is no connection's place */
+				place = (uint32_t)ci;
+				rev = sc->conn[ci].conn_rev;
+				far = far && !npuflow_lif_own(sc, &sc->conn[ci],
+				    !npuflow_tuple_same(&sc->conn[ci].tuple[0], t), port, vlan);
+				sc->other_port += far;
+			}
+		}
+		if (held && kind != NPUFLOW_CLOSING_DROP) {
+			m->m_pkthdr.PH_loc.thirtytwo[0] = place;
+			m->m_pkthdr.PH_loc.thirtytwo[1] = rev | at << 16 | (far ? NPUFLOW_HELD_FAR : 0);
+			if (gate != 0) {
+				m->m_pkthdr.PH_loc.thirtytwo[1] |= NPUFLOW_GATE_HELD;
+				m_rcvif_serialize(m);	/* its interface may go while it waits */
+				sc->closing_gated++;
+			}
+			(void)mbufq_enqueue(&sc->closing_q, m);
+			sc->closing_at[at]++;
+		}
+		FLOW_UNLOCK(sc);
+	}
+	if (kind >= NPUFLOW_CLOSING_DROP) {
+		if (sc != NULL)		/* the gate still looks for a moment while the driver goes (npuflow_detach) */
+			atomic_add_64(&sc->closing_dropped, 1);
+		m_freem(m);
+		return (1);
+	}
 	if (held)
 		taskqueue_enqueue(sc->tq, &sc->closing_task);
 	return (held);
@@ -2457,218 +3201,473 @@ npuflow_conn_age_ms(int when)
 	return ((uint64_t)(u_int)(ticks - when) * 1000 / hz);
 }
 
+/* What the fast path has of a connection, for the frames of one run of the task: they come in bursts. */
 struct npuflow_closing_nums {
 	uint32_t		ci, rev;
-	int			ok;		/* the numbers were had */
-	int			other;		/* a pf state on its numbers is younger than the entry */
+	int			on;		/* the numbers were had: the connection's tcp_on, or 0 */
+	int			other;		/* its four numbers are another connection's by now */
+	int			told;		/* pf has been told them: npuep_pf_tell */
 	struct npuep_pf_tuple	tup[2];
 	uint8_t			scale[2];
 	uint8_t			seq[NPUFLOW_TCP_SEQ_LEN];
 };
+struct npuflow_closing_run {
+	struct npuflow_closing_nums nums[NPUFLOW_CLOSING_CACHE];
+	int			n;
+};
 
-/* A held frame's four numbers, and its segment's: the receive path read both before it held it. */
-static void
-npuflow_closing_read(const struct mbuf *m, struct npuep_pf_tuple *t, struct npuep_tcp_seg *s)
+/* The connection a frame was held for, while the table still holds it. Caller holds FLOW_LOCK. */
+static struct npuflow_conn *
+npuflow_closing_conn(struct npuflow_softc *sc, uint32_t ci, uint32_t rev)
 {
-	const uint8_t *f = mtod(m, const uint8_t *);
-	uint32_t l2 = ETHER_HDR_LEN;
+	struct npuflow_conn *c;
 
-	bzero(t, sizeof(*t));
-	if (be16dec(f + 12) == ETHERTYPE_VLAN)
-		l2 += ETHER_VLAN_ENCAP_LEN;
-	if (be16dec(f + l2 - 2) == ETHERTYPE_IPV6)
-		(void)npuflow_tuple_from_ip6(f + l2, m->m_len - l2, t);
-	else
-		(void)npuflow_tuple_from_ip(f + l2, m->m_len - l2, t);
-	npuflow_tcp_seg(f + l2, m->m_len - l2, s);
+	if (sc->conn == NULL || ci == 0 || ci >= sc->conn_cap)
+		return (NULL);
+	c = &sc->conn[ci];
+	return (c->used && c->conn_rev == rev ? c : NULL);
 }
 
 /*
- * The entry a waiting frame's connection has now: the one it was held for, or, where the connection was
- * taken out since and made again, the one it has instead. pf's states are loose again with the make, and
- * the frame would go up unjudged. -1 where it has none: pf judges it. Caller holds FLOW_LOCK.
+ * A held frame's four numbers, and its segment's: the receive path, or the gate, read both before it held it. *piece
+ * says that it is one of several, and the answer that more of them are to come.
  */
 static int
-npuflow_closing_conn(struct npuflow_softc *sc, const struct npuep_pf_tuple *t, uint32_t ci,
-    uint32_t rev)
+npuflow_closing_read(struct npuflow_softc *sc, const struct mbuf *m, int gated, struct npuep_pf_tuple *t,
+    struct npuep_tcp_seg *s, int *piece)
 {
+	const uint8_t *ip = mtod(m, const uint8_t *);
+	uint32_t ends, id, l2, len;
+	uint16_t et;
+	int how, more;
 
-	if (sc->conn == NULL)
-		return (-1);
-	if (ci != 0 && ci < sc->conn_cap && sc->conn[ci].used && sc->conn[ci].conn_rev == rev)
-		return ((int)ci);
-	return (npuflow_conn_find(sc, t));
+	l2 = gated ? 0 : npuflow_l3_off(ip, (uint32_t)m->m_len, &et);
+	ip += l2;
+	len = (uint32_t)m->m_len - l2;
+	how = npuflow_tcp_wrapped(ip, len, t, s, &id, &more, &ends);
+	if (how == NPUFLOW_WRAP_LATER)
+		(void)npuflow_piece_known(sc, t, id, ends, s);
+	*piece = how == NPUFLOW_WRAP_FIRST || how == NPUFLOW_WRAP_LATER;
+	if (how != 0)
+		return (more);
+	bzero(t, sizeof(*t));
+	if ((ip[0] >> 4) == 6)
+		(void)npuflow_tuple_from_ip6(ip, len, t);
+	else
+		(void)npuflow_tuple_from_ip(ip, len, t);
+	npuflow_tcp_seg(ip, len, s);
+	return (0);
 }
 
+/* The numbers of the connection ci and rev name: read from the fast path once a run. No lock held. */
+static struct npuflow_closing_nums *
+npuflow_closing_ask(struct npuflow_softc *sc, struct npuflow_closing_run *r, uint32_t ci, uint32_t rev)
+{
+	struct npuflow_closing_nums *k;
+	struct npuflow_conn *c;
+	uint64_t age = 0;
+	uint32_t f;
+	int i, on = 0;
+
+	for (i = 0; i < r->n; i++)
+		if (r->nums[i].ci == ci && r->nums[i].rev == rev)
+			return (&r->nums[i]);
+	k = &r->nums[r->n < NPUFLOW_CLOSING_CACHE ? r->n++ : NPUFLOW_CLOSING_CACHE - 1];
+	bzero(k, sizeof(*k));
+	k->ci = ci;
+	k->rev = rev;
+	FLOW_LOCK(sc);
+	c = npuflow_closing_conn(sc, ci, rev);
+	if (c != NULL) {
+		k->tup[0] = c->tuple[0];
+		k->tup[1] = c->tuple[1];
+		f = le32dec(c->tcp + NPUFLOW_TCP_OFF_FLAGS);
+		k->scale[0] = (uint8_t)(f >> NPUFLOW_TCP_SCALE_ORIG_SHIFT);
+		k->scale[1] = (uint8_t)(f >> NPUFLOW_TCP_SCALE_REPLY_SHIFT);
+		age = npuflow_conn_age_ms(c->when);
+		on = c->over ? 0 : c->tcp_on;
+	}
+	FLOW_UNLOCK(sc);
+	if (on == 0)
+		return (k);
+	/*
+	 * Not this entry's connection: a pf state younger than the entry holds its four numbers - a new
+	 * connection on a port the client reused while the table still held the last one, which it keeps
+	 * until the keepalive finds no state on them (npuep_pf_state_newer says why the age tells). The fast
+	 * path's numbers are the old connection's. Written into the new one's states, as they were then, they had
+	 * pf drop its FIN as a bad state, and every retransmission after it: on the XGS 136, 2026-12-07, a
+	 * 30-minute connection soak held 650 to 1,081 client sockets in FIN_WAIT_1, about three seconds of it
+	 * for each state-mismatch drop, the same in five builds since 2026-12-02 - the fast make (#1248) only
+	 * made three times the entries to meet. Up as it came, for pf to judge by the new connection's own
+	 * state, which has seen every frame of it.
+	 */
+	CURVNET_SET(vnet0);
+	k->other = npuep_pf_state_newer(&k->tup[0], age) || npuep_pf_state_newer(&k->tup[1], age);
+	CURVNET_RESTORE();
+	if (!k->other && npuflow_conn_tcp_seq(ci, rev, k->seq) == 0)
+		k->on = on;
+	return (k);
+}
+
+/*
+ * What pf makes of a closing frame of direction d as it goes up, sloppy as its states are: a FIN closes one side,
+ * a reset both, and with both closed the connection has had its end - what comes on its four numbers after that is
+ * not of it (over). Said here as the frame goes and not read from pf after it, which may not have the frame yet.
+ * And where a FIN ended, of one that is all there: npuflow_tcp_ended. Caller holds FLOW_LOCK.
+ */
+static void
+npuflow_closing_up(struct npuflow_conn *c, int d, const struct npuep_tcp_seg *s, int whole)
+{
+
+	if ((s->flags & NPUFLOW_TH_FIN) != 0) {
+		c->fin |= 1 << d;
+		if (whole) {
+			c->fin |= 4 << d;
+			c->fin_end[d] = s->seq + s->len + 1;
+		}
+	}
+	if ((s->flags & NPUFLOW_TH_RST) != 0 || (c->fin & 3) == 3)
+		c->over = 1;
+}
+
+/*
+ * What becomes of a held frame of the connection k is of: 1 it goes up, 0 it goes no further, -1 the connection has
+ * been taken out meanwhile. more says that it is a piece of a packet, and not the last of them; far, that it came by
+ * another port than its direction's. No lock held.
+ *
+ * What stands there of such a port is asked about first, for a station that sends its last data from there sends its
+ * FIN right behind it. The frame in hand is judged as before all the same: nothing says that the port is the same.
+ */
+static int
+npuflow_closing_judge(struct npuflow_softc *sc, struct npuflow_closing_nums *k, const struct npuep_pf_tuple *t,
+    const struct npuep_tcp_seg *s, int more, int far)
+{
+	struct npuep_flow_cand *f = &sc->cand[npuflow_cand_slot(t)];
+	struct npuep_pf_side side[2];
+	struct npuep_pf_state st;
+	struct npuflow_conn *c;
+	uint8_t seq[NPUFLOW_TCP_SEQ_LEN];
+	int d, fin, judged = 0, on, sure, takes = 1;
+
+	FLOW_LOCK(sc);
+	c = npuflow_closing_conn(sc, k->ci, k->rev);
+	if (c == NULL && sc->tcp_revive == 3) {
+		FLOW_UNLOCK(sc);
+		return (-1);
+	}
+	/* a frame in front of this one may have been its end, and the SYN between them the next one's */
+	if (c != NULL && c->over)
+		k->other = 1;
+	if (k->other) {
+		sc->closing_other++;
+		FLOW_UNLOCK(sc);
+		return (1);
+	}
+	/* one of a connection taken out since, with another flow.tcp_revive: by what was read of it */
+	on = c == NULL && k->on == NPUFLOW_TCP_FOLLOWED ? 0 : k->on;
+	d = npuflow_tuple_same(&k->tup[0], t) ? 0 : 1;
+	far = far && c != NULL;
+	if (on != 0) {
+		if (far && f->far.n != 0 && npuflow_tuple_same(&f->tuple, t) && c->claimed[d] != npuflow_second())
+			(void)npuflow_claim(sc, c, d, f, k->seq);
+		memcpy(seq, k->seq, sizeof(seq));
+		sure = c == NULL || npuflow_tcp_numbers(sc, c, t, far ? NULL : s, seq) > 0;
+		/* a direction's own words are not in doubt with the rest */
+		if (on == NPUFLOW_TCP_FOLLOWED && (far ? !sc->tcp_follows : !sure))
+			on = 0;
+	}
+	if (on != 0 && far) {
+		judged = 1;
+		takes = npuflow_far_takes(c, d, k->seq, s);
+	} else if (on != 0 && npuep_pf_sides(seq, k->scale, 0, side)) {
+		judged = 1;
+		takes = npuep_pf_takes(side, k->scale, d, s, 0);
+		fin = c != NULL ? c->fin : 0;
+		if (!takes && fin != 0) {
+			/* a side has closed: pf asks less of what comes once that is acknowledged */
+			FLOW_UNLOCK(sc);
+			CURVNET_SET(vnet0);
+			takes = npuep_pf_state_read(t, &st) && npuep_pf_late(&st) &&
+			    npuep_pf_takes(side, k->scale, d, s, 1);
+			CURVNET_RESTORE();
+			FLOW_LOCK(sc);
+			c = npuflow_closing_conn(sc, k->ci, k->rev);
+		}
+	}
+	sc->closing_checked += judged;
+	sc->closing_passed += !judged;
+	sc->closing_followed += judged && on == NPUFLOW_TCP_FOLLOWED;
+	sc->closing_refused += !takes;
+	if (takes && c != NULL)
+		npuflow_closing_up(c, d, s, !more);
+	FLOW_UNLOCK(sc);
+	if (!takes && !k->told) {	/* once a run: a flood of them says nothing new */
+		k->told = 1;
+		CURVNET_SET(vnet0);
+		(void)npuep_pf_tell(k->tup, seq, k->scale);
+		CURVNET_RESTORE();
+	} else if (takes && judged && sc->pf_sloppy == 0) {
+		/* told to leave pf's states strict: theirs have stood still since, and pf is to take it too */
+		CURVNET_SET(vnet0);
+		(void)npuep_pf_handback(k->tup, seq, k->scale);
+		CURVNET_RESTORE();
+	}
+	return (takes);
+}
+
+/*
+ * One the task lets up goes on from where it was taken: as the receive pass hands a frame, or as the stack takes a
+ * packet in. With judged it carries what says so, and goes by the gate; one of a connection that has no entry does
+ * not, for it may have one again before pf has the frame, and be judged by that.
+ */
+#define	NPUFLOW_UP_UNJUDGED	2	/* what npuflow_closing_task lets up beside npuflow_closing_judge's 1 */
+#define	NPUFLOW_GATE_COOKIE	1798588800	/* a mbuf tag of this driver's */
+#define	NPUFLOW_GATE_JUDGED	1		/* the one it has: npuflow_gate_in lets the frame by */
+static void
+npuflow_closing_give(struct npuflow_softc *sc, struct mbuf *m, int gated, int judged)
+{
+	struct epoch_tracker et;
+	struct m_tag *tag;
+
+	if (judged && sc->closing_gate != 0) {
+		tag = m_tag_alloc(NPUFLOW_GATE_COOKIE, NPUFLOW_GATE_JUDGED, 0, M_WAITOK);
+		m_tag_prepend(m, tag);
+	}
+	NET_EPOCH_ENTER(et);
+	if (!gated)
+		if_input(m->m_pkthdr.rcvif, m);
+	else if (m_rcvif_restore(m) == NULL)	/* the interface it came by has gone */
+		m_freem(m);
+	else {
+		CURVNET_SET_QUIET(vnet0);
+		netisr_dispatch((*mtod(m, const uint8_t *) >> 4) == 4 ? NETISR_IP : NETISR_IPV6, m);
+		CURVNET_RESTORE();
+	}
+	NET_EPOCH_EXIT(et);
+}
+
+/*
+ * What npuflow_closing_hold held, NPUFLOW_CLOSING_RUN at a time: the rest waits behind whatever else has asked
+ * for the thread, the sweep among them; such frames, sent faster than they are judged, would keep it to
+ * themselves.
+ */
 static void
 npuflow_closing_task(void *arg, int pending __unused)
 {
 	struct npuflow_softc *sc = arg;
-	struct npuflow_closing_nums nums[NPUFLOW_CLOSING_CACHE], *k;
-	struct npuep_pf_state st;
+	struct npuflow_closing_run run;
 	struct npuep_pf_tuple t;
 	struct npuep_tcp_seg s;
-	struct epoch_tracker et;
+	struct npuflow_conn *c;
 	struct mbufq batch;
 	struct mbuf *m;
-	uint8_t pl[8], resp[64];
-	uint8_t seq[NPUFLOW_TCP_SEQ_LEN];
-	uint32_t ci, rev, f;
-	uint64_t age;
-	int i, n, nn, rc, live, on, w, due, over;
+	uint32_t at, ci, rev;
+	int due, far, gated, i, more, piece, settled = 0, up;
 
-	for (;;) {
-		/* what is waiting, taken at once; the numbers kept for the pass */
-		mbufq_init(&batch, INT_MAX);
-		FLOW_LOCK(sc);
-		mbufq_concat(&batch, &sc->closing_q);
-		FLOW_UNLOCK(sc);
-		if (mbufq_len(&batch) == 0)
-			break;
-		nn = 0;
-		while ((m = mbufq_dequeue(&batch)) != NULL) {
-			ci = m->m_pkthdr.PH_loc.thirtytwo[0];
-			rev = m->m_pkthdr.PH_loc.thirtytwo[1];
-			m->m_pkthdr.PH_loc.thirtytwo[0] = 0;
-			m->m_pkthdr.PH_loc.thirtytwo[1] = 0;
-			npuflow_closing_read(m, &t, &s);
-			if (ci == NPUFLOW_CLOSING_NOCONN) {	/* a SYN: pf has had what it waited behind */
-				NET_EPOCH_ENTER(et);
-				if_input(m->m_pkthdr.rcvif, m);
-				NET_EPOCH_EXIT(et);
-				FLOW_LOCK(sc);
-				sc->closing_at[npuflow_closing_slot(&t)]--;
-				FLOW_UNLOCK(sc);
-				continue;
-			}
-			if (sc->tcp_revive == 3) {
-				FLOW_LOCK(sc);
-				i = npuflow_closing_conn(sc, &t, ci, rev);
+	mbufq_init(&batch, NPUFLOW_CLOSING_RUN);
+	FLOW_LOCK(sc);
+	for (i = 0; i < NPUFLOW_CLOSING_RUN && (m = mbufq_dequeue(&sc->closing_q)) != NULL; i++)
+		(void)mbufq_enqueue(&batch, m);
+	more = mbufq_len(&sc->closing_q) != 0;
+	FLOW_UNLOCK(sc);
+	if (more)
+		taskqueue_enqueue(sc->tq, &sc->closing_task);
+	run.n = 0;
+	while ((m = mbufq_dequeue(&batch)) != NULL) {
+		ci = m->m_pkthdr.PH_loc.thirtytwo[0];
+		rev = m->m_pkthdr.PH_loc.thirtytwo[1] & 0xffff;
+		at = m->m_pkthdr.PH_loc.thirtytwo[1] >> 16 & (NPUFLOW_CLOSING_AT - 1);
+		gated = (m->m_pkthdr.PH_loc.thirtytwo[1] & NPUFLOW_GATE_HELD) != 0;
+		far = (m->m_pkthdr.PH_loc.thirtytwo[1] & NPUFLOW_HELD_FAR) != 0;
+		m->m_pkthdr.PH_loc.thirtytwo[0] = 0;
+		m->m_pkthdr.PH_loc.thirtytwo[1] = 0;
+		more = npuflow_closing_read(sc, m, gated, &t, &s, &piece);
+		/* once for all that was taken: each first piece among it had been written down by then */
+		if (piece && settled == 0)
+			settled = npuflow_rx_settled() ? 1 : -1;
+		up = -1;
+		if (ci == NPUFLOW_CLOSING_NOCONN)	/* a SYN: what it waited behind has gone up */
+			up = NPUFLOW_UP_UNJUDGED;
+		else if (!s.valid || (piece && settled < 0)) {
+			atomic_add_64(&sc->closing_dropped, 1);
+			up = 0;
+		}
+		while (up < 0) {
+			FLOW_LOCK(sc);
+			c = npuflow_closing_conn(sc, ci, rev);
+			due = c != NULL && c->making;	/* one made by hand, on another thread */
+			if (c == NULL && sc->tcp_revive == 3) {
+				/*
+				 * Taken out since: by the entry its connection has instead, where it was
+				 * made again. Where it has none pf judges it, once it has the numbers.
+				 */
+				i = sc->conn != NULL ? npuflow_conn_find(sc, &t) : -1;
+				if (i < 0 && (due = npuflow_closing_due(sc, &t)) == 0) {
+					sc->closing_waited++;
+					up = NPUFLOW_UP_UNJUDGED;
+				}
 				ci = i < 0 ? 0 : (uint32_t)i;
 				rev = i < 0 ? 0 : sc->conn[i].conn_rev;
-				FLOW_UNLOCK(sc);
 			}
-			for (i = 0; i < nn && (nums[i].ci != ci || nums[i].rev != rev); i++)
-				;
-			if (i < nn)
-				k = &nums[i];
-			else {
-				k = &nums[nn < NPUFLOW_CLOSING_CACHE ? nn++ : NPUFLOW_CLOSING_CACHE - 1];
-				k->ci = ci;
-				k->rev = rev;
-				k->ok = 0;
-				k->other = 0;
-				age = 0;
-				FLOW_LOCK(sc);
-				live = sc->conn != NULL && ci < sc->conn_cap && sc->conn[ci].used &&
-				    sc->conn[ci].conn_rev == rev && sc->conn[ci].tcp_on;
-				/* nor of a connection pf has had the end of: see below, and npuflow_revive */
-				if (live && sc->conn[ci].over) {
-					k->other = 1;
-					live = 0;
-				}
-				if (live) {
-					k->tup[0] = sc->conn[ci].tuple[0];
-					k->tup[1] = sc->conn[ci].tuple[1];
-					f = le32dec(sc->conn[ci].tcp + NPUFLOW_TCP_OFF_FLAGS);
-					k->scale[0] = (uint8_t)(f >> NPUFLOW_TCP_SCALE_ORIG_SHIFT);
-					k->scale[1] = (uint8_t)(f >> NPUFLOW_TCP_SCALE_REPLY_SHIFT);
-					age = npuflow_conn_age_ms(sc->conn[ci].when);
-				}
-				FLOW_UNLOCK(sc);
-				/*
-				 * Not this entry's connection: a pf state younger than the entry holds its four
-				 * numbers - a new connection on a port the client reused while the table still
-				 * held the last one, which it keeps until the keepalive finds no state on them
-				 * (npuep_pf_state_newer says why the age tells). The fast path's numbers are the
-				 * old connection's. Written into the new one's states, they had pf drop its FIN
-				 * as a bad state, and every retransmission after it: on the XGS 136, 2026-12-07,
-				 * a 30-minute connection soak held 650 to 1,081 client sockets in FIN_WAIT_1,
-				 * about three seconds of it for each state-mismatch drop, the same in five builds
-				 * since 2026-12-02 - the fast make (#1248) only made three times the entries to
-				 * meet. Up as it came, for pf to judge by the new connection's own state, which
-				 * has seen every frame of it.
-				 */
-				if (live) {
-					CURVNET_SET(vnet0);
-					k->other = npuep_pf_state_newer(&k->tup[0], age) ||
-					    npuep_pf_state_newer(&k->tup[1], age);
-					CURVNET_RESTORE();
-					if (k->other)
-						live = 0;
-				}
-				if (live) {
-					memset(pl, 0, sizeof(pl));
-					le32enc(pl + 0, ci);
-					le16enc(pl + 4, (uint16_t)rev);
-					rc = 0;
-					n = npurpc_send(RPC_CMD_CONN_GET_FP_TCP_STATE, pl, sizeof(pl),
-					    resp, sizeof(resp), &rc);
-					if (n >= NPUFLOW_TCP_SEQ_LEN && rc == 0) {
-						memcpy(k->seq, resp, NPUFLOW_TCP_SEQ_LEN);
-						k->ok = 1;
-					}
-				}
-			}
-			w = on = 0;
-			if (k->ok) {
-				memcpy(seq, k->seq, sizeof(seq));
-				on = npuflow_tcp_usable(sc, ci, rev, &t, &s, seq);
-			}
-			if (on != 0) {
-				CURVNET_SET(vnet0);
-				w = npuep_pf_handback(k->tup, seq, k->scale);
-				CURVNET_RESTORE();
-			}
-			if (w > 0 && on == NPUFLOW_TCP_FOLLOWED)
-				sc->closing_followed++;
-			if (w > 0)
-				sc->closing_checked++;
-			else if (k->other)
-				sc->closing_other++;
-			else if (ci == 0)
-				sc->closing_waited++;
-			else
-				sc->closing_passed++;
-			/* taken out by another thread at this moment: not before pf has its numbers */
-			for (due = w == 0; due;) {
-				FLOW_LOCK(sc);
-				due = npuflow_closing_due(sc, &t);
-				FLOW_UNLOCK(sc);
-				if (due)
-					pause("npuflc", 1);
-			}
-			/* up, as npugiu_deliver hands a frame: pf judges it, by the numbers when w > 0 */
-			NET_EPOCH_ENTER(et);
-			if_input(m->m_pkthdr.rcvif, m);
-			NET_EPOCH_EXIT(et);
-			/* not one taken out meanwhile: with flow.tcp_revive 3 pf goes on by what it got from that */
-			if (w > 0 && sc->tcp_revive == 3) {
-				FLOW_LOCK(sc);
-				w = sc->conn[ci].used && sc->conn[ci].conn_rev == rev;
-				FLOW_UNLOCK(sc);
-			}
-			if (w > 0) {
-				CURVNET_SET(vnet0);
-				/* pf did not take it: one it takes leaves the connection closing */
-				if (npuep_pf_settled(&t))
-					sc->closing_refused++;
-				(void)npuep_pf_mark_sloppy(&k->tup[0]);
-				(void)npuep_pf_mark_sloppy(&k->tup[1]);
-				CURVNET_RESTORE();
-			}
-			/* pf has had both ends close, or a reset: what comes now is not of this connection */
-			CURVNET_SET(vnet0);
-			over = ci != 0 && npuep_pf_state_read(&t, &st) && npuep_pf_over(&st);
-			CURVNET_RESTORE();
-			/* only now, pf's mark put back: a SYN that went by before would have it on its own state */
-			FLOW_LOCK(sc);
-			if (over && sc->conn != NULL && sc->conn[ci].used && sc->conn[ci].conn_rev == rev)
-				sc->conn[ci].over = 1;
-			sc->closing_at[npuflow_closing_slot(&t)]--;
 			FLOW_UNLOCK(sc);
+			if (due)	/* another thread is about to give them, or to have it made */
+				pause("npuflc", 1);
+			else if (up < 0)
+				up = npuflow_closing_judge(sc, npuflow_closing_ask(sc, &run, ci, rev), &t, &s, more,
+				    far);
 		}
+		if (up)
+			npuflow_closing_give(sc, m, gated, up != NPUFLOW_UP_UNJUDGED);
+		else
+			m_freem(m);
+		FLOW_LOCK(sc);
+		/* only now: a SYN that went by before would be in front of it */
+		sc->closing_at[at]--;
+		FLOW_UNLOCK(sc);
 	}
+}
+
+/*
+ * THE GATE. A receive pass looks at what comes by the front ports, and a FIN or a RST of a connection in hardware
+ * waits there until it is judged. pf has two kinds more, which no receive pass has judged, and its own states cannot
+ * while the connection is in hardware. One that comes by an interface which is none of this driver's: a USB adapter,
+ * a line's pppoe0, a tunnel's far end - pf's states are bound to no interface. And one a receive pass had looked at
+ * before its connection was in the table, that is not with pf until it is: in the stack's own queue, where
+ * net.isr.dispatch is deferred or hybrid, for as long as that may be.
+ *
+ * So the same look is taken once more, right in front of pf: a hook of pfil(9), first among what the stack asks about
+ * an IPv4 or IPv6 packet it takes in. What it holds waits in the same queue, and goes on from here when the task lets
+ * it up (npuflow_closing_give). A frame judged once carries a tag and goes by.
+ *
+ * Two of its callers cannot have a packet back: if_bridge, where it has a member's packets looked at, for it has taken
+ * the Ethernet header off by then (bridge_pfil), and enc(4), whose IPsec input waits for the answer. What is to be
+ * held of theirs is dropped. A judged one goes by there as well, so an honest end is among those only where it came to
+ * the bridge by a member that is no front port, or was on its way when its connection went into hardware.
+ *
+ * A SYN never waits here: one that a receive pass had behind a held frame has had its turn.
+ */
+
+/* Whether a packet may be one of those: asked of every packet the stack takes in, so nothing is looked for here. */
+static __inline int
+npuflow_gate_may(const uint8_t *ip, uint32_t len)
+{
+	uint32_t off = 40;
+
+	if ((ip[0] >> 4) == 4) {
+		if (ip[9] != IPPROTO_TCP)
+			return (ip[9] == IPPROTO_AH);
+		if ((be16dec(ip + 6) & 0x3fff) != 0)
+			return (1);
+		off = (uint32_t)(ip[0] & 0x0f) * 4;
+	} else if (len >= 40 && ip[6] != IPPROTO_TCP)
+		return (ip[6] == IPPROTO_FRAGMENT || ip[6] == IPPROTO_HOPOPTS || ip[6] == IPPROTO_ROUTING ||
+		    ip[6] == IPPROTO_DSTOPTS || ip[6] == IPPROTO_AH);
+	return (len < off + 14 || (ip[off + 13] & (NPUFLOW_TH_FIN | NPUFLOW_TH_RST)) != 0);
+}
+
+/* What it is to the closing check, with its four numbers: npuflow_closing_look's answers, and none of them a SYN. */
+static int
+npuflow_gate_kind(const uint8_t *ip, uint32_t len, struct npuep_pf_tuple *t)
+{
+	uint32_t off = 40;
+	int kind, v6 = (ip[0] >> 4) != 4;
+
+	if (len < (v6 ? 40 : 20))
+		return (NPUFLOW_CLOSING_SHORT);
+	if (!v6)
+		off = (uint32_t)(ip[0] & 0x0f) * 4;
+	if (v6 ? ip[6] != IPPROTO_TCP : ip[9] != IPPROTO_TCP || (be16dec(ip + 6) & 0x3fff) != 0) {
+		kind = npuflow_closing_look(ip, len, -1, 0, t);
+		return (kind == NPUFLOW_CLOSING_SYN ? 0 : kind);
+	}
+	if (len < off + 20)
+		return (NPUFLOW_CLOSING_SHORT);
+	return (npuflow_tcp_closing(ip, len, v6) &&
+	    (v6 ? npuflow_tuple_from_ip6(ip, len, t) : npuflow_tuple_from_ip(ip, len, t)));
+}
+
+/*
+ * Whether there is anything to hold a frame of these numbers for, seen without the lock, which every connection of
+ * the host's own would ask for with each of its ends. In this order: the table is there before the first connection
+ * in it, and one leaves it after closing_wait has its tuples (npuflow_takeout_how).
+ */
+static int
+npuflow_gate_look(struct npuflow_softc *sc, const struct npuep_pf_tuple *t)
+{
+
+	if (atomic_load_acq_32(&sc->conn_nlive) != 0 &&
+	    atomic_load_acq_32(&sc->conn_head[npuflow_conn_bucket(sc, t)]) != 0)
+		return (1);
+	return (atomic_load_ptr(&sc->closing_wait) != NULL);
+}
+
+static pfil_return_t
+npuflow_gate_in(struct mbuf **mp, struct ifnet *ifp, int flags __unused, void *arg, struct inpcb *inp __unused)
+{
+	struct npuflow_softc *sc = arg;
+	struct mbuf *m = *mp, *n;
+	struct npuep_pf_tuple t;
+	uint16_t vlan;
+	int gate, kind, port;
+
+	if (!npuflow_gate_may(mtod(m, const uint8_t *), (uint32_t)m->m_len) ||
+	    sc->closing_gate == 0 || sc->closing_check == 0 ||
+	    m_tag_locate(m, NPUFLOW_GATE_COOKIE, NPUFLOW_GATE_JUDGED, NULL) != NULL)
+		return (PFIL_PASS);
+	kind = npuflow_gate_kind(mtod(m, const uint8_t *), (uint32_t)m->m_len, &t);
+	if (kind == NPUFLOW_CLOSING_SHORT && m->m_next != NULL && (n = m_defrag(m, M_NOWAIT)) != NULL) {
+		*mp = m = n;		/* its first bytes together, two thousand of them */
+		kind = npuflow_gate_kind(mtod(m, const uint8_t *), (uint32_t)m->m_len, &t);
+	}
+	gate = ifp != m->m_pkthdr.rcvif || ifp->if_bridge != NULL || ifp->if_type == IFT_ENC ? NPUFLOW_GATE_DROP :
+	    NPUFLOW_GATE_HOLD;
+	if (kind == 0 || (kind < NPUFLOW_CLOSING_DROP && !npuflow_gate_look(sc, &t)))
+		return (PFIL_PASS);
+	port = npuep_lif_of(m->m_pkthdr.rcvif, &vlan);
+	if (!npuflow_closing_hold(m, &t, kind, gate, port, vlan))
+		return (PFIL_PASS);
+	*mp = NULL;
+	return (PFIL_CONSUMED);
+}
+
+/*
+ * The hook put at the head of the two lists, anew, or taken away. pf puts its own there each time it is enabled
+ * (hook_pf), in front of what is there already, and nothing says so: so this is done once a second. The new one stands
+ * before the old one goes, and a packet that meets both is looked at twice. Under vnet0, from one thread at a time.
+ */
+static void
+npuflow_gate_place(struct npuflow_softc *sc, int on)
+{
+	static const char *const name[2][2] = { { "closing4-a", "closing6-a" }, { "closing4-b", "closing6-b" } };
+	struct pfil_hook_args ha;
+	struct pfil_link_args la;
+	pfil_hook_t was;
+	int i;
+
+	for (i = 0; i < 2; i++) {
+		was = sc->gate[i];
+		sc->gate[i] = NULL;
+		if (on) {
+			bzero(&ha, sizeof(ha));
+			ha.pa_version = PFIL_VERSION;
+			ha.pa_flags = PFIL_IN;
+			ha.pa_type = i == 0 ? PFIL_TYPE_IP4 : PFIL_TYPE_IP6;
+			ha.pa_mbuf_chk = npuflow_gate_in;
+			ha.pa_ruleset = sc;
+			ha.pa_modname = "npuep";
+			ha.pa_rulname = name[sc->gate_turn & 1][i];
+			sc->gate[i] = pfil_add_hook(&ha);
+			bzero(&la, sizeof(la));
+			la.pa_version = PFIL_VERSION;
+			la.pa_flags = PFIL_IN | PFIL_HEADPTR | PFIL_HOOKPTR;
+			la.pa_head = i == 0 ? V_inet_pfil_head : V_inet6_pfil_head;
+			la.pa_hook = sc->gate[i];
+			(void)pfil_link(&la);
+		}
+		if (was != NULL)
+			pfil_remove_hook(was);
+	}
+	sc->gate_turn += on;
 }
 
 /*
@@ -3391,6 +4390,41 @@ npuflow_netmap_gate(struct npuflow_softc *sc, const struct npuep_pf_tuple tup[2]
 }
 
 /*
+ * Whether the latest frame of direction d is one of the connection as pf has it: its data and its acknowledgement as
+ * near to pf's numbers as pf wants them. While a connection is with the host pf holds every segment to these, and
+ * drops a stranger's; but the receive path has each before pf does. An entry made of such a one had the stranger's
+ * port for the direction's own. Not asked where the frame came while the table held the connection, by that
+ * direction's port, or was one it was made of (ours): it may be from long before the connection was taken out.
+ */
+static int
+npuflow_cand_fits(const struct npuep_flow_cand *c, const struct npuep_pf_state *st, int d)
+{
+	uint32_t ahead, scale[2], win[2];
+	int k;
+
+	if (c->ours)
+		return (1);
+	if (!c->seg.valid || (c->seg.flags & (NPUFLOW_TH_RST | NPUFLOW_TH_ACK)) != NPUFLOW_TH_ACK)
+		return (0);
+	npuflow_tcp_scales(st, scale);
+	for (k = 0; k < 2; k++)
+		win[k] = ((uint32_t)st->max_win[k] << scale[k]) + NPUFLOW_TCP_ROOM;
+	ahead = (uint32_t)imax((int)(st->seqhi[d] - st->seqlo[d]), 0) + NPUFLOW_TCP_ROOM;
+	return (c->seg.seq + c->seg.len - st->seqlo[d] + win[d ^ 1] <= ahead + win[d ^ 1] &&
+	    c->seg.ack - st->seqlo[d ^ 1] + win[d] <= NPUFLOW_TCP_ROOM + win[d]);
+}
+
+/* The frame in this tuple's place, by this port and VLAN, is one of those a connection is made of. FLOW_LOCK held. */
+static void
+npuflow_cand_ours(struct npuflow_softc *sc, const struct npuep_pf_tuple *t, int port, uint16_t vlan)
+{
+	int i = npuflow_find_tuple(sc, t);
+
+	if (i >= 0 && sc->cand[i].port == port && sc->cand[i].vlan == vlan)
+		sc->cand[i].ours = 1;
+}
+
+/*
  * Turn one candidate into a flow the fast path forwards itself: resolve both directions' next hops,
  * program them, and send one FLOW_CREATE_FP carrying the connection and both microflows. Called by
  * the by-hand sysctl and by the automatic sweep, both under sc->sx. On any failure every table
@@ -3660,6 +4694,12 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 		    "little traffic back the other way and try again\n");
 		return (EAGAIN);
 	}
+	if (tcp_on && !pt.sloppy && (!npuflow_cand_fits(&c, &st, d) || !npuflow_cand_fits(&r, &st, d ^ 1))) {
+		if (sb != NULL)
+			sbuf_cat(sb, "the latest frame of one direction is none of the connection's as pf has it - "
+			    "try again\n");
+		return (EAGAIN);
+	}
 
 	/* The original direction's id is whichever candidate is direction 0. */
 	oid = (d == 0) ? c.id : r.id;  orev = (d == 0) ? c.rev : r.rev;
@@ -3819,6 +4859,8 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 	npuflow_conn_nm_set(&sc->conn[ci], nmp, nmv, 4);
 	sc->conn[ci].in_port[0] = (uint8_t)(nmp[0] + 1);
 	sc->conn[ci].in_port[1] = (uint8_t)(nmp[1] + 1);
+	sc->conn[ci].in_vlan[0] = nmv[0];
+	sc->conn[ci].in_vlan[1] = nmv[1];
 	sc->conn[ci].nm_hand = (uint8_t)nmh;
 	sc->conn[ci].bridged = (uint8_t)bridged;
 	sc->conn[ci].vlan_rw = (uint8_t)vlan_rw;
@@ -3828,6 +4870,8 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 	if (tcp_on)
 		memcpy(sc->conn[ci].tcp, tcpblk, NPUFLOW_CONN_TCP_LEN);
 	npuflow_tcp_note_made(sc, &sc->conn[ci]);
+	npuflow_cand_ours(sc, &tup[0], nmp[0], nmv[0]);
+	npuflow_cand_ours(sc, &tup[1], nmp[1], nmv[1]);
 	nio = npuflow_nhop_get(sc, &nho, etype, &nho_rev, &fresh_o);
 	nir = (nio >= 0) ? npuflow_nhop_get(sc, &nhr, etype, &nhr_rev, &fresh_r) : -1;
 	conn_rev = sc->conn[ci].conn_rev;
@@ -4105,7 +5149,7 @@ npuflow_takeout_how(struct npuflow_softc *sc, int ci, int invalidate)
 	uint32_t rev, f, cst;
 	uint16_t luid;
 	uint8_t scale[2], lu_side;
-	int tcp_on, w, got, give, given, made, over, own;
+	int tcp_on, w, got, give, given, made, newer, over, own;
 
 	/*
 	 * What it counted since the last sweep, to pf before it goes, whoever takes it out (#1189):
@@ -4140,13 +5184,15 @@ npuflow_takeout_how(struct npuflow_softc *sc, int ci, int invalidate)
 	scale[1] = (uint8_t)(f >> NPUFLOW_TCP_SCALE_REPLY_SHIFT);
 	npuflow_nhop_put(sc, (int)sc->conn[ci].nhop[0]);
 	npuflow_nhop_put(sc, (int)sc->conn[ci].nhop[1]);
-	npuflow_conn_free(sc, ci);
 	give = tcp_on && !over && sc->tcp_window != 0 &&
 	    (invalidate == 1 || (invalidate == 0 && sc->tcp_revive == 3));
 	sc->closing_wait = give && sc->tcp_revive == 3 ? tup : NULL;	/* until pf has them */
+	atomic_thread_fence_rel();	/* and that is to be seen before the table is without it: npuflow_gate_look */
+	npuflow_conn_free(sc, ci);
 	FLOW_UNLOCK(sc);
 	CURVNET_SET_QUIET(vnet0);
-	own = invalidate != NPUFLOW_TAKEOUT_GONE && npuflow_pf_own(&tup[0], over);
+	newer = npuflow_pf_newer(tup, made);
+	own = invalidate != NPUFLOW_TAKEOUT_GONE && !newer && npuflow_pf_own(&tup[0], over);
 	CURVNET_RESTORE();
 
 	if (give) {
@@ -4163,11 +5209,10 @@ npuflow_takeout_how(struct npuflow_softc *sc, int ci, int invalidate)
 		    NPUFLOW_TCP_FIN_STATE(seq[NPUFLOW_TCP_OFF_FIN]) != 0)
 			why = "the fast path had seen it closing";
 		if (got)
-			npuflow_tail(sc, ci, tup, luid, lu_side, tot);
+			npuflow_tail(sc, ci, own ? tup : NULL, luid, lu_side, tot);
 		if (why == NULL) {
 			CURVNET_SET_QUIET(vnet0);
-			if (npuep_pf_state_newer(&tup[0], npuflow_conn_age_ms(made)) ||
-			    npuep_pf_state_newer(&tup[1], npuflow_conn_age_ms(made)))
+			if (newer || npuflow_pf_newer(tup, made))
 				why = "a newer connection holds its four numbers: its port was reused";
 			else if (given && (!npuep_pf_settled(&tup[0]) || !npuep_pf_settled(&tup[1])))
 				why = "the fast path had given it back, and it is ending";
@@ -4700,7 +5745,7 @@ npuflow_give_pf(struct npuflow_softc *sc, int ci)
 	struct npuep_pf_tuple tup[2];
 	uint64_t gp[2], gb[2];
 	uint16_t crev;
-	int d, ns, over, give = 0;
+	int d, ns, made, over, give = 0;
 
 	FLOW_LOCK(sc);
 	if (sc->hw_to_pf != 1 || sc->conn == NULL || ci < 2 || (uint32_t)ci >= sc->conn_cap ||
@@ -4712,6 +5757,7 @@ npuflow_give_pf(struct npuflow_softc *sc, int ci)
 	tup[1] = sc->conn[ci].tuple[1];
 	crev = sc->conn[ci].conn_rev;
 	over = sc->conn[ci].over;
+	made = sc->conn[ci].when;
 	for (d = 0; d < 2; d++) {
 		gp[d] = sc->conn[ci].hw_pkts[d] - sc->conn[ci].hw_pf_pkts[d];
 		gb[d] = sc->conn[ci].hw_bytes[d] - sc->conn[ci].hw_pf_bytes[d];
@@ -4719,7 +5765,8 @@ npuflow_give_pf(struct npuflow_softc *sc, int ci)
 			give = 1;
 	}
 	FLOW_UNLOCK(sc);
-	if (!give || !npuflow_pf_own(&tup[0], over) || (ns = npuep_pf_count(tup, gp, gb)) <= 0)
+	if (!give || npuflow_pf_newer(tup, made) || !npuflow_pf_own(&tup[0], over) ||
+	    (ns = npuep_pf_count(tup, gp, gb)) <= 0)
 		return;
 	FLOW_LOCK(sc);
 	if (sc->conn[ci].used && sc->conn[ci].conn_rev == crev) {
@@ -4744,6 +5791,19 @@ npuflow_pf_own(const struct npuep_pf_tuple *t, int over)
 	struct npuep_pf_state st;
 
 	return (!over || (npuep_pf_state_read(t, &st) && npuep_pf_over(&st)));
+}
+
+/*
+ * Does pf hold a state on a TCP connection's numbers that is younger than it: another connection's, on a port
+ * that was used again? None of its counts are that one's. Inside curvnet, no lock held.
+ */
+static int
+npuflow_pf_newer(const struct npuep_pf_tuple *tup, int made)
+{
+	uint64_t age = npuflow_conn_age_ms(made);
+
+	return (tup[0].proto == IPPROTO_TCP &&
+	    (npuep_pf_state_newer(&tup[0], age) || npuep_pf_state_newer(&tup[1], age)));
 }
 
 /*
@@ -4868,7 +5928,7 @@ npuflow_keepalive(struct npuflow_softc *sc)
 		/*
 		 * Or its connection ended and a new one has its four numbers: pf's state on them is
 		 * younger than the entry (npuep_pf_state_newer). Left in - an entry lived about 75
-		 * seconds on average in the soak npuflow_closing_task cites - it met the FINs of every
+		 * seconds on average in the soak npuflow_closing_ask cites - it met the FINs of every
 		 * connection that reused the port, and gave the new states the old one's counts and
 		 * restamps, and a pfsync peer its numbers. Out as one whose state has gone: posted,
 		 * nothing handed back, as nothing the fast path counted is the new state's to have.
@@ -4917,7 +5977,7 @@ npuflow_keepalive(struct npuflow_softc *sc)
 			if (nums) {
 				if (npuflow_conn_tcp_seq((uint32_t)i, crev, seq) != 0)
 					sc->ka_numbers_failed++;
-				else if (npuflow_tcp_usable(sc, (uint32_t)i, crev, NULL, NULL, seq) == 0)
+				else if (npuflow_tcp_usable(sc, (uint32_t)i, crev, seq) == 0)
 					sc->ka_numbers_unchecked++;
 				else if (npuep_pf_numbers(tt, seq, scale) > 0)
 					sc->ka_numbers++;
@@ -5070,8 +6130,8 @@ npuflow_automake(struct npuflow_softc *sc)
  * false drops yet - the OCTEON TX driver's octep_conn_probe says what was measured. But it goes back
  * with its numbers (flow.tcp_revive 3, the default): those the fast path stopped at, completed with
  * what crossed the host since (npuflow_tcp_numbers). With the check off the fast path moves them on
- * with every segment and drops none by them, so pf can judge the connection's FIN or reset
- * (npuflow_closing_task) and take it back (npuflow_takeout_how) by them. Numbers not had, and with
+ * with every segment and drops none by them, so its FIN or reset can be judged
+ * (npuflow_closing_judge) and pf can take it back (npuflow_takeout_how) by them. Numbers not had, and with
  * flow.tcp_revive 0 every time, it goes back with none: its FIN and its reset are judged by nobody,
  * and a blind reset ends it, as after every revival before issue #679's last part.
  * Two instruments. flow.tcp_revive 2: a window made from the latest segment the host saw in each
@@ -5204,6 +6264,7 @@ npuflow_revive(struct npuflow_softc *sc, int ci)
 		if (npuflow_conn_tcp_seq((uint32_t)ci, conn_rev, seq) == 0) {
 			/* with flow.tcp_follows 0 too: these are what it is seen by */
 			FLOW_LOCK(sc);
+			sc->tcp_follows |= sfosnum_tcp_follows(npurpc_sfos());
 			if (npuflow_tcp_numbers(sc, &sc->conn[ci], NULL, NULL, seq) >= 0)
 				tcp_on = NPUFLOW_TCP_FOLLOWED;
 			FLOW_UNLOCK(sc);
@@ -5263,6 +6324,56 @@ npuflow_revive(struct npuflow_softc *sc, int ci)
 }
 
 /*
+ * The candidates beside which a frame of another port than their direction's stands, each asked about before the pass
+ * below reads them. pf first, whether it is a later connection's on the same four numbers (npuflow_outlived): then
+ * it is the candidate, and that pass takes the one before it out. Else by the connection's numbers (npuflow_claim).
+ * The second is written down first: a command that fails is not sent again with the next kick. Under sc->sx, inside
+ * curvnet.
+ */
+static void
+npuflow_claims(struct npuflow_softc *sc)
+{
+	struct npuep_flow_cand *c;
+	struct npuep_pf_tuple t;
+	struct npuep_pf_state st;
+	struct npuflow_conn *cn;
+	uint8_t seq[NPUFLOW_TCP_SEQ_LEN];
+	uint32_t rev;
+	int ci, d, i, had, later, made, over;
+
+	FLOW_LOCK(sc);
+	i = sc->far_due ? 0 : NPUFLOW_CAND_MAX;
+	sc->far_due = 0;
+	for (; i < NPUFLOW_CAND_MAX; i++) {
+		c = &sc->cand[i];
+		if (c->far.n == 0 || (u_int)(ticks - c->far.when) >= (u_int)hz ||
+		    (ci = npuflow_conn_find(sc, &c->tuple)) < 0)
+			continue;
+		cn = &sc->conn[ci];
+		t = c->tuple;
+		d = npuflow_tuple_same(&cn->tuple[0], &t) ? 0 : 1;
+		if (cn->making || cn->claimed[d] == npuflow_second())
+			continue;
+		cn->claimed[d] = npuflow_second();
+		rev = cn->conn_rev;
+		made = cn->when;
+		over = cn->over;
+		FLOW_UNLOCK(sc);
+		later = npuep_pf_state_read(&t, &st) && npuflow_outlived(&t, &st, made, over) != 0;
+		had = later || npuflow_conn_tcp_seq((uint32_t)ci, rev, seq) == 0;
+		FLOW_LOCK(sc);
+		cn = npuflow_closing_conn(sc, (uint32_t)ci, rev);
+		if (!had || cn == NULL || c->far.n == 0 || !npuflow_tuple_same(&c->tuple, &t))
+			continue;
+		if (later)
+			npuflow_far_cand(c, 0);
+		else
+			(void)npuflow_claim(sc, cn, d, c, seq);
+	}
+	FLOW_UNLOCK(sc);
+}
+
+/*
  * The connections the fast path has let go, from the sweep and from the receive path's kick. A
  * frame of one punted a quarter of a second or more after it was made, or last revived, means the
  * fast path let it go: given it back - its retransmission rule, measured 2026-10-18 at a few times
@@ -5301,6 +6412,7 @@ npuflow_letgo(struct npuflow_softc *sc)
 
 	if (sc->conn == NULL)
 		return;
+	npuflow_claims(sc);
 	FLOW_LOCK(sc);
 	for (i = 0; i < NPUFLOW_CAND_MAX && nrm < max; i++) {
 		struct npuep_flow_cand *c = &sc->cand[i];
@@ -6439,6 +7551,9 @@ npuflow_lu_in(const struct npuflow_live_user *e, const struct npuflow_live_user 
  * made with a user the fast path does not know, given back at the next frame and made again, once a
  * second: measured on the XGS 3300 after a recovery in place, whose new driver has the table written
  * before commands can be sent (octep_sysctl_dp_live_users).
+ *
+ * A command without an answer ends the write. A user whose delete had none stays in the table, and those
+ * that came are not in it yet: the next write asks again.
  */
 static int
 npuflow_sysctl_live_users(SYSCTL_HANDLER_ARGS)
@@ -6449,7 +7564,7 @@ npuflow_sysctl_live_users(SYSCTL_HANDLER_ARGS)
 	uint64_t cnt[6];
 	uint32_t rev;
 	char *in;
-	int error, n, nold, i, k, ci, hit, rc;
+	int error, err, n, nold, i, k, ci, hit, rc;
 	uint16_t lu;
 	uint8_t side;
 
@@ -6501,18 +7616,6 @@ npuflow_sysctl_live_users(SYSCTL_HANDLER_ARGS)
 		FLOW_LOCK(sc);
 		nold = sc->nlu;
 		memcpy(old, sc->lu, sizeof(*old) * nold);
-		/* a user that stays keeps what was counted for it */
-		for (i = 0; i < n; i++) {
-			if (i > 0 && nu[i - 1].luid == nu[i].luid)
-				continue;
-			if ((u = npuflow_lu_find(old, nold, nu[i].luid)) == NULL)
-				continue;
-			memcpy(nu[i].pkts, u->pkts, sizeof(u->pkts));
-			memcpy(nu[i].bytes, u->bytes, sizeof(u->bytes));
-			nu[i].moved = u->moved;
-		}
-		memcpy(sc->lu, nu, sizeof(*nu) * n);
-		sc->nlu = n;
 		FLOW_UNLOCK(sc);
 		/*
 		 * The users that went: deleted, and their connections out - once for each user, and only
@@ -6523,10 +7626,16 @@ npuflow_sysctl_live_users(SYSCTL_HANDLER_ARGS)
 			lu = old[i].luid;
 			if ((i > 0 && old[i - 1].luid == lu) || npuflow_lu_find(nu, n, lu) != NULL)
 				continue;
-			if (npuflow_luid_set(lu, 0, &rc) == 0)
+			err = npuflow_luid_set(lu, 0, &rc);
+			if (err == 0)
 				sc->lu_deleted++;
 			else
 				sc->lu_failed++;
+			if (err != 0 && rc == 0)	/* not a refusal: no answer */
+				goto end;
+			FLOW_LOCK(sc);
+			sc->nlu = npuflow_lu_drop(sc->lu, sc->nlu, lu);
+			FLOW_UNLOCK(sc);
 			for (k = (sc->conn == NULL) ? -1 : (int)sc->conn_nlive - 1; k >= 0; k--) {
 				FLOW_LOCK(sc);
 				if ((uint32_t)k >= sc->conn_nlive) {
@@ -6542,6 +7651,20 @@ npuflow_sysctl_live_users(SYSCTL_HANDLER_ARGS)
 				}
 			}
 		}
+		FLOW_LOCK(sc);
+		/* a user that stays keeps what was counted for it */
+		for (i = 0; i < n; i++) {
+			if (i > 0 && nu[i - 1].luid == nu[i].luid)
+				continue;
+			if ((u = npuflow_lu_find(sc->lu, sc->nlu, nu[i].luid)) == NULL)
+				continue;
+			memcpy(nu[i].pkts, u->pkts, sizeof(u->pkts));
+			memcpy(nu[i].bytes, u->bytes, sizeof(u->bytes));
+			nu[i].moved = u->moved;
+		}
+		memcpy(sc->lu, nu, sizeof(*nu) * n);
+		sc->nlu = n;
+		FLOW_UNLOCK(sc);
 		/*
 		 * The addresses that came: a user new to the table added once, and the connections in
 		 * hardware with an end at the address given their user.
@@ -6590,6 +7713,7 @@ npuflow_sysctl_live_users(SYSCTL_HANDLER_ARGS)
 					sc->lu_failed++;
 			}
 		}
+end:
 		sx_xunlock(&sc->sx);
 	}
 	free(in, M_TEMP);
@@ -7213,6 +8337,7 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 	sc->tcp_revive = 3;
 	sc->revive_hold = 0;
 	sc->closing_check = 1;
+	sc->closing_gate = 1;
 	sc->dscp_pf = 1;
 	sc->bridge_flows = 1;
 	sc->vlan_flows = 1;
@@ -7426,18 +8551,25 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		SYSCTL_ADD_INT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_check", CTLFLAG_RW,
 		    &sc->closing_check, 0, "1 (the default): a FIN or a RST of a connection in hardware "
 		    "whose window is checked, or that was revived with its numbers (flow.tcp_revive 3), is "
-		    "held until pf has the fast path's numbers, and pf judges "
-		    "it - a blind reset is refused as pf refuses it for a connection it follows (issue "
-		    "#679). 0: handed up at once, to a sloppy state that takes it at its word");
+		    "held and judged by the fast path's numbers as pf judges one by its own - a blind reset is "
+		    "refused as pf refuses it for a connection it follows (issue #679). 0: handed up at once, "
+		    "to a sloppy state that takes it at its word");
+		SYSCTL_ADD_INT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_gate", CTLFLAG_RW,
+		    &sc->closing_gate, 0, "1 (the default): the same look once more in front of pf, at what "
+		    "comes by another interface or was on its way to pf when its connection went into "
+		    "hardware. 0: at the receive rings alone");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_gated", CTLFLAG_RD,
+		    &sc->closing_gated, 0, "FINs and RSTs held in front of pf (flow.closing_gate): judged as "
+		    "those of flow.closing_checked are");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_checked", CTLFLAG_RD,
-		    &sc->closing_checked, 0, "FINs and RSTs pf judged with the fast path's numbers");
+		    &sc->closing_checked, 0, "FINs and RSTs judged by the fast path's numbers");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_passed", CTLFLAG_RD,
 		    &sc->closing_passed, 0, "FINs and RSTs of such a connection handed up without "
-		    "them - the queue full, the numbers not had, or those of a connection revived with "
-		    "the check off while flow.tcp_follows is 0");
+		    "them - the numbers not had, or those of a connection revived with the check off "
+		    "while flow.tcp_follows is 0");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_refused", CTLFLAG_RD,
-		    &sc->closing_refused, 0, "of flow.closing_checked, those pf refused: a stranger's, if "
-		    "the numbers are right");
+		    &sc->closing_refused, 0, "of flow.closing_checked, those refused, which went no further: "
+		    "a stranger's, if the numbers are right");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_followed", CTLFLAG_RD,
 		    &sc->closing_followed, 0, "of flow.closing_checked, those of a connection revived with "
 		    "its numbers and the check off (flow.tcp_revive 3)");
@@ -7445,8 +8577,12 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    &sc->closing_waited, 0, "FINs and RSTs of no connection in the table that waited while "
 		    "the numbers of one just taken out were given to pf (flow.tcp_revive 3)");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_syn", CTLFLAG_RD,
-		    &sc->closing_syn, 0, "SYNs that waited behind a FIN or a RST held for pf on the same four "
+		    &sc->closing_syn, 0, "SYNs that waited behind a held FIN or RST on the same four "
 		    "numbers: the next connection on a port its client uses again at once");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_dropped", CTLFLAG_RD,
+		    &sc->closing_dropped, 0, "FINs and RSTs that went no further unjudged: more at a time than "
+		    "can wait, a first fragment - more of those than are kept, or one that ends before the "
+		    "ports - or one whose TCP header is not whole");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "closing_other", CTLFLAG_RD,
 		    &sc->closing_other, 0, "FINs and RSTs on the four numbers of a connection in the "
 		    "table but of a newer connection, handed up for pf to judge by their own state");
@@ -7523,8 +8659,8 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		SYSCTL_ADD_INT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_revive", CTLFLAG_RW,
 		    &sc->tcp_revive, 0, "how a revival treats a connection whose window is checked: 3 "
 		    "(the default) sends it back with its window's numbers and the check off, so that the "
-		    "fast path drops nothing by them and moves them on, and pf judges its FIN and its "
-		    "reset by them and takes them at a take-back, also of a connection given back; 0 sends "
+		    "fast path drops nothing by them and moves them on, and its FIN and its reset are "
+		    "judged by them and pf takes them at a take-back, also of a connection given back; 0 sends "
 		    "it back with none, as every revival did before, its FIN and its reset judged by "
 		    "nobody; 2 sends it back "
 		    "with a window made from the latest segment the host saw each way, and makes a "
@@ -7535,8 +8671,19 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    &sc->tcp_followed, 0, "revivals sent with the connection's numbers and the check off "
 		    "(tcp_revive 3)");
 		SYSCTL_ADD_INT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_follows", CTLFLAG_RD,
-		    &sc->tcp_follows, 0, "1 once the fast path has been seen to move the numbers of a "
-		    "connection revived with the check off; until then none of theirs is used");
+		    &sc->tcp_follows, 0, "1 once it is known that the fast path moves the numbers of a connection "
+		    "revived with the check off: from the first one on vendor versions 21 and 22, and once it has "
+		    "been seen to on another; until then none of theirs is used");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "other_port", CTLFLAG_RD,
+		    &sc->other_port, 0, "frames of a connection in the table that came by another front port or "
+		    "VLAN than its direction's: not noted, and a FIN or a RST among them judged by what that "
+		    "direction alone has said");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "port_moved", CTLFLAG_RD,
+		    &sc->port_moved, 0, "directions that went on by another front port or VLAN where they had "
+		    "left off: a station that has gone there, its connection made again by that port");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "port_quiet", CTLFLAG_RD,
+		    &sc->port_quiet, 0, "connections given back since a direction had said nothing by its own "
+		    "port for a second, while frames in its name came by another");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tcp_given", CTLFLAG_RD,
 		    &sc->tcp_given, 0, "of flow.tcp_handback, connections the fast path had given back "
 		    "already, their numbers completed with what crossed the host since");
@@ -7770,6 +8917,10 @@ npuflow_detach(void)
 	while (taskqueue_cancel_timeout(sc->tq, &sc->task, NULL) != 0)
 		taskqueue_drain_timeout(sc->tq, &sc->task);
 	taskqueue_drain_timeout(sc->tq, &sc->task);
+	CURVNET_SET(vnet0);
+	npuflow_gate_place(sc, 0);
+	CURVNET_RESTORE();
+	NET_EPOCH_WAIT();		/* whoever was in it is out */
 	taskqueue_drain(sc->tq, &sc->fast_task);
 	taskqueue_drain(sc->tq, &sc->ips_task);
 	taskqueue_drain(sc->tq, &sc->closing_task);

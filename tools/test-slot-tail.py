@@ -25,6 +25,10 @@ messages arrive late and memory runs out, in an order drawn from a seed, also in
 let the lock go; at the end each connection must have been given what it carried, to the byte. With dp.conn_rest
 0 the same orders show the fault. The rest is asked step by step.
 
+pf finds the states of a connection by its two ends alone, and those may be another's by the time the counts
+are given: pf had let the connection go, and the next one on the same four numbers has a state of its own. In
+the orders that comes at any time, and the newer state must be given nothing of the older connection's.
+
 Regression tests for: #1516
 
     python3 tools/test-slot-tail.py
@@ -77,9 +81,9 @@ def struct_of(name, fields):
 
 FROM_DP = ('octep_hw_diff', 'octep_hw_behind', 'octep_dp_cmsg_rx', 'octep_conn_bucket', 'octep_conn_link',
            'octep_conn_unlink', 'octep_conn_free_fill', 'octep_conn_rest_put', 'octep_conn_rested',
-           'octep_conn_rest_end', 'octep_conn_rest_early', 'octep_tcp_scales', 'octep_conn_alloc',
+           'octep_conn_rest_end', 'octep_conn_rest_early', 'octep_tcp_scales', 'octep_second', 'octep_conn_alloc',
            'octep_dp_flows_forget', 'octep_conn_free', 'octep_conn_tail', 'octep_conn_takeout', 'octep_conn_age_ms',
-           'octep_dp_handback_run', 'octep_dp_forgot_give', 'octep_conn_rest_run', 'octep_dp_table_free')
+           'octep_conn_pf_newer', 'octep_dp_handback_run', 'octep_dp_forgot_give', 'octep_conn_rest_run', 'octep_dp_table_free')
 
 KERNEL = r'''
 #include <errno.h>
@@ -99,6 +103,7 @@ KERNEL = r'''
 #define	CURVNET_SET_QUIET(v)	((void)0)
 #define	CURVNET_RESTORE()	((void)0)
 #define	cpu_spinwait()		((void)0)
+#define	atomic_thread_fence_rel()	((void)0)
 struct mtx { int held; };
 struct octep_live_user;
 
@@ -205,6 +210,7 @@ mtx_unlock(struct mtx *m)
 struct count { uint64_t pk[2], by[2]; };
 static struct {
 	int state;			/* pf has a state for it */
+	uint64_t since[2];		/* when pf made that state: what each way's numbers find */
 	int gave_up;			/* it was given less than it carried, and that was to be expected */
 	struct count carried, pf;	/* since pf made that state */
 	struct count all, user, sa;	/* since the beginning */
@@ -223,7 +229,7 @@ tuples(int i, struct octep_pf_tuple t[2])
 	t[0].dport = t[1].sport = 443;
 	t[0].proto = t[1].proto = 6;
 }
-static int whose(const struct octep_pf_tuple *t) { return ((int)(t[0].sip - 0x0a000000u)); }
+static int whose(const struct octep_pf_tuple *t) { return ((int)(t->sip & 0x00ffffffu)); }	/* either way */
 
 static void
 add(struct count *to, const uint64_t *pk, const uint64_t *by)
@@ -439,12 +445,19 @@ static uint16_t
 octep_lu_of(const struct octep_softc *sc __unused, const struct octep_pf_tuple *t, uint8_t *side)
 { *side = 0; return ((uint16_t)(whose(t) + 1)); }
 static void octep_nhop_put(struct octep_softc *sc __unused, uint32_t i __unused) { }
-/* The window's numbers as the reclaim answers them; and pf has the connection established, and no newer one. */
+static int
+octep_pf_state_newer(const struct octep_pf_tuple *t, uint64_t age)
+{
+	int i = whose(t);
+
+	mtx_assert(&SC.mtx, MA_NOTOWNED);
+	return (conn[i].state && now - conn[i].since[t->sip >> 24 == 0x0b] < age);
+}
+/* The window's numbers as the reclaim answers them; and pf has the connection established. */
 static int
 octep_tcp_numbers(struct octep_softc *sc __unused, struct octep_conn *c __unused,
     const struct octep_pf_tuple *t __unused, const struct octep_tcp_seg *s __unused, uint8_t *seq __unused)
 { return (1); }
-static int octep_pf_state_newer(const struct octep_pf_tuple *t __unused, uint64_t age __unused) { return (0); }
 static int octep_pf_settled(const struct octep_pf_tuple *t __unused) { return (1); }
 /* Whose the state on a connection's numbers is, once pf has had its end: the next one's, where a step says so. */
 static int others_now;
@@ -668,9 +681,22 @@ has(int i, unsigned first, unsigned second_way, const char *what)
 #define	FEW	8		/* the connections of an order */
 static uint64_t next_round, next_poll;
 static uint64_t seen_late, seen_cut, seen_nobody, seen_forgot, seen_refused, seen_unasked, seen_unread, seen_tail,
-    seen_timeouts, seen_whole, seen_strangers, seen_wrong;
+    seen_timeouts, seen_whole, seen_newer, seen_strangers, seen_wrong;
 
-/* Is anything of a connection still to be given to pf? Its states are found by the two ends alone. */
+/* pf passes the first packet of a connection, and has a new state for it: whatever it had before is not in it. */
+static void
+new_state(int i)
+{
+
+	now++;
+	conn[i].state = 1;
+	conn[i].since[0] = conn[i].since[1] = now;
+	memset(&conn[i].carried, 0, sizeof(conn[i].carried));
+	memset(&conn[i].pf, 0, sizeof(conn[i].pf));
+	conn[i].gave_up = 0;
+}
+
+/* Is anything of a connection still to be given to pf? */
 static int
 owed(int i)
 {
@@ -682,7 +708,7 @@ owed(int i)
 	for (k = 0; k < SC.dp_hb_n; k++)
 		if (whose(SC.dp_hb[k].tuple) == i)
 			return (1);
-	return (within || of(i) != NULL);
+	return (0);
 }
 
 static void
@@ -702,13 +728,11 @@ event(void)
 		carry(i, (int)any(2), 1 + any(9));
 		break;
 	case 5: case 6: case 7:
-		if (!conn[i].state && owed(i))
+		if (!conn[i].state && c != NULL)
 			break;
-		if (!conn[i].state) {		/* pf passes its first packet, and has a new state for it */
-			conn[i].state = 1;
-			memset(&conn[i].carried, 0, sizeof(conn[i].carried));
-			memset(&conn[i].pf, 0, sizeof(conn[i].pf));
-			conn[i].gave_up = 0;
+		if (!conn[i].state) {
+			seen_newer += owed(i);	/* with something of the one before still to be given */
+			new_state(i);
 		}
 		(void)make(i);
 		break;
@@ -1134,8 +1158,7 @@ nobody_left(void)
 	carry(0, 0, 7);
 	conn[0].state = 0;
 	CHECK(out(0, OCTEP_TAKEOUT_GONE, 0) == 0 && SC.dp_conn_resting == 1, "the slot rests all the same");
-	conn[0].state = 1;
-	memset(&conn[0].carried, 0, sizeof(conn[0].carried));
+	new_state(0);
 	for (k = 0; k < 4; k++)
 		second();
 	has(0, 0, 0, "the new state is given nothing");
@@ -1180,7 +1203,65 @@ the_next_has_them(void)
 		for (k = 0; k < 4; k++)
 			second();
 		has(2, 5, 0, "its own counts are given");
+		/* and where the rules are loaded again */
+		make(4);
+		of(4)->over = 1;
+		carry(4, 0, 6);
+		far_round(0);
+		arrive();
+		bump(0);
+		has(4, own ? 6 : 0, 0, "what it had counted when it was forgotten, to its own state alone");
 		others_now = 0;
+	}
+}
+
+/* pf has let the first connection go, and the next one on its four numbers has a state: once, where the lock is let go. */
+static int older;		/* the way whose numbers find a state as old as the first connection: its own, or neither (2) */
+static void
+the_next_one(void)
+{
+
+	meanwhile = NULL;
+	new_state(0);
+	if (older < 2)
+		conn[0].since[older] = 0;
+}
+
+/* A newer connection has the four numbers by the time the counts are given: none of them are its own. */
+static void
+a_newer_one(void)
+{
+	int k, when;
+
+	for (when = 0; when < 3 * 3; when++) {
+		start(22, 50);
+		older = when / 3;
+		far_refuse = when % 3 == 1;
+		make(0);
+		carry(0, 0, 10);
+		far_round(0);
+		arrive();
+		carry(0, 0, 7);
+		now += 20;
+		meanwhile = when % 3 == 1 ? NULL : the_next_one;
+		if (when % 3 == 2)
+			bump(0);			/* what it had counted when it was forgotten */
+		else
+			CHECK(out(0, 1, 0) == 0, "taken out");	/* what the take-out queued */
+		CHECK(meanwhile == NULL, "the next one has come");
+		has(0, when % 3 == 1 ? 10 : 0, 0, "nothing for the next one");
+		if (when % 3 == 1)
+			the_next_one();			/* what came while the slot rested */
+		for (k = 0; k < 4; k++)
+			second();
+		has(0, 0, 0, "and nothing later");
+		CHECK(SC.dp_conn_resting == 0 && conn[0].user.pk[0] == 17, "its live user has all of it");
+		make(0);
+		carry(0, 0, 3);
+		CHECK(out(0, 0, 0) == 0, "taken out");
+		for (k = 0; k < 4; k++)
+			second();
+		has(0, 3, 0, "and the next one has what it carried itself");
 	}
 }
 
@@ -1281,10 +1362,10 @@ main(int argc, char **argv)
 			in_any_order((uint32_t)atoi(argv[2]));
 		}
 		printf("late %ju cut %ju nobody %ju forgot %ju refused %ju unasked %ju unread %ju tail %ju timeouts %ju "
-			"whole %ju strangers %ju wrong %ju\n", (uintmax_t)seen_late, (uintmax_t)seen_cut,
+			"whole %ju newer %ju strangers %ju wrong %ju\n", (uintmax_t)seen_late, (uintmax_t)seen_cut,
 			(uintmax_t)seen_nobody, (uintmax_t)seen_forgot, (uintmax_t)seen_refused, (uintmax_t)seen_unasked,
 			(uintmax_t)seen_unread, (uintmax_t)seen_tail, (uintmax_t)seen_timeouts, (uintmax_t)seen_whole,
-			(uintmax_t)seen_strangers, (uintmax_t)seen_wrong);
+			(uintmax_t)seen_newer, (uintmax_t)seen_strangers, (uintmax_t)seen_wrong);
 		return (0);
 	}
 	no_last_totals();
@@ -1296,6 +1377,7 @@ main(int argc, char **argv)
 	no_room();
 	nobody_left();
 	the_next_has_them();
+	a_newer_one();
 	the_knob();
 	the_line();
 	the_fault();
@@ -1368,7 +1450,8 @@ class SlotTail(unittest.TestCase):
     def test_in_any_order(self):
         """Whatever the order, each connection is given what it carried, and none another's."""
         counts = self.ran(str(SEEDS), '3')
-        for what in ('late', 'cut', 'nobody', 'forgot', 'refused', 'unasked', 'unread', 'tail', 'timeouts', 'whole'):
+        for what in ('late', 'cut', 'nobody', 'forgot', 'refused', 'unasked', 'unread', 'tail', 'timeouts', 'whole',
+                     'newer'):
             self.assertGreater(int(counts[what]), SEEDS // 10, what)		# or the orders asked about nothing
         self.assertEqual(counts['strangers'], '0')
 
@@ -1383,7 +1466,8 @@ class WhereItStands(unittest.TestCase):
 
     def test_once_a_second(self):
         """The slots are let back by the link poll, before it makes connections, with no lock held."""
-        poll = one(r'\n\tCURVNET_SET\(vnet0\);\n\tocte.*?\n\tCURVNET_RESTORE\(\);\n', DP, 'the link poll')
+        poll = one(r'\n\tCURVNET_SET\(vnet0\);\n\tocte.*?\n\tCURVNET_RESTORE\(\);\n',
+                   function(DP, 'octep_dp_link_poll'), 'the link poll')
         order = ['octep_dp_flows_ipsec_audit(sc);', 'octep_conn_rest_run(sc);', 'octep_dp_handback_run(sc);',
                  'octep_dp_flow_drain(sc, 0);']
         self.assertEqual(sorted(order, key=poll.index), order)

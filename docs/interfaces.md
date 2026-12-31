@@ -273,7 +273,7 @@ the page their value comes from.
 
 ### `dev.octep.0`, the OCTEON TX driver
 
-620 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
+626 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
 
 | `dev.octep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -304,7 +304,7 @@ the page their value comes from.
 | `dp.cand_known` | u64 | read | candidates whose flow the table already had, dropped without a command |
 | `dp.cand_lost` | u64 | read | candidates overwritten before the poll had read them, by a frame of their own tuple or of another. Those by their own tuple - every frame after the first since the candidate was last read - are this less cand_evicted |
 | `dp.cand_pushed` | u64 | read | punted frames written to the candidate table: every punted IPv4 frame that carries a flow identity, less the clashes |
-| `dp.cand_table` | string | read | the candidate table: every place that has been written to - its slot and place, the tuple, how long ago its last frame came, whether it has been taken by the poll or by a run, its count of frames, and the microflow identity the frame carried. A slot whose word stayed taken prints as busy |
+| `dp.cand_table` | string | read | the candidate table: every place that has been written to - its slot and place, the tuple, how long ago its last frame came, whether it has been taken by the poll or by a run, its count of frames, the microflow identity the frame carried, and the port and VLAN they come by, each with a place of its own. A slot whose word stayed taken prints as busy |
 | `dp.cand_taken` | u64 | read | candidates the poll turned into flows |
 | `dp.capture_auto` | uint | read-write | 1 (the default): while a packet capture runs on a front port - a BPF descriptor on the port that asked for promiscuous mode itself (the 'p' of netstat -B), as tcpdump does unless run with -p and hostwatch and a DHCP client never do - the fast path is asked for its copies of what it forwards (fw_cfg's FP_PKT_DUMP, ORed into the owner's word and never clearing a bit of it), and they are given up again about 5 seconds after the last capture is seen. Nothing is asked while the owner's word has offloading off or the copies on. 0: the owner's word alone decides, as before, and copies the driver asked for are given up at the next poll |
 | `dp.capture_auto_failed` | u64 | read | writes of the word for them the fast path refused or did not answer; a poll asks again about 5 seconds later, without a line in the log |
@@ -315,13 +315,16 @@ the page their value comes from.
 | `dp.capture_auto_set` | int | read | 1 while the word the fast path last took carries the copies the driver asked for, for a capture; 0 when it does not |
 | `dp.capture_auto_unneeded` | u64 | read | polls that found a capture and asked for nothing: the owner's word, as the fast path last took it, had the copies on already, or offloading off - nothing in hardware |
 | `dp.capture_auto_unpromisc` | u64 | read | polls that found no capture but BPF listeners that did not ask for promiscuous mode - hostwatch, a DHCP client, tcpdump -p - and did not take them for one |
-| `dp.closing_check` | uint | read-write | 1 (the default): a FIN or a RST of a connection in hardware whose window is checked, or that was revived with its numbers (dp.tcp_revive 3), is held until pf has the fast path's numbers, and pf judges it - a blind reset is refused as pf refuses it for a connection it follows (issue #679). 0: handed up at once, to a sloppy state that takes it at its word |
-| `dp.closing_checked` | u64 | read | FINs and RSTs pf judged with the fast path's numbers |
+| `dp.closing_check` | uint | read-write | 1 (the default): a FIN or a RST of a connection in hardware whose window is checked, or that was revived with its numbers (dp.tcp_revive 3), is held and judged by the fast path's numbers as pf judges one by its own - a blind reset is refused as pf refuses it for a connection it follows (issue #679). 0: handed up at once, to a sloppy state that takes it at its word |
+| `dp.closing_checked` | u64 | read | FINs and RSTs judged by the fast path's numbers |
+| `dp.closing_dropped` | u64 | read | FINs and RSTs that went no further unjudged: more at a time than can wait, a first fragment - more of those than are kept, or one that ends before the ports - or one whose TCP header is not whole |
 | `dp.closing_followed` | u64 | read | of dp.closing_checked, those of a connection revived with its numbers and the check off (dp.tcp_revive 3) |
+| `dp.closing_gate` | uint | read-write | 1 (the default): the same look once more in front of pf, at what comes by another interface or was on its way to pf when its connection went into hardware. 0: at the receive rings alone |
+| `dp.closing_gated` | u64 | read | FINs and RSTs held in front of pf (dp.closing_gate): judged as those of dp.closing_checked are |
 | `dp.closing_other` | u64 | read | FINs and RSTs on the four numbers of a connection in the table but of a newer connection, handed up for pf to judge by their own state |
-| `dp.closing_passed` | u64 | read | FINs and RSTs of such a connection handed up without them - the queue full, the numbers not had, or those of a connection revived with the check off while dp.tcp_follows is 0 |
-| `dp.closing_refused` | u64 | read | of dp.closing_checked, those pf refused: a stranger's, if the numbers are right |
-| `dp.closing_syn` | u64 | read | SYNs that waited behind a FIN or a RST held for pf on the same four numbers: the next connection on a port its client uses again at once |
+| `dp.closing_passed` | u64 | read | FINs and RSTs of such a connection handed up without them - the numbers not had, or those of a connection revived with the check off while dp.tcp_follows is 0 |
+| `dp.closing_refused` | u64 | read | of dp.closing_checked, those refused, which went no further: a stranger's, if the numbers are right |
+| `dp.closing_syn` | u64 | read | SYNs that waited behind a held FIN or RST on the same four numbers: the next connection on a port its client uses again at once |
 | `dp.closing_waited` | u64 | read | FINs and RSTs of no connection in the table that waited while the numbers of one just taken out were given to pf (dp.tcp_revive 3) |
 | `dp.cmd` | uint | read-write | the control message to send: 4 is RX_CTL, which is what the vendor sends from its interface open and stop handlers |
 | `dp.cmd_fsz` | uint | read-write | 16 builds the instruction the way the vendor builds a control packet, with no PKI header; anything else uses 28, the same front size a data packet uses here |
@@ -514,6 +517,7 @@ the page their value comes from.
 | `dp.oq_time_threshold` | uint | read-write | output interrupt time threshold, in 1024-clock ticks. Derived from the tick rate unless it is set here, and the derived value on this board is 1 where the vendor's own ring carries 0x56. Setting it takes effect on the next refresh_levels |
 | `dp.oq_unseen` | u64 | read | passes that read a count above zero and found no buffer to take: a packet counted before its buffer could be read, or a gap - see rx_resync. The watchdog is asked for the next tick. Not counted with ack_cnts 0, when the register is never brought back to zero and the last pass of every visit reads this way |
 | `dp.oq_wmark` | uint | read-write | what the coprocessor's SDP_OUT_WMARK holds: the block stops sending to a ring whose doorbell reads under it. The host cannot read it. 1,024 is what this appliance's firmware writes, read on the coprocessor's console; the stock source writes 256. Only while down |
+| `dp.other_port` | u64 | read | times what came of a connection in the table by another front port or VLAN than its direction's was met: not noted and not attached, and a FIN or a RST among it judged by what that direction alone has said |
 | `dp.over_out` | u64 | read | connections taken out at a frame on their four numbers that came after pf had seen both their ends close, or a reset: no direction attached to them for the next one |
 | `dp.peek` | string | read | read peek_off and print it as hex, as its low 32 bits, and as a list of set bits |
 | `dp.peek_off` | uint | read-write | the register offset dp.peek reads, inside this ring's own block only - see octep.h for why it is bounded |
@@ -523,6 +527,8 @@ the page their value comes from.
 | `dp.pf_state` | string | read | what pf says about the last punted frame's five-tuple. Read-only, and the host half of a flow offload rests on it: a state printed here for the slot dp.rx_prefix is showing means everything needed to program that flow is in hand when the frame arrives. Says which index order matched rather than assuming one |
 | `dp.pfsync_numbers` | uint | read-write | 1 (default): while pfsync0 is up, the keep-alive writes the fast path's TCP numbers into the pf states of each connection still moving - they stay sloppy here - so that a pfsync peer's copy follows the connection and a peer taking over passes its segments; 0 off |
 | `dp.pkind` | uint | read-write | the PKIND the coprocessor assigned; 40 + num_vfs |
+| `dp.port_moved` | u64 | read | directions that went on by another front port or VLAN where they had left off: a station that has gone there, its connection made again by that port |
+| `dp.port_quiet` | u64 | read | connections given back since a direction had said nothing by its own port for a second, while frames in its name came by another |
 | `dp.port_tag` | uint | read-write | the 2-byte port tag prepended to every frame: 0x0001 and 0x0002 are the two 10G MACs |
 | `dp.probe_read_err` | u64 | read | connections taken out because the read came back unusable (short, or another index) |
 | `dp.probe_rev_mismatch` | u64 | read | connections taken out because the far side holds another revision for the index |
@@ -582,14 +588,14 @@ the page their value comes from.
 | `dp.stop_check_result` | string | read | what the last stop with dp.stop_check set found |
 | `dp.tcp_checked` | u64 | read | TCP connections made with their window checked in hardware |
 | `dp.tcp_followed` | u64 | read | revivals sent with the connection's numbers and the check off (tcp_revive 3) |
-| `dp.tcp_follows` | uint | read | 1 once the fast path has been seen to move the numbers of a connection revived with the check off; until then none of theirs is used |
+| `dp.tcp_follows` | uint | read | 1 once it is known that the fast path moves the numbers of a connection revived with the check off: from the first one on vendor versions 21 and 22, and once it has been seen to on another; until then none of theirs is used |
 | `dp.tcp_from_segs` | u64 | read | connections made or revived with a window made from the latest segment the host saw in each direction, pf's numbers having stopped |
 | `dp.tcp_given` | u64 | read | of dp.tcp_handback, connections the fast path had given back already, their numbers completed with what crossed the host since |
 | `dp.tcp_handback` | u64 | read | take-backs whose window numbers pf took, its sloppy mark cleared |
 | `dp.tcp_kept` | u64 | read | take-backs of a checked connection left sloppy in pf: given back by the fast path already, closing, or its numbers did not look like a window |
 | `dp.tcp_last` | string | read | what the last take-back of a checked connection did with its window, and why |
 | `dp.tcp_lost` | u64 | read | take-backs left sloppy because the queue to pf was full |
-| `dp.tcp_revive` | uint | read-write | how a revival treats a connection whose window is checked: 3 (the default) sends it back with its window's numbers and the check off, so that the fast path drops nothing by them and moves them on, and pf judges its FIN and its reset by them and takes them at a take-back, also of a connection given back; 0 sends it back with none, as every revival did before, its FIN and its reset judged by nobody; 2 sends it back with a window made from the latest segment the host saw each way, and makes a connection whose pf numbers have stopped with one too; 1 reclaims it for the fast path's window and sends that back. 1 and 2 are instruments: both measured to drop ordinary segments (issue #679) |
+| `dp.tcp_revive` | uint | read-write | how a revival treats a connection whose window is checked: 3 (the default) sends it back with its window's numbers and the check off, so that the fast path drops nothing by them and moves them on, and its FIN and its reset are judged by them and pf takes them at a take-back, also of a connection given back; 0 sends it back with none, as every revival did before, its FIN and its reset judged by nobody; 2 sends it back with a window made from the latest segment the host saw each way, and makes a connection whose pf numbers have stopped with one too; 1 reclaims it for the fast path's window and sends that back. 1 and 2 are instruments: both measured to drop ordinary segments (issue #679) |
 | `dp.tcp_revived` | u64 | read | connections made with the check and revived without it and without numbers: dp.tcp_revive 0, or 3 and the fast path did not answer with them or which of them were the latest could not be told, or 2 and no segment of one of its directions to make the window from |
 | `dp.tcp_rewrites` | u64 | read | TCP connections not made because pf modulates their sequence numbers or timestamps |
 | `dp.tcp_seg_waits` | u64 | read | revivals of a checked connection that waited for a segment of each direction first |
@@ -900,7 +906,7 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-378 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+384 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -920,13 +926,16 @@ the page their value comes from.
 | `flow.cand_pushed` | u64 | read | candidates made from punted frames |
 | `flow.cand_replaced` | u64 | read | candidates pushed out by newer ones on the same slot |
 | `flow.candidates` | string | read | the flows the fast path named in punted frames, with what pf and the routing table say about each |
-| `flow.closing_check` | int | read-write | 1 (the default): a FIN or a RST of a connection in hardware whose window is checked, or that was revived with its numbers (flow.tcp_revive 3), is held until pf has the fast path's numbers, and pf judges it - a blind reset is refused as pf refuses it for a connection it follows (issue #679). 0: handed up at once, to a sloppy state that takes it at its word |
-| `flow.closing_checked` | u64 | read | FINs and RSTs pf judged with the fast path's numbers |
+| `flow.closing_check` | int | read-write | 1 (the default): a FIN or a RST of a connection in hardware whose window is checked, or that was revived with its numbers (flow.tcp_revive 3), is held and judged by the fast path's numbers as pf judges one by its own - a blind reset is refused as pf refuses it for a connection it follows (issue #679). 0: handed up at once, to a sloppy state that takes it at its word |
+| `flow.closing_checked` | u64 | read | FINs and RSTs judged by the fast path's numbers |
+| `flow.closing_dropped` | u64 | read | FINs and RSTs that went no further unjudged: more at a time than can wait, a first fragment - more of those than are kept, or one that ends before the ports - or one whose TCP header is not whole |
 | `flow.closing_followed` | u64 | read | of flow.closing_checked, those of a connection revived with its numbers and the check off (flow.tcp_revive 3) |
+| `flow.closing_gate` | int | read-write | 1 (the default): the same look once more in front of pf, at what comes by another interface or was on its way to pf when its connection went into hardware. 0: at the receive rings alone |
+| `flow.closing_gated` | u64 | read | FINs and RSTs held in front of pf (flow.closing_gate): judged as those of flow.closing_checked are |
 | `flow.closing_other` | u64 | read | FINs and RSTs on the four numbers of a connection in the table but of a newer connection, handed up for pf to judge by their own state |
-| `flow.closing_passed` | u64 | read | FINs and RSTs of such a connection handed up without them - the queue full, the numbers not had, or those of a connection revived with the check off while flow.tcp_follows is 0 |
-| `flow.closing_refused` | u64 | read | of flow.closing_checked, those pf refused: a stranger's, if the numbers are right |
-| `flow.closing_syn` | u64 | read | SYNs that waited behind a FIN or a RST held for pf on the same four numbers: the next connection on a port its client uses again at once |
+| `flow.closing_passed` | u64 | read | FINs and RSTs of such a connection handed up without them - the numbers not had, or those of a connection revived with the check off while flow.tcp_follows is 0 |
+| `flow.closing_refused` | u64 | read | of flow.closing_checked, those refused, which went no further: a stranger's, if the numbers are right |
+| `flow.closing_syn` | u64 | read | SYNs that waited behind a held FIN or RST on the same four numbers: the next connection on a port its client uses again at once |
 | `flow.closing_waited` | u64 | read | FINs and RSTs of no connection in the table that waited while the numbers of one just taken out were given to pf (flow.tcp_revive 3) |
 | `flow.cmsg_rx` | string | read | the coprocessor's control messages read on arrival, by type, and of its connection counts how many were applied to a connection here, how many named one gone, and how many messages could not be read to their end |
 | `flow.conn_cap` | u32 | read | connections the table was allocated for: the board's, capped by a 16th of the memory, or hw.npuep.flow_max; 0 until the board is known |
@@ -1007,6 +1016,7 @@ the page their value comes from.
 | `flow.netmap_refused` | u64 | read | connections netmap_gate kept with the host - each once, when it was to be made, and not again while the port or VLAN it was kept for stays in netmap mode |
 | `flow.nhop_cap` | u32 | read | next hops the table was allocated for: the board's |
 | `flow.nhops` | u32 | read | next hops programmed now |
+| `flow.other_port` | u64 | read | frames of a connection in the table that came by another front port or VLAN than its direction's: not noted, and a FIN or a RST among them judged by what that direction alone has said |
 | `flow.over_out` | u64 | read | connections taken out at a frame on their four numbers that came after pf had seen both their ends close, or a reset: not revived for the next one |
 | `flow.peer_room` | u64 | read | pf states of TCP connections given a gigabyte past their right edges at the make, for a pfsync peer's copy, while pfsync0 is up |
 | `flow.period` | int | read-write | ticks between sweeps of the candidates; 0 stops them |
@@ -1014,6 +1024,8 @@ the page their value comes from.
 | `flow.pf_sloppy` | int | read-write | 1 (the default) tells pf to stop judging the sequence numbers of every connection made in hardware, so its frames are not dropped when they come back to the host; 0 leaves pf judging them, for measuring only |
 | `flow.pfsync_numbers` | uint | read-write | 1 (default): while pfsync0 is up, each keepalive restamp of a TCP connection writes the fast path's numbers into its pf states - they stay sloppy here - so that a pfsync peer's copy follows the connection and a peer taking over passes it; 0 off |
 | `flow.port_down_out` | u64 | read | connections taken back to the host because a front port one of their directions leaves by lost its link (npuflow_port_down) |
+| `flow.port_moved` | u64 | read | directions that went on by another front port or VLAN where they had left off: a station that has gone there, its connection made again by that port |
+| `flow.port_quiet` | u64 | read | connections given back since a direction had said nothing by its own port for a second, while frames in its name came by another |
 | `flow.ppp_refused` | u64 | read | candidate passes whose route leaves by a PPP link - PPPoE, PPTP or L2TP: the coprocessor is given nothing that can carry a PPP header, so the host keeps the connection |
 | `flow.release` | string | read-write | write a connection's index (flow.flows's first column) to hand it back to the host and keep it there until pf lets its state go; "&lt;index&gt; &lt;rev&gt;", with the rev the table prints beside it, refuses an index given to another connection since. Reading shows the last result |
 | `flow.released` | u64 | read | connections handed back to the host one at a time, from the Flows page |
@@ -1031,13 +1043,13 @@ the page their value comes from.
 | `flow.tagged` | u64 | read | times a connection was not made or revived because a rule tagged it with flow.tag |
 | `flow.tcp_checked` | u64 | read | TCP connections made with their window checked in hardware |
 | `flow.tcp_followed` | u64 | read | revivals sent with the connection's numbers and the check off (tcp_revive 3) |
-| `flow.tcp_follows` | int | read | 1 once the fast path has been seen to move the numbers of a connection revived with the check off; until then none of theirs is used |
+| `flow.tcp_follows` | int | read | 1 once it is known that the fast path moves the numbers of a connection revived with the check off: from the first one on vendor versions 21 and 22, and once it has been seen to on another; until then none of theirs is used |
 | `flow.tcp_from_segs` | u64 | read | connections made or revived with a window made from the latest segment the host saw in each direction, pf's numbers having stopped |
 | `flow.tcp_given` | u64 | read | of flow.tcp_handback, connections the fast path had given back already, their numbers completed with what crossed the host since |
 | `flow.tcp_handback` | u64 | read | take-backs whose window numbers pf took, its sloppy mark cleared |
 | `flow.tcp_kept` | u64 | read | take-backs of a checked connection left sloppy in pf: given back by the fast path already, closing, or its numbers did not look like a window |
 | `flow.tcp_last` | string | read | what the last take-back of a checked connection did with its window, and why |
-| `flow.tcp_revive` | int | read-write | how a revival treats a connection whose window is checked: 3 (the default) sends it back with its window's numbers and the check off, so that the fast path drops nothing by them and moves them on, and pf judges its FIN and its reset by them and takes them at a take-back, also of a connection given back; 0 sends it back with none, as every revival did before, its FIN and its reset judged by nobody; 2 sends it back with a window made from the latest segment the host saw each way, and makes a connection whose pf numbers have stopped with one too; 1 reclaims it for the fast path's window and sends that back. 1 and 2 are instruments, measured on the XGS 3300 to drop ordinary segments (issue #679) |
+| `flow.tcp_revive` | int | read-write | how a revival treats a connection whose window is checked: 3 (the default) sends it back with its window's numbers and the check off, so that the fast path drops nothing by them and moves them on, and its FIN and its reset are judged by them and pf takes them at a take-back, also of a connection given back; 0 sends it back with none, as every revival did before, its FIN and its reset judged by nobody; 2 sends it back with a window made from the latest segment the host saw each way, and makes a connection whose pf numbers have stopped with one too; 1 reclaims it for the fast path's window and sends that back. 1 and 2 are instruments, measured on the XGS 3300 to drop ordinary segments (issue #679) |
 | `flow.tcp_revived` | u64 | read | connections made with the check and revived without it and without numbers: tcp_revive 0, or 3 and the fast path did not answer with them or which of them were the latest could not be told, or 2 and no segment of one of its directions to make the window from |
 | `flow.tcp_rewrites` | u64 | read | TCP connections not made because pf modulates their sequence numbers or timestamps |
 | `flow.tcp_seg_waits` | u64 | read | revivals of a checked connection that waited for a segment of each direction first |

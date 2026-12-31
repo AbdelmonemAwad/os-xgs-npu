@@ -437,6 +437,7 @@ def octep():
     say = one(r'^static const struct timeval octep_dp_say_every = [^;]*;\n', DP, 'how often a line is said')
     return ''.join([KERNEL, defines(HEADER, 'OCTEP_'), defines(DP, 'OCTEP_TAKEOUT_'), defines(DP, 'OCTEP_TCP_SEG_WAI'),
                     struct(HEADER, 'octep_pf_tuple'), struct(HEADER, 'octep_conn_nat'),
+                    '#include "sfosnum.h"\n',
                     struct(HEADER, 'octep_conn_mf'), struct(HEADER, 'octep_conn'), struct(HEADER, 'octep_nhop_ent'),
                     struct_of(HEADER, 'octep_softc', code), say, OCTEP, ours, steps])
 
@@ -461,7 +462,8 @@ class CutKept(unittest.TestCase):
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(program)
             built = subprocess.run([CC, '-std=gnu11', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
-                                    '-fno-builtin-log', '-o', path[:-2], path],
+                                    '-fno-builtin-log', '-I', os.path.join(ROOT, 'contrib', 'octep'),
+                                    '-o', path[:-2], path],
                                    capture_output=True, text=True, check=False)
             self.assertEqual(built.returncode, 0, built.stderr)
             done = subprocess.run([path[:-2]], capture_output=True, text=True, timeout=60, check=False)

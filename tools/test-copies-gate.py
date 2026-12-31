@@ -101,8 +101,8 @@ CREATED = one(r'\t\tc->mf\[d\]\.in_vlan = [^\n]*\n\t\tif \(have_rev\) \{\n.*?\n\
               'what a create keeps')
 REATTACH = one(r'\t\t    (\(!octep_copies_shut\(sc\) \|\| .*?\))\) \{\n', FLOW_MAKE,
                'the other direction')
-REATTACHED = one(r'\t\t\tc->mf\[rd\]\.slot = oslot;\n(?:\t\t\tc->mf\[rd\]\.\w+ = [^\n]*\n)+', FLOW_MAKE,
-                 'what the other direction keeps')
+REATTACHED = one(r'\.mtu\)\)\) \{\n(\t\t\tc->mf\[rd\]\.slot = re\.slot;\n(?:\t\t\tc->mf\[rd\]\.\w+ = [^\n]*\n)+)',
+                 FLOW_MAKE, 'what the other direction keeps')
 IOCTL = function(DP, 'octep_dp_if_ioctl')
 SET_MTU = blocks(IOCTL, '\tcase SIOCSIFMTU: {', 1, 'SIOCSIFMTU')[0]
 
@@ -678,9 +678,10 @@ make(struct octep_softc *sc, int kind, int d, int have_rev, int again, int by_ha
 	struct octep_conn *c;
 	struct sbuf *sb = &SB;
 	struct far_cmd q = { .what = FAR_MAKE };	/* with the verdict that forwards */
-	uint32_t idx, slot, rev = 1, rslot, rrev = 1, oslot, orev = 1;
-	uint16_t vlan, rvlan, ovlan, tag = 1, rtag = 1, otag = 1;
-	int attach, dif, err, i, in_dif, ipsec, mask, oin_dif, rd, rin_dif, stopped = 0;
+	struct { uint32_t slot, rev; int in_dif; uint16_t in_tag, vlan; } re = { .rev = 1, .in_tag = 1 };
+	uint32_t idx, slot, rev = 1;
+	uint16_t vlan, tag = 1;
+	int attach, dif, err, i, in_dif, ipsec, mask, rd, stopped = 0;
 	int *stop = by_hand ? NULL : &stopped;
 
 	ipsec = KIND[kind].ipsec;
@@ -698,8 +699,8 @@ make(struct octep_softc *sc, int kind, int d, int have_rev, int again, int by_ha
 	}
 	in_dif = d == 0 ? KIND[kind].in : KIND[kind].out;
 	vlan = (uint16_t)(d == 0 ? KIND[kind].in_vlan : KIND[kind].out_vlan);
-	oin_dif = rin_dif = d == 0 ? KIND[kind].out : KIND[kind].in;
-	ovlan = rvlan = (uint16_t)(d == 0 ? KIND[kind].out_vlan : KIND[kind].in_vlan);
+	re.in_dif = d == 0 ? KIND[kind].out : KIND[kind].in;
+	re.vlan = (uint16_t)(d == 0 ? KIND[kind].out_vlan : KIND[kind].in_vlan);
 	attach = conn_of(kind) != NULL;
 	mtx_lock(&sc->mtx);
 	c = conn_of(kind);
@@ -708,7 +709,7 @@ make(struct octep_softc *sc, int kind, int d, int have_rev, int again, int by_ha
 		return (EAGAIN);
 	}
 	slot = attach ? c->mf[d].slot + (uint32_t)again : 1;
-	oslot = rslot = attach ? c->mf[rd].slot + (uint32_t)again : 1;
+	re.slot = attach ? c->mf[rd].slot + (uint32_t)again : 1;
 	/* a frame of one that is programmed comes with another identity: the fast path let the old one go */
 	for (i = 0; attach && again && i < 2; i++)
 		if (i == d || have_rev)
@@ -762,7 +763,7 @@ make(struct octep_softc *sc, int kind, int d, int have_rev, int again, int by_ha
 		}
 		/* the other direction in the same go, to the next hop it has, if its frame has come */
 		if (err == 0 && attach && have_rev && mask == 1 << d && c->mf[rd].nhop != 0 &&
-			(c->mf[rd].state != OCTEP_MF_PROGRAMMED || c->mf[rd].slot != oslot) &&
+			(c->mf[rd].state != OCTEP_MF_PROGRAMMED || c->mf[rd].slot != re.slot) &&
 			@REATTACH@) {
 @REATTACHED@
 			nh[rd] = sc->dp_nhop[c->mf[rd].nhop];

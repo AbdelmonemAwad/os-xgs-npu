@@ -137,6 +137,10 @@ code and chose between them on the one point where they differed.
   transmit path's lock by every run until the poll has read the candidate - four times as many
   candidates now. Three in a hundred with the wider table. That is arithmetic; `dp.fast_scans`
   counts the searches.
+- **Since 2026-12-31 a tuple has a place for each front port and VLAN its frames come by.** What
+  comes in a connection's own numbers by a port that is not its direction's stands beside the
+  frame by the right one and does not take its place: a stranger's, or its station's that has gone
+  to another port of the same bridge. `dp.cand_table` prints the port and the VLAN of each.
 - **Every holder has the word inside a critical section**, the receive path too. A holder
   preempted inside it keeps every ring from writing any tuple of that slot.
 - **A discard of the flows empties the candidate table.** A candidate is the identity of a
@@ -317,7 +321,7 @@ conflict, and its lines are the same as the ones that were read.
 
 | under `dev.octep.0.dp` | meaning |
 |---|---|
-| `cand_table` | the candidate table: each place, its tuple, its age, whether it has been read |
+| `cand_table` | the candidate table: each place, its tuple, the port and the VLAN its frames came by, its age, whether it has been read |
 | `cand_evicted` | unread candidates overwritten by another tuple: the slot was full |
 | `cand_lost` | unread candidates overwritten by any frame, their own tuple's included |
 | `cand_clash` | frames that found a slot's word taken |

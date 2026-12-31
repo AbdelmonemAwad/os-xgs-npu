@@ -247,15 +247,23 @@ static int ticks = 5000, hz = 1000, locked, failures;
 #define FLOW_UNLOCK(sc) do { CHECK(locked, "the flow lock let go unheld"); locked = 0; } while (0)
 struct npuep_pf_tuple { uint32_t sip, dip; uint16_t sport, dport; uint8_t af, proto; };
 struct npuep_tcp_seg { int valid; };
+struct npuep_flow_far {
+	uint32_t id, rev, n;
+	uint16_t tag, vlan;
+	int port, when;
+	uint8_t mac[12];
+	struct npuep_tcp_seg first, last;
+};
 struct npuep_flow_cand {
 	struct npuep_pf_tuple tuple;
 	uint32_t id, rev, frames, fm_run;
 	uint16_t tag, vlan;
-	uint8_t closing, nm_port, over, fm_due, mac[12];
+	uint8_t closing, nm_port, over, fm_due, ours, mac[12];
 	int port, when, hold_until;
 	struct npuep_tcp_seg seg;
+	struct npuep_flow_far far;
 };
-struct npuflow_conn { struct npuep_pf_tuple tuple[2]; int making, when, tcp_on; };
+struct npuflow_conn { struct npuep_pf_tuple tuple[2]; int making, when, tcp_on, over; };
 struct taskqueue;
 struct task { int unused; };
 struct sx { int held; };
@@ -263,8 +271,8 @@ struct sx { int held; };
 struct npuflow_softc {
 	struct npuflow_conn *conn;
 	struct npuep_flow_cand cand[NPUFLOW_CAND_MAX];
-	int autom, detaching, period, fast_last, tcp_revive;
-	uint64_t seen_again, replaced, pushed, fast_runs;
+	int autom, detaching, period, fast_last, tcp_revive, far_due;
+	uint64_t seen_again, replaced, pushed, fast_runs, other_port;
 	struct sx sx;
 	struct taskqueue *tq;
 	struct task fast_task;
@@ -305,6 +313,34 @@ npuflow_tcp_note(struct npuflow_conn *c, const struct npuep_pf_tuple *t, const s
 	(void)t;
 	(void)s;
 	CHECK(0, "what crosses the host noted for a connection with no numbers");	/* tcp_on is 0 here */
+}
+/* Every frame here comes by its direction's own port: tools/test-closing-check.py has the others. */
+static int
+npuflow_lif_is(const struct npuflow_conn *c, int d, int port, uint16_t vlan)
+{
+	(void)c;
+	(void)d;
+	(void)port;
+	(void)vlan;
+	return (1);
+}
+static int
+npuflow_lif_own(const struct npuflow_softc *sc, const struct npuflow_conn *c, int d, int port, uint16_t vlan)
+{
+	(void)sc;
+	return (npuflow_lif_is(c, d, port, vlan));
+}
+static int
+npuflow_cand_far(struct npuflow_softc *sc, struct npuep_flow_cand *c, const struct npuflow_conn *cn,
+    const struct npuep_pf_tuple *t, const struct npuep_flow_far *f)
+{
+	(void)sc;
+	(void)c;
+	(void)cn;
+	(void)t;
+	(void)f;
+	CHECK(0, "a frame by its direction's own port taken for another's");
+	return (0);
 }
 static int
 npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, void *sb)
