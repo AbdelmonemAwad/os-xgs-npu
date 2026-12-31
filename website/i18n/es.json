@@ -7,7 +7,7 @@
     "description": "Controladores FreeBSD libres y de código abierto y un plugin de OPNsense que devuelven los Sophos XGS 136 y XGS 3300 como firewalls abiertos, con el coprocesador reenviando conexiones e IPsec en hardware."
   },
   "hero": {
-    "eyebrow": "os-xgs-npu · código abierto · alfa",
+    "eyebrow": "os-xgs-npu · código abierto · beta",
     "title": "Hardware Sophos XGS, de vuelta como firewall abierto",
     "lede": "Controladores FreeBSD, escritos contra registros que ningún fabricante documenta, y un plugin de OPNsense a su alrededor. Devuelven los puertos frontales y después entregan al coprocesador las conexiones y las asociaciones IPsec del propio firewall, para que su ruta rápida las reenvíe sin el host.",
     "primary": "Instalar paso a paso (en inglés)",

@@ -7,7 +7,7 @@
     "description": "Free, open-source FreeBSD drivers and an OPNsense plugin that bring Sophos XGS 136 and XGS 3300 appliances back as open firewalls, the coprocessor forwarding connections and IPsec in hardware."
   },
   "hero": {
-    "eyebrow": "os-xgs-npu · open source · alpha",
+    "eyebrow": "os-xgs-npu · open source · beta",
     "title": "Sophos XGS hardware, back as open firewalls",
     "lede": "FreeBSD drivers, written against registers no vendor documents, and an OPNsense plugin around them. They hand the front ports back, then hand the coprocessor the firewall's own connections and IPsec associations, so its fast path forwards them without the host.",
     "primary": "Install, step by step",

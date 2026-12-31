@@ -42,10 +42,11 @@ project, GitHub's build, the tools to write the stick and open the console - is 
 
 ## How stable is it?
 
-It is an alpha: the releases are numbered 0.1.0-alpha and, since 2026-11-20, 0.2.0-alpha, and it
-comes with no warranty. Try a release on
-an appliance you can reach before you trust it with a network you depend on. What is not finished, for
-each appliance, is in its family page's table - [ARMADA](../families/armada.md#where-this-stands) and
+It is a beta since 1.0.0-beta.1, after ten weeks of alphas numbered 0.1.0 and 0.2.0, and it comes with no
+warranty. The project's own XGS 136 and XGS 3300 run it every day, and since 0.2.0-alpha.5 each release has
+carried half an hour of full load on both before it went out; the other models run what their owners
+have tried. Try a release on an appliance you can reach before you trust it with a network you depend on.
+What is not finished, for each appliance, is in its family page's table - [ARMADA](../families/armada.md#where-this-stands) and
 [OCTEON TX](../families/octeon-tx-reference.md).
 
 ## What runs in the coprocessor's hardware?

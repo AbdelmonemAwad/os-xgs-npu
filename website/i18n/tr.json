@@ -7,7 +7,7 @@
     "description": "Sophos XGS 136 ve XGS 3300 cihazlarını açık güvenlik duvarı olarak geri getiren özgür, açık kaynaklı FreeBSD sürücüleri ve bir OPNsense eklentisi; yardımcı işlemci bağlantıları ve IPsec'i donanımda iletir."
   },
   "hero": {
-    "eyebrow": "os-xgs-npu · açık kaynak · alfa",
+    "eyebrow": "os-xgs-npu · açık kaynak · beta",
     "title": "Sophos XGS donanımı, yeniden açık güvenlik duvarı olarak",
     "lede": "Hiçbir üreticinin belgelemediği yazmaçlara karşı yazılmış FreeBSD sürücüleri ve çevrelerinde bir OPNsense eklentisi. Ön portları geri verirler, ardından güvenlik duvarının kendi bağlantılarını ve IPsec ilişkilerini yardımcı işlemciye devrederler; onun hızlı yolu bunları ana sistem olmadan iletir.",
     "primary": "Adım adım kurulum (İngilizce)",

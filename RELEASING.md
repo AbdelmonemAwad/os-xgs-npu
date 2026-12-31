@@ -17,15 +17,15 @@ fix nor a batch is forgotten.
 
 ## The number
 
-`MAJOR.MINOR.PATCH`, with `-alpha.N` while the project is in alpha - and the steps kept small (since
-2026-10-18), so the numbers are not used up quickly:
+`MAJOR.MINOR.PATCH`, with `-alpha.N` while the project was in alpha and `-beta.N` since `1.0.0-beta.1` - and
+the steps kept small (since 2026-10-18), so the numbers are not used up quickly:
 
 | what is released | how the number moves | example |
 |---|---|---|
-| **a small update** - a fix, or one small improvement | a fourth part is added or raised | `0.1.0-alpha.1`, then `0.1.0-alpha.1.1`, `0.1.0-alpha.1.2` |
-| **a gathered release** - improvements and additions together | the alpha number is raised, the fourth part dropped | `0.1.0-alpha.2` |
-| **a stage** - a step in what the project is | the minor number is raised and the count starts again | `0.2.0-alpha.1` |
-| **leaving alpha** | in stages - beta, then stable - each reached on how stable the releases have been, the hardware covered and the problems still open | `1.0.0-beta.1`, `1.0.0-beta.2`, then `1.0.0` |
+| **a small update** - a fix, or one small improvement | a fourth part is added or raised | `1.0.0-beta.1`, then `1.0.0-beta.1.1`, `1.0.0-beta.1.2` |
+| **a gathered release** - improvements and additions together | the beta number is raised, the fourth part dropped | `1.0.0-beta.2` |
+| **a stage** - a step in what the project is | the minor number is raised and the count starts again | `0.1.0-alpha.15.2`, then `0.2.0-alpha.1` |
+| **from alpha to stable** | in stages - beta, then stable - each reached on how stable the releases have been, the hardware covered and the problems still open | `1.0.0-beta.1`, `1.0.0-beta.2`, then `1.0.0` |
 
 ~~a fix release raises the last number: `0.1.0-alpha.1`, then `0.1.0-alpha.2`; a gathered release
 raises the minor number and starts the count again: `0.2.0-alpha.1`~~ - the steps above replace these
@@ -34,14 +34,14 @@ before `alpha.2` - and the changelog, the installer, the Updates page and the re
 it is.
 
 - the release is named by its number and nothing else, and ~~while it carries `-alpha` it is
-  published as a pre-release~~ it is published as the latest release - the `-alpha` in the number is
-  what says alpha. A pre-release is never GitHub's latest, so the repository's page showed only its
+  published as a pre-release~~ it is published as the latest release - the `-alpha` or `-beta` in the
+  number is what says so. A pre-release is never GitHub's latest, so the repository's page showed only its
   tags (2026-10-18).
 
-Leaving alpha goes in stages: from alpha to beta - `1.0.0-beta.1` - then to the stable `1.0.0`. Each
-step is taken on what the project shows - how stable its releases have been, how much of the hardware
-it covers, and the problems still open. The work-in-progress notice was lifted on 2026-10-18: the main
-part of the work is done, and the number stays alpha until those three say it can move on.
+The project goes from alpha to beta - `1.0.0-beta.1` - and then to the stable `1.0.0`. Each step is taken
+on what the project shows - how stable its releases have been, how much of the hardware it covers, and
+the problems still open. The work-in-progress notice was lifted on 2026-10-18: the main part of the work
+is done, and the number stays beta until those three say it can move on.
 
 ## How
 

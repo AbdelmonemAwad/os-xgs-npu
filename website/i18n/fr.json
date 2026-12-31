@@ -7,7 +7,7 @@
     "description": "Des pilotes FreeBSD libres et open source et un plugin OPNsense qui ramènent les Sophos XGS 136 et XGS 3300 en pare-feu ouverts, le coprocesseur acheminant les connexions et IPsec en matériel."
   },
   "hero": {
-    "eyebrow": "os-xgs-npu · open source · alpha",
+    "eyebrow": "os-xgs-npu · open source · bêta",
     "title": "Matériel Sophos XGS, de retour en pare-feu ouvert",
     "lede": "Des pilotes FreeBSD, écrits contre des registres qu'aucun constructeur ne documente, et un plugin OPNsense autour d'eux. Ils rendent les ports de façade, puis confient au coprocesseur les connexions et les associations IPsec du pare-feu, que son chemin rapide achemine sans l'hôte.",
     "primary": "Installer pas à pas (en anglais)",

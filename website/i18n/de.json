@@ -7,7 +7,7 @@
     "description": "Freie, quelloffene FreeBSD-Treiber und ein OPNsense-Plugin, die Sophos XGS 136 und XGS 3300 als offene Firewalls zurückbringen; der Koprozessor leitet Verbindungen und IPsec in Hardware weiter."
   },
   "hero": {
-    "eyebrow": "os-xgs-npu · Open Source · Alpha",
+    "eyebrow": "os-xgs-npu · Open Source · Beta",
     "title": "Sophos-XGS-Hardware, wieder als offene Firewall",
     "lede": "FreeBSD-Treiber, geschrieben gegen Register, die kein Hersteller dokumentiert, und ein OPNsense-Plugin darum herum. Sie geben die Front-Ports zurück und übergeben dann die Verbindungen und IPsec-Assoziationen der Firewall an den Koprozessor, dessen schneller Pfad sie ohne den Host weiterleitet.",
     "primary": "Schritt für Schritt installieren (Englisch)",
