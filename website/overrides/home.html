@@ -128,7 +128,7 @@
       {% for f in t.figures["items"] %}
       <a class="nf-figure" href="{{ href(f.link) }}">
         <span class="nf-figure__value" dir="ltr">{{ f.value }}</span>
-        <span class="nf-figure__unit">{{ f.unit }}</span>
+        <span class="nf-figure__unit{% if "/" in f.unit %} nf-figure__unit--as{% endif %}">{{ f.unit }}</span>
         <span class="nf-figure__label">{{ f.label }}</span>
       </a>
       {% endfor %}
@@ -231,17 +231,70 @@
     <p><a class="nf-more" href="{{ href(t.appliances.more_link) }}">{{ t.appliances.more }}</a></p>
   </section>
 
-  <section class="nf-section nf-pages">
-    <div class="nf-pages__text">
+  {#- The project's pages one after another, the pointer opening each tab, with what was measured on it
+      beneath: the README's own moving view, in the look the reader chose here, and on a phone the one
+      drawn for its width. It stands still where the reader asked for less motion. #}
+  <section class="nf-section nf-show">
+    <div class="nf-show__text">
       <h2>{{ t.pages.title }}</h2>
       <p>{{ t.pages.text }}</p>
       <p><a class="nf-more" href="{{ href(t.pages.link) }}">{{ t.pages.link_text }}</a></p>
     </div>
     <a class="nf-window" href="{{ href(t.pages.link) }}">
-      <span class="nf-window__bar" aria-hidden="true"><i></i><i></i><i></i></span>
-      <img src="{{ href(t.pages.image) }}" alt="{{ t.pages.alt }}" loading="lazy" width="1920" height="935">
+      {%- for look in ("dark", "light") %}
+      <picture class="nf-look nf-look--{{ look }}">
+        <source media="(max-width: 640px)" srcset="{{ href('/readme/tour/os-xgs-npu-narrow-' ~ look ~ '.svg') }}">
+        <img src="{{ href('/readme/tour/os-xgs-npu-' ~ look ~ '.svg') }}" alt="{{ t.pages.alt }}" loading="lazy" decoding="async" width="1200" height="779">
+      </picture>
+      {%- endfor %}
     </a>
   </section>
+
+  {#- What a release went through before it went out: the half hour under full load drawn from its record
+      (website/data/release-check.json), and four figures of the check, each to the page that holds them all.
+      The drawing is stretched to the width there is, so its words are the page's own, not the drawing's. #}
+  {%- set run = config.extra.check %}
+  {%- if t.check and run and run.lines %}
+  <section class="nf-section nf-check">
+    <h2>{{ t.check.title }}</h2>
+    <p class="nf-section__lede">{{ t.check.lede }}</p>
+    <figure class="nf-run">
+      <figcaption><b>{{ t.check.chart }}</b>
+        <span class="nf-run__keys">{% for l in run.lines %}<span class="nf-run__key nf-run__key--{{ loop.index }}" dir="ltr">{{ l.name }}</span>{% endfor %}</span></figcaption>
+      <div class="nf-run__plot" dir="ltr">
+        <div class="nf-run__y" aria-hidden="true">{% for n in (15, 10, 5) %}<span style="top:{{ '%.2f' % (100 - n * 100000 / run.top) }}%">{{ n }}K</span>{% endfor %}<span style="top:100%">0</span></div>
+        <div class="nf-run__area">
+          {%- set last = run.lines[0].minutes|length - 1 %}
+          {%- set cut = (run.split - 0.5) * 100 / last %}
+          <svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="{{ t.check.alt }}">
+            {%- for n in (15, 10, 5) %}
+            <path class="nf-run__grid" d="M0 {{ '%.1f' % (300 - n * 300000 / run.top) }}H1000"/>
+            {%- endfor %}
+            <path class="nf-run__base" d="M0 300H1000"/>
+            <path class="nf-run__split" d="M{{ '%.1f' % (cut * 10) }} 0V300"/>
+            {%- for l in run.lines %}
+            {%- set line %}{% for v in l.minutes %}{{ 'M' if loop.first else 'L' }}{{ '%.1f' % (loop.index0 * 1000 / last) }} {{ '%.1f' % (300 - v * 300 / run.top) }}{% endfor %}{% endset %}
+            <path class="nf-run__line nf-run__line--{{ loop.index }}" pathLength="1" d="{{ line }}"/>
+            {%- endfor %}
+          </svg>
+          <span class="nf-run__part" style="right:{{ '%.2f' % (100 - cut) }}%" dir="{{ t.meta.dir }}">{{ t.check.first }}</span>
+          <span class="nf-run__part" style="left:{{ '%.2f' % cut }}%" dir="{{ t.meta.dir }}">{{ t.check.then }}</span>
+        </div>
+        <div class="nf-run__x" aria-hidden="true"><span style="left:0" dir="{{ t.meta.dir }}">{{ t.check.minute|replace("{n}", "1") }}</span>{% for m in (10, 20) %}<span style="left:{{ '%.2f' % ((m - 1) * 100 / last) }}%">{{ m }}</span>{% endfor %}<span style="left:100%">{{ last + 1 }}</span></div>
+      </div>
+    </figure>
+    <div class="nf-grid nf-grid--4">
+      {% for f in t.check["items"] %}
+      <a class="nf-figure" href="{{ href(t.check.link) }}">
+        <span class="nf-figure__value" dir="ltr">{{ f.value }}</span>
+        <span class="nf-figure__unit{% if "/" in f.unit %} nf-figure__unit--as{% endif %}">{{ f.unit }}</span>
+        <span class="nf-figure__label">{{ f.label }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="nf-links"><a class="nf-more" href="{{ href(t.check.link) }}">{{ t.check.more }}</a></p>
+  </section>
+  {%- endif %}
 
   {#- The project's repositories, each with its counts: the build's, brought up to date by site.js
       from the site's own /api/repos. #}

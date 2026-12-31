@@ -279,10 +279,42 @@
   "pages": {
     "title": "Parece OPNsense, porque lo es",
     "text": "La sección XGS del menú muestra el panel frontal con el enlace de cada puerto, el coprocesador, los flujos en hardware, el motor IPsec, los transceptores, las actualizaciones y los informes de problemas. Cada página está fotografiada en un equipo, en inglés y en árabe.",
-    "image": "/docs/images/screens/en/01-xgs-overview.png",
-    "alt": "XGS: Overview en un XGS 3300: el panel frontal dibujado con el enlace de cada puerto y tarjetas para el coprocesador, la descarga en hardware, el motor IPsec, los puertos frontales, el chip del switch y el último reinicio",
+    "alt": "Las páginas de XGS una tras otra en un XGS 3300, con el puntero abriendo cada pestaña: Overview, Ports, IPsec, Offloaded Flows, Updates y Boot Records, y debajo de cada una lo que se midió con 1.0.0-beta.1",
     "link_text": "Cada página, una a una (en inglés)",
     "link": "/docs/guide/the-pages/"
+  },
+  "check": {
+    "title": "Por lo que pasó 1.0.0-beta.1 antes de publicarse",
+    "lede": "La misma compilación que instala un equipo, ejecutada en un XGS 136 y en un XGS 3300. El tráfico era el del propio laboratorio.",
+    "chart": "Conexiones nuevas por segundo, minuto a minuto",
+    "first": "inspeccionadas primero",
+    "then": "sin inspección",
+    "minute": "minuto {n}",
+    "alt": "Conexiones nuevas por segundo durante media hora a plena carga. El XGS 136 abrió de 11.000 a 12.000 mientras se inspeccionaban primero y unas 12.600 después; el XGS 3300 de 5.400 a 13.300, y luego unas 12.900.",
+    "items": [
+      {
+        "value": "38.572.883",
+        "unit": "conexiones",
+        "label": "en los dos juntos, en media hora a plena carga cada uno. Ningún puerto se detuvo."
+      },
+      {
+        "value": "87",
+        "unit": "segundos",
+        "label": "y el XGS 136 recuperó su coprocesador, detenido a propósito, sin reiniciarse; 172 en el XGS 3300. Con un túnel IPsec, el XGS 136 se reinicia en su lugar."
+      },
+      {
+        "value": "919",
+        "unit": "Mbit/s",
+        "label": "de subida por PPPoE a través del XGS 3300, 880 de bajada; 856 y 555 a través del XGS 136"
+      },
+      {
+        "value": "37",
+        "unit": "páginas",
+        "label": "con todas sus pestañas, abiertas en ambos equipos, en inglés y en árabe"
+      }
+    ],
+    "more": "La prueba completa (en inglés)",
+    "link": "/docs/measurements/release-check-2026-12-31/"
   },
   "repos": {
     "title": "Repositorios del proyecto",

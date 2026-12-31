@@ -94,6 +94,11 @@ def on_config(config):
         config.extra['devices'] = json.loads((HERE / 'data' / 'devices.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         config.extra['devices'] = {}
+    # The half hour of the release check, minute by minute, for the home page's drawing of it.
+    try:
+        config.extra['check'] = json.loads((HERE / 'data' / 'release-check.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        config.extra['check'] = {}
     # Which models an owner runs - a report that ticks something working - as build.py found them.
     try:
         owners = json.loads((HERE / '.build' / 'owners.json').read_text(encoding='utf-8'))
@@ -391,9 +396,12 @@ def cut(text, limit):
 
 
 def image_size(path):
-    """(width, height) of a PNG or a JPEG from its own header, or None."""
+    """(width, height) of a PNG or a JPEG from its own header, of an SVG from its first element, or None."""
     try:
         with open(path, 'rb') as f:
+            if str(path).endswith('.svg'):
+                m = re.search(rb'<svg\b[^>]*? width="(\d+)" height="(\d+)"', f.read(600))
+                return (int(m.group(1)), int(m.group(2))) if m else None
             head = f.read(26)
             if head[:8] == b'\x89PNG\r\n\x1a\n':
                 return int.from_bytes(head[16:20], 'big'), int.from_bytes(head[20:24], 'big')
@@ -441,6 +449,41 @@ def sized(html, page, config):
     return IMG.sub(one, html)
 
 
+PICTURE = re.compile(r'<picture>\s*((?:<source [^>]*>\s*)+)<img ([^>]*?)\s*/?>\s*</picture>')
+SOURCE = re.compile(r'<source media="([^"]*)" srcset="([^"]+)"')
+
+
+def looks(html, page, config):
+    """A drawing a page gives in a dark and a light version follows the reader's system on GitHub. Here
+    it follows the site's own switch, as the site's drawings do: one picture for each look, the other
+    one not shown. The version drawn for a phone stays the one a phone gets."""
+    base = os.path.join(config['docs_dir'], page.url)
+
+    def size(src):
+        wh = None if re.match(r'^[a-z]+:|^/', src) else image_size(os.path.normpath(os.path.join(base, src)))
+        return ' width="%d" height="%d"' % wh if wh else ''
+
+    def one(m):
+        found = {}
+        for media, src in SOURCE.findall(m.group(1)):
+            look = re.search(r'prefers-color-scheme: (dark|light)', media)
+            if not look:
+                return m.group(0)
+            found[look.group(1), 'min-width' in media] = src
+        img = m.group(2)
+        plain = re.search(r'src="([^"]+)"', img).group(1)
+        rest = re.sub(r'\s*\b(?:src|width|height)="[^"]*"', '', img).strip()
+        out = []
+        for look in ('dark', 'light'):
+            wide = found.get((look, True)) or found.get((look, False)) or plain
+            phone = found.get((look, False)) if (look, True) in found else None
+            out.append('<picture class="nf-look nf-look--%s">%s<img src="%s" %s%s decoding="async" loading="lazy"></picture>' % (
+                look, '<source media="(max-width: 640px)" srcset="%s"%s>' % (phone, size(phone)) if phone else '',
+                wide, rest, size(wide)))
+        return ''.join(out)
+    return PICTURE.sub(one, html)
+
+
 # After an Arabic letter a browser sets a number's parts from the right: 2026-11-07 was read there as
 # 07-11-2026, #1397 as 1397#, and 0.2.0-alpha.1.3 as alpha.1.3-0.2.0. Each is kept in one piece, in the
 # order it is written; code, links' addresses and what a page isolates itself are left alone.
@@ -457,7 +500,7 @@ def in_one_piece(html):
 
 
 def on_page_content(html, page, config, files):
-    html = sized(html, page, config)
+    html = sized(looks(html, page, config), page, config)
     if page.meta.get('lang') == 'ar':
         html = in_one_piece(html)
     if not page.meta.get('description'):
