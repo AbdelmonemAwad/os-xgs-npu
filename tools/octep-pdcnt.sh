@@ -33,6 +33,12 @@
 #
 set -u
 
+# One command through the driver's rpc sysctls at a time: the lock octep-fpcnt.sh and offload.sh take.
+RPC_LOCK=${RPC_LOCK:-/var/run/xgs-octep-rpc.lock}
+if [ -z "${OCTEP_RPC_LOCKED:-}" ]; then
+	OCTEP_RPC_LOCKED=1 exec /usr/bin/lockf -k -t 30 "$RPC_LOCK" /bin/sh "$0" "$@"
+fi
+
 NAMES=${NAMES:-$(dirname "$0")/pd-debug-cnt-names.txt}
 DEV=${DEV:-dev.octep.0}
 N=${N:-128}
@@ -53,17 +59,26 @@ done
 sfos=$(sysctl -n "$DEV".rpc.sfos 2>/dev/null || echo 0)
 [ "$sfos" = 22 ] || echo "the names are vendor version 22's; on this coprocessor (rpc.sfos $sfos) they are not checked" >&2
 
+# The answer from rpc.last, as octep-fpcnt.sh reads its own and for its reason.
 read_counters() {
-	sysctl "$DEV".rpc.cmd=43 "$DEV".rpc.s_index=0 "$DEV".rpc.e_index=$((N - 1)) \
-	       "$DEV".rpc.num_entries="$N" "$DEV".rpc.req_flags=0 > /dev/null || return 1
-	sysctl "$DEV".rpc.post=1 > /dev/null || return 1
-	pa=$(sysctl -n "$DEV".rpc.buf | sed -n 's/.*buffer at pa 0x\([0-9a-f]*\).*/\1/p')
-	[ -n "$pa" ] || { echo "the far side returned no buffer" >&2; return 1; }
-	# Two 32-bit words per counter, low word first; the first two words are the reply header.
-	dd if=/dev/mem bs=4096 skip=$((0x$pa / 4096)) count=1 2>/dev/null |
-	hexdump -v -e '1/4 "%u" "\n"' |
-	awk -v n="$N" 'NR > 2 && NR <= 2 + n * 2 { if (NR % 2 == 1) lo = $1;
-	    else print (NR - 4) / 2, lo + $1 * 4294967296 }'
+	tries=0
+	while [ "$tries" -lt 50 ]; do
+		tries=$((tries + 1))
+		sysctl "$DEV".rpc.cmd=43 "$DEV".rpc.s_index=0 "$DEV".rpc.e_index=$((N - 1)) \
+		       "$DEV".rpc.num_entries="$N" "$DEV".rpc.req_flags=0 > /dev/null || return 1
+		sysctl "$DEV".rpc.post=1 > /dev/null || return 1
+		reply=$(sysctl -n "$DEV".rpc.last)
+		case $reply in
+		*"cmd 43 "*"rc 0x0000"*)
+			echo "$reply" | awk -v total="$N" '
+				/^ *\[/ { gsub(/[][]/, " "); v[$1] = $3 }
+				END { for (i = 0; i < total; i++) print i " " ((i in v) ? v[i] : 0) }'
+			return 0 ;;
+		*"cmd 43 "*) echo "$reply" | sed -n '3p' >&2; return 1 ;;
+		esac
+	done
+	echo "another command was answered after each of $tries reads" >&2
+	return 1
 }
 
 now=$(read_counters) || exit 1
