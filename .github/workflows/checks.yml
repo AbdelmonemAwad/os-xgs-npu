@@ -1122,6 +1122,21 @@ jobs:
       - name: The eMMC as the system disk of the XGS 87
         run: python3 tools/test-emmc-root.py
 
+      # An eMMC's own wear estimate decoded from its EXT_CSD: killahop's reading of their XGS 87 under
+      # Linux (#1218), read from their file in docs/measurements, and made-up values at each edge - every
+      # step of the estimate, beyond it, the reserved blocks' states, a card before eMMC 5.0, a reading
+      # that is not 512 bytes. tools/test-ext-csd.py.
+      - name: The eMMC's own wear estimate, decoded
+        run: python3 tools/test-ext-csd.py
+
+      # The system disk's eMMC on XGS: Overview: the read a card is sent through mmcsd's MMC_IOC_CMD -
+      # read-only, CMD8, one block of 512 bytes, the struct in its 72 bytes - answered by a stand-in with
+      # killahop's EXT_CSD; a card that fails it and a system disk that is no eMMC; OPNsense's settings
+      # that write less to it, from made-up config.xml files and mounts; the page's words for each; and
+      # the script run whole on system-disk.sh's own stand-ins. tools/test-emmc.py.
+      - name: The system disk's eMMC on XGS Overview
+        run: python3 tools/test-emmc.py
+
   # contrib/mvsw/mvsw is the repository's one binary: the coprocessor's switch tool, built for aarch64,
   # which no appliance can build (contrib/mvsw/README.md). It is built again here from mvsw.c with its
   # own Makefile - freestanding, no build id, stripped, so the build is reproducible - in the Ubuntu

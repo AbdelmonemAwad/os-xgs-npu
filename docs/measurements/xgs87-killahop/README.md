@@ -86,9 +86,12 @@ The FreeBSD line as posted is 1030 hex characters, not 1024. The script prints e
 three zero bytes went in afterwards, somewhere in the run of zeros from byte 309 to 485. With them
 taken out only bytes 34, 161 and 242 differ.
 
-The wear estimate on XGS: Overview that #1218 is about is not on `main` yet. Its test is to use
-killahop's Linux line as it is, exactly 1024 characters, so that the decoding can be checked without
-the appliance.
+~~The wear estimate on XGS: Overview that #1218 is about is not on `main` yet.~~ It is decoded by
+`scripts/xgs/ext_csd.py`, and its test, `tools/test-ext-csd.py`, uses killahop's Linux line as it is, exactly 1024 characters, read from
+[ext-csd.md](ext-csd.md), so that the decoding is checked without the appliance; `tools/test-emmc.py`
+answers the read `scripts/xgs/emmc.py` sends with the same bytes
+([the system on an eMMC](../../guide/writes-to-the-emmc.md)). The read itself has not run on an XGS 87
+by that script yet.
 
 ## IPsec in the coprocessor's engine, first on an XGS 87
 

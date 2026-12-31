@@ -17,6 +17,9 @@
     "/usr/local/etc/rc.syshook.d/start",
     "/usr/local/etc/rc.syshook.d/stop",
     "/usr/local/etc/rc.syshook.d/upgrade",
+    "/usr/local/opnsense/mvc/app/views/OPNsense/Diagnostics/health.volt",
+    "/usr/local/opnsense/mvc/app/views/OPNsense/Diagnostics/netflow.volt",
+    "/usr/local/opnsense/mvc/app/views/OPNsense/Syslog/index.volt",
     "/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt",
     "/usr/local/opnsense/mvc/app/views/layout_partials/base_tabs_content.volt",
     "/usr/local/opnsense/mvc/app/views/layout_partials/base_tabs_header.volt",
@@ -28,7 +31,8 @@
     "/usr/local/opnsense/scripts/routes/gateway_status.php",
     "/usr/local/opnsense/scripts/unbound/start.sh",
     "/usr/local/opnsense/service/configd.py",
-    "/usr/local/sbin/opnsense-version"
+    "/usr/local/sbin/opnsense-version",
+    "/usr/local/www/system_advanced_misc.php"
   ],
   "runtime": [
     "/etc/inc/plugins.inc.d",
@@ -180,12 +184,32 @@
   "config": [
     "OPNsense/Firewall/Alias/aliases/alias",
     "OPNsense/IDS/general",
+    "OPNsense/Netflow/collect/enable",
+    "OPNsense/Syslog/destinations/destination/enabled",
+    "OPNsense/Syslog/general/maxpreserve",
+    "OPNsense/SystemHealth/enabled",
     "OPNsense/TrafficShaper/rules/rule",
     "OPNsense/captiveportal/zones/zone"
   ],
   "texts": {
     "/usr/local/etc/inc/plugins.inc.d/unbound.inc": [
       "/tmp/unbound_start.lock"
+    ],
+    "/usr/local/etc/rc.subr.d/swapon": [
+      "grep -c use_swap_file /conf/config.xml",
+      "SWAPFILE=/usr/swap0"
+    ],
+    "/usr/local/etc/rc.subr.d/tmp": [
+      "grep -c 'use_mfs_tmp[^_]' /conf/config.xml"
+    ],
+    "/usr/local/etc/rc.subr.d/var": [
+      "grep -c 'use_mfs_var[^_]' /conf/config.xml",
+      "tmpfs /var/log"
+    ],
+    "/usr/local/www/system_advanced_misc.php": [
+      "isset($config['system']['use_mfs_var'])",
+      "isset($config['system']['use_mfs_tmp'])",
+      "isset($config['system']['use_swap_file'])"
     ]
   },
   "unchecked": {

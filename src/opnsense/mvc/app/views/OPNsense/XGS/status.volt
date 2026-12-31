@@ -669,6 +669,7 @@
 
         function refresh() {
             const $button = $('#refreshAct').prop('disabled', true);
+            emmc();
             $.when(
                 $.ajax({url: '/api/xgs/status/get', dataType: 'json'}),
                 $.ajax({url: '/api/xgs/ports/get', dataType: 'json'}),
@@ -786,6 +787,108 @@
             });
         });
         recommended();
+
+        /* The system disk where it is an eMMC (scripts/xgs/emmc.py, api/xgs/status/emmc): the wear the
+           card estimates for itself, read from its EXT_CSD at each refresh, under Appliance health; and
+           OPNsense's own settings that write less to it, those that differ here in a row of their own,
+           each with its page (docs/guide/writes-to-the-emmc.md). Nothing here changes one, and Apply
+           recommended does not either. Worn, it is said at the top of the page as well. Where the system
+           disk is no eMMC, nothing is shown. The script answers in codes; the words are this page's. Each
+           setting: its name, its page, what it would be and what that costs. */
+        const EMMC_WRITES = {
+            var_log_ram: ["{{ lang._('/var/log RAM disk') }}", '/system_advanced_misc.php', "{{ lang._('on: the logs go to memory, and are lost at each reboot') }}"],
+            tmp_ram: ["{{ lang._('/tmp RAM disk') }}", '/system_advanced_misc.php', "{{ lang._('on: temporary files go to memory, and take more of it as they grow') }}"],
+            swap_file: ["{{ lang._('Swap file') }}", '/system_advanced_misc.php', "{{ lang._('off: nothing is paged out to the eMMC, not even when memory runs short') }}"],
+            remote_log: ["{{ lang._('Logging') }}: {{ lang._('Remote') }}", '/ui/syslog', "{{ lang._('a target: the logs are in memory now, and only a copy elsewhere outlives a reboot') }}"],
+            logs_kept: ["{{ lang._('Logging') }}: {{ lang._('Maximum preserved files') }}", '/ui/syslog', "{{ lang._('7 or fewer: the logs are in memory now, and old ones hold less of it') }}"],
+            health_graphs: ["{{ lang._('Reporting') }}: {{ lang._('Health') }}", '/ui/diagnostics/systemhealth', "{{ lang._('off: its graphs are no longer written every minute, nor drawn') }}"],
+            netflow_local: ["{{ lang._('NetFlow') }}: {{ lang._('Capture local') }}", '/ui/diagnostics/netflow', "{{ lang._('off: the flows are no longer written to the eMMC, and Insight shows none') }}"]
+        };
+        const EMMC_STATE = {
+            undefined: "{{ lang._('not defined by the card') }}",
+            reserved: "{{ lang._('a value the standard reserves') }}",
+            exceeded: "{{ lang._('beyond its estimated life') }}",
+            normal: "{{ lang._('normal') }}",
+            warning: "{{ lang._('warning: %s of them used') }}".replace('%s', '80 %'),
+            urgent: "{{ lang._('urgent') }}"
+        };
+        function emmc_text(s) {
+            return $('<span/>').text(String(s)).html();
+        }
+        function emmc_life(l) {
+            return l.state === 'used' ? figures(l.low + '-' + l.high + ' %') : (EMMC_STATE[l.state] || val(l.state));
+        }
+        function emmc_rows(d) {
+            const c = d.card || {}, list = [];
+            let what = '<code>' + emmc_text(d.disk) + '</code>';
+            if (c.version) {
+                what += ' &middot; <bdi dir="ltr">eMMC ' + emmc_text(c.version) + '</bdi>';
+            }
+            if (c.bytes) {
+                what += ' &middot; <bdi dir="ltr">' + size_kb(c.bytes / 1024) + '</bdi>';
+            }
+            list.push(["{{ lang._('eMMC') }}", what]);
+            const life = "{{ lang._('Estimated life used') }}";
+            if (!d.read) {
+                list.push([life, "{{ lang._('not read from the card') }}" + ' <small class="text-muted">' + emmc_text(d.reason || '') + '</small>']);
+            } else if (!c.estimate) {
+                list.push([life, "{{ lang._('not kept by a card before eMMC 5.0') }}"]);
+            } else {
+                const mark = c.level === 'danger' ? ' <span class="label label-danger">' + "{{ lang._('not good') }}" + '</span>' :
+                    c.level === 'warn' ? ' <span class="label label-warning">' + "{{ lang._('warning') }}" + '</span>' : '';
+                const high = Math.max(c.life_a.high || 0, c.life_b.high || 0, (c.life_a.state === 'exceeded' || c.life_b.state === 'exceeded') ? 100 : 0);
+                list.push([life, "{{ lang._('type A') }}" + ': ' + emmc_life(c.life_a) + ' &middot; ' +
+                    "{{ lang._('type B') }}" + ': ' + emmc_life(c.life_b) + mark, high / 100]);
+                list.push(["{{ lang._('Reserved blocks') }}", EMMC_STATE[c.pre_eol.state] || val(c.pre_eol.state)]);
+            }
+            return list;
+        }
+        function emmc_writes(list) {
+            const $ul = $('<ul class="list-unstyled" style="margin-bottom: 4px;"/>');
+            (list || []).filter(function (s) { return s.differs || s.pending; }).forEach(function (s) {
+                const w = EMMC_WRITES[s.id];
+                if (!w) {
+                    return;
+                }
+                const $li = $('<li dir="auto"/>').append($('<a/>').attr('href', w[1]).append($('<b/>').text(decode(w[0]))));
+                $li.append(document.createTextNode(' - ' + decode(s.differs ? w[2] : "{{ lang._('takes effect after a reboot') }}")));
+                if (s.differs && s.pending) {
+                    $li.append(document.createTextNode(' - ' + decode("{{ lang._('takes effect after a reboot') }}")));
+                }
+                $ul.append($li);
+            });
+            if (!$ul.children().length) {
+                return null;
+            }
+            return $('<tr/>').append($('<td/>').text(decode("{{ lang._('Settings that write less to it') }}")),
+                $('<td/>').append($ul, $('<small class="text-muted"/>').text(
+                    decode("{{ lang._('Each is chosen on its own page; nothing here changes it.') }}"))));
+        }
+        /* The card's own warning, at the top of the page: the rows stand far below. */
+        function emmc_worn(level) {
+            if (level !== 'warn' && level !== 'danger') {
+                return null;
+            }
+            return $('<div class="alert" role="alert" dir="auto" style="margin: 15px 15px 0;"/>')
+                .addClass(level === 'danger' ? 'alert-danger' : 'alert-warning')
+                .append($('<b/>').text(decode(level === 'danger' ?
+                    "{{ lang._('The eMMC that holds the system is at the end of its estimated life.') }}" :
+                    "{{ lang._('The eMMC that holds the system is near the end of its estimated life.') }}")))
+                .append(document.createTextNode(' ' + decode("{{ lang._('Keep a copy of the configuration off the appliance; its wear is under System disk below.') }}")));
+        }
+        function emmc() {
+            $.ajax({url: '/api/xgs/status/emmc', dataType: 'json'}).done(function (d) {
+                const on = !!(d && d.emmc === true);
+                rows($('#xgs_disk'), on ? emmc_rows(d) : []);
+                $('#xgs_disk').append(on ? emmc_writes(d.settings) : null);
+                $('#xgs_disk_head').toggle(on);
+                $('#xgs_emmc_worn').empty().append(on && d.read ? emmc_worn((d.card || {}).level) : null);
+            }).fail(function () {
+                rows($('#xgs_disk'), []);
+                $('#xgs_disk_head').hide();
+                $('#xgs_emmc_worn').empty();
+            });
+        }
 
         $('#refreshAct').click(function () {
             refresh();
@@ -1082,6 +1185,7 @@
     <div id="status" class="tab-pane active table-responsive">
         <div id="xgs_ask"></div>
         <div id="xgs_recommended"></div>
+        <div id="xgs_emmc_worn"></div>
         <div id="xgs_ids"></div>
         <div id="xgs_ids_mtu"></div>
         <div id="xgs_offload"></div>
@@ -1106,6 +1210,10 @@
                 <tr><th colspan="2"><div class="xgs-head"><b>{{ lang._('Appliance health') }}</b></div></th></tr>
             </thead>
             <tbody id="xgs_health"></tbody>
+            <thead id="xgs_disk_head" style="display: none;">
+                <tr><th colspan="2"><div class="xgs-head"><b>{{ lang._('System disk') }}</b></div></th></tr>
+            </thead>
+            <tbody id="xgs_disk"></tbody>
             <thead>
                 <tr><th colspan="2"><div class="xgs-head"><b>{{ lang._('This board\'s limits') }}</b></div></th></tr>
             </thead>
