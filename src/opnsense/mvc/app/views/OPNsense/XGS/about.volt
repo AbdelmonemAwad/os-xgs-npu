@@ -67,7 +67,7 @@
                 </tr>
                 <tr>
                     <td>{{ lang._('Status') }}</td>
-                    <td>{{ lang._('Alpha. The main part of the work is done; what each appliance still lacks is listed, measured, on the parity page.') }}
+                    <td>{{ lang._('Beta. The main part of the work is done; what each appliance still lacks is listed, measured, on the parity page.') }}
                         <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/blob/main/docs/families/parity.md" target="_blank" rel="noopener noreferrer">{{ lang._('Parity') }}</a></td>
                 </tr>
                 <tr>

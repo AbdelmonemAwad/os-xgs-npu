@@ -57,7 +57,7 @@ Security tab beside code scanning's.
 
 ## What is supported
 
-The project is in alpha. Fixes go to `main` and into the next release, with no backports: the newest
+The project is in beta. Fixes go to `main` and into the next release, with no backports: the newest
 release and `main` are what is supported. An appliance follows releases through XGS: Updates.
 
 ## What to expect of it

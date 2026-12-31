@@ -6,7 +6,7 @@ the last release and waits for the next one.
 Written by `tools/changelog.py` from the commits on `main` - every change reaches it as one commit
 named after its pull request - and each release is published with its own section as its notes, so
 the Updates page on an appliance shows exactly this. How a release is made, and when:
-[RELEASING.md](RELEASING.md). The project is in alpha - every number so far ends in `-alpha.N` - so try a
+[RELEASING.md](RELEASING.md). The project is in beta - its numbers end in `-beta.N` until `1.0.0` - so try a
 release on an appliance you can reach before you trust it with a network you depend on.
 
 ## Unreleased
