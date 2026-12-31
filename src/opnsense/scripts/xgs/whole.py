@@ -12,18 +12,25 @@
 #
 """Whether the interfaces on the front ports have what OPNsense's configuration gives them (#1502).
 
-    whole.py        a line on stdout for each thing that is missing, and exit 3; one line and exit 0 with
-                    nothing missing; 2 when it cannot be told: the configuration or the interfaces not read
+    whole.py [file]     a line on stdout for each thing that is missing, and exit 3; one line and exit 0 with
+                        nothing missing; 2 when it cannot be told: the configuration or the interfaces not
+                        read. Lines the file has are left out: what was missing before the recovery began
 
 A recovery of the coprocessor ends with OPNsense's reload of its interfaces, which gives the driver's new
 devices their addresses, bridges and rules. One that stopped in the middle, or that was ended at its limit,
 says nothing of what it had reached: until 2026-12-29 such a recovery was called failed, or done with a warning,
-and the appliance left as it was either way. This looks at what is there, for recover.sh and fastpath.py.
+and the appliance left as it was either way. This looks at what is there, for recover.sh and fastpath.py, which
+restarts the appliance for it. So what a restart would not change is not said: recover.sh asks this before it takes
+anything away as well, and gives that answer as the file afterwards. An interface on a port this appliance does not
+have is in it, say, where the configuration came from another one.
 
 LOOKED AT: each enabled interface that is a front port, or a VLAN, a LAGG or a bridge on one - its device, that
-it is up, its fixed addresses and its virtual ones, for a DHCP one an address or the client that asks for it, and
-for a bridge its members; and that pf runs with rules in it, unless OPNsense has packet filtering off. An enabled
-interface with no address and nothing built on it is left down by OPNsense itself (26.7.11), and is not said.
+it is up, its fixed addresses and its virtual ones, for a DHCP one with a link an address or the client that asks
+for it, and for a bridge its members; and that pf runs with rules in it, unless OPNsense has packet filtering off.
+Without a link the client gives up after some ten seconds, and OPNsense starts it again when there is one. An
+enabled interface with no address and nothing built on it is left down by OPNsense itself (26.7.11), and is not
+said. Each is named by OPNsense's own word for it, wan or opt3: the owner's description can be anybody's name, and
+these lines can be in a problem report.
 Nothing else: a tunnel's device or a USB network adapter can be missing for reasons of its own, and what a
 service does with an interface is that service's to say. Reading only.
 """
@@ -63,12 +70,12 @@ def address(text):
 
 
 def devices(said):
-    """ifconfig -a as {device: (up, addresses, members)}."""
+    """ifconfig -a as {device: (up, addresses, members, link)}, the link False only where it says there is none."""
     found, now = {}, None
     for line in said.splitlines():
         m = re.match(r'(\S+): flags=\w+<([^>]*)>', line)
         if m:
-            now = found[m.group(1)] = ['UP' in m.group(2).split(','), set(), set()]
+            now = found[m.group(1)] = ['UP' in m.group(2).split(','), set(), set(), True]
             continue
         words = line.split()
         if now is None or len(words) < 2:
@@ -77,6 +84,8 @@ def devices(said):
             now[1].add(address(words[1]))
         elif words[0] == 'member:':
             now[2].add(words[1])
+        elif line.strip() == 'status: no carrier':
+            now[3] = False
     return found
 
 
@@ -110,18 +119,18 @@ def missing(root, have, clients, pf_runs, pf_rules):
         name = device[key]
         if text(node, 'enable') != '1' or not name or not on_front(name):
             continue
-        called = '%s (%s)' % (text(node, 'descr') or key, name)
+        called = '%s (%s)' % (key, name)
         if name not in have:
             lines.append('%s: no such interface' % called)
             continue
-        up, addresses, members = have[name]
+        up, addresses, members, link = have[name]
         if not up and (name in built or text(node, 'ipaddr') or text(node, 'ipaddrv6')):
             lines.append('%s: not up' % called)
         for field in ('ipaddr', 'ipaddrv6'):
             fixed = address(text(node, field))
             if fixed and fixed not in addresses:
                 lines.append('%s: without its address %s' % (called, fixed))
-        if text(node, 'ipaddr') == 'dhcp' and clients is not None and name not in clients and \
+        if text(node, 'ipaddr') == 'dhcp' and link and clients is not None and name not in clients and \
                 not any(a and ':' not in a for a in addresses):
             lines.append('%s: no address, and no DHCP client asks for one' % called)
         for vip in root.iterfind('virtualip/vip'):
@@ -140,6 +149,15 @@ def missing(root, have, clients, pf_runs, pf_rules):
     return lines
 
 
+def already(path):
+    """The lines a file has, none where it cannot be read."""
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            return set(f.read().splitlines())
+    except OSError:
+        return set()
+
+
 def main():
     root = xgs_config.root(CONFIG)
     said = run(IFCONFIG, '-a')
@@ -151,8 +169,11 @@ def main():
     info, rules = run(PFCTL, '-s', 'info'), run(PFCTL, '-s', 'rules')
     lines = missing(root, devices(said), clients, None if info is None else info.startswith('Status: Enabled'),
                     None if rules is None else bool(rules.strip()))
-    print('\n'.join(lines or ['the front ports\' interfaces have all that the configuration gives them']))
-    return 3 if lines else 0
+    before = already(sys.argv[1]) if len(sys.argv) > 1 else set()
+    new = [line for line in lines if line not in before]
+    print('\n'.join(new or ['the front ports\' interfaces have all that %s' % (
+        'they had before the recovery' if lines else 'the configuration gives them')]))
+    return 3 if new else 0
 
 
 if __name__ == '__main__':

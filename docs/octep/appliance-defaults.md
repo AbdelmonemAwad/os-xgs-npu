@@ -232,7 +232,8 @@ go on once it has been entered, so the kernel enters it no sooner than the secon
 would have restarted the host by itself. watchdogd runs at the highest priority a program can have and
 with its memory locked, and one pat is enough to start the count again: a host that is only slow goes on
 patting, and one that runs again after two minutes lives, as it did. The longest time between two pats on
-a busy host has not been measured yet.
+a busy host was one second on 2026-12-30: the XGS 136 was read for 25 minutes and the second XGS 3300 for 12,
+with 12,000 and 10,000 new connections a second through them and the Intrusion Detection on.
 
 The thirty seconds more are for the record of a stop. `stop_record.py` writes them to the timer's count
 register through `/dev/mem`, as `reset_reason.py` does with the reset record in the same page of the
@@ -349,20 +350,28 @@ the others it is told to let go and the coprocessor's console is asked for a res
 problem reports leave the driver alone, which is away for a part of it. Where no front port works
 after it, the appliance is restarted: within the same three times in 24 hours, and three times in all until a
 front port works again. With 2, 5 or 10 minutes chosen it is restarted after that time, after five minutes at
-the earliest, and with "Say so, and nothing more" nothing is done.
+the earliest, and with "Say so, and nothing more" nothing is done. Nothing of this happens while an update is being
+installed, which the owner of an appliance without front ports does over MGMT: the next minute's check behind its end
+sees to it.
 
 The five minutes are the host's own clock, which no step of the time moves, and they begin anew while a front
 port has a link, as `ifconfig` has it: whatever the driver says of such a port, the host sends through it, and
 nothing here cuts that. How many frames a port has received is not asked: FreeBSD counts the multicasts that the
-appliance itself sends among them, as those of a WAN's DHCPv6 client. And an appliance on which no front port has
-worked since this check was there gets one try and no restart: a vendor version the project does not know can be
-the reason, and a restart does not change that.
+appliance itself sends among them, as those of a WAN's DHCPv6 client. They begin anew as well where the ports came
+back by themselves before anything was done, and that is neither the boot's one try nor one of the day's six
+recoveries. And an appliance on which no front port has worked since this check was there gets one try and no
+restart, whatever the try leaves behind: a vendor version the project does not know can be the reason, and a restart
+does not change that.
 
 **On an XGS 87, 87w, 107, 107w and 138 the appliance is restarted instead.** The host does not reset their
 coprocessor: its reset values have run at no boot there yet
 ([1050](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1050)). So neither a fast path that has stopped nor
 front ports that stay dark have it taken up again in place on these models: the driver is left as it is, the log
-says why, and the restart comes at once, within the same limits.
+says why, and the restart comes at once, within the same limits. On an XGS 87 that restart does start the coprocessor
+anew: in the support bundle that its owner added to
+[1204](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1204) it had been running for 1,028 seconds shortly before
+the appliance was restarted, and for 162 seconds three minutes later, and nothing had pulsed its reset in between. The
+XGS 107 has the same board. Of an XGS 138 it is not known.
 
 **A recovery is done when the front ports have what the configuration gives them** (#1502). OPNsense's reload
 of its interfaces is what gives the driver's new devices their addresses, bridges and rules, and it can stop in
@@ -372,16 +381,27 @@ ended, and what the ports were left without was for somebody to find. Since 2026
 - a reload that stopped by itself is asked once more, unless the recovery has run for nine minutes by then;
 - where neither went through, and where one was ended at its limit, `scripts/xgs/whole.py` holds the front
   ports' interfaces against the configuration: the enabled interfaces on front ports, and the VLANs, LAGGs and
-  bridges on them, each with its device, up, its fixed and its virtual addresses, a DHCP one with an address or
-  the client that asks for it, a bridge with its members; and pf running with rules;
-- with nothing missing the recovery goes on, and its lines say how the reload ended;
-- with something missing each thing is a line in the log, and the appliance is restarted, within the three times
-  in 24 hours, with the missing things in the restart's line;
+  bridges on them, each with its device, up, its fixed and its virtual addresses, a DHCP one that has a link with an
+  address or the client that asks for it, a bridge with its members; and pf running with rules;
+- what was missing before the recovery took anything away is left out, for a restart does not bring it: an interface
+  on a port that this appliance does not have, say, in a configuration that came from another one;
+- with nothing else missing the recovery goes on, and its lines say how the reload ended; where it had stopped twice,
+  an error line in the log, which a problem report is made of, says that MGMT, the tunnels and the services were not
+  looked at;
+- with something missing each thing is a line in the log, by OPNsense's own word for the interface (`wan`, `opt3`)
+  and not by the owner's description, and the appliance is restarted, within the three times in 24 hours, with the
+  missing things in the restart's line;
 - a recovery that was ended whole at its fifteen minutes is asked about in the same way, and the Intrusion
   Detection, which a recovery stops before it takes the driver out, is started again behind it.
 
 What `whole.py` cannot tell changes nothing. It is read-only, and can be run at any time: a line for each
 thing that is missing and exit 3, or one line and exit 0.
+
+**And the PoE ports are as their owner has them** behind a recovery in place. The coprocessor's reset puts every one of
+them on, at 30 W; the ones switched off or held to 15.4 W in XGS: Settings are set again in the background, by the
+start hook that does it at each boot (`66-xgs-poe`). It looks and sets again, up to nine times and 20 seconds apart,
+until they read so: right behind a boot or a recovery the coprocessor's console can be another caller's for some
+seconds, and a command it refuses is never given. The log says that a port was switched off once it reads so.
 
 **A turn on the switch's bus that nobody gives back** (#1534). The coprocessor's programs take turns on the bus
 of the switch and of the PHYs, and one that is ended while it has a turn leaves it taken. Where the network

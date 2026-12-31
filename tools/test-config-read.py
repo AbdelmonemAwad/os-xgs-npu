@@ -510,13 +510,24 @@ class Poe(Bench):
         poe.family = lambda: 'armada'
         poe.log = lambda message: None
         poe.time = self.clock
-        self.sent = []
+        self.sent, self.said, self.asked = [], [], 0
+        poe.log = self.said.append
+        self.busy = ()                          # the asks, by their number, that find the console taken
+        self.deaf = 0                           # how many commands the controller takes and does not follow
         self.on, self.limit = {'11': True, '12': False}, {'11': 'AF', '12': 'AT'}
         poe.coprocessor = self.coprocessor
 
+    BUSY = 'the coprocessor\'s console is busy with another command'
+
     def coprocessor(self, seconds, command):
+        self.asked += 1
+        if self.asked in self.busy:
+            return '', self.BUSY
         if command != 'xgs-poe -e':
             self.sent.append(command)
+            if self.deaf:
+                self.deaf -= 1
+                return '', ''
             for port, to in re.findall(r'xgs-poe -p (\d+) -o (ON|OFF)', command):
                 self.on[port] = to == 'ON'
             for port, to in re.findall(r'xgs-poe -p (\d+) -a (AT|AF)', command):
@@ -555,6 +566,64 @@ class Poe(Bench):
         self.clock.write(self.TEXT)
         self.assertEqual(sorted(self.poe.apply()['changed']), ['11 af', '11 on', '12 at', '12 off'])
         self.assertEqual((self.on, self.limit), ({'11': True, '12': False}, {'11': 'AF', '12': 'AT'}))
+        self.assertEqual(self.said, ['port %s, as XGS: Ports has it; it reads %s' % line for line in (
+            ('11 limited to AF', 'AF'), ('12 limited to AT', 'AT'), ('11 switched on', 'Open Circuit'), ('12 switched off', 'Unknown'))])
+
+    OFF = 'xgs-poe -p 12 -o OFF'
+
+    def test_a_command_the_console_refused_is_given_again(self):
+        # Behind a recovery on an XGS 136 on 2026-12-30: the look answered, then the console was the management link's
+        # for some seconds, so the command and the look after it found it taken. The port stayed on, and the log said
+        # it had been switched off.
+        self.on['12'], self.busy = True, (2, 3)
+        self.clock.write(self.TEXT)
+        waited = self.clock.waited
+        answer = self.poe.apply(tries=9)
+        self.assertEqual((answer['changed'], answer['error'], self.sent, self.on['12']), (['12 off'], '', [self.OFF], False))
+        self.assertEqual(self.clock.waited - waited, 20)
+        self.assertEqual(self.said, ['port 12 switched off, as XGS: Ports has it; it reads Unknown'])
+
+    def test_a_press_the_console_refused_says_so(self):
+        self.on['12'], self.busy = True, (2,)
+        self.clock.write(self.TEXT)
+        answer = self.poe.apply()
+        self.assertEqual((answer['changed'], answer['error'], self.sent, self.on['12']), ([], self.BUSY, [], True))
+        self.assertEqual(self.said, ['port 12 NOT switched off, as XGS: Ports has it: ' + self.BUSY])
+
+    def test_no_look_at_the_end_says_nothing_was_changed(self):
+        self.on['12'], self.busy = True, (3,)
+        self.clock.write(self.TEXT)
+        answer = self.poe.apply()
+        self.assertEqual((answer['changed'], answer['error'], self.sent), ([], self.BUSY, [self.OFF]))
+        self.assertEqual(self.said, ['port 12 NOT switched off, as XGS: Ports has it: ' + self.BUSY])
+
+    def test_a_port_that_stays_on_is_switched_off_again(self):
+        self.on['12'], self.deaf = True, 2
+        self.clock.write(self.TEXT)
+        self.assertEqual((self.poe.apply(tries=9)['changed'], self.sent, self.on['12']), (['12 off'], [self.OFF] * 3, False))
+
+    def test_it_ends_with_the_last_of_its_tries(self):
+        self.on['12'], self.deaf = True, 99
+        self.clock.write(self.TEXT)
+        self.assertEqual((self.poe.apply(tries=4)['changed'], self.sent, self.on['12']), ([], [self.OFF] * 4, True))
+        self.assertEqual(self.said, ['port 12 NOT switched off, as XGS: Ports has it: its power reads Open Circuit'])
+
+    def test_a_limit_the_console_refused_is_set_again(self):
+        self.limit['11'], self.busy = 'AT', (2, 3)
+        self.clock.write(self.TEXT)
+        self.assertEqual((self.poe.apply(tries=9)['changed'], self.sent, self.limit['11']),
+                         (['11 af'], ['xgs-poe -p 11 -a AF'], 'AF'))
+
+    def test_a_limit_the_tool_took_is_not_set_over_and_over(self):
+        # each time takes the power of a device on the port for a second or two
+        self.limit['11'], self.deaf = 'AT', 99
+        self.clock.write(self.TEXT)
+        self.assertEqual((self.poe.apply(tries=9)['changed'], self.sent), ([], ['xgs-poe -p 11 -a AF'] * 2))
+        self.assertEqual(self.said, ['port 11 NOT limited to AF, as XGS: Ports has it: its limit reads AT'])
+        # nor beside a port that is still to be switched off
+        self.on['12'], self.sent = True, []
+        self.poe.apply(tries=3)
+        self.assertEqual(self.sent, ['xgs-poe -p 11 -a AF; ' + self.OFF, 'xgs-poe -p 11 -a AF', self.OFF, self.OFF])
 
 
 @unittest.skipUnless(shutil.which('php'), 'no php here')

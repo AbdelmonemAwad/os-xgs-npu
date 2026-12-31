@@ -506,7 +506,7 @@ class Recovery(Appliance):
             ('/boot/modules/', os.path.join(d, 'modules') + '/'),
             ('/usr/bin/uname', os.path.join(self.bin, 'uname'))],
             # the token's path is not asked for: a recover.sh without one is what these are against
-            optional=[('/var/run/xgs-npuep-boot', self.token)])
+            optional=[('/var/run/xgs-npuep-boot', self.token), ('/var/run/xgs-recover.lacked', os.path.join(d, 'recover.lacked'))])
         return self.run_sh(script)
 
     def test_the_gate_after_a_late_channel_is_what_is_shown(self):
