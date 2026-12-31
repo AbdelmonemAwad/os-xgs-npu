@@ -519,6 +519,49 @@ class FirstStart(unittest.TestCase):
         self.assertIn('NOTES[s.note] || s.note', page)
 
 
+# what OPNsense prints when its ntopng plugin starts ntopng a second time (#1432)
+AGAIN = [
+    ('console', ">>> Invoking start script 'netreport-selfcheck'"),
+    ('console', ">>> Invoking start script 'ntopng'"),
+    ('console', 'ntopng already running?  (pid=91867).'),
+    ('console', ">>> Error in start script '50-ntopng'"),
+    ('console', ">>> Invoking start script 'openwisp-selfcheck'"),
+]
+
+
+class StartedAgain(unittest.TestCase):
+    """A start script whose own service runs already ends with an error at every start: no failure. Any other
+    error of a script is one as before."""
+
+    def plugins(self, *lines):
+        boot = bs.Boot(False)
+        doc = run(boot, FIRST[:2] + FIRST[3:9] + list(lines) + FIRST[9:])
+        return boot, doc['plugins'], [k for k, s in doc.items() if s['state'] == 'fail']
+
+    def test_its_own_service_runs_already(self):
+        boot, plugins, failed = self.plugins(*AGAIN)
+        self.assertEqual((failed, boot.first_fail, plugins['state'], plugins['fails'], plugins['reason']),
+                         ([], None, 'pass', 0, []))
+        self.assertIn(AGAIN[3][1], [x for _t, x in boot.lines[bs.PLUGINS]], 'the line stays in the record')
+
+    def test_a_line_of_another_program_between_them(self):
+        other = ('console', '30/Dec/2026 19:22:17 [Ntop.cpp:3880] Parent process is exiting (this is normal)')
+        self.assertEqual(self.plugins(*(AGAIN[:3] + [other] + AGAIN[3:]))[2], [])
+
+    def test_more_than_one_process_of_it(self):
+        self.assertEqual(self.plugins(*(AGAIN[:2] + [('console', 'ntopng already running?  (pid=12 345).')] +
+                                        AGAIN[3:]))[2], [])
+
+    def test_any_other_error_of_a_script(self):
+        for lines in (AGAIN[:2] + AGAIN[3:],                                                  # it says nothing
+                      AGAIN[:2] + [('console', 'redis already running?  (pid=9).')] + AGAIN[3:],  # another service
+                      AGAIN[:3] + AGAIN[4:] + [AGAIN[3]],                                     # said to a script before
+                      AGAIN[:3] + [('console', ">>> Error in start script '50-netflow'")]):
+            boot, plugins, failed = self.plugins(*lines)
+            self.assertEqual((failed, boot.first_fail, plugins['fails'], len(plugins['reason'])),
+                             (['plugins'], bs.PLUGINS, 1, 1), lines)
+
+
 class Export(unittest.TestCase):
     def test_cleaned_as_the_reports_are(self):
         rid = '20261218T131300Z'

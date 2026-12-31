@@ -41,8 +41,16 @@ least 76 columns wide before the boot. A step that fails (`>>> Error in`, a PHP 
 XGS 136, 08-octep on the XGS 3300) turns its stage to FAIL, with up to two of its lines under it; the
 boot goes on.
 
-One such line is not counted, and only at a start that finds no configuration and is given OPNsense's own
-factory file: that of an install medium, and the first after a factory reset. OPNsense then prints
+Two such lines are not counted. One is the error of a script whose own service runs already. OPNsense's
+ntopng plugin starts ntopng at every start with the other services, and once more from its script
+`50-ntopng`, in case redis was late the first time. The second start says
+`ntopng already running?  (pid=N).` and ends with an error, though all is as it should be
+([#1432](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1432)). So `>>> Error in` is not counted when
+the script has said that the service it is named for is running; its lines stay in the record. Up to
+0.2.0-alpha.6 it was a FAIL, and the record of such a boot still says it.
+
+The other is one of a start that finds no configuration and is given OPNsense's own factory file: that of
+an install medium, and the first after a factory reset. OPNsense then prints
 `Generating configuration: templates...failed` each time, for its templates for intrusion detection, the
 system log and Unbound need parts that its migrations add later in the same start; the appliance is as it
 should be ([#1491](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1491)). Such a start is known by the
