@@ -103,6 +103,10 @@ FAILS = (
     re.compile(r'PHP Fatal error|^Fatal error:'),
     re.compile(r'\.\.\.\s*failed\.?\s*$', re.I),
 )
+# A script may start a service that runs already: OPNsense's own for ntopng does so at every start, in case
+# redis was late the first time. rc.subr then says this and returns 1, which rc.syshook calls an error of
+# the script (#1432). The service the script is named for runs, so that error is not counted.
+RUNNING = re.compile(r'^(\S+) already running\?\s+\(pid=[0-9 ]+\)\.$')
 # A start that finds no configuration - an install medium's, and the first after a factory reset - is given
 # OPNsense's factory file, and prints this one line each time: the templates for intrusion detection, the
 # system log and Unbound need parts that the migrations add later in the same start (#1491). It tells
@@ -344,6 +348,7 @@ class Boot:
         if not coprocessor:
             self.stages[COPROC]['state'] = 'none'
         self.factory = factory                  # a start from the factory configuration (FACTORY_LINE)
+        self.running = None                     # the service that the script now run found running (RUNNING)
         self.previous = previous or {}
         self.lines = [[] for _ in STAGES]       # (time, text) of each stage, for a FAIL shown in full
         self.last = ''
@@ -457,6 +462,8 @@ class Boot:
             m = rx.search(x)
             if m:
                 if rx is FAILS[0]:
+                    if re.sub(r'^..-', '', m.group(2)) == self.running:
+                        return None
                     return "the %s script '%s' failed" % m.groups()
                 return x
         if self.cur == COPROC and COPROC_FAILS.search(x):
@@ -472,6 +479,9 @@ class Boot:
         if x:
             s['steps'] += 1
             self.lines[self.cur].append((t, x))
+        m = RUNNING.match(x)
+        if m or INVOKE.match(x):
+            self.running = m.group(1) if m else None
         why = self.failure(x) if x else None
         if why and self.factory and x == FACTORY_LINE:
             s['note'], why = FACTORY_NOTE, None
