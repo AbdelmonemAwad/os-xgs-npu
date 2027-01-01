@@ -36,13 +36,15 @@ at boot - leaving PAUSE; it takes them again once PAUSE is gone, or older than P
 WHAT A CALLER READ is kept too (keep): the coprocessor goes on printing while a caller holds its
 console, and a caller that threw its read away with its temporary file threw that away with it - on
 2026-10-31 the first XGS 3300's coprocessor printed one line of a kernel oops and nothing after it,
-while the watchdog feeder's npu-run.sh took the console every twenty seconds (#819).
+while the watchdog feeder's npu-run.sh took the console every twenty seconds (#819). Of a session, that
+is what the coprocessor printed by itself: not the sign-in, what was typed and what answered it (own).
 Never fails the caller: a host with no console port reports so and exits 0 - but keep exits 1 when
 what it was given could not be written, for feeder.py to read its crash records again.
 """
 import errno
 import fcntl
 import os
+import re
 import select
 import signal
 import subprocess
@@ -59,6 +61,22 @@ PIDFILE = '/var/run/xgs-console-log.pid'
 LOG = '/var/log/xgs/npu-console.log'
 PAUSE_MAX = 300
 MAX = 1048576
+SESSIONS = ('npu-run.sh', 'switch-jumbo.sh')  # what these read is a shell's session (own)
+
+# What tells a terminal something and prints nothing - colours, the cursor, the shell's bracketed paste - and
+# the NUL bytes of a port that is opened: the page showed them as text, "[?2004h" before every prompt.
+ESCAPE = re.compile(rb'\x1b(?:\[[0-?]*[ -/]*[@-~]|[()][0-9A-Za-z]|[=>78DEHM])|\x00')
+TORN = re.compile(rb'\x1b(?:\[[0-?]*[ -/]*|[()])?$')  # one that the next read goes on with
+TORN_MAX = 16  # longer than any: text after all
+
+# A session of SESSIONS, as it is read: the sign-in, the command's echo, its answer between two markers.
+BEGIN, END = re.compile(rb'^---(?:NPU|SW)BEGIN---'), re.compile(rb'^---(?:NPU|SW)END---')
+TYPED = re.compile(rb'---(?:NPU|SW)""BEGIN---')
+PROMPT = re.compile(rb'^[\w.@:~/-]{0,64}[#$](?: |$)')
+TALK = re.compile(rb'^(?:\S{0,64} )?login:(?: |$)|^Password: ?$|^Login (?:incorrect|timed out)|^Last login: |'
+                  rb'^Welcome to |^logout$|^> |^---(?:NPU|SW)(?:BEGIN|END)---|' + PROMPT.pattern)
+# What the coprocessor's kernel and its fast path print begins with their clock.
+CLOCK = re.compile(rb'\[ *\d+\.\d{3,}\]')
 
 
 def console_dev():
@@ -99,16 +117,52 @@ def stamp(process):
                                 process)).encode()
 
 
+def plain(data):
+    return ESCAPE.sub(b'', data).replace(b'\r', b'')
+
+
+def own(data):
+    """What the coprocessor printed by itself while one of SESSIONS held its console. Left out: the sign-in,
+    the command as the console echoes it, and everything from there to the marker that ends its answer, but
+    for what begins with CLOCK - which may come in the middle of a line that is left out. Where that marker
+    did not come, its shell's next prompt ends the answer; where neither did, the coprocessor may have stopped
+    with the command, and only the sign-in and the echo go."""
+    lines = plain(data).split(b'\n')
+    first = begun = ended = None
+    for i, line in enumerate(lines):
+        if first is None and (TYPED.search(line) or BEGIN.match(line)):
+            first = i
+        if BEGIN.match(line):
+            begun = i
+        elif first is not None and END.match(line):
+            ended = i
+    if ended is None and begun is not None:
+        ended = next((i for i in range(len(lines) - 1, begun, -1) if PROMPT.match(lines[i])), None)
+    kept = []
+    for i, line in enumerate(lines):
+        if (ended is not None and first <= i <= ended) or TALK.match(line):
+            said = CLOCK.search(line)
+            line = line[said.start():] if said else b''
+        if line.strip():
+            kept.append(line + b'\n')
+    return b''.join(kept)
+
+
 class Lines:
     """The console's bytes cut into stamped lines as they come - a line not yet finished is written
     with what it has, as every read is (#768), and the next read goes on with it."""
 
     def __init__(self):
         self.start = True
+        self.torn = b''
 
     def feed(self, data):
         out = bytearray()
-        parts = data.replace(b'\r', b'').split(b'\n')
+        data = self.torn + data
+        torn = TORN.search(data)
+        cut = torn.start() if torn and len(data) - torn.start() < TORN_MAX else len(data)
+        self.torn, data = data[cut:], data[:cut]
+        parts = plain(data).split(b'\n')
         for i, part in enumerate(parts):
             if part:
                 if self.start:
@@ -150,13 +204,14 @@ def open_log():
 
 def keep(path, who):
     """What <who> read on the console while it held it, written as the logger writes - each line with
-    the time it was kept, under a line that says whose read it was."""
+    the time it was kept, under a line that says whose read it was. Nothing where nothing is left of it."""
     try:
         with open(path, 'rb') as f:
             data = f.read()
     except OSError:
         return
-    if not data.replace(b'\r', b'').strip():
+    data = own(data) if who in SESSIONS else plain(data)
+    if not data.strip():
         return
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     note('what %s read while it held the console:' % who)
