@@ -828,6 +828,7 @@ install -m 0644 "${SRC}/src/etc/newsyslog.conf.d/octep" "${DESTDIR}${PREFIX}/etc
 # layer that caught the update neither of the two above did.
 install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop"
 install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/20-octep" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/20-octep"
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/stop/05-xgs-driver" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/05-xgs-driver"
 
 # The OCTEON TX bring-up is a sequence rather than a kldload, so it lives in its own script and
 # the hook calls it. That also makes it runnable by hand, which is how it gets changed.
@@ -837,6 +838,8 @@ install -m 0755 "${SRC}/src/opnsense/scripts/octep/bringup.sh" "${DESTDIR}${PREF
 # through its console, and the ports beyond the panel's twelve joined to it by address.
 install -m 0755 "${SRC}/src/opnsense/scripts/octep/npu-platform.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/npu-platform.sh"
 install -m 0755 "${SRC}/src/opnsense/scripts/octep/boot-fallback.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/boot-fallback.sh"
+# The driver that last worked here, kept, and put back where a new one does not.
+install -m 0755 "${SRC}/src/opnsense/scripts/octep/driver-kept.sh" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/driver-kept.sh"
 install -m 0755 "${SRC}/src/opnsense/scripts/octep/fetch-prebuilt.py" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/fetch-prebuilt.py"
 install -m 0755 "${SRC}/src/opnsense/scripts/octep/ports.py" "${DESTDIR}${PREFIX}/opnsense/scripts/octep/ports.py"
 
@@ -876,6 +879,11 @@ install -m 0755 "${SRC}/contrib/npuep/fetch-sources.sh" "${DESTDIR}${PREFIX}/opn
 # The tree is replaced, not added to, so a file the repository drops does not linger here.
 echo "== driver sources =="
 install -d -m 0750 "${DESTDIR}/var/db/os-xgs-npu"
+# The driver that runs, and the sources it was built from, before others take their place: what this appliance goes
+# back to where the new driver does not work here (driver-kept.sh). From this checkout, so that the first release that
+# has it keeps the driver of the one before.
+[ -n "${DESTDIR}" ] || XGS_FASTPATH_KEPT="${SRC}/src/opnsense/scripts/octep/driver-kept.sh" \
+    /usr/local/bin/python3 -B "${SRC}/src/opnsense/scripts/xgs/fastpath.py" keep || true
 copy_driver() { # <repository directory> <installed directory>
     rm -rf "$2"
     install -d -m 0755 "$2"
@@ -1050,12 +1058,22 @@ if on_this_machine "the driver built against the appliance's kernel and put in /
         fi
     }
 
+    # What the follower did, in the lines of its own account. It leaves the driver as it is where the release's own
+    # did not work here before (kernel-follow.sh, "the driver that works here").
+    follower_did() { # <"fetched, ", or nothing>
+        if grep -q '^kept the driver that last worked here' /var/db/os-xgs-npu/install-build.log; then
+            echo "   the driver in place stays, through the kernel follower:"
+        else
+            echo "   ${1:-}built and installed through the kernel follower:"
+        fi
+        grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+    }
+
     # The follower run for build_fetching and build_refetching: its account goes on after the first
     # run's, which said why that one built nothing.
     build_follow() {
         if DRIVER="$1" FORCE=1 sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh" >> /var/db/os-xgs-npu/install-build.log 2>&1; then
-            echo "   fetched, built and installed through the kernel follower:"
-            grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+            follower_did "fetched, "
             return 0
         fi
         echo "   the sources could not be fetched, or the build failed. Why:"
@@ -1081,8 +1099,7 @@ if on_this_machine "the driver built against the appliance's kernel and put in /
         # nothing (issue 372). A build made here, now, needs no such preference.
         KO=""
         if { echo "${BUILD_RUN}"; DRIVER=npuep FORCE=1 NOFETCH=1 SOURCES_FOLLOW=$(sources_follow npuep) sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"; } > /var/db/os-xgs-npu/install-build.log 2>&1; then
-            echo "   built and installed through the kernel follower:"
-            grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+            follower_did
             KO=followed
         elif [ -f /boot/modules/npuep.ko ] && [ "$(cat /boot/modules/npuep.ko.kernel 2>/dev/null)" = "$(uname -v)" ]; then
             # The build failed and a module for this kernel is installed: it stays, as the follower
@@ -1160,8 +1177,7 @@ if on_this_machine "the driver built against the appliance's kernel and put in /
     # stamp, so the next boot would have loaded it with no kernel check at all.
     if [ "${OCTEONTX}" = 1 ]; then
         if { echo "${BUILD_RUN}"; FORCE=1 NOFETCH=1 SOURCES_FOLLOW=$(sources_follow octep) sh "${PREFIX}/opnsense/scripts/octep/kernel-follow.sh"; } > /var/db/os-xgs-npu/install-build.log 2>&1; then
-            echo "   built and installed through the kernel follower:"
-            grep -E '^(built|installed|kept)' /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'
+            follower_did
         else
             echo "   no module built - the module in /boot/modules is untouched. Why:"
             tail -4 /var/db/os-xgs-npu/install-build.log | sed 's/^/     /'

@@ -197,6 +197,12 @@
             unread: ['text-warning', "{{ lang._('The kernel the next boot takes could not be read.') }}"],
             none: ['text-muted', "{{ lang._('No driver module is installed.') }}"]
         };
+        /* The driver of the release installed did not work here, and the one that last worked is in its place; or that
+           one did no better, and the release's is there again (driver-kept.sh). */
+        const BACK = {
+            kept: "{{ lang._('The driver of the installed release did not work here, so the one that last worked is in its place.') }}",
+            again: "{{ lang._('The driver that last worked did no better here than the one of the installed release, so the driver is not the reason. The one of the installed release is in place.') }}"
+        };
         /* What the follower's last run found or did, by the one English word it records, said here in the
            page's language. It records built of a module it took from the module library as well, and that
            one is said as it happened (TOOK), not as rebuilt (update.py, built_from). */
@@ -254,6 +260,14 @@
             $cell.append($('<div/>').addClass(st[0]).text(st[1]));
             if (!d.module) {
                 return;
+            }
+            /* the driver that last worked here in the place of the release's (update.py, went_back) */
+            const back = d.back && BACK[d.back.to];
+            if (back) {
+                $cell.append($('<div/>').append($('<span class="text-warning"/>').text(back))
+                    .append(document.createTextNode(' '))
+                    .append($('<small class="text-muted"/>').text(d.back.at ? whenAt(d.back.at) + ' ' : ''))
+                    .append($('<a href="/ui/xgs/reports"/>').text("{{ lang._('Problem Reports') }}")));
             }
             /* sent to /boot/kernel.old by the follower, the next boot takes the kernel there - with an update
                staged, the one in /boot/kernel now, which applying it moves there (update.py, driver) - in
@@ -509,7 +523,7 @@
                         "{{ lang._('Installed. The driver is the one running, but its boot steps changed: they take effect at the next boot.') }}" :
                         "{{ lang._('Installed. The coprocessor driver takes effect at the next boot.') }}") :
                     (st.driver_unchanged ?
-                        "{{ lang._('Installed. The driver it built is the one running, so nothing waits for a reboot.') }}" :
+                        "{{ lang._('Installed. The driver in place is the one running, so nothing waits for a reboot.') }}" :
                         "{{ lang._('Installed, and loaded by the boot since.') }}"));
             }
             return false;

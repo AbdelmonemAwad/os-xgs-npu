@@ -334,6 +334,10 @@ agent_or_again() {
 
 say "taking the coprocessor up again in place (${FAMILY}, ${DRV}.ko)${FOR:+, for its front ports}"
 step
+# Whether a front port has come up since the driver was loaded, before anything is taken away (kept_instead): on the
+# ARMADA nwa.ready stays 1 from the first of them, and on the OCTEON TX their interfaces stay with the driver.
+NONE=
+front_ports || NONE=1
 WAITS=
 if [ -f ${LIB}/xgs/waits.py ]; then
 	python3 ${LIB}/xgs/waits.py watch ${DRV} $$ "${STEP}" < /dev/null > /dev/null 2>&1 &
@@ -411,6 +415,18 @@ armada_driver() {
 	fi
 }
 
+# Where no front port has come up since the driver was loaded (NONE), and once it is out of the kernel: one that is
+# new here gives its place to the one that last worked, where that is kept for this kernel, and it is the one loaded
+# below (octep/driver-kept.sh). What it says of that is said here. Behind a stop as well as for the front ports: a
+# driver that lets go of its coprocessor before it has brought one up is seen as a stop (an XGS 3300, 2027-01-01).
+kept_instead() {
+	[ -n "${NONE}" ] && [ -f "${LIB}/octep/driver-kept.sh" ] || return 0
+	kldstat -q -m "pci/${DRV}" && return 0
+	NONE=		# asked once in a recovery
+	out=$(/bin/sh "${LIB}/octep/driver-kept.sh" dark "$1") && say "${out#octep-driver: }"
+	return 0
+}
+
 # The driver unloaded while the coprocessor runs, for the front ports: as in agent_or_again, and for its reason
 # (#964). And with the heartbeat alive, as there: the coprocessor's Linux runs then and feeds its watchdog.
 # Not where the reset behind it would not be done (armada_up says why it is needed): the appliance would go on
@@ -436,6 +452,7 @@ armada_away() {
 		kldunload "${loaded}" || { say "the driver did not unload (the kernel's log says why); no front port works"; exit 1; }
 		step
 	fi
+	[ "${ko}" = /boot/modules/npuep.ko ] && kept_instead "${ko}"
 	say "the driver is unloaded; the coprocessor is reset now"
 }
 
@@ -477,6 +494,7 @@ armada_up() {
 		step 60 "the driver's unload (kldunload)"
 		kldunload "${loaded}" || { say "the driver did not unload (the kernel's log says why); not taken up in place"; exit 1; }
 	fi
+	[ "${ko}" = /boot/modules/npuep.ko ] && kept_instead "${ko}"
 	# late past the attach's own six minutes, below
 	step 420 "the driver's load (kldload)"
 	kldload "${ko}" || { say "the driver did not load"; exit 1; }
@@ -605,6 +623,7 @@ else
 	say "the coprocessor has booted again and waits for the host ($(since) s); bringing the driver up"
 	jumbo_reset
 	octeon_away
+	kept_instead /boot/modules/octep.ko
 	# It binds the front ports last, once the network agent has answered: one that does not finish leaves
 	# none of them, and the heartbeat, off until there is one, says nothing of it.
 	step 300 "the driver's bring-up (bringup.sh)"

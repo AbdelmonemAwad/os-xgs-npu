@@ -228,6 +228,15 @@ class Appliance(unittest.TestCase):
         return subprocess.run(['/bin/sh', path, *words], capture_output=True, text=True, errors='replace',
                               timeout=120, env=self.env)
 
+    def keeps(self, code, said='', stays=''):
+        """driver-kept.sh: another driver put in the module's place (0) or nothing to (1), and what it says of it;
+        and a driver that is out of the kernel once it was unloaded, unless it stays."""
+        self.stub(os.path.join('..', 'scripts', 'octep', 'driver-kept.sh'), 'echo "%s"\nexit %d' % (said, code))
+        if self.FAMILY == 'octeontx':
+            self.write('loaded', 'octep.ko')
+            self.stub('kldunload', 'exit 1' if stays else 'rm -f "%s/loaded"' % self.dir)
+            self.stub('kldstat', 'case "$*" in *octep.ko.prev*) exit 1 ;; esac\n[ -f "%s/loaded" ]' % self.dir)
+
     def order(self, *names):
         """The calls of these commands, in the order they came, by name."""
         with open(os.path.join(self.dir, 'calls'), encoding='utf-8') as f:
@@ -969,6 +978,32 @@ class OcteonPorts(Appliance):
             n for n, call in enumerate(self.said()) if call.startswith('npu-run.sh')), 'waited for a restart of its own')
         self.assertEqual(self.ids(), (['ids-ports.sh stop', 'ids-ports.sh'], 0))
 
+    KEPT = ('kldunload', 'devctl', 'driver-kept.sh', 'bringup.sh')
+    PUT = 'no front port has worked with the driver: the driver that last worked here is in its place (aaaa for bbbb)'
+
+    def test_the_driver_that_last_worked_is_the_one_brought_up(self):
+        """Asked for once the driver is out of the kernel, and before the bring-up loads the module that is there."""
+        self.keeps(0, 'octep-driver: ' + self.PUT)
+        done = self.recover('ports')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.order(*self.KEPT), ['kldunload', 'driver-kept.sh', 'bringup.sh'])
+        self.assertEqual(self.calls('driver-kept.sh'), ['driver-kept.sh dark %s/modules/octep.ko' % self.dir])
+        self.assertIn(' ' + self.PUT, done.stdout)
+        self.assertNotIn('octep-driver:', done.stdout)
+
+    def test_with_none_kept_the_same_driver_is_brought_up(self):
+        self.keeps(1)
+        done = self.recover('ports')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.order(*self.KEPT), ['kldunload', 'driver-kept.sh', 'bringup.sh'])
+        self.assertNotIn('in its place', done.stdout)
+
+    def test_a_driver_that_stays_in_the_kernel_is_not_exchanged(self):
+        self.keeps(0, 'octep-driver: ' + self.PUT, stays='1')
+        done = self.recover('ports')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.order(*self.KEPT), ['kldunload', 'devctl', 'devctl', 'bringup.sh'])
+
     def test_a_driver_that_does_not_know_the_word_yet(self):
         """The scripts of an update go in before the driver, which is loaded at the next boot."""
         self.knows(1)
@@ -1018,10 +1053,14 @@ class OcteonPorts(Appliance):
             ' the fast path answers again, but none has come up in 60 s; no front port works'), done.stdout)
 
     def test_a_fast_path_that_stopped_meanwhile_is_a_stop_as_any_other(self):
-        """Its own watchdog may be restarting the coprocessor: its console's log is looked at first, as ever."""
-        for gone, state in (('1', 'off'), ('0', 'dead'), ('0', 'late')):
-            with self.subTest(gone=gone, state=state):
+        """Its own watchdog may be restarting the coprocessor: its console's log is looked at first, as ever. It says
+        nothing of a driver that had brought a front port up; of one that had not it does, as for the ports."""
+        for gone, state, up in (('1', 'off', ''), ('0', 'dead', ''), ('0', 'late', ''),
+                                ('1', 'off', ' oxp0'), ('0', 'dead', ' oxp0')):
+            with self.subTest(gone=gone, state=state, up=up):
                 open(os.path.join(self.dir, 'calls'), 'w').close()
+                self.write('interfaces', 'lo0 igb0 oxmgmt0' + up)
+                self.keeps(0, 'octep-driver: another')
                 self.node('dev.octep.0.gone', gone)
                 self.node('dev.octep.0.heartbeat.state', state)
                 # the driver takes it as gone while the recovery waits for that, and its own new boot comes
@@ -1034,6 +1073,9 @@ class OcteonPorts(Appliance):
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertNotIn('for its front ports', done.stdout)
                 self.assertEqual(self.order(*self.ORDER), ['kldunload', 'bringup.sh', 'rc.reload_all'])
+                self.assertEqual(self.order(*self.KEPT), ['kldunload', 'bringup.sh'] if up else
+                                 ['kldunload', 'driver-kept.sh', 'bringup.sh'])
+                self.assertEqual(done.stdout.count(' another\n'), 0 if up else 1)
 
 
 class Armada(Reload, Appliance):
@@ -1487,13 +1529,51 @@ esac''' % d)
         self.assertTrue(done.stdout.splitlines()[-1].endswith(
             " the driver did not unload (the kernel's log says why); " + self.LAST), done.stdout)
         self.assertEqual((self.lines('resets'), self.calls('kldload')), ([], []))
-        # and one an IPsec association points into is not asked to
+        # and one an IPsec association points into is not asked to; nor is another put in its place
         self.dark(agent=4)
+        self.keeps(0, 'octep-driver: another')
         self.node('dev.npuep.0.ipsec.interposed', '1')
         done = self.recover('ports')
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn('not taken up in place', done.stdout.splitlines()[-1])
-        self.assertEqual((self.lines('resets'), self.order('ids-ports.sh', 'kldunload', 'kldload')), ([], []))
+        self.assertEqual((self.lines('resets'), self.order('ids-ports.sh', 'kldunload', 'driver-kept.sh', 'kldload')),
+                         ([], []))
+
+    def test_the_driver_that_last_worked_is_the_one_loaded(self):
+        """Asked for once, when the driver is out of the kernel, and before the load behind it: for front ports that do
+        not work, and for a stop before one has come up. Not for a stop behind that, which says nothing of the driver,
+        nor for a module of another kernel."""
+        put = 'no front port has worked with the driver: the driver that last worked here is in its place (aa for bb)'
+        for code in (0, 1):
+            with self.subTest(code=code):
+                self.dark(agent=4)
+                self.keeps(code, 'octep-driver: ' + put if code == 0 else '')
+                done = self.recover('ports')
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual(self.order('kldunload', 'driver-kept.sh', 'kldload', '07-npuep'),
+                                 ['kldunload', 'driver-kept.sh', 'kldload', '07-npuep'])
+                self.assertEqual(self.calls('driver-kept.sh'), ['driver-kept.sh dark %s/modules/npuep.ko' % self.dir])
+                self.assertEqual(done.stdout.count(' ' + put), 1 - code)
+        kept = 'driver-kept.sh dark %s/modules/npuep.ko' % self.dir
+        for ready, asked in (('0', [kept]), (None, [kept]), ('1', [])):
+            for words in ((), ('ports',)):
+                with self.subTest(ready=ready, words=words):
+                    self.dark(agent=4)
+                    self.keeps(0, 'octep-driver: ' + put)
+                    self.write(os.path.join('sysctl', 'dev.npuep.0.nwa.ready'), ready)
+                    self.node('dev.npuep.0.gone', '1')
+                    self.node('dev.npuep.0.heartbeat.state', 'dead')
+                    self.assertEqual(self.recover(*words).returncode, 0)
+                    self.assertEqual(self.calls('driver-kept.sh'), asked)
+                    self.assertEqual(self.order('python3', 'kldunload', 'driver-kept.sh', 'kldload'),
+                                     ['python3', 'kldunload'] + ['driver-kept.sh'] * len(asked) + ['kldload'])
+        self.dark(agent=4)
+        for name, kernel in (('npuep.ko', KERNEL_NEXT), ('npuep.ko.prev', KERNEL_NOW)):
+            self.write(os.path.join('modules', name), 'a module')
+            self.write(os.path.join('modules', name + '.kernel'), kernel)
+        self.write('loaded', 'npuep.ko.prev')
+        self.assertEqual(self.recover('ports').returncode, 0)
+        self.assertEqual((self.calls('driver-kept.sh'), len(self.calls('kldload'))), ([], 1))
 
     def test_no_second_reload_late_in_a_recovery(self):
         """The waits after it are to end before fastpath.py's cap."""

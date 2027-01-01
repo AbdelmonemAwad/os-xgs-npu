@@ -296,6 +296,13 @@ jobs:
       - name: The recovery in place, to its end
         run: python3 tools/test-recover.py
 
+      # The driver that last worked here, kept beside the one an update installs, and back in its place where that
+      # one is refused by the kernel, stops it twice as it starts, or brings up no front port; and the other way
+      # where the kept one does no better. With its sources, which the next kernel's is built from.
+      # tools/test-driver-kept.py.
+      - name: The driver that last worked, kept and taken again
+        run: python3 tools/test-driver-kept.py
+
       # Whether the front ports have what the configuration gives them, from made-up configurations and
       # stand-ins for ifconfig, pfctl and ps: a line for each thing that is missing, none for what OPNsense
       # leaves out itself, and what cannot be told said to be neither (#1502). tools/test-whole.py.

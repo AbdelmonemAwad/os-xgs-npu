@@ -346,7 +346,23 @@ if ! ${KLDSTAT} -q -m pci/octep; then
 	if [ -n "${SET}" ]; then
 		log "taken from the configuration for this load, not yet in the loader's: ${SET% }"
 	fi
-	${KLDLOAD} "${MODULE}" 2>/dev/null || fail "kldload ${MODULE} failed"
+	# A driver that is new here is on trial until a front port has worked with it for some minutes, and the
+	# one before it that did is kept: at boot this start is written down first, and where the last ones of
+	# this driver did not get through, or the kernel does not take it now, the kept one is there instead
+	# (driver-kept.sh). Not for the .prev of another kernel, chosen above, not for a load under the running
+	# host, which recover.sh sees to, and not a second time where this boot begins over (retake).
+	: ${KEPT:=${0%/*}/driver-kept.sh}
+	kept() {
+		[ "${BOOTING:-0}" = "1" ] && [ -f "${KEPT}" ] && [ "${MODULE%.prev}" = "${MODULE}" ] || return 1
+		[ "$1" = start ] && [ "${OCTEP_RETAKEN:-0}" = "1" ] && return 0
+		SAID=$(/bin/sh "${KEPT}" "$1" "${MODULE}")
+		rc=$?
+		[ -z "${SAID}" ] || log "${SAID#octep-driver: }"
+		return ${rc}
+	}
+	kept start
+	${KLDLOAD} "${MODULE}" 2>/dev/null || { kept refused && ${KLDLOAD} "${MODULE}" 2>/dev/null; } ||
+		fail "kldload ${MODULE} failed"
 	log "loaded ${MODULE}"
 fi
 [ -n "$(scn ${S}.sdp.hs_state)" ] || fail "no ${S} - the driver loaded but did not attach"

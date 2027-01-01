@@ -286,7 +286,7 @@ Fast path line, and - ~~when the owner chooses so -~~ the appliance restarted af
 without an answer ([measured](../measurements/heartbeat-2026-10-22.md#what-is-done-when-it-stops)),
 **then the owner's choice. Since 2026-10-26 the default takes the coprocessor up again in place, the
 host running, and restarts the appliance only if that fails (corrected 2026-11-11;
-`src/opnsense/scripts/xgs/fastpath.py:29-35`).** As it was written that morning:
+`src/opnsense/scripts/xgs/fastpath.py:32-38`).** As it was written that morning:
 
 **source.** The vendor's host module sends a heartbeat message to the fast path every five seconds
 and expects it echoed; with none for 60 seconds it warns, at 120 it declares the fast path dead. os-xgs-npu

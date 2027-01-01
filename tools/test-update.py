@@ -1642,6 +1642,35 @@ check('... read once: the same size and time, not read again', up.driver()['next
 os.utime(up.KERNEL, ns=(before.st_atime_ns, before.st_mtime_ns + 1000000000))
 check('... another time: read again', up.driver()['next'], K_OTHER)
 
+# the driver that last worked in the place of the release's, or the release's back in it (octep/driver-kept.sh): said
+# while the module there is the one the record names, by its bytes
+up.DRIVER_BACK = os.path.join(DRV, 'driver-back')
+KEPT_ELF, OUT_ELF = (hashlib.sha256(text.encode()).hexdigest() for text in ('ELF', 'ELF of the release'))
+
+
+def gone_back(**more):
+    said = {'module': OCTEP_KO, 'out': OUT_ELF, 'kernel': K_OLD, 'kept': KEPT_ELF, 'at': AT,
+            'why': 'no front port has worked with the driver'}
+    said.update(more)
+    put(up.DRIVER_BACK, ''.join('%s=%s\n' % kv for kv in said.items()))
+
+
+fresh()
+check('the driver\'s line: nothing in another\'s place', up.driver()['back'], None)
+gone_back()
+check('... the driver that last worked in the place of the release\'s', up.driver()['back'], {'to': 'kept', 'at': AT})
+check('... and the line itself as before', line()[0], 'ready')
+gone_back(out=KEPT_ELF, kept=OUT_ELF, again=AT + 600)
+check('... the release\'s back in it, the other having done no better', up.driver()['back'], {'to': 'again', 'at': AT + 600})
+gone_back(at='')
+check('... with no time written down', up.driver()['back'], {'to': 'kept', 'at': None})
+gone_back(kept=OUT_ELF)
+check('... another driver there by now: nothing to say', up.driver()['back'], None)
+gone_back(module=NPUEP_KO)
+check('... the record of another module: nothing', up.driver()['back'], None)
+put(up.DRIVER_BACK, 'nonsense\n')
+check('... a record that does not read: nothing', up.driver()['back'], None)
+
 # the status carries it
 fresh()
 check('svc-4-18: the status carries the driver\'s line', (up.status().get('driver') or {}).get('state'), 'ready')
@@ -1664,6 +1693,7 @@ STATES = set(re.findall(r"\bstate = '(\w+)'", DRIVER_SOURCE) + re.findall(r"'sta
 check('svc-4-18: the line\'s states, as driver() gives them', len(STATES), 8)
 check('... each with its words on the page', sorted(STATES - keys_of('DRIVER')), [])
 check('... and none on the page that the line never has', sorted(keys_of('DRIVER') - STATES), [])
+check('... and which driver stands in the release\'s place', keys_of('BACK'), {'kept', 'again'})
 with open(os.path.join(HERE, '..', 'install', 'kernel-follow.sh'), encoding='utf-8') as handle:
     FOLLOW = handle.read()
 WORDS = set(re.findall(r'^\s*record (\w+) ', FOLLOW, re.M))

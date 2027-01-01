@@ -86,7 +86,7 @@ rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/early/31-xgs-mgmt-link"
 # its mark: a later install asks again only on a box whose front ports are still unassigned
 rm -f "${DESTDIR}/conf/os-xgs-npu-assign"
 rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/upgrade/20-octep"
-rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/20-octep"
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/20-octep" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/stop/05-xgs-driver"
 rm -f "${DESTDIR}${PREFIX}/etc/cron.d/npuctl"
 rm -f "${DESTDIR}${PREFIX}/etc/cron.d/octep"
 rm -f "${DESTDIR}${PREFIX}/etc/newsyslog.conf.d/octep"
@@ -97,6 +97,10 @@ rm -f "${DESTDIR}/boot/modules/npuep.ko" "${DESTDIR}/boot/modules/npuep.ko.kerne
 rm -f "${DESTDIR}/boot/modules/npuep.ko.prev" "${DESTDIR}/boot/modules/npuep.ko.prev.kernel"
 rm -f "${DESTDIR}/boot/modules/octep.ko" "${DESTDIR}/boot/modules/octep.ko.kernel"
 rm -f "${DESTDIR}/boot/modules/octep.ko.prev" "${DESTDIR}/boot/modules/octep.ko.prev.kernel"
+# And the driver that last worked, with its stamp, and one it took the place of (driver-kept.sh).
+for m in npuep octep; do
+    rm -f "${DESTDIR}/boot/modules/${m}.ko.kept" "${DESTDIR}/boot/modules/${m}.ko.kept.kernel" "${DESTDIR}/boot/modules/${m}.ko.out"
+done
 # The eMMC controller's driver of the XGS 87 (contrib/fchemmc), its loader line and what the follower
 # keeps of its builds. A loaded fchemmc stays until the next reboot, which gives the controller back to
 # the kernel's own sdhci_pci.
@@ -161,6 +165,9 @@ rmdir "${DESTDIR}${PREFIX}/opnsense/scripts/npuctl" 2>/dev/null || true
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/bringup.sh"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/npu-platform.sh"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/boot-fallback.sh" "${DESTDIR}/var/db/os-xgs-npu/boot-fallback"
+rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/driver-kept.sh" "${DESTDIR}/var/db/os-xgs-npu/driver-trial" \
+    "${DESTDIR}/var/db/os-xgs-npu/driver-back" "${DESTDIR}/var/db/os-xgs-npu/driver-back.said" \
+    "${DESTDIR}/var/db/os-xgs-npu/driver-sources"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/fetch-prebuilt.py"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/octep/ports.py"
 rm -f "${DESTDIR}/var/db/os-xgs-npu/npu-platform.txt" "${DESTDIR}/var/db/os-xgs-npu/ports.json" "${DESTDIR}/var/db/os-xgs-npu/coprocessor.json"

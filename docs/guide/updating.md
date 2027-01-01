@@ -157,6 +157,24 @@ the plugin still named beside it.
 The first XGS 3300 was back at 18:36:09 UTC with the new driver (octep 3315c08f) loaded and its
 links up. The reboot also ended the browser's session, so the page after it asked for a login.
 
+### If the new driver does not work
+
+The driver that was running is kept until the new one has worked, which is a front port with its link for ten
+minutes. If the new one does not, the kept driver takes its place by itself, and the front ports come up with it:
+
+- the kernel does not take the new driver: in the same start;
+- the new driver is loaded and no front port comes up: some minutes after the start, when the appliance takes its
+  coprocessor up again or restarts for it;
+- the appliance stops or restarts twice in a row before a front port has worked: at the next start.
+
+The **Driver** row of XGS: Updates then says so, and **XGS: Problem Reports** has a report of it. The kept driver
+stays, through updates of OPNsense as well, until a release brings another driver; that one is tried in the same
+way. If the kept driver does no better, the driver was not the reason: the release's own goes back
+in, once, and nothing is exchanged after that.
+
+It covers the first start after an update, so it holds from the release that brings it: the installer keeps the
+driver that works before it writes the new one.
+
 ## 7. The installer's log
 
 **Installer log** keeps everything the installer printed: what was downloaded, each part installed,

@@ -15,6 +15,9 @@
     fastpath.py check     once a minute (xgs_cron): take the coprocessor up again, or restart the
                           appliance, as the setting says
     fastpath.py show      the heartbeat and what this would do now, as JSON
+    fastpath.py stopping  an orderly stop of the appliance (stop/05-xgs-driver): with a front port working, the
+                          start of its driver got through
+    fastpath.py keep      before an installer writes another driver over the one that runs (install.sh)
 
 THE HEARTBEAT is the driver's (dev.octep.0.heartbeat, dev.npuep.0.heartbeat;
 docs/measurements/heartbeat-2026-10-22.md): the host asks the fast path every five seconds, and with
@@ -52,6 +55,12 @@ boot, and where that does not help the appliance is restarted - the owner's sett
 three restarts in all until a front port works again. Nothing is cut by it: it is not done while a front port has a
 link, for the host sends through that one. An appliance whose front ports have never worked gets one such try in all,
 and no restart: there the reason can be one that no restart changes, as a vendor version not known yet.
+
+THE DRIVER THAT WORKS IS KEPT (octep/driver-kept.sh), once a boot, when a front port has had a link and the fast
+path has answered for WORKS_SECONDS: the one a driver that comes after it, and does not work, gives its place to.
+With nothing in the front ports it is not known to work, but its start has got through after as long, and a power
+cut then counts nothing against it. One with which no front port has come up in this boot is not started once more
+where another is kept: recover.sh brings that one up, or the restart asked for here does (restart).
 
 While the fast path does answer, a turn on the switch's bus that a program of the coprocessor's has left taken
 is looked for, whatever the setting says: at once when the network agent there answers nothing, for that may
@@ -133,6 +142,16 @@ RECOVER_SECONDS = 900
 DARK_SECONDS = 300
 DARK = os.environ.get('XGS_FASTPATH_DARK', '/var/run/xgs-fastpath-dark')
 BRINGUP = 'opnsense/scripts/octep/bringup.sh'
+# For how long in a row a front port has a link and the fast path answers before the driver is one that works here
+# (driver_works), in seconds of the host's own clock, and where that is kept: since when, or THROUGH where only its
+# start has got through, or KEPT_NOW.
+WORKS_SECONDS = 600
+WORKS = os.environ.get('XGS_FASTPATH_WORKS', '/var/run/xgs-fastpath-works')
+KEPT_NOW, THROUGH = 'kept', 'through'
+# That a front port has come up in this boot: made by the first look that finds one (came_up).
+UP = os.environ.get('XGS_FASTPATH_UP', '/var/run/xgs-fastpath-up')
+KEPT = os.environ.get('XGS_FASTPATH_KEPT', '/usr/local/opnsense/scripts/octep/driver-kept.sh')
+MODULE = '/boot/modules/%s.ko'
 # How long the check waits for reporter.py to find and queue, sending nothing, before a recovery or a
 # restart (collect_report): the finding alone takes seconds, and more is a collect from the reporter's
 # cron holding its lock - sending through the fast path that has stopped - which the recovery does not
@@ -273,6 +292,21 @@ def ports_up():
     return any(re.match(r'oxp\d', name) for name in said_by('/sbin/ifconfig', '-l').split())
 
 
+def came_up():
+    """Whether a front port has come up in this boot, this look the last. With one, what stopped since says nothing of
+    the driver. The first look that finds one writes it down, for a recovery that failed has taken them all away."""
+    if os.path.exists(UP):
+        return True
+    if not ports_up():
+        return False
+    try:
+        with open(UP, 'w', encoding='ascii'):
+            pass
+    except OSError:
+        pass
+    return True
+
+
 def dark(hb):
     """Why no front port works although nothing says that the fast path has stopped (#1503), in words for the
     log; None where one works, and where it is not for this to say: the fast path has stopped or is taken as
@@ -330,6 +364,63 @@ def dark_for(why):
     except OSError:
         pass
     return 0
+
+
+def answers(hb):
+    """Whether the fast path answers, or its heartbeat is off and nothing says that it has stopped."""
+    return bool(hb) and not hb.get('gone') and hb.get('state') in ('alive', 'off')
+
+
+def driver_kept(*words):
+    """driver-kept.sh told what became of the driver this boot loaded; what it says goes to the log."""
+    try:
+        subprocess.run(['/bin/sh', KEPT, *words], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def driver_works(hb):
+    """The driver kept as the one that works here, once in a boot. A port with a link, for one without may be up
+    and pass nothing; and WORKS_SECONDS of it in a row, for a driver that stops the kernel under traffic, or loses
+    its fast path, does so in the first minutes. An appliance with nothing in its front ports keeps none, for there
+    is nothing to say that its driver works; but the start has got through by then, and is told as one that has."""
+    try:
+        with open(WORKS, encoding='ascii') as f:
+            since = f.read().strip()
+    except (OSError, ValueError):
+        since = ''
+    if since == KEPT_NOW:
+        return
+    now = time.monotonic()
+    up = answers(hb) and ports_up()
+    if up and linked():
+        try:
+            began = float(since)
+        except ValueError:
+            began = None
+        done = began is not None and began <= now
+        if done and now - began < WORKS_SECONDS:
+            return
+        if done:
+            driver_kept('worked')
+        new = KEPT_NOW if done else '%f' % now
+    elif up and now >= WORKS_SECONDS:
+        if since == THROUGH:
+            return
+        driver_kept('through')
+        new = THROUGH
+    else:
+        try:
+            os.unlink(WORKS)
+        except OSError:
+            pass
+        return
+    try:
+        with open(WORKS, 'w', encoding='ascii') as f:
+            f.write(new + '\n')
+    except OSError:
+        pass
 
 
 def restarted_enough(kept, state):
@@ -474,6 +565,8 @@ def restart(kept, now, reason, boot):
     log('warning', reason)
     # the report found and queued before the boot takes the counters, and sent from the next one
     collect_report()
+    if not came_up():
+        driver_kept('dark', MODULE % TAG, 'next')
     subprocess.Popen([REBOOT], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
 
@@ -654,6 +747,7 @@ def check():
     if check_lock() is None or recovering():
         return 0
     hb = heartbeat()
+    came_up()
     minutes = setting()
     kept = load_state()
     now = int(time.time())
@@ -669,8 +763,9 @@ def check():
                             kept.get('recoveries', []), failed_now(kept, hb, boot))
     ports = False
     if action == 'none':
-        if hb and not hb.get('gone') and hb.get('state') in ('alive', 'off'):
+        if answers(hb):
             turns.look(TAG)
+        driver_works(hb)
         if hb and (not kept.get('ports_worked') or 'dark_tried' in kept or 'dark_restarts' in kept) and ports_up():
             kept['ports_worked'] = now
             for gone in ('dark_boot', 'dark_tried', 'dark_restarts'):
@@ -776,6 +871,30 @@ def check():
     return 0
 
 
+def stopping():
+    """An orderly stop. With a front port working the start of the driver got through; with none, or with a fast
+    path that does not answer, it is one of those after which the driver that last worked is taken again."""
+    if answers(heartbeat()) and ports_up():
+        driver_kept('through')
+    return 0
+
+
+def keep():
+    """The driver that works, kept with its sources before an installer writes another one over both. Where no
+    boot hook wrote down which one it loaded, as those of a release before driver-kept.sh do not, it is the file
+    of the driver's own name, if nothing has written that since the boot."""
+    if time.monotonic() < WORKS_SECONDS or not (answers(heartbeat()) and ports_up() and linked()):
+        return 0
+    booted = re.search(r'\bsec = (\d+)', sysctl('kern.boottime') or '')
+    try:
+        if booted and os.stat(MODULE % TAG).st_mtime < int(booted.group(1)):
+            driver_kept('loaded', MODULE % TAG)
+    except OSError:
+        pass
+    driver_kept('worked')
+    return 0
+
+
 def show():
     hb = heartbeat()
     minutes = setting()
@@ -809,6 +928,10 @@ if __name__ == '__main__':
         sys.exit(check())
     if what == 'show':
         sys.exit(show())
+    if what == 'stopping':
+        sys.exit(stopping())
+    if what == 'keep':
+        sys.exit(keep())
     print(__doc__.split('\n\n')[1], file=sys.stderr)
     print('fastpath.py, from os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu)', file=sys.stderr)
     sys.exit(64)

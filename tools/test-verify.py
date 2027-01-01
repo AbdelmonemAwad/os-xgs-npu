@@ -63,6 +63,7 @@ STUBS = {
     # on PATH, as the first section runs it; whether this is OPNsense is decided by the file being there
     'opnsense-version': '[ "${FAKE_NOT_OPNSENSE}" = 1 ] && exit 127; echo "OPNsense 26.7.8_1 (amd64)"',
     'kenv': 'exit 0',
+    'sha256': 'sha256sum "$2" 2>/dev/null | cut -d" " -f1',     # as sha256 -q <file>
     'dmesg': '[ -n "${FAKE_DMESG}" ] && printf \'%s\\n\' "${FAKE_DMESG}"; exit 0',
     'pciconf': ('[ "${FAKE_NO_ENDPOINT}" = 1 ] && exit 0; '
                 '[ "${FAKE_ARMADA}" = 1 ] && { echo "none0@pci0:2:0:0: class=0x058000 rev=0x00 hdr=0x00 '
@@ -239,6 +240,35 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out = run(tmp, stamp='FreeBSD 15.1-RELEASE-p4 an older kernel')
     check('octep built for another kernel: exit 1', rc, 1)
     check('octep built for another kernel: the ports are blamed', PORTS_FAIL in out, True)
+
+    # The driver that last worked in the place of the installed release's (octep/driver-kept.sh), by the record it
+    # leaves and the bytes of the module there.
+    IN_PLACE = '  note  the driver in place is the one that last worked here'
+    NEITHER = "  note  the driver that last worked here did no better than the installed release's"
+    back = os.path.join(tmp, 'root', 'var', 'db', 'os-xgs-npu', 'driver-back')
+    os.makedirs(os.path.dirname(back))
+    here = hashlib.sha256(b'').hexdigest()          # octep.ko above is an empty file
+
+    def gone_back(**more):
+        said = {'module': os.path.join(tmp, 'root', 'boot', 'modules', 'octep.ko'), 'out': 'a1' * 32, 'kept': here,
+                'at': '1763370000', 'why': 'no front port has worked with the driver'}
+        said.update(more)
+        with open(back, 'w', encoding='utf-8') as f:
+            f.write(''.join('%s=%s\n' % kv for kv in said.items()))
+        code, said = run(tmp)
+        return code, IN_PLACE in said, NEITHER in said, said.rstrip().endswith('The chain is intact.')
+
+    rc, out = run(tmp)
+    check('no driver in another\'s place: nothing said of it', IN_PLACE in out or NEITHER in out, False)
+    check('the driver that last worked in the place of the release\'s: worth a look, the chain intact', gone_back(),
+          (0, True, False, True))
+    check('... the release\'s back in it: worth a look too', gone_back(out=here, kept='b2' * 32, again='1763370600'),
+          (0, False, True, True))
+    check('... another driver there by now: nothing', gone_back(kept='b2' * 32), (0, False, False, True))
+    check('... nor where the release\'s was back in it before', gone_back(kept='b2' * 32, again='1763370600'),
+          (0, False, False, True))
+    check('... the record of another module: nothing', gone_back(module='/elsewhere/npuep.ko'), (0, False, False, True))
+    os.remove(back)
 
     rc, out = run(tmp, FAKE_PORTS='0')
     check('octep loaded with no front ports: the ports are blamed', (rc, PORTS_FAIL in out), (1, True))

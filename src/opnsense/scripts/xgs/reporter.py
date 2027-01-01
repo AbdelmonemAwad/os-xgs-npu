@@ -2265,6 +2265,41 @@ def from_module():
     }]
 
 
+def from_driver_back():
+    """The driver of the release installed gave its place to the one that last worked here, or got it back when that one
+    did no better (octep/driver-kept.sh). Once for each driver that did so: what it left behind says which."""
+    said = {}
+    for line in read('/var/db/os-xgs-npu/driver-back').splitlines():
+        key, _, value = line.partition('=')
+        said[key] = value.strip()
+    module = os.path.basename(said.get('module', ''))
+    if module not in ('octep.ko', 'npuep.ko') or not said.get('out'):
+        return []
+    again = said.get('again', '').isdigit()
+    built_for = read('/boot/modules/%s.kernel' % module).strip()
+    # What the kernel had said of the driver when it was put out: by the time of this look the message buffer
+    # holds the other one's lines, and after a restart it may hold none of either.
+    kernel = [line for line in read('/var/db/os-xgs-npu/driver-back.said').splitlines() if line.strip()]
+    return [{
+        'part': 'os-xgs-npu', 'kind': 'driver-back',
+        'title': '%s of the release installed did not work here' % module,
+        'summary': ('The driver that last worked here took its place and did no better, so the release\'s own is '
+                    'there again: the driver may not be the reason.' if again else
+                    'The driver that last worked here was put in its place.'),
+        'evidence': ['why: ' + said.get('why', 'not written down'),
+                     'at: ' + (iso(int(said['at'])) if said.get('at', '').isdigit() else 'not written down'),
+                     'the release\'s driver: %s, its sources %s' % (said['out'][:16], said.get('outsources', '')[:16] or
+                                                                   'not known'),
+                     'the driver that last worked: ' + (said.get('kept', '')[:16] or 'not known'),
+                     'built for: ' + (built_for or 'not known')] +
+                    (['the kernel\'s last lines about it:'] + kernel[-(EVIDENCE_LINES - 6):] if kernel else
+                     ['the kernel\'s lines about it: none were left']),
+        'signature': 'driver back' + (' again' if again else ''),
+        # one occurrence for each driver that did not work, however many boots the other one then runs
+        'condition': '%s%s' % (said['out'][:16], ' again' if again else ''),
+    }]
+
+
 # The frames every panic shares - the debugger's entry, the panic, the trap, and the lock code a
 # panic about a lock passes through - say nothing about where it happened. Until 2026-10-18 the
 # fingerprint was the first three frames, which for every page fault are kdb_enter, panic and
@@ -3286,6 +3321,7 @@ def collect(at_boot=False):
         problems = resets + from_logs(parts, cursor, first_run, runs) + from_php(parts, cursor, first_run)
         problems += from_update(cursor) + from_fanctl(parts) + from_driver() + from_untested_model() + from_module() + from_crash(crashes)
         problems += from_ports()
+        problems += from_driver_back()
         save('cursor.json', cursor)
         save('crashes.json', crashes[-50:])
         # What held at the last look, to tell a condition that still holds from one that came back
