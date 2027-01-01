@@ -24,10 +24,16 @@ Updates](xgs-updates.md).
 | | | |
 | --- | --- | --- |
 | 1 | **Health** | How many ports are clean, and how many are not |
-| 2 | **Serves** | The device behind the port, where it is known |
+| 2 | **Serves** | The device behind the port, where it is known. A port that leads to a provider shows nobody |
 | 3 | **Errors in this window** | Broken frames out of all that arrived. *0 ppm* is what a good cable has |
 | 4 | **Verdict** | The word, and under it the reason in one sentence |
 | 5 | The buttons | All about this port, make its socket blink, test it |
+
+In the picture F1 is the bad one: of every hundred frames that reached it, three were broken. Its cable is the first
+thing to change.
+
+In a narrow window some columns are left out. What they hold is on the **Port detail** tab: the first button in the
+port's row opens it.
 
 | Verdict | It means | What to do |
 | --- | --- | --- |
@@ -50,8 +56,8 @@ firewall can count it. So the page asks them:
 - **On an XGS 87 to 138** these frames are not counted yet. A front port with a link is *unknown* there, in grey, unless
   its speed or the losses of its link say that something is wrong.
 
-Before release 1.0.15 of the plugin every front port of an XGS was called *clean*, whatever its cable did. Take the
-update from the **Plugins** tab.
+Before release 1.0.15 of the plugin every front port of an XGS was called *clean*, whatever its cable did, and before
+1.0.16 only a port in a bridge showed who is behind it. Take the update from the **Plugins** tab.
 
 ## Which socket is it?
 
@@ -70,6 +76,15 @@ blinks for traffic, if a cable with a device behind it is in the socket.
 back damaged, and those that do not come back at all. Both ends carry real traffic, for three minutes at the most, so do
 it when nobody minds. The result stays on the **Port detail** tab. A few lost frames alone are no fault: a busy device
 leaves some unanswered.
+
+A port that leads to a provider offers nobody, for the device there is the provider's. To test its cable:
+
+1. On the **Settings** tab press **+** below the list at the bottom.
+2. Into **Port** write the name from the **Interface** column of the **Ports** tab, such as *oxp3*.
+3. Into **Test neighbour** write the address of the device at the cable's other end, such as the provider's router.
+4. Press **Save**. After the next sweep, a minute at the most, **Test this port** offers that address.
+
+An address that is not at the end of this cable is refused, and nothing is sent.
 
 A port that is *unknown* cannot be tested this way: nothing would count the damaged frames. Put another cable in, and
 see whether the speed is right and the link stays.
