@@ -1,9 +1,9 @@
-<!-- reviewed: 2026-12-18 -->
+<!-- reviewed: 2027-01-01 -->
 # Installing, step by step
 
-*For anyone with a Sophos XGS 136 or XGS 3300 who wants OPNsense on it with every port working,
-and has never used FreeBSD, OPNsense or GitHub before: from nothing to the first sign-in, in order,
-with a picture for each step. About an hour, half of it waiting.*
+*For anyone with a Sophos XGS 136 or XGS 3300, or another model of their two families, who wants
+OPNsense on it with every port working, and has never used FreeBSD, OPNsense or GitHub before: from
+nothing to the first sign-in, in order, with a picture for each step. About an hour, half of it waiting.*
 
 > [!NOTE]
 > Already running OPNsense, and comfortable on a FreeBSD shell? The driver can be installed by hand
@@ -14,7 +14,7 @@ with a picture for each step. About an hour, half of it waiting.*
 
 | | |
 |---|---|
-| **The appliance** | An XGS 136 or an XGS 3300, the two the project runs on ([what works on each](what-works.md)). |
+| **The appliance** | An XGS 136 or an XGS 3300, the two this guide was written on, or another model of their two families ([the table of models](https://npuforge.org/devices/), [what works on each](what-works.md)). |
 | **A computer** | Windows in the pictures. The three programs below exist for macOS and Linux as well. |
 | **A USB stick** | 4 GB or more. Everything on it is erased. |
 | **A console cable** | RJ45 to USB: the appliance's console port is an RJ45 socket. |
@@ -75,8 +75,8 @@ at 38400 and switch the appliance on: if its screens read, it is 38400; if they 
 
 Each image carries both drivers and the kernel sources they are built from, and the appliance
 installs the one its own board names at its first boot. The XGS 136 and the XGS 3300 are the two
-this guide was written on; on the other models the image installs the same way and the driver is
-untested ([what works on each](what-works.md)).
+this guide was written on; on the other models the image installs the same way, and owners run most of
+them: [the table of models](https://npuforge.org/devices/) says which, with what each owner wrote.
 
 The pictures below use **115200**, OPNsense's own speed. At 38400 every step is the same, with that number in PuTTY. The download is one `.img.xz` file, about 690 MB, and no GitHub
 account is needed for it. Go straight to [4. Write it to the USB stick](#4-write-it-to-the-usb-stick);
@@ -228,7 +228,8 @@ Sign in as **`installer`**, password **`opnsense`**. Then, with the arrow keys, 
 
     ![Last Chance: YES framed](../images/guide/13-installer-last-chance.png)
 
-6. Wait for the copy: a few minutes.
+6. Wait for the copy: a few minutes. Near its end the bar can stand at 90 % for a few minutes more:
+    that is normal, wait for it.
 
     ![Installation Progress: cloning, verifying, preparing; overall 23 per cent](../images/guide/14-installer-progress.png)
 

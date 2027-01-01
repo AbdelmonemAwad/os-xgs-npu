@@ -597,10 +597,23 @@ def in_one_piece(html):
     return ''.join(out) + ONE_PIECE.sub(r'<bdi dir="ltr">\1</bdi>', html[at:])
 
 
+# A line could still end inside such a piece: 2026-11-16 was read as 2026-11- with 16 under it, 334 Mbit/s
+# with its unit on the next line, and the option -O as a hyphen and an O. A short one stays on one line
+# (site.css), in a table a date alone: with the others whole, tables that a phone had room for were wider
+# than it. A longer one, a setting's name or a path, has to go on in the next line. A block of code ends in
+# a line's end and is left alone.
+SHORT = re.compile(r'<(bdi|code)((?: dir="ltr")?)>(?=[^<]*[\s/-])([^<]{0,17}[^<\n])</\1>')
+
+
+def kept_whole(html):
+    return SHORT.sub(lambda m: '<%s%s class="%s">%s</%s>' % (
+        m[1], m[2], 'nf-day' if re.fullmatch(r'\d{4}-\d{2}(?:-\d{2})?', m[3]) else 'nf-whole', m[3], m[1]), html)
+
+
 def on_page_content(html, page, config, files):
     html = sized(looks(guide(html, page.url.startswith('manual/')), page, config), page, config)
     if page.meta.get('lang') == 'ar':
-        html = in_one_piece(html)
+        html = kept_whole(in_one_piece(html))
     if not page.meta.get('description'):
         d = describe(html)
         if d:
