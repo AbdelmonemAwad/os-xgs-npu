@@ -12,8 +12,8 @@
 #
 """What the built pages say, where a hand could get it wrong: every section of the menu with an icon of
 its own, an appliance's completion in each language's way of writing it and equal to the English page's,
-a date or an issue's number in an Arabic line in the order it is written, and the user guide's pictures
-with the tables of their numbers.
+a date or an issue's number in an Arabic line in the order it is written, a guide's page in another
+language no older than its original, and the user guide's pictures with the tables of their numbers.
 
     python3 website/test-pages.py        (with website/requirements.txt installed)
 """
@@ -22,6 +22,8 @@ import pathlib
 import re
 import sys
 import tempfile
+
+from mkdocs.plugins import EVENTS
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
@@ -111,6 +113,31 @@ for name, given, want in (
         ('other words in bold or italics are as they were', '<strong>XGS</strong> 136 <em>\u0644\u0627 \u0634\u064a\u0621!</em> <strong>Caddy.</strong>',
          '<strong>XGS</strong> 136 <em>\u0644\u0627 \u0634\u064a\u0621!</em> <strong>Caddy.</strong>')):
     check('Arabic: ' + name, hooks.in_one_piece(given), want)
+check('Arabic: no line ends inside a date, an option, or between a value and its unit',
+      hooks.kept_whole(one % '2026-11-07' + ' <bdi>334 Mbit/s</bdi> <code>-O</code>'),
+      '<bdi dir="ltr" class="nf-day">2026-11-07</bdi> <bdi class="nf-whole">334 Mbit/s</bdi> <code class="nf-whole">-O</code>')
+LEFT = one % '#1397' + ' <bdi>931,000</bdi> <bdi>Hardware offloading</bdi> <code>/boot/loader.conf.local</code> <pre><code>mount -u /\n</code></pre>'
+check('Arabic: what has no gap, a longer name, a path and a block of code are as they were', hooks.kept_whole(LEFT), LEFT)
+# What is put out of sight to the left adds its distance to the width of a page that is read from the right: the
+# Arabic contact page was 10,000 pixels too wide, and opened on a phone at a quarter of its size.
+CSS = (ROOT / 'website' / 'pages' / 'assets' / 'site.css').read_text(encoding='utf-8')
+check('site.css: nothing is put out of sight to one side by its name (inset-inline-start instead)',
+      re.findall(r'(?<![\w-])(?:left|right): *-\d{3,}px', CSS), [])
+
+# MkDocs takes each name of hooks.py that begins with on_ for one of its events, and stops at one it does not know.
+check('hooks.py: each of its on_ functions is an event of MkDocs',
+      [name for name in dir(hooks) if name.startswith('on_') and name[3:] not in EVENTS], [])
+
+# A guide's page that is behind its English original carries a warning to its reader (build.py). Nobody else
+# was told: seven of them were two months behind.
+behind = []
+for path in sorted((ROOT / 'website' / 'i18n').glob('*/*/*.md')):
+    made = dict(re.findall(r'^(source\w*): *(.*)$', path.read_text(encoding='utf-8').split('\n---\n', 1)[0], re.M))
+    if path.parts[-2] in ('guide', 'manual'):
+        now = re.match(r'<!-- reviewed: (\d{4}-\d{2}-\d{2}) -->', (ROOT / made['source']).read_text(encoding='utf-8')).group(1)
+        if now > made['source_reviewed']:
+            behind.append('%s: of %s, and %s is of %s' % ('/'.join(path.parts[-3:]), made['source_reviewed'], made['source'], now))
+check('the guides in other languages: no page is behind its English original', behind, [])
 
 # The user guide. A table of numbers belongs to the picture right above it: with a line between the two its
 # numbers were plain text that pointed at nothing, on five pages.

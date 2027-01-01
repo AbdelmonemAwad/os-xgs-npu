@@ -159,6 +159,9 @@
 .md-typeset { font-feature-settings: "tnum" 1; }
 .md-typeset h1, .md-typeset h2, .md-typeset h3 { font-weight: 600; letter-spacing: -.01em; color: var(--xgs-text); }
 .md-typeset code, .md-typeset kbd, .md-typeset pre { font-feature-settings: normal; }
+/* A date, a value with its unit (hooks.py, kept_whole()). In a table on a phone only the date has the room. */
+.md-typeset .nf-day, .md-typeset .nf-whole { white-space: nowrap; }
+.md-typeset td .nf-whole, .md-typeset th .nf-whole { white-space: normal; }
 .md-typeset a { text-underline-offset: .15em; }
 .md-typeset a:hover { color: var(--xgs-signal); }
 .md-typeset table:not([class]) { font-size: .72rem; border-color: var(--xgs-line); background: var(--xgs-surface); }
@@ -716,7 +719,7 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
   border-color: transparent;
 }
 .nf-form textarea { resize: vertical; min-height: 9rem; }
-.nf-form__trap { position: absolute !important; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.nf-form__trap { position: absolute !important; inset-inline-start: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .md-typeset .nf-form__note { font-size: .64rem; color: var(--xgs-muted); margin: 0; }
 .nf-form__actions { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
 .md-typeset .nf-form .md-button { margin: 0; cursor: pointer; }

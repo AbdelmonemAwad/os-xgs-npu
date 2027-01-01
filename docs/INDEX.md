@@ -43,7 +43,7 @@
 | 24 | [Installing, the pages, updating](guide/installing.md) | | | 2026-12-10 | 2027-02-08 |
 | 25 | [What it cannot do](guide/limitations.md) | | | 2026-12-18 | 2027-02-16 |
 | 26 | [Every badge, as the README carried them until 2026-10-18](guide/measured.md) | | | 2026-12-18 | 2027-02-16 |
-| 27 | [Installing, step by step](guide/step-by-step.md) | | | 2026-12-18 | 2027-02-16 |
+| 27 | [Installing, step by step](guide/step-by-step.md) | | | 2027-01-01 | 2027-03-02 |
 | 28 | [The pages, one by one](guide/the-pages.md) | | | 2026-11-08 | 2027-01-07 |
 | 29 | [Updating an appliance, step by step](guide/updating.md) | | | 2026-12-18 | 2027-02-16 |
 | 30 | [What works](guide/what-works.md) | | | 2026-12-20 | 2027-02-18 |
