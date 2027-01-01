@@ -45,7 +45,7 @@
     #xb .xb-kv > span:last-child { text-align: end; word-break: break-word; }
     #xb .xb-big { font-size: 24px; font-weight: bold; line-height: 1.15; margin-bottom: 4px; }
     #xb .xb-big .label { font-size: 18px; }
-    #xb .xb-muted { opacity: .7; }
+    #xb .xb-muted { opacity: .8; }
     #xb .xb-mono, .xb-mono { font-family: monospace; }
     #xb .xb-tabs { padding: 10px 10px 0; margin-bottom: 10px; }
     #xb .xb-tabs > li > a { padding: 7px 12px; cursor: pointer; }

@@ -114,17 +114,49 @@ class StatusController extends ApiControllerBase
     }
 
     /**
+     * What each datapath counter counts, in the page's language. The status script describes them in
+     * English, for the console as well; a counter that has no line here keeps the script's words.
+     * tools/test-views.py holds the two together.
+     */
+    private function counts(): array
+    {
+        return [
+            'rx_done' => gettext('frames taken off the receive rings'),
+            'rx_seen' => gettext('frames the ring reported'),
+            'rx_resync' => gettext('times the read index was moved past a gap'),
+            'rx_skipped' => gettext('descriptors skipped by a resync'),
+            'credit_capped' => gettext('times a receive grant was held back at the ring size'),
+            'tx_posted' => gettext('frames posted to the coprocessor'),
+            'oq_busy' => gettext('output-queue service passes that found work'),
+            'intr_taken' => gettext('interrupts delivered'),
+            'intr_drained' => gettext('interrupts that found the ring empty'),
+            'rxwd_runs' => gettext('receive watchdog runs'),
+            'giu.rx_packets' => gettext('frames taken off the receive rings'),
+            'giu.rx_bytes' => gettext('bytes received'),
+            'giu.tx_packets' => gettext('frames posted to the coprocessor'),
+            'giu.tx_bytes' => gettext('bytes posted'),
+            'giu.rx_dropped' => gettext('frames the receive path dropped'),
+            'giu.rx_bad' => gettext('malformed frames'),
+            'giu.rx_nobuf' => gettext('frames with no receive buffer'),
+            'flow.cand_pushed' => gettext('flow candidates seen in punted frames'),
+            'flow.auto_made' => gettext('flows accelerated on their own, by the sweep and between sweeps'),
+            'ipsec.offered' => gettext('IPsec associations the kernel offered to a front port'),
+        ];
+    }
+
+    /**
      * The datapath counters as rows for the Overview's grid: the name, the value, and what it
-     * counts, as the status script describes it.
+     * counts.
      */
     public function countersAction()
     {
+        $counts = $this->counts();
         $rows = [];
         foreach (($this->getAction()['datapath'] ?? []) as $name => $counter) {
             $rows[] = [
                 'name' => (string)$name,
                 'value' => (int)($counter['value'] ?? 0),
-                'description' => (string)($counter['description'] ?? ''),
+                'description' => (string)($counts[$name] ?? $counter['description'] ?? ''),
             ];
         }
         return $this->searchRecordsetBase($rows);
