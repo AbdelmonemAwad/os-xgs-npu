@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-27 -->
+<!-- reviewed: 2027-01-01 -->
 # The boot screen and its records
 
 Since 0.2.0-alpha.4 (2026-12-18), the console shows a boot as eight stages instead of its scrolling
@@ -40,6 +40,24 @@ least 76 columns wide before the boot. A step that fails (`>>> Error in`, a PHP 
 `failed`, or the coprocessor hook's own words for a bring-up that did not finish: 07-npuep on the
 XGS 136, 08-octep on the XGS 3300) turns its stage to FAIL, with up to two of its lines under it; the
 boot goes on.
+
+One failure is found only when the boot is over. On the XGS 136's family the driver asks the coprocessor's
+network agent for the front ports once stage 2 is done: on an XGS 136 the last of them is up two seconds
+later, and waiting for it would have cost every boot those two seconds. An agent that refuses each of them
+left a record of eight PASS and not one port
+([#1603](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1603)). So the driver is asked at the end of the
+boot whether a front port is up (`dev.npuep.0.nwa.ready`). Where none is, stage 2 is a FAIL, in the record
+and in the count, and its row is written once more above the summary, with the reason:
+
+```
+  --------------------------------------------------------------------------
+  2/8  Coprocessor          [ ######################## ]  FAIL    45.0 s
+         no front port is up: the network agent refuses each
+         ARMADA: 6 of its 6 steps, the last offload on
+  Boot done in 75.3 s: 7 PASS, 1 FAIL. Kept: XGS: Boot Records
+```
+
+Up to 1.0.0-beta.1 such a boot was 8 PASS, and its record still says it.
 
 Two such lines are not counted. One is the error of a script whose own service runs already. OPNsense's
 ntopng plugin starts ntopng at every start with the other services, and once more from its script

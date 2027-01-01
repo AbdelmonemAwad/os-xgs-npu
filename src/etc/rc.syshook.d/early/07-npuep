@@ -135,7 +135,9 @@ after_ports() {
     # No front port is up before the agent has answered; the driver goes on asking it (issue 1503). By its
     # "stay down" the boot's record counts the coprocessor's stage as failed, and gives the beginning of this
     # line for why. Thirty seconds into a silence the driver gives up the addresses, which ends the wait
-    # above with 0 of them; that the agent answers nothing is in nwa.silent then.
+    # above with 0 of them; that the agent answers nothing is in nwa.silent then. An agent that refuses the
+    # ports is not seen here: they are asked for after their addresses, and the round over them ends some two
+    # seconds after this hook. The record looks for that when the start is over (bootscreen.py, no_port_up).
     if [ "${M}" = -1 ]; then
         log "no front port is up: the network agent has not answered in ${k}s - they stay down until it does"
     elif [ "$(/sbin/sysctl -n dev.npuep.0.nwa.ready 2>/dev/null)" = 0 ] &&
