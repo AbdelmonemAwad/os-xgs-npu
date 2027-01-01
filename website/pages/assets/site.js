@@ -1021,10 +1021,18 @@
   /* The user guide's pictures (hooks.py, guide()): a number on a picture and its row in the table under it
      answer each other, by pointer, by touch and by keyboard, and a picture pressed anywhere else opens at
      its full size. The first time a picture comes into view its numbers light up one after the other, once;
-     not for a reader who asked for less motion. */
+     not for a reader who asked for less motion. A press scrolls to the other half, and what comes under the
+     pointer then was not pointed at: until the pointer itself moves, what was pressed stays lit. */
+  var pointer = { x: -1, y: -1, pressed: false };
+  function stands(e) {
+    var still = pointer.x < 0 || (e.clientX === pointer.x && e.clientY === pointer.y);
+    pointer = { x: e.clientX, y: e.clientY, pressed: pointer.pressed && still };
+    return pointer.pressed;
+  }
   function guide() {
-    var pictures = document.querySelectorAll("[data-nf-guide]");
+    var pictures = document.querySelectorAll("[data-nf-guide]"), out = null;
     if (!pictures.length) return;
+    document.addEventListener("mousemove", stands, true);
     var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var full = document.querySelector("dialog.nf-guide__full");
     if (!full) {
@@ -1037,10 +1045,16 @@
     pictures.forEach(function (picture) {
       var keys = document.querySelector('[data-nf-keys="' + picture.getAttribute("data-nf-guide") + '"]');
       var walk = null;
-      function light(n) {
+      function show(n) {
         [picture, keys].forEach(function (part) {
           if (part) part.querySelectorAll("[data-n]").forEach(function (e) { e.classList.toggle("is-lit", e.getAttribute("data-n") === n); });
         });
+      }
+      function dark() { show(null); }
+      function light(n) {		// in this picture, and no longer in another
+        if (out && out !== dark) out();
+        out = dark;
+        show(n);
       }
       function rest() { clearInterval(walk); walk = null; }
       function seen(e) { var r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }
@@ -1048,11 +1062,11 @@
         [picture, keys].forEach(function (part) {
           part.querySelectorAll(part === keys ? "tr[data-n]" : "button[data-n]").forEach(function (e) {
             var n = e.getAttribute("data-n");
-            e.addEventListener("mouseenter", function () { rest(); light(n); });
-            e.addEventListener("mouseleave", function () { light(null); });
+            e.addEventListener("mouseenter", function (to) { if (!stands(to)) { rest(); light(n); } });
+            e.addEventListener("mouseleave", function (from) { if (!stands(from)) light(null); });
             e.addEventListener("focus", function () { rest(); light(n); });
             e.addEventListener("click", function () {
-              rest(); light(n);
+              rest(); light(n); pointer.pressed = true;
               var other = part === keys ? picture : keys.querySelector('tr[data-n="' + n + '"]');
               if (other && !seen(other)) other.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
             });
@@ -1064,8 +1078,8 @@
             watch.disconnect();
             var rows = keys.querySelectorAll("tr[data-n]"), i = 0;
             walk = setInterval(function () {
-              if (i === rows.length) { rest(); light(null); return; }
-              light(rows[i++].getAttribute("data-n"));
+              if (i === rows.length) { rest(); dark(); return; }
+              show(rows[i++].getAttribute("data-n"));
             }, 700);
           }, { threshold: .6 });
           watch.observe(picture);

@@ -904,6 +904,11 @@ jobs:
       - name: The Worker's answers kept at the edge
         run: node website/worker/test-cache.mjs
 
+      # The user guide's pictures: what is lit when a number is pressed and the page then moves another row
+      # under the pointer, on a page of stand-ins.
+      - name: The user guide's numbers
+        run: node website/test-guide.mjs
+
       # An owner's board and version as the compatibility page keeps them, from the answers GitHub
       # wrote into the reports (#1041). tools/test-compat-fields.py.
       - name: The compatibility page's board and version
