@@ -506,7 +506,7 @@ named(const char *what)
 }
 
 /* What the processes tell each other. */
-static struct told { volatile pid_t child; volatile long reads, wrong, longest; volatile int over; } *told;
+static struct told { volatile pid_t child; volatile long reads, wrong, longest; volatile int over, there; } *told;
 
 /* The agent until it is told to end: port 3's state, in its two steps, each time with its turn - waited for
  * without end, as most of the coprocessor's programs do - and again at once, or after a nap. */
@@ -627,9 +627,10 @@ kill_runs(const char *how, sem_t **s)
 	printf("ended %d left %d after %d ", ended, left, wrong);
 }
 
-/* As the coprocessor's reader of the PHYs' temperatures: the PHYs' turn, and the access's for each of its steps. */
+/* As the coprocessor's reader of the PHYs' temperatures: the PHYs' turn, and the access's for each of its steps.
+   stays: it stops in the fourth of them, where it has both turns, and says so. */
 static void
-the_reader(sem_t **s)
+the_reader(sem_t **s, int stays)
 {
 	int i;
 
@@ -638,14 +639,19 @@ the_reader(sem_t **s)
 		for (i = 0; i < 6; i++) {
 			sem_wait(s[0]);
 			chip_command(0x9800 | (7 << 5));
+			while (stays && i == 3) {
+				told->there = 1;
+				pause();
+			}
 			sem_post(s[0]);
 		}
 		sem_post(s[1]);
 	}
 }
 
-/* It is ended by a signal at any moment, over and over, and "turns mend" gives back what it has left. Forty times,
-   and on until one has been ended with its turns: on a machine with other work to do that has taken more. */
+/* It is ended by a signal over and over, and "turns mend" gives back what it has left: every other time at any
+   moment, and the times between where it has both turns. At any moment alone it had them in none of 400 on a
+   machine with other work to do. */
 static void
 end_readers(sem_t **s)
 {
@@ -654,10 +660,15 @@ end_readers(sem_t **s)
 	long reads;
 	pid_t p;
 
-	for (i = 0; i < 40 || ((hung == 0 || left == 0) && i < 400); i++) {
+	for (i = 0; i < 40; i++) {
+		told->there = 0;
 		if ((p = tied()) == 0)
-			the_reader(s);
-		usleep((unsigned)(500 + i * 37 % 900));
+			the_reader(s, i % 2);
+		if (i % 2 == 0)
+			usleep((unsigned)(500 + i * 37 % 900));
+		else
+			while (told->there == 0)
+				usleep(100);
 		kill(p, SIGTERM);
 		waitpid(p, &status, 0);
 		reads = told->reads;
@@ -1092,8 +1103,8 @@ class BesideARealAgent(Built):
         """The agent waits without end for what the reader had when it was ended, until it is given back; and
         nobody's turn is given back twice."""
         r = self.play('reader')
-        self.assertGreater(r['hung'], 0, r)
-        self.assertGreater(r['left'], 0, r)
+        self.assertGreaterEqual(r['hung'], 20, r)       # every other time of 40 it is ended with both turns
+        self.assertGreaterEqual(r['left'], 20, r)
         self.assertEqual((r['after'], r['wrong']), (0, 0), r)
         self.assertGreater(r['agent'], 1000, r)
 
