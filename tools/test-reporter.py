@@ -381,6 +381,19 @@ class ReporterTest(unittest.TestCase):
         # and the number FreeBSD makes of the board's UUID, as the boot and sysctl print it
         text = scrub('[3] Setting hostid: 0x1a2b3c4d.\nkern.hostid: 439041101\nhostid=0X1A2B3C4D, the hostid service')
         self.assertEqual(text, '[3] Setting hostid: <withheld>.\nkern.hostid: <withheld>\nhostid=<withheld>, the hostid service')
+        # a disk named by its serial, and a partition by a number that ends in a network card's address
+        text = scrub('GEOM: diskid/DISK-S3Z9NB0K123456: the secondary GPT header is not in the last LBA.\n'
+                     'GEOM_PART: integrity check failed (diskid/DISK-KX%201234ZZ, GPT)\n'
+                     'mounted /dev/diskid/DISK-S3Z9NB0K123456p2 and diskid/DISK-S3Z9NB0K123456p12.\n'
+                     'Trying to mount root from ufs:/dev/gptid/6b1a3f2c-4b5e-11ee-9f3a-020000005301 [rw]...')
+        for secret in ('S3Z9NB0K123456', '1234ZZ', '020000005301', '6b1a3f2c'):
+            self.assertNotIn(secret, text)
+        for words in ('GEOM: diskid/DISK-<withheld>: the secondary GPT header', '(diskid/DISK-<withheld>, GPT)',
+                      '/dev/diskid/DISK-<withheld>p2 and diskid/DISK-<withheld>p12.\n', 'ufs:/dev/gptid/<withheld> [rw]'):
+            self.assertIn(words, text)
+        # configd's own number of a request is made by chance, and names nothing
+        kept = 'configd.py[1]: [5f0c1f0e-9a53-4b7e-8c1d-3e5f7a9b1c2d] request xgs status, and a diskid of none'
+        self.assertEqual(scrub(kept), kept)
         # what only looks like an address stays: a version of five parts, the vendor's build in the
         # appliance table, a serial console
         kept = scrub('version 1.2.3.4.5 and 10.0.0.1.2, Coprocessor software | vendor build 21.0.0.169, '
