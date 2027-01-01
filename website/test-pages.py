@@ -123,6 +123,10 @@ check('Arabic: what has no gap, a longer name, a path and a block of code are as
 CSS = (ROOT / 'website' / 'pages' / 'assets' / 'site.css').read_text(encoding='utf-8')
 check('site.css: nothing is put out of sight to one side by its name (inset-inline-start instead)',
       re.findall(r'(?<![\w-])(?:left|right): *-\d{3,}px', CSS), [])
+# A drawing that keeps its size on a phone without a box that scrolls makes the whole page as wide as itself: the
+# front page was 376 pixels wide on a phone of 360.
+check('site.css: a drawing keeps its size on a phone only inside a box that scrolls',
+      [rule.strip() for rule in re.findall(r'([^{}]*\.nf-hw-svg[^{}]*)\{[^}]*max-width: none', CSS) if '.nf-hw-scroll' not in rule], [])
 
 # MkDocs takes each name of hooks.py that begins with on_ for one of its events, and stops at one it does not know.
 check('hooks.py: each of its on_ functions is an event of MkDocs',

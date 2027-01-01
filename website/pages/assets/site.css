@@ -458,7 +458,7 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .md-typeset .nf-life__badges { display: flex; flex-wrap: wrap; gap: .5rem .7rem; margin: 0 0 1rem; }
 .md-typeset a.nf-badge { display: inline-flex; overflow: hidden; border: 1px solid var(--xgs-line); border-radius: 6px; font-size: .66rem; line-height: 1.5; color: var(--md-default-fg-color); }
 .nf-badge > * { padding: .18rem .6rem; }
-.nf-badge > span { color: var(--xgs-muted); background: var(--xgs-surface); }
+.nf-badge > span { flex: none; color: var(--xgs-muted); background: var(--xgs-surface); }
 .nf-badge > b { background: color-mix(in srgb, var(--xgs-up) 16%, var(--xgs-surface)); color: var(--xgs-up); }
 .md-typeset a.nf-badge:hover { border-color: var(--xgs-up); }
 @keyframes nf-life-ton {
@@ -483,6 +483,9 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
   .nf-life__scene { grid-template-columns: minmax(0, 1fr); padding: 1.1rem 1rem 1.2rem; }
   .md-typeset .nf-life__state { font-size: .66rem; }
 }
+/* On a narrow phone the line under the drawing begins nearer to the edge, so that it ends before the arrow. */
+@media screen and (max-width: 23.9375em) { .md-typeset .nf-life__state { inset-inline-start: 4%; } }
+@media screen and (max-width: 22.4375em) { .md-typeset .nf-life__state { font-size: .56rem; } }
 .md-typeset a.nf-more { font-weight: 600; text-decoration: none; }
 .md-typeset a.nf-more::after { content: " \2192"; }
 .md-typeset [dir="rtl"] a.nf-more::after { content: " \2190"; }
@@ -812,6 +815,12 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .nf-stats__share span { display: block; height: .45rem; border-radius: 2px; background: var(--xgs-signal); }
 .md-typeset .nf-stats__note { color: var(--xgs-muted); font-size: .7rem; }
 
+/* The news pages' numbers, nine of them in a row: with the theme's gaps the first stood outside a phone's screen. */
+@media screen and (max-width: 30em) {
+  .md-pagination { gap: .1rem; }
+  .md-pagination > * { min-width: 1.6rem; }
+}
+
 /* The release notices on the news page. */
 .nf-notices__act { padding: 1rem 1.2rem; border: 1px solid var(--xgs-line); border-radius: var(--nf-radius); background: var(--xgs-surface); }
 .md-typeset .nf-notices__act .md-button { margin: 0; cursor: pointer; }
@@ -896,12 +905,12 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .nf-hw-svg { display: block; max-width: 100%; height: auto; }
 /* The drawings read left to right on either site, so a phone starts them at their left edge. */
 .nf-hw-scroll { direction: ltr; }
-/* On a phone a drawing keeps its size and scrolls sideways in its own box, rather than shrinking to nothing. */
+/* On a phone a drawing with a box of its own keeps its size and scrolls sideways in it, rather than shrinking to
+   nothing. One without such a box takes the width it is given. */
 @media screen and (max-width: 44.9375em) {
   .nf-hw-scroll { overflow-x: auto; }
-  .md-typeset .nf-hw-svg { max-width: none; width: auto; height: 120px; }
+  .md-typeset .nf-hw-scroll .nf-hw-svg { max-width: none; width: auto; height: 120px; }
   .md-typeset .nf-hw--arch .nf-hw-svg { width: 620px; height: auto; }
-  .md-typeset .nf-unit .nf-unit__svg { max-width: 100%; width: 100%; height: auto; }
 }
 .md-typeset .nf-hw figcaption { max-width: none; margin: .4rem 0 0; font-size: .64rem; color: var(--xgs-muted); text-align: start; }
 .nf-hw-panel { fill: var(--xgs-surface); stroke: var(--xgs-line); stroke-width: 1.5; }
