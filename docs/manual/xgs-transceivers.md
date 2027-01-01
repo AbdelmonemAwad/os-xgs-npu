@@ -23,7 +23,7 @@ comes in. When a fibre link is dark or loses frames, the reason mostly stands he
 | 1 | The cards | How many modules there are, the warmest of them, and the weakest light that arrives |
 | 2 | **Read again now** | Reads all modules again, in a few seconds |
 | 3 | **Module** | Its maker and part number. *empty* where you have put one: it is not all the way in. Push until it clicks |
-| 4 | **Medium** | What kind it is. Both ends of a fibre need the same kind: SR with SR, LR with LR |
+| 4 | **Media** | What kind it is. Both ends of a fibre need the same kind: SR with SR, LR with LR |
 | 5 | **Transmit** | The light it sends. If there is none, the module is off or broken |
 | 6 | **Receive** | The light that arrives: the column to read first |
 

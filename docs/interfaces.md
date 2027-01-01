@@ -170,7 +170,7 @@ Granted by the privileges "XGS: Overview, Ports, Transceivers, IPsec, Offloaded 
 | `emmc` | GET |  | `xgs emmc` | The system disk where it is an eMMC, for the Overview's System disk rows: the wear the card estimates for itself, read from its EXT_CSD, and OPNsense's own settings that write less to it, as scripts/xgs/emmc.py reads them; {"emmc": false} where the system disk is no eMMC. Read only: nothing on the card, nothing in config.xml is written. |
 | `coprocessor` | GET or POST | `read` | `xgs coprocessor show`<br>`xgs coprocessor collect`<br>`xgs coprocessor slots` | The coprocessor itself, for the Overview's Coprocessor tab - its software and versions, its chips, its flash and eMMC - as scripts/xgs/coprocessor.py reads them: what was read last on a GET; on a POST read again, with `read` "collect", or with "slots" also opening each eMMC partition nothing has mounted read-only for a moment. |
 | `fastpath` | GET |  | `xgs fpcounters show` | The coprocessor's fast-path counters that are not zero, named for its software, as scripts/xgs/fpcounters.py reads them - for the Datapath counters tab. |
-| `counters` | GET | the grid's `current`, `rowCount`, `sort`, `searchPhrase` | `xgs status` | The datapath counters as rows for the Overview's grid: the name, the value, and what it counts, as the status script describes it. |
+| `counters` | GET | the grid's `current`, `rowCount`, `sort`, `searchPhrase` | `xgs status` | The datapath counters as rows for the Overview's grid: the name, the value, and what it counts. |
 
 ### `/api/xgs/transceivers/`
 

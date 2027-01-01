@@ -41,6 +41,10 @@ XGS: Overview's own rule for a table's values is run here, by node.
 XGS: Updates, the Plugins tab: what its last check found is shown however old it is, so the tab asks again by
 itself where that is more than a day old. What decides it is run here, by node.
 
+What a script or a driver writes in English is said in the page's language: XGS: Ports has the lines of
+switch-jumbo.sh and ftw-normal.sh, XGS: Overview the handshake, the rings and what each counter counts. The pages'
+own code is run here, by node, on every line the scripts can write, so a line changed in one place only is seen.
+
 The menu's XGS section: its name stood closer to its icon than the other sections' names, because fa-fw
 gives an icon a width of its own, narrower than the one OPNsense's menu gives it.
 
@@ -60,6 +64,8 @@ import xml.etree.ElementTree
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VIEWS = os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'views', 'OPNsense', 'XGS')
 MENU = os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'models', 'OPNsense', 'XGS', 'Menu', 'Menu.xml')
+API = os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'controllers', 'OPNsense', 'XGS', 'Api')
+SCRIPTS = os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'xgs')
 
 
 def read(path):
@@ -124,6 +130,18 @@ def plugins_asked(text, answers, active=True):
               '%s\nconsole.log(JSON.stringify(%s.map((d) => { pluginsAsk(d); return clicks; })));') % (
                   json.dumps(active), code, json.dumps(answers))
     p = subprocess.run(['node', '-e', script], capture_output=True, text=True, encoding='utf-8')
+    if p.returncode:
+        raise AssertionError(p.stderr.strip()[-600:])
+    return json.loads(p.stdout)
+
+
+def page_says(text, names, calls):
+    """What these functions and constants of a page make of each call, every text of the page's language in <>."""
+    code = '\n'.join(re.search(r'^ *(?:function %s\(|const %s = \{).*?^ {8}\};?$' % (n, n), text, re.S | re.M).group(0)
+                     for n in names)
+    code = re.sub(r'\{\{ lang\._\((["\'])(.*?)\1\) \}\}', r'<\2>', code)
+    p = subprocess.run(['node', '-e', '%s\nconsole.log(JSON.stringify([%s]));' % (code, ', '.join(
+        '%s(%s)' % (f, json.dumps(a)) for f, a in calls))], capture_output=True, text=True, encoding='utf-8')
     if p.returncode:
         raise AssertionError(p.stderr.strip()[-600:])
     return json.loads(p.stdout)
@@ -241,6 +259,62 @@ class Views(unittest.TestCase):
         arabic, persian, made = '\u0645\u0634\u063a\u0651\u0644 2', '\u0641\u0639\u0627\u0644', '<small>8 / 16</small>'
         self.assertEqual(as_figures(read(os.path.join(VIEWS, 'status.volt')), alone + [arabic, persian, made]),
                          ['<bdi dir="ltr">%s</bdi>' % v for v in alone] + [arabic, persian, made])
+
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
+    def test_what_the_switch_s_script_writes_is_said_in_the_page_s_language(self):
+        lines = re.findall(r'\bstate "([^"]+)"', read(os.path.join(SCRIPTS, 'switch-jumbo.sh')))
+        lines += re.findall(r'" (looked at: [^"]+)"', read(os.path.join(SCRIPTS, 'portmap.py')))
+        self.assertGreaterEqual(len(lines), 11)
+        said = page_says(read(os.path.join(VIEWS, 'ports.volt')), ['WROTE', 'wrote'], [
+            ('wrote', '2027-01-01 06:49 UTC ' + line.replace('${left}', ' 3 5')) for line in lines])
+        for line, (when, words, known) in zip(lines, said):
+            with self.subTest(line=line):
+                self.assertEqual((when, known), ('2027-01-01 06:49 UTC', True))
+                self.assertRegex(words, r'^<.+>( 3 5)?$')
+        self.assertEqual(page_says(read(os.path.join(VIEWS, 'ports.volt')), ['WROTE', 'wrote'], [('wrote', 'a line of its own')]),
+                         [['', 'a line of its own', False]])
+
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
+    def test_what_the_relay_s_script_writes_is_read(self):
+        script = read(os.path.join(SCRIPTS, 'ftw-normal.sh'))
+        now = 'normal, not armed, relay watchdog off, trigger latched: power good lost: ATX (0x39 0x0, 0x3a 0x0, 0x3b 0x2)'
+        was = 'in bypass, armed, relay watchdog expired after 20 s, no trigger latched (0x39 0x1, 0x3a 0x1, 0x3b 0x0)'
+        lines = [re.sub(r'\$\{NOW\}', now, re.sub(r'\$\{FOUND\}', was, line)) for line in re.findall(r'\bkeep "([^"]+)"', script)]
+        self.assertGreaterEqual(len(lines), 8)
+        said = page_says(read(os.path.join(VIEWS, 'ports.volt')), ['ftwWrote'],
+                         [('ftwWrote', '2027-01-01 06:49 UTC at boot: ' + line) for line in lines] +
+                         [('ftwWrote', '2027-01-01 06:49 UTC now: normal, nothing to do: ' + was)])
+        for line, one in zip(lines, said):
+            with self.subTest(line=line):
+                self.assertEqual(one, ['2027-01-01 06:49 UTC', True] + (['normal', False] if now in line else [None, None]))
+        self.assertEqual(said[-1], ['2027-01-01 06:49 UTC', False, 'in bypass', True])
+
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
+    def test_what_the_drivers_write_of_their_link_is_said_in_the_page_s_language(self):
+        said = page_says(read(os.path.join(VIEWS, 'status.volt')), ['badge', 'handshake', 'rings', 'beats'], [
+            ('handshake', 'completed; target reports ports started: 0x0000000000000003 (PF up)'),
+            ('handshake', 'completed (scratch 0x0000000000000000)'),
+            ('handshake', 'not handshaken by this instance; register holds 0x1 (a port is started)'),
+            ('handshake', 'not complete; target initialised (word 0x1)'), ('handshake', None),
+            ('rings', '9 of 64 rings carry any host configuration'), ('rings', 'link up'), ('rings', 'link down'),
+            ('rings', None), ('beats', '24033 heartbeats'), ('beats', '0x1')])
+        self.assertEqual([re.sub(r'</?(?:span|small|bdi)[^>]*>', '', s) if isinstance(s, str) else s for s in said[:5]], [
+            '<completed> target reports ports started: 0x0000000000000003 (PF up)',
+            '<completed> (scratch 0x0000000000000000)',
+            '<not completed> not handshaken by this instance; register holds 0x1 (a port is started)',
+            '<not completed> not complete; target initialised (word 0x1)', None])
+        self.assertEqual(said[5], ['<Rings in use>', '9 <of> 64'])
+        self.assertEqual([(s[0], re.sub(r'</?span[^>]*>', '', s[1])) for s in said[6:8]], [('<Link>', '<up>'), ('<Link>', '<down>')])
+        self.assertEqual([said[8][0], said[9], said[10]], ['<Rings in use>', ['<Heartbeats>', '24,033'], ['<Host status>', '0x1']])
+
+    def test_what_a_counter_counts_is_said_in_the_page_s_language(self):
+        """the status script's own words for each counter, and the controller's: the same counters, the same words"""
+        tables = re.findall(r'^(?:OCTEP|NPUEP)_DP_FIELDS = \[\n(.*?)^\]', read(os.path.join(SCRIPTS, 'status.py')), re.S | re.M)
+        written = [pair for table in tables for pair in re.findall(r'\("([^"]+)", "([^"]+)"\)', table)]
+        self.assertEqual(len(tables), 2)
+        self.assertGreaterEqual(len(written), 20)
+        self.assertEqual(re.findall(r"^ +'([\w.]+)' => gettext\('([^']+)'\),$", read(os.path.join(API, 'StatusController.php')),
+                                    re.M), written)
 
     def test_the_section_s_icon_has_the_width_of_the_others(self):
         sections = list(xml.etree.ElementTree.parse(MENU).getroot())

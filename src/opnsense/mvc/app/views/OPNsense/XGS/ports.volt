@@ -114,6 +114,37 @@
             return $('<textarea/>').html(value === null || value === undefined ? '' : String(value)).text();
         }
 
+        /* What a script of the boot wrote down of the switch chip, "2027-01-01 06:49 UTC ports 1-10 at 10,240 bytes,
+           confirmed": its words in the page's language. Words that are not here stand as they were written;
+           tools/test-views.py holds the list and scripts/xgs/switch-jumbo.sh together. */
+        const WROTE = {
+            "ports 1-10 at 10,240 bytes, confirmed": "{{ lang._("ports 1-10 at 10,240 bytes, confirmed") }}",
+            "set by the network agent from each port's MTU": "{{ lang._("set by the network agent from each port's MTU") }}",
+            "looked at: the network agent sets each port's limit from its MTU": "{{ lang._("set by the network agent from each port's MTU") }}",
+            "off on the settings page: the switch ports stay at 2,048 bytes": "{{ lang._("off on the settings page: the switch ports stay at 2,048 bytes") }}",
+            "not set: the coprocessor's port control did not answer on this boot": "{{ lang._("not set: the coprocessor's port control did not answer on this boot") }}",
+            "not set: the coprocessor did not come up on this boot": "{{ lang._("not set: the coprocessor did not come up on this boot") }}",
+            "not set: the coprocessor's console stayed busy": "{{ lang._("not set: the coprocessor's console stayed busy") }}",
+            "not set: the coprocessor's console was kept for the watch over it": "{{ lang._("not set: the coprocessor's console was kept for the watch over it") }}",
+            "not set: no Linux prompt on the coprocessor's console": "{{ lang._("not set: no Linux prompt on the coprocessor's console") }}",
+            "not set: no UART at I/O port 0x3e8 for the coprocessor's console": "{{ lang._("not set: no UART at I/O port 0x3e8 for the coprocessor's console") }}"
+        };
+        /* [the time, the words, whether the page has them] of such a line */
+        function wrote(line) {
+            const m = /^(\d{4}-\d\d-\d\d \d\d:\d\d UTC) (.*)$/.exec(line) || [null, '', line];
+            const left = /^not confirmed after three rounds on ports(.*)$/.exec(m[2]);
+            const words = left ? "{{ lang._("not confirmed after three rounds on ports") }}" + left[1] : WROTE[m[2]];
+            return [m[1], words || m[2], !!words];
+        }
+        /* What the boot hook wrote down of the fail-to-wire pair, "2027-01-01 06:49 UTC at boot: trigger latched at boot,
+           left as is (...): normal, not armed, relay watchdog off, ...": [the time, at a boot, the mode, armed] of it,
+           the pair's state as it was left. No mode: the pair was not read. */
+        function ftwWrote(line) {
+            const m = /^(\d{4}-\d\d-\d\d \d\d:\d\d UTC) (at boot|now): (.*)$/.exec(line) || [null, '', '', line];
+            const left = /(?:^|[:;] )(normal|in bypass), (armed|not armed), relay watchdog/.exec(m[3]) || [];
+            return [m[1], m[2] === 'at boot', left[1] || null, left[2] ? left[2] === 'armed' : null];
+        }
+
         /*
          * Interfaces sharing a subnet (issue 911): the one applied last loses the subnet's route and
          * answers nothing from it, cable in or not. Each group as the backend found it, from the
@@ -210,14 +241,22 @@
                 card(swText.indexOf('10,240') >= 0 || swText.indexOf('network agent') >= 0 ? 'ok' : '', 'fa-sitemap', "{{ lang._('Switch chip') }}",
                     swText.indexOf('network agent') >= 0 ? "{{ lang._('Follows the MTU') }}" :
                     swText.indexOf('10,240') >= 0 ? "{{ lang._('Jumbo frames') }}" : "{{ lang._('2,048 bytes') }}",
-                    swText ? swText.split(' ').slice(0, 3).join(' ') : "{{ lang._('set at the end of each boot') }}") +
+                    swText ? '<bdi dir="ltr">' + swText.split(' ').slice(0, 3).join(' ') + '</bdi>' : "{{ lang._('set at the end of each boot') }}") +
                 /* the drivers' table of VLAN subinterfaces on the front ports: 64, the rest stay with the host */
                 card(vUsed > vMax ? 'warn' : (vUsed ? 'ok' : ''), 'fa-tag', "{{ lang._('VLANs in hardware') }}",
                     Math.min(vUsed, vMax) + ' / ' + vMax,
                     vUsed > vMax ? (vUsed - vMax) + ' ' + "{{ lang._('more stay with the host') }}" :
                     "{{ lang._('VLAN interfaces on the front ports') }}"));
-            /* what the boot hook found of the fail-to-wire pair, if this board has one */
-            $('#xgs_ftw_boot').text(data && data.ftw_boot ? plain(data.ftw_boot) : '');
+            /* what the boot hook found of the fail-to-wire pair, if this board has one; its own line, with the
+               relay's registers, is the title */
+            const $ftw = $('#xgs_ftw_boot').empty();
+            if (data && data.ftw_boot) {
+                const line = plain(data.ftw_boot), f = ftwWrote(line);
+                $ftw.attr('title', line).append($('<bdi dir="ltr"/>').text(f[0])).append(document.createTextNode(
+                    (f[1] ? " {{ lang._('at boot') }}" : '') + ': ' + (f[2] === null ? plain("{{ lang._('not read') }}") :
+                    plain(f[2] === 'normal' ? "{{ lang._('normal') }}" : "{{ lang._('bypass: the two ports are joined') }}") + ' \u00b7 ' +
+                    plain(f[3] ? "{{ lang._('armed') }}" : "{{ lang._('not armed') }}"))));
+            }
             const bays = Object.keys(slots).map(function (bay) {
                 const s = slots[bay];
                 return "{{ lang._('bay') }}" + ' ' + bay + ': ' + (s['assembly.partno'] || '?') +
@@ -225,13 +264,18 @@
             });
             $('#xgs_module').html(bays.length ? bays.join('<br/>') :
                 '<span class="text-muted">' + "{{ lang._('none fitted') }}" + '</span>');
-            const sw = (data && data.switch) || '';
+            const sw = plain(data && data.switch);
             $('#xgs_switch').html(sw ? (sw.indexOf('network agent') >= 0 ?
                 '<i class="fa fa-check text-success"></i> ' + "{{ lang._('Follows the MTU') }}" :
                 sw.indexOf('10,240') >= 0 ?
                 '<i class="fa fa-check text-success"></i> ' + "{{ lang._('jumbo, 10,240 bytes') }}" :
-                "{{ lang._('2,048 bytes') }}") + ' <small class="text-muted"><bdi>' + sw + '</bdi></small>' :
+                "{{ lang._('2,048 bytes') }}") + ' <small class="text-muted"></small>' :
                 '<span class="text-muted">' + "{{ lang._('set at the end of each boot') }}" + '</span>');
+            if (sw) {
+                const s = wrote(sw);
+                $('#xgs_switch small').append($('<bdi dir="ltr"/>').text(s[0])).append(document.createTextNode(' '))
+                    .append($(s[2] ? '<span/>' : '<bdi dir="ltr"/>').text(plain(s[1])));
+            }
         });
         /* the fail-to-wire pair, read on a click: one session through the coprocessor's console */
         $('#xgs_ftw_read').click(function () {
