@@ -333,7 +333,7 @@ if ($inspect && !$have_if) {
         $ok = false;
         $steps[] = 'inspect, then hardware: the driver refused ' . $new_oid;
     }
-    if ($cut_hw !== '1') {
+    if (!$cut_on) {
         $steps[] = 'inspect, then hardware: needs "Cut in hardware" on - without it the coprocessor never asks a connection\'s verdict, and connections forward as before';
     }
     if (!$ids_on || !$ids_ips) {
