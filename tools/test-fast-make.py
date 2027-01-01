@@ -376,6 +376,11 @@ npuflow_letgo(struct npuflow_softc *sc)
 	CHECK(sc->sx.held && !locked, "the let-go pass under sx, the flow lock its own");
 	letgo_runs++;
 }
+static void
+npuflow_stations(struct npuflow_softc *sc)
+{
+	CHECK(sc->sx.held && !locked, "the machines that moved looked at under sx, the flow lock its own");
+}
 static uint32_t
 npuflow_cand_slot(const struct npuep_pf_tuple *t)
 {

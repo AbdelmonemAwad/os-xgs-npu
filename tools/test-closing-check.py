@@ -179,6 +179,7 @@ KERNEL = r'''
 #define	TH_SYN		0x02
 #define	TH_RST		0x04
 #define	TH_ACK		0x10
+#define	ETHER_ADDR_LEN	6
 #define	ETHER_HDR_LEN	14
 #define	ETHER_VLAN_ENCAP_LEN	4
 #define	ETHERTYPE_IP	0x0800
@@ -7133,7 +7134,7 @@ NPUEP_STANDS = dict.fromkeys((
     'npuflow_netmap_still', 'npuflow_tcp_from_cands'), 0)
 NPUEP_STANDS.update(dict.fromkeys((
     'npuep_pf_retry', 'npuflow_nhop_put', 'npuflow_ips_mark', 'npuflow_lu_add', 'npuflow_lu_count', 'npuflow_undo_nat',
-    'npuflow_fast_make', 'npuflow_lif_count')))
+    'npuflow_fast_make', 'npuflow_lif_count', 'npuflow_station_heard', 'npuflow_stations')))
 NPUEP_STANDS.update(dict.fromkeys(('npuep_pf_present', 'npuep_pf_touch', 'npuflow_lu_listed'), 1))
 NPUEP_STANDS['npuflow_conn_netmap'] = 'in_netmap'
 NPUEP_STANDS['npurpc_sfos'] = 'vendor'

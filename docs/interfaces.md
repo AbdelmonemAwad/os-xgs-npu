@@ -908,7 +908,7 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-385 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+388 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -1040,6 +1040,9 @@ the page their value comes from.
 | `flow.rt` | u64 | read | connections made with a next hop a firewall rule names - pf's route-to or reply-to - in place of the main routing table's route (#1182) |
 | `flow.rt_kept` | u64 | read | times a connection a rule sends by a gateway was left to the host - a dup-to, a gateway of the other family or none, two gateways for one direction, or a tunnelled connection - an attempt each |
 | `flow.sloppy_marked` | u64 | read | pf states of connections made in hardware told to stop judging sequence numbers, so the frames that come back to the host are not dropped |
+| `flow.station_full` | u64 | read | next hops behind a bridge whose machine the table of those had no place for: its move is not noticed |
+| `flow.station_moves` | u64 | read | machines behind a bridge that were heard by another of its ports than what goes to them in hardware leaves by (npuflow_station_heard) |
+| `flow.station_out` | u64 | read | connections taken back to the host because their machine had gone to another port of its bridge; each is made again from there |
 | `flow.streak_out` | u64 | read | connections taken out at a streak's end, flow.revive_hold 1 |
 | `flow.tag` | string | read-write | a rule's tag the owner keeps with the host: a connection any of whose pf states carries it is not made. Letters, digits, _, - and ., up to 63; empty is none. As scripts/xgs/flow_exclude.php writes XGS: Settings' one |
 | `flow.tagged` | u64 | read | times a connection was not made or revived because a rule tagged it with flow.tag |
@@ -1065,7 +1068,7 @@ the page their value comes from.
 | `flow.verdict` | string | read-write | write "&lt;index&gt; &lt;verdict&gt; [&lt;rev&gt;]" to change a connection's verdict on the coprocessor: 0 hands its frames to the inspector's virtual function, 1 drops them there, 2 forwards them again - only for a connection made with mflow_action 2 and the fast path's IPS switch on, any other is refused; with the rev flow.flows prints beside the index, an index given to another connection since is refused. Reading shows the last result |
 | `flow.vlan` | u64 | read | connections made with a VLAN on either side |
 | `flow.vlan_flows` | int | read-write | 1 (the default): a connection routed by a VLAN subinterface of a front port is made in hardware - its VLAN given a logical interface, its next hops naming the VLANs they leave by and its microflows writing the tag (discovery 10). 0: every such connection stays with the host, and the VLANs' logical interfaces are shut |
-| `flow.vlan_kept` | u64 | read | times a VLAN's connection was left to the host - flow.vlan_flows 0, or a bridge over a VLAN - an attempt each |
+| `flow.vlan_kept` | u64 | read | times a VLAN's connection was left to the host - flow.vlan_flows 0, or a VLAN in a bridge, on a bridge or on a lagg - an attempt each |
 | `flow.vlan_lif_added` | u64 | read | VLANs' logical interfaces made |
 | `flow.vlan_lif_changed` | u64 | read | VLANs' logical interfaces updated, opened or shut |
 | `flow.vlan_lif_failed` | u64 | read | VLANs' logical interface commands refused or lost |

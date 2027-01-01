@@ -2530,6 +2530,10 @@ npugiu_rx_queue(struct npugiu_softc *sc, int q, int budget, struct mbuf **head,
 			if ((saw & 0xffffu) == 0)
 				npuflow_undo_nat((uint8_t *)sc->buf[bufidx].vaddr + off + NPUGIU_HDR_LEN,
 				    len, npugiu_port_of_tag(sc, port), named ? ident & 0x01ffffffu : 0);
+			/* where its sender is now: a machine behind a bridge can have gone to another port */
+			if (et != ETHERTYPE_VLAN && et != ETHERTYPE_QINQ)
+				npuflow_station_heard(npugiu_port_of_tag(sc, port),
+				    src + NPUGIU_HDR_LEN + ETHER_ADDR_LEN);
 			if (et == ETHERTYPE_VLAN && len > ETHER_HDR_LEN + ETHER_VLAN_ENCAP_LEN) {
 				vid = be16dec(src + NPUGIU_HDR_LEN + 14) & 0x0fff;
 				et = be16dec(src + NPUGIU_HDR_LEN + 16);

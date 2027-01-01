@@ -89,7 +89,7 @@ A reason that stays at 0 needs no thought. For the others:
 | Out of a PPP link | The firewall itself puts the PPPoE header on | Nothing to set |
 | Covered by an IPsec policy | It goes into a tunnel, and that tunnel is not in hardware | [XGS: IPsec](xgs-ipsec.md) says why the tunnel is not |
 | Bridged, and not a pair the coprocessor can bridge | Broadcasts, or two ports that are not in one bridge | Nothing to set |
-| On a VLAN the coprocessor does not carry | The VLAN is in a bridge, or there are more than the 64 it has room for | Take the VLAN out of the bridge, if it need not be in one |
+| On a VLAN the coprocessor does not carry | The VLAN is in a bridge, or made on a LAGG or on a bridge, or there are more than the 64 it has room for | Make the VLAN on a front port itself, if it need not be in a bridge or on a LAGG |
 | A DSCP mark the coprocessor cannot write | A rule of yours marks IPv6, or what goes into a tunnel | Take the mark off that rule, if nothing needs it |
 | The flow table was full | More connections at once than it has room for | **Flow table size** on the Hardware tab of **XGS: Settings**, and then a reboot. 0 is all that the board and the firewall's memory allow |
 | The next-hop table was full | More neighbours at once than it has room for | Nothing to set |

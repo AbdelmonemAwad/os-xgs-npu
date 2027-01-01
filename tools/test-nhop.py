@@ -13,7 +13,7 @@
 """A next hop on either family, away from any appliance: npuep_nhop_resolve and npuep_nhop_resolve6 in
 contrib/npuep/npunhop.c, and octep_nhop_resolve in contrib/octep/octep_nhop.c.
 
-Regression tests for: #486, #800
+Regression tests for: #486, #800, #1631
 
 #486 (issue 483): with a valid entry, arpresolve and nd6_resolve copy the whole link header they keep
 prepared - destination, source and type, fourteen bytes on Ethernet - and the ARMADA driver handed them
@@ -28,6 +28,11 @@ Ethernet: the bridge's hint port stood in for it, arpresolve sent its request in
 XGS 126 panicked in m_copydata under ipsec_transmit. Both drivers refuse a route out of an interface
 that is not Ethernet underneath before the hint is looked at and before a neighbour is asked:
 EPROTONOSUPPORT for a PPP link (IFT_PPP, or mpd5's "ng"), EPFNOSUPPORT for any other.
+
+#1631 (#1505): a route to a machine behind a bridge or a lagg names no port, and the ARMADA driver hands in
+the one that machine's own frames come in on. Only a port that is in that bridge or that lagg stands in
+for it, or one whose lagg is in the bridge: a machine with two links answers by the other one, and a
+connection sent there reaches nobody.
 
 The functions are cut out of the sources and compiled with stand-ins, every warning fatal. The
 stand-ins are models of the kernel's: arpresolve and nd6_resolve copy a whole 14-byte header
@@ -53,8 +58,10 @@ NPUNHOP = os.environ.get('NPUNHOP_C') or os.path.join(ROOT, 'contrib', 'npuep', 
 OCTEPNHOP = os.environ.get('OCTEP_NHOP_C') or os.path.join(ROOT, 'contrib', 'octep', 'octep_nhop.c')
 CC = shutil.which('cc') or shutil.which('gcc') or shutil.which('clang')
 
-NPUEP_FUNCS = ('npuep_nhop_is_lagg', 'npuep_nhop_hint_fits', 'npuep_nhop_ether', 'npuep_nhop_ppp',
-               'npuep_nhop_not_ether', 'npuep_nhop_resolve', 'npuep_nhop_resolve6')
+NPUEP_FUNCS = ('npuep_port_bridge', 'npuep_nhop_is_lagg', 'npuep_port_lagg', 'npuep_port_into', 'npuep_nhop_hint_fits',
+               'npuep_nhop_ether', 'npuep_nhop_ppp', 'npuep_nhop_not_ether', 'npuep_nhop_resolve', 'npuep_nhop_resolve_via',
+               'npuep_nhop_resolve6')
+NPUEP_STRUCTS = ('npuep_bridge_member', 'npuep_lagg_member', 'npuep_lagg_head')
 OCTEP_FUNCS = ('octep_nhop_ether', 'octep_nhop_ppp', 'octep_nhop_not_ether', 'octep_nhop_hint_fits',
                'octep_nhop_resolve')
 
@@ -83,6 +90,7 @@ def define(text, name):
 NPUNHOP_SRC = read(NPUNHOP)
 OCTEPNHOP_SRC = read(OCTEPNHOP)
 NPUFLOW_H = read(os.path.join(ROOT, 'contrib', 'npuep', 'npuflow.h'))
+NPUFLOW_SRC = read(os.path.join(ROOT, 'contrib', 'npuep', 'npuflow.c'))
 OCTEP_H = read(os.path.join(ROOT, 'contrib', 'octep', 'octep.h'))
 
 # What a kernel gives both drivers: the types, the lookups and the resolvers, as models.
@@ -125,7 +133,7 @@ struct sockaddr { uint8_t sa_len, sa_family; char sa_data[14]; };
 struct sockaddr_in { uint8_t sin_len, sin_family; uint16_t sin_port; struct in_addr sin_addr; char sin_zero[8]; };
 struct sockaddr_in6 { uint8_t sin6_len, sin6_family; uint16_t sin6_port; uint32_t sin6_flowinfo;
 	struct in6_addr sin6_addr; uint32_t sin6_scope_id; };
-struct ifnet { int type, flags, mtu; const char *dname; uint8_t lladdr[6]; void *if_lagg, *if_softc; };
+struct ifnet { int type, flags, mtu; const char *dname; uint8_t lladdr[6]; void *if_lagg, *if_softc, *if_bridge; };
 typedef struct ifnet *if_t;
 struct nhop_object { struct ifnet *nh_ifp; int nh_flags;
 	union { struct sockaddr gw_sa; struct sockaddr_in gw4_sa; struct sockaddr_in6 gw6_sa; }; };
@@ -144,6 +152,10 @@ fib4_lookup(uint32_t fib, struct in_addr dst, uint32_t scopeid, uint32_t flags, 
 static __unused struct nhop_object *
 fib6_lookup(uint32_t fib, const struct in6_addr *dst, uint32_t scopeid, uint32_t flags, uint32_t flowid)
 { (void)fib; (void)dst; (void)scopeid; (void)flags; (void)flowid; return (&route); }
+
+static __unused struct ifnet *
+ifnet_byindex(unsigned int n)
+{ return (n == 7 ? route.nh_ifp : NULL); }
 
 static __unused int if_getflags(if_t i) { return (i->flags); }
 static __unused int if_gettype(if_t i) { return (i->type); }
@@ -172,12 +184,59 @@ nd6_resolve(struct ifnet *ifp, int gw_flags, void *m, const struct sockaddr *dst
     uint32_t *pflags, void **plle)
 { (void)ifp; (void)gw_flags; (void)m; (void)dst; (void)pflags; (void)plle; linkhdr(desten, 0x86, 0xdd); return (0); }
 
-/* the front port, and the interface a route names when it is not the port */
-static struct ifnet port0 = { IFT_ETHER, 0, 1500, "npuep", { 0x02, 0, 0, 0, 0, 0x03 }, NULL, NULL };
-static struct ifnet other = { IFT_ETHER, 0, 1400, "bridge", { 0x02, 0, 0, 0, 0, 0x04 }, NULL, NULL };
+/*
+ * The front port, the interface a route names when it is not the port, and a lagg the port can be in. Each
+ * softc begins with its interface, as if_lagg.h's does.
+ */
+static struct { struct ifnet *ifp; } other_sc, lagg_sc, elsewhere;
+static struct ifnet port0 = { IFT_ETHER, 0, 1500, "npuep", { 0x02, 0, 0, 0, 0, 0x03 }, NULL, NULL, NULL };
+static struct ifnet other = { IFT_ETHER, 0, 1400, "bridge", { 0x02, 0, 0, 0, 0, 0x04 }, NULL, &other_sc, NULL };
+static struct ifnet lagg0 = { IFT_ETHER, 0, 1500, "lagg", { 0x02, 0, 0, 0, 0, 0x05 }, NULL, &lagg_sc, NULL };
+/* if_bridge.c's struct bridge_iflist and if_lagg.h's struct lagg_port, their heads */
+static struct { void *next[2]; struct ifnet *ifp; void *sc; } in_bridge;
+static struct { struct ifnet *ifp; void *sc; } in_lagg;
 
-/* family route-type driver-name hint: what main is asked */
+/* net/if_vlan_var.h: a VLAN on the interface a route would name, where main is asked for one */
+static struct ifnet vlan0 = { IFT_L2VLAN, 0, 1400, "vlan", { 0x02, 0, 0, 0, 0, 0x04 }, NULL, NULL, NULL };
+static uint16_t vid;
+static struct ifnet *trunk_of(struct ifnet *i) { return (i == &vlan0 ? &other : NULL); }
+static int tag_of(struct ifnet *i, uint16_t *v) { *v = vid; return (i == &vlan0 ? 0 : 22); }
+static __unused struct ifnet *(*vlan_trunkdev_p)(struct ifnet *) = trunk_of;
+static __unused int (*vlan_tag_p)(struct ifnet *, uint16_t *) = tag_of;
+#define VLAN_TRUNKDEV(i) ((i)->type == IFT_L2VLAN ? (*vlan_trunkdev_p)(i) : NULL)
+#define VLAN_TAG(i, v) ((i)->type == IFT_L2VLAN ? (*vlan_tag_p)((i), (v)) : 22)
+
+/* family route-type driver-name hint member vlan: what main is asked */
 static int family, hint;
+
+/* where the front port is: in what the route names, in another one, in none, or in a lagg that is in the first two */
+static void
+member(const char *where)
+{
+	struct ifnet *in = &port0;
+	int lagg = strncmp(where, "lagg-", 5) == 0;
+
+	other_sc.ifp = &other;
+	lagg_sc.ifp = &lagg0;
+	if (lagg) {
+		in_lagg.ifp = &port0;
+		in_lagg.sc = &lagg_sc;
+		port0.if_lagg = &in_lagg;
+		in = &lagg0;
+		where += 5;
+	}
+	if (strcmp(where, "none") == 0)
+		return;
+	if (strcmp(other.dname, "lagg") == 0) {
+		in_lagg.ifp = in;
+		in_lagg.sc = strcmp(where, "in") == 0 ? (void *)&other_sc : (void *)&elsewhere;
+		in->if_lagg = &in_lagg;
+	} else {
+		in_bridge.ifp = in;
+		in_bridge.sc = strcmp(where, "in") == 0 ? (void *)&other_sc : (void *)&elsewhere;
+		in->if_bridge = &in_bridge;
+	}
+}
 
 static void
 setup(char **argv)
@@ -188,18 +247,20 @@ setup(char **argv)
 	else {
 		other.type = (int)strtol(argv[2], NULL, 0);
 		other.dname = argv[3];
-		route.nh_ifp = &other;
+		vid = (uint16_t)atoi(argv[6]);
+		route.nh_ifp = strcmp(argv[6], "-") == 0 ? &other : &vlan0;
 	}
 	hint = atoi(argv[4]);
+	member(argv[5]);
 }
 
 static void
-say(int rc, const uint8_t *dmac, const uint8_t *smac, unsigned iface, int tag, int mtu, int from, int canary)
+say(int rc, const uint8_t *dmac, const uint8_t *smac, unsigned iface, int tag, int mtu, int from, int vlan, int canary)
 {
-	printf("rc %d asked %d asked_depth %d epoch %d iface %u tag 0x%04x mtu %d from %d canary %02x "
+	printf("rc %d asked %d asked_depth %d epoch %d iface %u tag 0x%04x mtu %d from %d vlan %d canary %02x "
 	    "dmac %02x:%02x:%02x:%02x:%02x:%02x smac %02x:%02x:%02x:%02x:%02x:%02x\n", rc, asked,
-	    asked_depth, epoch_depth, iface, tag, mtu, from, canary, dmac[0], dmac[1], dmac[2], dmac[3],
-	    dmac[4], dmac[5], smac[0], smac[1], smac[2], smac[3], smac[4], smac[5]);
+		asked_depth, epoch_depth, iface, tag, mtu, from, vlan, canary, dmac[0], dmac[1], dmac[2], dmac[3],
+		dmac[4], dmac[5], smac[0], smac[1], smac[2], smac[3], smac[4], smac[5]);
 }
 '''
 
@@ -217,22 +278,32 @@ static int npuep_nhop_vlan_port(struct ifnet *ifp, uint16_t *vlan) { (void)ifp; 
 
 @FUNCTIONS@
 
+/* what the flow maker counts a next hop that was not found as: npuflow.c */
+struct npuflow_softc { uint64_t flow_vlan_kept, make_nonhop; };
+@COUNT@
+
 int
 main(int argc, char **argv)
 {
+	static struct npuflow_softc sc;
 	struct { struct npuep_nhop n; uint8_t after[32]; } out;
 	uint32_t dst6[4] = { 0x000db820, 0, 0, 0x01000000 };
 	int rc;
 
-	if (argc != 5)
+	if (argc != 7)
 		return (2);
 	setup(argv);
 	memset(&out, 0xee, sizeof(out));
-	if (family == 6)
+	if (family > 10)	/* the gateway of a rule, out of the same interface */
+		rc = npuep_nhop_resolve_via(family == 16 ? AF_INET6 : AF_INET, 7, dst6, hint, &out.n);
+	else if (family == 6)
 		rc = npuep_nhop_resolve6(dst6, hint, &out.n);
 	else
 		rc = npuep_nhop_resolve(0x010200c0, hint, &out.n);
-	say(rc, out.n.dmac, out.n.smac, out.n.iface, out.n.tag, out.n.mtu, out.n.from_hint, out.after[0]);
+	if (rc != 0)
+		npuflow_make_nonhop(&sc, rc, vid);
+	printf("vlans %d others %d ", (int)sc.flow_vlan_kept, (int)sc.make_nonhop);
+	say(rc, out.n.dmac, out.n.smac, out.n.iface, out.n.tag, out.n.mtu, out.n.from_hint, out.n.vlan, out.after[0]);
 	return (0);
 }
 '''
@@ -257,7 +328,7 @@ main(int argc, char **argv)
 	struct { struct octep_nhop n; uint8_t after[32]; } out;
 	int rc;
 
-	if (argc != 5)
+	if (argc != 7)
 		return (2);
 	setup(argv);
 	softc.dp_if[0].ifp = &port0;
@@ -265,7 +336,7 @@ main(int argc, char **argv)
 	softc.dp_if[0].link = 1;
 	memset(&out, 0xee, sizeof(out));
 	rc = octep_nhop_resolve(&softc, 0x010200c0, hint, &out.n);
-	say(rc, out.n.dmac, out.n.smac, out.n.iface, 0x0103, out.n.mtu, out.n.from_flow, out.after[0]);
+	say(rc, out.n.dmac, out.n.smac, out.n.iface, 0x0103, out.n.mtu, out.n.from_flow, 0, out.after[0]);
 	return (0);
 }
 '''
@@ -286,8 +357,8 @@ def compile_harness(tmp, name, harness, defines, structs, functions):
     return exe
 
 
-ETHER, PPP, VIRTUAL, TUNNEL, BRIDGE = 0x6, 0x17, 0x35, 0x83, 0xd1
-EPROTONOSUPPORT, EPFNOSUPPORT = 43, 46
+ETHER, PPP, VIRTUAL, TUNNEL, VLAN, BRIDGE = 0x6, 0x17, 0x35, 0x83, 0x87, 0xd1
+EPROTONOSUPPORT, EPFNOSUPPORT, ENETUNREACH = 43, 46, 51
 NEIGHBOUR, THIS_SIDE, THE_BRIDGE = '02:00:00:00:00:aa', '02:00:00:00:00:03', '02:00:00:00:00:04'
 
 
@@ -299,8 +370,8 @@ class Nhop(unittest.TestCase):
             raise unittest.SkipTest('no C compiler here')
         cls.tmp = tempfile.mkdtemp(prefix='test-nhop-')
         cls.npuep = compile_harness(
-            cls.tmp, 'npuep', NPUEP_HARNESS, [define(NPUFLOW_H, 'NPUEP_HINT_LAGG_ONLY')],
-            [struct(NPUFLOW_H, 'npuep_nhop'), struct(NPUNHOP_SRC, 'npuep_lagg_member')],
+            cls.tmp, 'npuep', NPUEP_HARNESS.replace('@COUNT@', function(NPUFLOW_SRC, 'npuflow_make_nonhop')), [],
+            [struct(NPUFLOW_H, 'npuep_nhop')] + [struct(NPUNHOP_SRC, n) for n in NPUEP_STRUCTS],
             [function(NPUNHOP_SRC, n) for n in NPUEP_FUNCS])
         cls.octep = compile_harness(
             cls.tmp, 'octep', OCTEP_HARNESS,
@@ -312,10 +383,11 @@ class Nhop(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, True)
 
-    def resolve(self, exe, family, route='port', name='npuep', hint=-1):
-        """One lookup: the route out of the port, or out of an interface of type route named name."""
-        ran = subprocess.run([exe, str(family), route if route == 'port' else hex(route), name, str(hint)],
-                             capture_output=True, text=True, timeout=30)
+    def resolve(self, exe, family, route='port', name='npuep', hint=-1, member='in', vlan='-'):
+        """One lookup: the route out of the port, or out of an interface of type route named name, which the port is a
+        member of or not, or out of a VLAN on that one."""
+        ran = subprocess.run([exe, str(family), route if route == 'port' else hex(route), name, str(hint), member,
+                              str(vlan)], capture_output=True, text=True, timeout=30)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         words = ran.stdout.split()
         return dict(zip(words[0::2], words[1::2]))
@@ -327,7 +399,8 @@ class Nhop(unittest.TestCase):
             self.assertIsNotNone(function(OCTEPNHOP_SRC, name), name + ' is not in octep_nhop.c')
         self.assertIsNotNone(struct(NPUFLOW_H, 'npuep_nhop'))
         self.assertIsNotNone(struct(OCTEP_H, 'octep_nhop'))
-        self.assertIsNotNone(define(NPUFLOW_H, 'NPUEP_HINT_LAGG_ONLY'))
+        for name in NPUEP_STRUCTS:
+            self.assertIsNotNone(struct(NPUNHOP_SRC, name), name + ' is not in npunhop.c')
 
     # #486 -------------------------------------------------------------------------------------------
 
@@ -351,8 +424,11 @@ class Nhop(unittest.TestCase):
 
     # #800 -------------------------------------------------------------------------------------------
 
-    def assert_refused(self, r, rc):
+    def assert_refused(self, r, rc, vlan=False):
+        """Refused with rc; on the ARMADA counted as a VLAN's connection left to the host, or as one with no next hop."""
         self.assertEqual(r['rc'], str(rc), r)
+        if 'vlans' in r:
+            self.assertEqual((r['vlans'], r['others']), ('1', '0') if vlan else ('0', '1'), r)
         self.assertEqual(r['asked'], '0', 'a neighbour was asked through an interface that is not Ethernet')
         self.assertEqual(r['epoch'], '0', 'the net epoch was left held')
 
@@ -377,6 +453,42 @@ class Nhop(unittest.TestCase):
                 r = self.resolve(exe, 4, BRIDGE, 'bridge', hint=0)
                 self.assertEqual((r['rc'], r['asked'], r['from'], r['iface']), ('0', '1', '1', '3'), r)
                 self.assertEqual((r['dmac'], r['smac'], r['mtu']), (NEIGHBOUR, THE_BRIDGE, '1400'), r)
+
+    # #1631 ------------------------------------------------------------------------------------------
+
+    WAYS = (4, 6, 14, 16)		# a route's, on each family, and a rule's gateway on each
+
+    def test_1631_a_port_stands_in_for_what_it_is_in(self):
+        for route, name, member in ((BRIDGE, 'bridge', 'in'), (ETHER, 'lagg', 'in'), (BRIDGE, 'bridge', 'lagg-in')):
+            for way in self.WAYS:
+                with self.subTest(name=name, member=member, way=way):
+                    r = self.resolve(self.npuep, way, route, name, hint=0, member=member)
+                    self.assertEqual((r['rc'], r['asked'], r['from'], r['iface']), ('0', '1', '1', '3'), r)
+                    self.assertEqual((r['dmac'], r['smac'], r['mtu']), (NEIGHBOUR, THE_BRIDGE, '1400'), r)
+                    self.assertEqual(r['vlan'], '0', r)
+
+    def test_1631_but_not_for_a_vlan_on_it(self):
+        """The frame would leave without the VLAN's tag: a VLAN on the lagg or on the bridge the port is in."""
+        for route, name, member in ((ETHER, 'lagg', 'in'), (BRIDGE, 'bridge', 'in'), (BRIDGE, 'bridge', 'lagg-in')):
+            for way in self.WAYS:
+                with self.subTest(name=name, member=member, way=way):
+                    self.assert_refused(self.resolve(self.npuep, way, route, name, hint=0, member=member, vlan=40),
+                                        ENETUNREACH, vlan=True)
+
+    def test_1631_and_for_nothing_else(self):
+        """Another bridge's port, one in no bridge, a lagg's that is in none or in another, and a route out of what no
+        front port can be in: a VLAN's interface that is none, a card of the host's own."""
+        for route, name, member in (
+                (BRIDGE, 'bridge', 'out'), (BRIDGE, 'bridge', 'none'), (BRIDGE, 'bridge', 'lagg-none'),
+                (BRIDGE, 'bridge', 'lagg-out'), (ETHER, 'lagg', 'out'), (ETHER, 'lagg', 'none'),
+                (VLAN, 'vlan', 'none'), (ETHER, 'igb', 'none')):
+            for way in self.WAYS:
+                with self.subTest(name=name, member=member, way=way):
+                    self.assert_refused(self.resolve(self.npuep, way, route, name, hint=0, member=member), ENETUNREACH)
+
+    def test_1631_with_no_port_handed_in_there_is_none(self):
+        for way in self.WAYS:
+            self.assert_refused(self.resolve(self.npuep, way, BRIDGE, 'bridge'), ENETUNREACH)
 
 
 if __name__ == '__main__':

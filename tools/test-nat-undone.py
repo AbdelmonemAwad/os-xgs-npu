@@ -566,7 +566,8 @@ struct softc {
 	uint64_t nhop_full;
 };
 #define NEXT npuep_nhop
-#define PUT(sc, i) npuflow_nhop_put(sc, (int)(i))''',
+#define PUT(sc, i) npuflow_nhop_put(sc, (int)(i))
+#define npuflow_station_add(sc, nh) ((void)0)''',
             get='''	uint8_t rev;
 	int fresh, n;
 

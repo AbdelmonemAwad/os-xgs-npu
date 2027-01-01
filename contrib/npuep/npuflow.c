@@ -72,12 +72,37 @@ struct npuflow_nhop_ent {
 	uint32_t	refcnt;
 	uint8_t		rev;
 	uint8_t		iface;
+	int8_t		port;		/* the front port iface is, an index into npuep_front_ports */
 	uint16_t	mtu;
 	uint16_t	etype;		/* ETHERTYPE_IP or ETHERTYPE_IPV6: what NHOP_PROGRAM says */
 	uint16_t	vlan;		/* the VLAN it leaves by, 0 untagged (discovery 10) */
 	uint8_t		dmac[6];
 	uint8_t		smac[6];
 };
+
+/*
+ * The machines that connections in hardware are sent to by a port of a bridge: the port each was behind when its
+ * next hop was made, and another of that bridge that a frame of it has come by since. The host's bridge learns
+ * from any frame where a machine is now, and its next one goes there. A direction in hardware leaves by the port
+ * it was made with, and nothing told it: what the machine is sent went on to the port it had left, and a machine
+ * that receives has little to say on that connection that npuflow_claim could hear. On the XGS 136 with
+ * 1.0.0-beta.1, 2027-01-01, a machine that went from one port to another ten times in one download, each time a
+ * second off the air, got nothing for 1.0 to 1.5 seconds each time from the host, and for up to 15.9 in hardware: a
+ * telephone between two access points.
+ *
+ * So the receive path looks at the sender of every frame it hands the host (npuflow_station_heard), and what goes
+ * in hardware to one that came by another port of the bridge is taken back (npuflow_stations): the bridge has the
+ * same frame and knows, and where an address is static or sticky there it is the bridge's word that holds. One
+ * word a machine, read with nothing held: its MAC, the port heard since plus one or 0, the port plus one.
+ */
+#define	NPUFLOW_STATION_BITS	10
+#define	NPUFLOW_STATION_WAYS	4
+#define	NPUFLOW_STATIONS	(NPUFLOW_STATION_WAYS << NPUFLOW_STATION_BITS)
+#define	NPUFLOW_STATION(mac, port)	((mac) << 16 | (uint64_t)((port) + 1))
+#define	NPUFLOW_STATION_MAC(w)	((w) >> 16)
+#define	NPUFLOW_STATION_PORT(w)	((int)((w) & 0xff) - 1)
+#define	NPUFLOW_STATION_SINCE(w)	((int)((w) >> 8 & 0xff) - 1)
+#define	NPUFLOW_STATION_REST	hz	/* how long the connections of one that has moved stay with the host */
 
 /*
  * A VLAN subinterface's logical interface on the fast path (discovery 10), octep.h's struct
@@ -485,6 +510,10 @@ struct npuflow_softc {
 	uint64_t		 ka_numbers_unchecked;	/* moving, and no numbers of it to give */
 	uint64_t		 peer_room;	/* states given a pfsync peer's room at the make */
 	volatile u_int		 ports_down;	/* front ports whose link went, for the sweep: npuflow_port_down */
+	volatile uint64_t	 station[NPUFLOW_STATIONS] __aligned(CACHE_LINE_SIZE);	/* npuflow_station_heard */
+	int			 station_when[NPUFLOW_STATIONS];	/* ticks when each last moved */
+	volatile u_int		 stations_due;	/* one has moved: npuflow_stations */
+	uint64_t		 station_moves, station_out, station_full;
 	uint64_t		 ipsec_refused;	/* makes refused: an IPsec policy covers the connection */
 	uint64_t		 ipsec_taken;	/* in hardware, then a policy came to cover it: taken out */
 	uint32_t		 spgen_seen;	/* the kernel's policy generation the last policy sweep saw */
@@ -691,6 +720,8 @@ static void	npuflow_automake(struct npuflow_softc *);
 static void	npuflow_letgo(struct npuflow_softc *);
 static void	npuflow_fast(void *, int);
 static int	npuflow_conn_find(struct npuflow_softc *, const struct npuep_pf_tuple *);
+static int	npuflow_find_tuple(struct npuflow_softc *, const struct npuep_pf_tuple *);
+static void	npuflow_tuples(const struct npuep_pf_state *, const struct npuep_pf_tuple *, struct npuep_pf_tuple [2]);
 static void	npuflow_tcp_note(struct npuflow_conn *, const struct npuep_pf_tuple *,
 		    const struct npuep_tcp_seg *);
 static int	npuflow_cand_far(struct npuflow_softc *, struct npuep_flow_cand *, const struct npuflow_conn *,
@@ -721,6 +752,9 @@ static int	npuflow_kept(struct npuflow_softc *, const struct npuep_pf_tuple *, i
 static int	npuflow_kept_locked(struct npuflow_softc *, const struct npuep_pf_tuple *, int);
 static void	npuflow_held_sweep(struct npuflow_softc *);
 static void	npuflow_ports_down_sweep(struct npuflow_softc *);
+static void	npuflow_station_add(struct npuflow_softc *, const struct npuep_nhop *);
+static int	npuflow_station_gone(struct npuflow_softc *, const struct npuep_nhop *);
+static void	npuflow_stations(struct npuflow_softc *);
 static void	npuflow_vlan_lifs(struct npuflow_softc *);
 static void	npuflow_policy_sweep(struct npuflow_softc *);
 static void	npuflow_ipsec_account(struct npuflow_softc *);
@@ -1383,7 +1417,8 @@ npuflow_board(uint32_t max_conn, uint32_t max_nhop)
  * The sweep: for every candidate, what pf and the routing table say. It sleeps (pf's lookups
  * take locks, the route lookup enters the net epoch), so it copies the candidate out, asks, and
  * writes the answers back under the lock. The next hop asked for is the frame's destination -
- * the way the frame itself would leave - with the frame's own port as the bridge hint.
+ * the way the frame itself would leave - by the port that the connection's other direction comes in
+ * on where the route names a bridge or a lagg, as npuflow_make asks. With none seen, none is known.
  */
 static void
 npuflow_sweep(void *arg, int pending __unused)
@@ -1391,9 +1426,10 @@ npuflow_sweep(void *arg, int pending __unused)
 	struct npuflow_softc *sc = arg;
 	struct npuep_flow_cand c;
 	struct npuep_pf_state st;
+	struct npuep_pf_tuple tup[2];
 	struct npuep_nhop nh;
 	sbintime_t t0;
-	int i, settled, have, err;
+	int i, settled, have, hint, other, err;
 
 	/*
 	 * CURVNET_SET, and this task died without it: pf's state hash and the routing table are
@@ -1417,7 +1453,16 @@ npuflow_sweep(void *arg, int pending __unused)
 			continue;
 		have = npuep_pf_state_read(&c.tuple, &st);
 		settled = have ? npuep_pf_settled(&c.tuple) : 0;
-		err = npuflow_nhop_for(&c.tuple, c.tuple.dip6, c.tuple.dip, c.port, &nh);
+		hint = -1;
+		if (have) {
+			npuflow_tuples(&st, &c.tuple, tup);
+			FLOW_LOCK(sc);
+			other = npuflow_find_tuple(sc, &tup[st.original ? 1 : 0]);
+			if (other >= 0)
+				hint = sc->cand[other].port;
+			FLOW_UNLOCK(sc);
+		}
+		err = npuflow_nhop_for(&c.tuple, c.tuple.dip6, c.tuple.dip, hint, &nh);
 		FLOW_LOCK(sc);
 		if (sc->cand[i].frames != 0 && sc->cand[i].id == c.id) {
 			sc->cand[i].pf_seen = have ? 1 : 0;
@@ -1451,6 +1496,7 @@ npuflow_sweep(void *arg, int pending __unused)
 	npuflow_vlan_lifs(sc);
 	npuflow_held_sweep(sc);
 	npuflow_ports_down_sweep(sc);	/* before the keepalive: a dead port's connections go first */
+	npuflow_stations(sc);
 	npuflow_keepalive(sc);
 	npuflow_netmap_sweep(sc);	/* flow.netmap_gate's give-backs and released cuts */
 	npuflow_policy_sweep(sc);
@@ -2630,6 +2676,7 @@ npuflow_nhop_get(struct npuflow_softc *sc, const struct npuep_nhop *nh, uint16_t
 	e->used = 1;
 	e->refcnt = 1;
 	e->iface = nh->iface;
+	e->port = (int8_t)nh->port;
 	e->mtu = nh->mtu;
 	e->vlan = nh->vlan;
 	e->etype = etype;
@@ -2640,6 +2687,7 @@ npuflow_nhop_get(struct npuflow_softc *sc, const struct npuep_nhop *nh, uint16_t
 		sc->nhop_mtu = nh->mtu;
 	*rev = e->rev;
 	*fresh = 1;
+	npuflow_station_add(sc, nh);
 	return (free_i);
 }
 
@@ -4425,6 +4473,21 @@ npuflow_cand_ours(struct npuflow_softc *sc, const struct npuep_pf_tuple *t, int 
 }
 
 /*
+ * A direction's next hop was not found, and nothing is made. Where no front port stands for the interface its route
+ * names and the connection comes in with a tag, the way back leads to a VLAN on a lagg or on a bridge, or to a bridge
+ * of VLANs (npuep_nhop_hint_fits): a VLAN's connection left to the host, and counted as one.
+ */
+static void
+npuflow_make_nonhop(struct npuflow_softc *sc, int err, uint16_t vlan)
+{
+
+	if (err == ENETUNREACH && vlan != 0)
+		sc->flow_vlan_kept++;
+	else
+		sc->make_nonhop++;
+}
+
+/*
  * Turn one candidate into a flow the fast path forwards itself: resolve both directions' next hops,
  * program them, and send one FLOW_CREATE_FP carrying the connection and both microflows. Called by
  * the by-hand sysctl and by the automatic sweep, both under sc->sx. On any failure every table
@@ -4778,22 +4841,19 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 	} else {
 		/*
 		 * Both next hops, resolved with the lock dropped: the original out toward the
-		 * destination, the reply back to the opener by the flow's own port as the bridge hint.
-		 * The original takes the port the destination's own frames arrive on as its hint, for a
-		 * lagg's route only (NPUEP_HINT_LAGG_ONLY): a destination behind a lagg of front ports
-		 * was refused, its route naming the lagg and no port; a bridge's is left as it was. The
-		 * OCTEON TX driver's octep_dp_flow_make takes the same port for it. A destination pf
-		 * translates is a port forward's inside machine, not the address the opener sent to, and
-		 * takes the hint for a bridge's route too, as the reply does: the machine is behind the
-		 * port its frames arrive on.
+		 * destination, the reply back to the opener. The route to a machine behind a bridge or a
+		 * lagg of front ports names no port, and such a machine is behind the port its own frames
+		 * arrive on: each direction takes the port of the other, the original too, also where pf
+		 * leads it to a port forward's inside machine. The OCTEON TX driver's octep_dp_flow_make
+		 * takes the same port.
 		 */
-		hint = ((d == 0) ? r.port : c.port) | (st.nat_dnat ? 0 : NPUEP_HINT_LAGG_ONLY);
+		hint = (d == 0) ? r.port : c.port;
 		if (st.rt[0].kind != 0)
 			err = npuep_nhop_resolve_via(tup[0].af, st.rt[0].ifindex, st.rt[0].addr6, hint, &nho);
 		else
 			err = npuflow_nhop_for(&tup[0], tup[0].dip6, st.nat_dst, hint, &nho);
 		if (err != 0) {
-			sc->make_nonhop++;
+			npuflow_make_nonhop(sc, err, c.vlan | r.vlan);
 			if (sb != NULL) sbuf_printf(sb, "the original direction's next hop did not resolve "
 			    "(%d%s)\n", err, npuflow_nhop_why(err));
 			return (err);
@@ -4804,7 +4864,7 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 		else
 			err = npuflow_nhop_for(&tup[0], st.orig_src6, st.orig_src, lan_port, &nhr);
 		if (err != 0) {
-			sc->make_nonhop++;
+			npuflow_make_nonhop(sc, err, c.vlan | r.vlan);
 			if (sb != NULL) sbuf_printf(sb, "the reply direction's next hop did not resolve "
 			    "(%d%s) - the opener may have left the neighbour cache\n", err,
 			    npuflow_nhop_why(err));
@@ -4823,6 +4883,12 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 	 * flow.netmap_gate (npuflow_netmap_gate): each direction's way in - the candidate's port, and the
 	 * reply's - and its way out, its next hop's, each with the VLAN its frames carry there.
 	 */
+	if (npuflow_station_gone(sc, &nho) || npuflow_station_gone(sc, &nhr)) {
+		if (sb != NULL)
+			sbuf_cat(sb, "one of the two machines has just gone to another port of its bridge, which "
+			    "its frames of this connection have to come by first - try again in a second\n");
+		return (EAGAIN);
+	}
 	nmp[0] = (d == 0) ? c.port : r.port;	/* the original's way in, the reply's, and their ways out */
 	nmp[1] = (d == 0) ? r.port : c.port;
 	nmp[2] = nho.port;
@@ -5885,6 +5951,179 @@ npuflow_ports_down_sweep(struct npuflow_softc *sc)
 	}
 }
 
+static uint64_t
+npuflow_station_mac(const uint8_t *m)
+{
+
+	return ((uint64_t)be32dec(m) << 16 | be16dec(m + 4));
+}
+
+/* The first of the places a machine can have in the table. */
+static int
+npuflow_station_set(uint64_t mac)
+{
+
+	return ((int)(mac * 0x9e3779b97f4a7c15ULL >> (64 - NPUFLOW_STATION_BITS)) * NPUFLOW_STATION_WAYS);
+}
+
+/* Its place there, or -1. Nothing need be held. */
+static int
+npuflow_station_find(struct npuflow_softc *sc, uint64_t mac)
+{
+	int i, set = npuflow_station_set(mac);
+
+	for (i = set; mac != 0 && i < set + NPUFLOW_STATION_WAYS; i++)
+		if (NPUFLOW_STATION_MAC(atomic_load_64(&sc->station[i])) == mac)
+			return (i);
+	return (-1);
+}
+
+/*
+ * From the receive path, for every untagged frame that comes to the host by a front port, with the datapath's lock
+ * held as npuflow_cand_push is called with it: the sender's MAC. For a machine in the table that came by another
+ * port of the bridge this writes the port down and has the fast task look, or the sweep where the last run is not a
+ * hundredth of a second ago; for every other sender it costs a load. Frames of a machine with the same MAC on
+ * another network, and those a switch sends by another port of one lagg, say nothing.
+ */
+void
+npuflow_station_heard(int port, const uint8_t *smac)
+{
+	struct npuflow_softc *sc = npuflow_sc;
+	uint64_t v, mac = npuflow_station_mac(smac);
+	int i, was;
+
+	if (sc == NULL || port < 0 || (i = npuflow_station_find(sc, mac)) < 0)
+		return;
+	v = atomic_load_64(&sc->station[i]);
+	was = NPUFLOW_STATION_PORT(v);
+	if (NPUFLOW_STATION_MAC(v) != mac)
+		return;
+	if (was == port) {
+		if (NPUFLOW_STATION_SINCE(v) >= 0)	/* back again, and nobody has looked */
+			(void)atomic_cmpset_64(&sc->station[i], v, NPUFLOW_STATION(mac, port));
+		return;
+	}
+	if (NPUFLOW_STATION_SINCE(v) != port) {
+		if (!npuep_ports_apart(was, port) || !atomic_cmpset_64(&sc->station[i], v,
+		    NPUFLOW_STATION(mac, was) | (uint64_t)(port + 1) << 8))
+			return;
+		sc->station_when[i] = ticks;
+	}
+	atomic_store_rel_int(&sc->stations_due, 1);
+	if (!sc->detaching && (u_int)(ticks - sc->fast_last) >= (u_int)NPUFLOW_FAST_GAP &&
+	    atomic_cmpset_int(&sc->fast_kicked, 0, 1))
+		taskqueue_enqueue(sc->tq, &sc->fast_task);
+}
+
+/* Whether a next hop in use sends to this machine by a port it has gone from: now is where it is. FLOW_LOCK held. */
+static int
+npuflow_station_astray(const struct npuflow_softc *sc, uint32_t nh, uint64_t mac, int now)
+{
+	const struct npuflow_nhop_ent *e;
+
+	if (nh < 2 || nh >= sc->nhop_hi)
+		return (0);
+	e = &sc->nhop[nh];
+	return (e->used && npuflow_station_mac(e->dmac) == mac && e->port != now && npuep_ports_apart(e->port, now));
+}
+
+/*
+ * The connections of the machines that have gone to another port of their bridge, taken back to the host, and the
+ * port they are at now written down. Each is made again by the frames of its own that come from there. Under
+ * sc->sx, as npuflow_ports_down_sweep, from the sweep and the fast task.
+ */
+static void
+npuflow_stations(struct npuflow_softc *sc)
+{
+	uint64_t v, mac;
+	uint32_t k, left;
+	int c, i, now, out;
+
+	if (sc->conn == NULL || atomic_readandclear_int(&sc->stations_due) == 0)
+		return;
+	for (i = 0; i < NPUFLOW_STATIONS; i++) {
+		v = atomic_load_64(&sc->station[i]);
+		now = NPUFLOW_STATION_SINCE(v);
+		if (now < 0)
+			continue;
+		mac = NPUFLOW_STATION_MAC(v);
+		if (!atomic_cmpset_64(&sc->station[i], v, NPUFLOW_STATION(mac, now))) {
+			atomic_store_rel_int(&sc->stations_due, 1);	/* heard elsewhere just now: the next run's */
+			continue;
+		}
+		sc->station_moves++;
+		FLOW_LOCK(sc);
+		for (left = 0, k = 2; k < sc->nhop_hi; k++)
+			if (npuflow_station_astray(sc, k, mac, now))
+				left += sc->nhop[k].refcnt;
+		FLOW_UNLOCK(sc);
+		/* from the end: a takeout moves the last live connection into the place it frees */
+		for (k = sc->conn_nlive; left != 0 && k-- > 0;) {
+			FLOW_LOCK(sc);
+			out = 0;
+			c = k < sc->conn_nlive ? (int)sc->conn_live[k] : -1;
+			if (c >= 0 && sc->conn[c].used && !sc->conn[c].making)
+				out = npuflow_station_astray(sc, sc->conn[c].nhop[0], mac, now) +
+				    npuflow_station_astray(sc, sc->conn[c].nhop[1], mac, now);
+			FLOW_UNLOCK(sc);
+			if (out == 0)
+				continue;
+			npuflow_takeout(sc, c);
+			sc->station_out++;
+			left -= MIN(left, (uint32_t)out);
+		}
+	}
+}
+
+/* A next hop is written that leaves by a bridge's port: its machine is listened for from here on. FLOW_LOCK held. */
+static void
+npuflow_station_add(struct npuflow_softc *sc, const struct npuep_nhop *nh)
+{
+	uint64_t v, mac = npuflow_station_mac(nh->dmac);
+	uint32_t k;
+	int i, set = npuflow_station_set(mac), to = -1;
+
+	if (mac == 0 || nh->vlan != 0 || !npuep_port_bridged(nh->port) || npuflow_station_find(sc, mac) >= 0)
+		return;
+	for (i = set; i < set + NPUFLOW_STATION_WAYS && to < 0; i++)
+		if (atomic_load_64(&sc->station[i]) == 0)
+			to = i;
+	/* no place free: that of one to which nothing goes in hardware any more */
+	for (i = set; i < set + NPUFLOW_STATION_WAYS && to < 0; i++) {
+		v = NPUFLOW_STATION_MAC(atomic_load_64(&sc->station[i]));
+		for (k = 2; k < sc->nhop_hi; k++)
+			if (sc->nhop[k].used && npuflow_station_mac(sc->nhop[k].dmac) == v)
+				break;
+		if (k == sc->nhop_hi)
+			to = i;
+	}
+	if (to < 0) {
+		sc->station_full++;
+		return;
+	}
+	sc->station_when[to] = ticks - NPUFLOW_STATION_REST;
+	atomic_store_64(&sc->station[to], NPUFLOW_STATION(mac, nh->port));
+}
+
+/*
+ * Whether the machine of a next hop has come by another port of the bridge than the one it would be sent to by, as
+ * where that port is from a frame of before it went; or has moved so lately that what it is sent stays with the
+ * host, which one that goes to and fro does all the time.
+ */
+static int
+npuflow_station_gone(struct npuflow_softc *sc, const struct npuep_nhop *nh)
+{
+	uint64_t v;
+	int i = npuflow_station_find(sc, npuflow_station_mac(nh->dmac)), at;
+
+	if (i < 0 || nh->vlan != 0)
+		return (0);
+	v = atomic_load_64(&sc->station[i]);
+	at = NPUFLOW_STATION_SINCE(v) >= 0 ? NPUFLOW_STATION_SINCE(v) : NPUFLOW_STATION_PORT(v);
+	return (npuep_ports_apart(at, nh->port) ||
+	    (at == nh->port && (u_int)(ticks - sc->station_when[i]) < (u_int)NPUFLOW_STATION_REST));
+}
+
 static void
 npuflow_keepalive(struct npuflow_softc *sc)
 {
@@ -6860,6 +7099,8 @@ npuflow_fast(void *arg, int pending __unused)
 	sx_xlock(&sc->sx);
 	atomic_store_rel_int(&sc->fast_kicked, 0);
 	start = ticks;
+	if (!sc->detaching)
+		npuflow_stations(sc);
 	if (!sc->detaching && sc->autom) {
 		if (atomic_readandclear_int(&sc->fast_letgo) != 0)
 			npuflow_letgo(sc);
@@ -8276,7 +8517,7 @@ npuflow_sysctl_candidates(SYSCTL_HANDLER_ARGS)
 			sbuf_printf(sb, " | nhop port %d iface %u tag 0x%04x mtu %u %02x:%02x:%02x:%02x:%02x:%02x%s",
 			    c.nh.port, c.nh.iface, c.nh.tag, c.nh.mtu, c.nh.dmac[0], c.nh.dmac[1],
 			    c.nh.dmac[2], c.nh.dmac[3], c.nh.dmac[4], c.nh.dmac[5],
-			    c.nh.from_hint ? " (by the flow's port)" : "");
+			    c.nh.from_hint ? " (where the other direction comes in)" : "");
 		else
 			sbuf_printf(sb, " | nhop error %d%s", c.nh_err, c.nh_err == EPROTONOSUPPORT ?
 			    " (a PPP link: the host keeps it)" : c.nh_err == EPFNOSUPPORT ?
@@ -8757,7 +8998,7 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    &sc->flow_vlan, 0, "connections made with a VLAN on either side");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "vlan_kept", CTLFLAG_RD,
 		    &sc->flow_vlan_kept, 0, "times a VLAN's connection was left to the host - "
-		    "flow.vlan_flows 0, or a bridge over a VLAN - an attempt each");
+		    "flow.vlan_flows 0, or a VLAN in a bridge, on a bridge or on a lagg - an attempt each");
 		SYSCTL_ADD_PROC(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "vlan_lif_table",
 		    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_MPSAFE, sc, 0,
 		    npuflow_sysctl_vlan_lif_table, "A",
@@ -8863,6 +9104,15 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "make_nonhop", CTLFLAG_RD,
 		    &sc->make_nonhop, 0, "makes refused because a direction's next hop did not resolve - "
 		    "flow.accelerate says why for a make by hand");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "station_moves", CTLFLAG_RD,
+		    &sc->station_moves, 0, "machines behind a bridge that were heard by another of its "
+		    "ports than what goes to them in hardware leaves by (npuflow_station_heard)");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "station_out", CTLFLAG_RD,
+		    &sc->station_out, 0, "connections taken back to the host because their machine had gone "
+		    "to another port of its bridge; each is made again from there");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "station_full", CTLFLAG_RD,
+		    &sc->station_full, 0, "next hops behind a bridge whose machine the table of those had "
+		    "no place for: its move is not noticed");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "port_down_out", CTLFLAG_RD,
 		    &sc->port_down_out, 0, "connections taken back to the host because a front port one of "
 		    "their directions leaves by lost its link (npuflow_port_down)");

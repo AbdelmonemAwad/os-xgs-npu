@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-18 -->
+<!-- reviewed: 2027-01-01 -->
 # What it cannot do
 
 *Moved here from the [README](../../README.md) on 2026-10-18, word for word, when the README was
@@ -128,6 +128,28 @@ DSCP itself, too: its packets keep it inside the tunnel, and the tunnel's header
 network between the two ends has to see that one as well, give the connection its mark by a rule, or name it
 in **Never offloaded**. Up to v0.2.0-alpha.6 no connection with a mark went into hardware through a tunnel,
 and the tunnel's header had a DSCP of 0 whenever the coprocessor encrypted.
+
+**A VLAN made on a LAGG or on a bridge, and a bridge of VLANs, stay with the host.** They work at the host's speed. The
+coprocessor writes the tag of a VLAN whose parent is a front port itself, and that one goes into hardware
+([measured](../measurements/behind-a-bridge-2027-01-01.md#a-vlan-on-a-lagg-or-on-a-bridge-and-a-bridge-of-vlans)). **On
+the XGS 87 to 138 with v1.0.0-beta.1 such a connection went into hardware without its tag and stopped**
+([#1630](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1630)): there,
+[switch the VLANs' connections in hardware off](../manual/xgs-ports.md#questions) until the version after it.
+
+**A machine that goes to another port of its bridge**, as a telephone does between two access points, keeps its
+connections on the XGS 87 to 138: what it is sent stands still for a second or two and goes on by the new port. **With
+v1.0.0-beta.1 nothing more arrived on a connection in hardware until the machine was back at its first port, or sent
+something on it itself**, as it does in a call ([#1629](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1629),
+[measured](../measurements/behind-a-bridge-2027-01-01.md#a-machine-that-goes-to-another-port-of-the-bridge)). **On the
+XGS 2100 to 3300 it is a call as well**: the machine is heard, and nothing more of the other side arrives
+([#1632](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1632),
+[measured](../measurements/behind-a-bridge-2027-01-01.md#on-an-xgs-3300-with-100-beta1)). For both,
+[keep such devices out of hardware](../manual/xgs-ports.md#questions) until the release that mends it for your model.
+
+**A machine that two ports of a bridge hear at once stays with the host on the XGS 87 to 138.** That is one with two
+cables into the same bridge and no LAGG between them, such as a server whose network teaming asks nothing of the
+switch, or a loop. Each time the other port hears it, its connections go back to the host, so that what it is sent
+goes where the bridge has seen it last. Make the two ports a LAGG, and they are carried in hardware.
 
 ## Suricata sees how a connection starts, not all of it
 

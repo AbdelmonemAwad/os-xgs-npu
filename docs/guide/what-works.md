@@ -38,7 +38,9 @@ struck, with what replaced them beside them; links were only re-pointed to work 
   between two of an appliance's ports goes into hardware as a bridged flow, its frames' MACs and TTL
   left as they are ([measured on both](../measurements/bridged-2026-10-24.md)). A connection routed
   by a VLAN subinterface goes into hardware too, the coprocessor writing its tag
-  ([measured on both](../measurements/vlan-2026-10-24.md)).
+  ([measured on both](../measurements/vlan-2026-10-24.md)). A VLAN made on a LAGG or on a bridge, and a
+  bridge of VLANs, stay with the host
+  ([measured](../measurements/behind-a-bridge-2027-01-01.md#a-vlan-on-a-lagg-or-on-a-bridge-and-a-bridge-of-vlans)).
 - ~~**An IPS or the offload, for now.** Suricata sees how a connection in hardware starts and nothing
   after, so its inline IPS and the offload are one or the other until the two are measured together:
   what it must see in full goes in **Never offloaded** on XGS: Settings, or acceleration stays off.

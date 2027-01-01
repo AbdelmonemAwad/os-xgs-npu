@@ -29,7 +29,7 @@ What is not had here: a coprocessor.
 
     python3 tools/test-port-forward.py
 
-Regression tests for: #1516
+Regression tests for: #1516, #1631
 """
 import json
 import os
@@ -270,8 +270,8 @@ main(void)
 		(uintmax_t)COUNT_TAGGED(&sc), (uintmax_t)COUNT_EXCLUDED(&sc));
 	if (err == 0) {
 		printf(", \"direction\": %d, \"snat\": %d, \"dnat\": %d, \"user\": %u, \"user_side\": %u, "
-			"\"hints\": [%d, %d], \"gateways\": [%u, %u]", m.d, m.snat, m.dnat, m.luid, m.side, m.hint[0],
-			m.hint[1], m.gateway[0], m.gateway[1]);
+			"\"hints\": [%d, %d], \"swept\": [%d, %d], \"gateways\": [%u, %u]", m.d, m.snat, m.dnat,
+			m.luid, m.side, m.hint[0], m.hint[1], m.swept[0], m.swept[1], m.gateway[0], m.gateway[1]);
 		show("block", m.block, sizeof(m.block));
 		show_tuple("opener", &m.tup[0]);
 		show_tuple("reply", &m.tup[1]);
@@ -286,7 +286,7 @@ main(void)
 MADE = r'''
 /* what one make sends: the frame's direction, the block, the two tuples, the next hops asked for */
 struct made {
-	int d, snat, dnat, hint[2];
+	int d, snat, dnat, hint[2], swept[2];
 	u_int luid, gateway[2];
 	uint8_t side, block[24];
 	TUPLE tup[2];
@@ -394,11 +394,13 @@ NPUEP = COMMON + r'''
 #define	ETHERTYPE_IP	0x0800
 #define	ETHERTYPE_IPV6	0x86dd
 #define	RPORT		2	/* the port the frame in hand comes in by is 1, the other direction's is 2 */
+struct npuep_flow_cand { struct npuep_pf_tuple tuple; int port; u_int frames; uint16_t vlan; };
 struct npuflow_softc {
+	struct npuep_flow_cand cand[1];	/* the other direction's, where the sweep looks for it */
 	int nexcl, nlu;
 	uint16_t flow_tag;
 	char flow_tag_name[64];
-	uint64_t v6_refused, tagged, excluded, nat_both, tuple_mismatch, make_nonhop;
+	uint64_t v6_refused, tagged, excluded, nat_both, tuple_mismatch, make_nonhop, flow_vlan_kept;
 	struct npuflow_excl excl[NPUFLOW_EXCL_MAX];
 	struct npuflow_held held[NPUFLOW_HELD_MAX];
 	struct npuflow_live_user lu[1];
@@ -416,7 +418,6 @@ struct npuflow_softc {
 #define	COUNT_MISMATCH(sc) (sc)->tuple_mismatch
 #define	COUNT_TAGGED(sc) (sc)->tagged
 #define	COUNT_EXCLUDED(sc) (sc)->excluded
-struct npuep_flow_cand { struct npuep_pf_tuple tuple; int port; };
 struct npuep_nhop { uint32_t to[4]; int hint; };
 #define	npuep_pf_settled(t)	((void)(t), 1)
 #define	npuflow_nhop_why(err)	((void)(err), "")
@@ -447,9 +448,34 @@ npuep_nhop_resolve_via(uint8_t af, uint32_t ifindex, const uint32_t *gw, int hin
 }
 @FUNCTIONS@
 static int
+npuflow_find_tuple(struct npuflow_softc *sc, const struct npuep_pf_tuple *t)
+{
+
+	if (!locked)
+		abort();
+	return (sc->cand[0].frames != 0 && npuflow_tuple_same(&sc->cand[0].tuple, t) ? 0 : -1);
+}
+
+/* the sweep's question about a frame: the port it hands in for its destination's route */
+static int
+swept(struct npuflow_softc *sc, const struct npuep_pf_tuple *tin)
+{
+	struct npuep_flow_cand c = { *tin, 1, 1, 0 };
+	struct npuep_pf_state st;
+	struct npuep_pf_tuple tup[2];
+	struct npuep_nhop nh;
+	int settled, have, hint, other, err;
+
+@SWEPT@
+	(void)settled;
+	(void)err;
+	return (nh.hint);
+}
+
+static int
 make(struct npuflow_softc *sc, const struct npuep_pf_tuple *tin, struct sbuf *sb, struct made *m)
 {
-	struct npuep_flow_cand c = { *tin, 1 }, r = { *tin, RPORT };
+	struct npuep_flow_cand c = { *tin, 1, 1, 0 }, r = { *tin, RPORT, 1, 0 };
 	struct npuep_pf_state st;
 	struct npuep_pf_tuple tup[2];
 	struct npuep_nhop nho, nhr;
@@ -468,6 +494,10 @@ make(struct npuflow_softc *sc, const struct npuep_pf_tuple *tin, struct sbuf *sb
 	memcpy(m->next[1], nhr.to, sizeof(nhr.to));
 	m->hint[0] = nho.hint;
 	m->hint[1] = nhr.hint;
+	r.tuple = tup[d ^ 1];
+	m->swept[0] = swept(sc, tin);	/* the other direction not seen yet */
+	sc->cand[0] = r;
+	m->swept[1] = swept(sc, tin);
 	m->gateway[0] = st.rt[0].kind;
 	m->gateway[1] = st.rt[1].kind;
 	m->luid = npuflow_lu_of_conn(sc, tup, &m->side);
@@ -549,17 +579,19 @@ def npuep():
         'STRUCTS': struct_of(h, 'npuep_pf_tuple') + function(h, 'npuflow_fold6') + struct_of(h, 'npuep_pf_state') +
         struct_of(flow, 'npuflow_held') + struct_of(flow, 'npuflow_excl') + struct_of(flow, 'npuflow_live_user'),
         'DEFINES': defines(flow, 'NPUFLOW_EXCL_MAX', 'NPUFLOW_HELD_MAX') +
-        defines(h, 'NPUEP_HINT_LAGG_ONLY', 'NPUFLOW_CONN_OFF_TCP', 'NPUFLOW_CONN_TCP_LEN') +
+        defines(h, 'NPUFLOW_CONN_OFF_TCP', 'NPUFLOW_CONN_TCP_LEN') +
         defines(reg, 'NPURPC_FLOW_REQ_LEN', 'NPURPC_FLOW_OFF_CONN_NAT', 'NPURPC_CONN_FLAG_SNAT',
                 'NPURPC_CONN_FLAG_DNAT', 'NPURPC_CONN_STATE_VALID'),
         'PFFUNCTIONS': ''.join(function(pf, 'npuep_pf_' + f) for f in PF_FUNCTIONS),
         'FUNCTIONS': ''.join(function(flow, f) for f in (
             'npuflow_tuple_same', 'npuflow_tuples', 'npuflow_lu_of', 'npuflow_lu_of_conn', 'npuflow_v6_in',
-            'npuflow_excl_names', 'npuflow_kept_locked', 'npuflow_kept', 'npuflow_req_conn')),
+            'npuflow_excl_names', 'npuflow_kept_locked', 'npuflow_kept', 'npuflow_req_conn', 'npuflow_make_nonhop')),
         'DECIDED': part(maker, '\tif (!npuep_pf_state_read(&c.tuple, &st) || ', '\t/*\n\t * A TCP connection\'s window',
                         'what the maker decides'),
         'NEXT': part(maker, '\t\thint = ', '\t\t/* leaving by a VLAN, with flow.vlan_flows 0',
                      'the next hops the maker asks for'),
+        'SWEPT': part(function(flow, 'npuflow_sweep'), '\t\thave = npuep_pf_state_read(',
+                      '\t\tFLOW_LOCK(sc);\n\t\tif (sc->cand[i].frames', 'the next hop the sweep asks for'),
     }
     return build(NPUEP.replace('@P@', 'npuep_pf'), parts)
 
@@ -871,14 +903,21 @@ class Octep(Driver, unittest.TestCase):
 class Npuep(Driver, unittest.TestCase):
     compiled = staticmethod(npuep)
 
-    def test_a_bridges_port_stands_in_for_the_machine_inside(self):
-        """The machine a port forward leads to is behind the port its frames arrive on, on a bridge as on a lagg;
-        for any other opener's direction the hint is for a lagg's route alone, as it was."""
-        lagg = int(one(r'^#define\tNPUEP_HINT_LAGG_ONLY\t(\w+)$', read('contrib', 'npuep', 'npuflow.h'), 'the hint'), 0)
-        for kind, states, opener, reply, _, _, (_, dnat) in KINDS:
+    def test_each_direction_leaves_by_the_port_the_other_comes_in_on(self):
+        """A machine behind a bridge or a lagg is behind the port its own frames arrive on: the one a connection is
+        opened to, translated or not, and the one that opened it."""
+        for kind, states, opener, reply, *_ in KINDS:
             for arrived, its, other in ((opener, 1, 2), (reply, 2, 1)):
-                got = self.make(states, arrived)
-                self.assertEqual(got['hints'], [other if dnat else other | lagg, its], kind)
+                with self.subTest(kind, arrived=arrived):
+                    self.assertEqual(self.make(states, arrived)['hints'], [other, its])
+
+    def test_the_sweep_asks_by_that_port_too(self):
+        """What it is told of a frame's way out decides whether it has the connection made: 2 is the other direction's
+        port, and before that direction has been seen it hands in none."""
+        for kind, states, opener, reply, *_ in KINDS:
+            for arrived in (opener, reply):
+                with self.subTest(kind, arrived=arrived):
+                    self.assertEqual(self.make(states, arrived)['swept'], [-1, 2])
 
     def test_a_revival_asks_for_the_other_sides_tag(self):
         revive = function(read('contrib', 'npuep', 'npuflow.c'), 'npuflow_revive')
