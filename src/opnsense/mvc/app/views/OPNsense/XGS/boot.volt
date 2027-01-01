@@ -171,6 +171,20 @@
             plugins: "{{ lang._('Plugins') }}",
             ready: "{{ lang._('Ready') }}"
         };
+        /* the steps of stage 2, by the names bootscreen.py gives them (FAMILIES), and where they begin anew */
+        const STEP_NAMES = {
+            'again': "{{ lang._('again') }}",
+            'driver loaded': "{{ lang._('driver loaded') }}",
+            'handshake done': "{{ lang._('handshake done') }}",
+            'fast path up': "{{ lang._('fast path up') }}",
+            'NetAgent answers': "{{ lang._('NetAgent answers') }}",
+            'ports bound': "{{ lang._('ports bound') }}",
+            'front ports': "{{ lang._('front ports') }}",
+            'reset pulsed': "{{ lang._('reset pulsed') }}",
+            'facility table': "{{ lang._('facility table') }}",
+            'command channel': "{{ lang._('command channel') }}",
+            'offload on': "{{ lang._('offload on') }}"
+        };
         /* what a record says of a stage besides its reasons, as bootscreen.py writes it (FACTORY_NOTE) */
         const NOTES = {
             'First start from the factory configuration: OPNsense prints templates...failed at every such start, so it is not counted.':
@@ -178,7 +192,7 @@
         };
         /* The view escapes every word it prints, and each goes into the page as text: read back first,
            or the apostrophe of a button's hint stands there as &#039; */
-        [WORDS, STAGE_NAMES, NOTES].forEach((words) => Object.keys(words).forEach((k) => {
+        [WORDS, STAGE_NAMES, STEP_NAMES, NOTES].forEach((words) => Object.keys(words).forEach((k) => {
             words[k] = $('<textarea/>').html(words[k]).text();
         }));
         const w = (k) => WORDS[k] || k;
@@ -402,11 +416,11 @@
                     if (s.note) { $name.append($('<div class="xb-muted"/>').text(NOTES[s.note] || s.note)); }
                     if (s.family) {
                         /* stage 2 by its family's own steps, each with the time into the stage it came at */
-                        let word = fill('familySteps', {f: s.family, n: s.reached || 0, m: s.of || 0});
+                        let word = fill('familySteps', {f: '\u2068' + s.family + '\u2069', n: s.reached || 0, m: s.of || 0});
                         if (s.again) { word += ' · ' + fill('takenAgain', {n: s.again}); }
                         $name.append($('<div class="xb-muted"/>').text(word));
-                        (s.milestones || []).forEach((x) => $name.append($('<div class="xb-muted" dir="ltr"/>')
-                            .text(secs(x[0] - (s.start || 0)) + '  ' + x[1])));
+                        (s.milestones || []).forEach((x) => $name.append($('<div class="xb-muted"/>')
+                            .append($('<bdi/>').text(secs(x[0] - (s.start || 0))), '  ', $('<bdi/>').text(STEP_NAMES[x[1]] || x[1]))));
                     }
                     $b.append($('<tr style="cursor: pointer;"/>')
                         .append($('<td/>').text(s.state === 'none' ? '-' : (drawn.indexOf(s) + 1) + '/' + drawn.length))

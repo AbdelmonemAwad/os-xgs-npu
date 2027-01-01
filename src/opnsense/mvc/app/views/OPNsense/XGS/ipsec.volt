@@ -65,7 +65,7 @@
 
         function card(cls, icon, key, value, sub) {
             return '<div class="xgs-card ' + cls + '"><i class="fa ' + icon + '"></i>' +
-                '<div class="k">' + key + '</div><div class="v">' + value + '</div>' +
+                '<div class="k">' + key + '</div><div class="v"><bdi>' + value + '</bdi></div>' +
                 '<div class="s">' + (sub || '&nbsp;') + '</div></div>';
         }
 
@@ -222,7 +222,7 @@
                        name alone where the driver gives no description */
                     counter: function (column, row) {
                         /* the driver's free text, as the API escaped it */
-                        return row.description ? row.description +
+                        return row.description ? '<bdi>' + row.description + '</bdi>' +
                             ' <small class="text-muted"><code>' + row.name + '</code></small>' :
                             '<code>' + row.name + '</code>';
                     },
@@ -308,7 +308,7 @@
                     <th data-column-id="spi" data-formatter="mono" data-type="string" data-identifier="true" data-width="10em">SPI</th>
                     <th data-column-id="tunnel" data-type="string">{{ lang._('Tunnel') }}</th>
                     <th data-column-id="port" data-type="string" data-width="7em">{{ lang._('Port') }}</th>
-                    <th data-column-id="window" data-type="numeric" data-width="9em">{{ lang._('Replay window') }}</th>
+                    <th data-column-id="window" data-type="numeric" data-width="10em">{{ lang._('Replay window') }}</th>
                     <th data-column-id="engine" data-formatter="engine" data-type="string" data-width="9em">{{ lang._('Encrypted by') }}</th>
                     <th data-column-id="cipher" data-formatter="mono" data-type="string">{{ lang._('Cipher') }}</th>
                     <th data-column-id="reason" data-formatter="reason" data-type="string">{{ lang._('Why in the kernel') }}</th>

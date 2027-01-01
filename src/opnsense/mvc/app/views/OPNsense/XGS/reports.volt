@@ -110,6 +110,10 @@
                     part: function (column, row) {
                         return '<small>' + row.part + '</small>';
                     },
+                    /* an English sentence: on a page written from the right its full stop stood in front of it */
+                    title: function (column, row) {
+                        return '<bdi>' + row.title + '</bdi>';
+                    },
                     commands: function (column, row) {
                         const button = function (cls, icon, title) {
                             return '<button type="button" class="btn btn-xs btn-default ' + cls + '" data-row-id="' +
@@ -134,7 +138,7 @@
 
         function card(cls, icon, key, value, sub) {
             return '<div class="xgs-card ' + cls + '"><i class="fa ' + icon + '"></i>' +
-                '<div class="k">' + key + '</div><div class="v">' + value + '</div>' +
+                '<div class="k">' + key + '</div><div class="v"><bdi>' + value + '</bdi></div>' +
                 '<div class="s">' + (sub || '&nbsp;') + '</div></div>';
         }
 
@@ -190,6 +194,9 @@
             ajaxGet('/api/xgs/reports/show/' + id, {}, function (data) {
                 const doc = data && data.payload ? data.payload : null;
                 const $box = $('<div/>');
+                const cell = function (text) {
+                    return $('<td/>').append($('<bdi/>').text(plain(text)));
+                };
                 if (doc === null) {
                     $box.text("{{ lang._('The report could not be read.') }}");
                 } else {
@@ -197,11 +204,11 @@
                         "{{ lang._('Sent to the relay as it stands here, and filed in the repository it names. The contact address goes to the relay only.') }}"));
                     $box.append($('<table class="table table-condensed"/>').append(
                         $('<tbody/>')
-                            .append($('<tr/>').append($('<td style="width: 25%;"/>').text("{{ lang._('Repository') }}")).append($('<td/>').text(plain(doc.repo))))
-                            .append($('<tr/>').append($('<td/>').text("{{ lang._('Title') }}")).append($('<td/>').text(plain(doc.title))))
-                            .append($('<tr/>').append($('<td/>').text("{{ lang._('Appliance') }}")).append($('<td/>').text(plain(doc.appliance))))
-                            .append($('<tr/>').append($('<td/>').text("{{ lang._('Contact address') }}")).append($('<td/>').text(plain(doc.contact || '-'))))
-                            .append($('<tr/>').append($('<td/>').text("{{ lang._('Report relay') }}")).append($('<td/>').text(plain(data.relay))))));
+                            .append($('<tr/>').append($('<td style="width: 25%;"/>').text("{{ lang._('Repository') }}")).append(cell(doc.repo)))
+                            .append($('<tr/>').append($('<td/>').text("{{ lang._('Title') }}")).append(cell(doc.title)))
+                            .append($('<tr/>').append($('<td/>').text("{{ lang._('Appliance') }}")).append(cell(doc.appliance)))
+                            .append($('<tr/>').append($('<td/>').text("{{ lang._('Contact address') }}")).append(cell(doc.contact || '-')))
+                            .append($('<tr/>').append($('<td/>').text("{{ lang._('Report relay') }}")).append(cell(data.relay)))));
                     $box.append($('<pre style="max-height: 420px; overflow: auto; white-space: pre-wrap;"/>').text(plain(doc.body)));
                 }
                 BootstrapDialog.show({
@@ -333,7 +340,7 @@
                 <th data-column-id="first_seen" data-type="string" data-visible="false">{{ lang._('First seen') }}</th>
                 <th data-column-id="part" data-formatter="part" data-type="string" data-width="9em">{{ lang._('Part') }}</th>
                 <th data-column-id="kind" data-formatter="kind" data-type="string" data-width="11em">{{ lang._('Kind') }}</th>
-                <th data-column-id="title" data-type="string">{{ lang._('Problem') }}</th>
+                <th data-column-id="title" data-formatter="title" data-type="string">{{ lang._('Problem') }}</th>
                 <th data-column-id="count" data-type="numeric" data-width="5em">{{ lang._('Times') }}</th>
                 <th data-column-id="id" data-identifier="true" data-type="string" data-visible="false">{{ lang._('Fingerprint') }}</th>
                 <th data-column-id="commands" data-formatter="commands" data-sortable="false" data-width="8em">{{ lang._('Commands') }}</th>

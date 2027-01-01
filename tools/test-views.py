@@ -13,7 +13,7 @@
 """The plugin's pages, src/opnsense/mvc/app/views/OPNsense/XGS/*.volt, read as text: what a browser
 would only show wrong, said here before one does.
 
-Regression tests for: #521, #621
+Regression tests for: #521, #621, #1578
 
 #621: a second function when() was added to updates.volt for the Releases tab, and in one script the
 later declaration is the one every call reaches - every date on XGS: Updates read 'Invalid Date'. No
@@ -33,6 +33,10 @@ a value in as it comes, or turns it back and sets it as text. XGS: Boot Records 
 ">>> Invoking start script" read "&gt;&gt;&gt; ..."; XGS: Settings escaped names a second time. The Boot
 Records page's own code is run here, by node, on an answer as OPNsense writes it, and no view escapes a
 value of an answer again.
+
+#1578: on an Arabic page a value in letters of its own, "1.6 MB / 90.0 MB", is drawn in pieces from right to left,
+"MB / 90.0 MB 1.6", unless an element of its own direction holds it. The value of every card stands in one, and
+XGS: Overview's own rule for a table's values is run here, by node.
 
 The menu's XGS section: its name stood closer to its icon than the other sections' names, because fa-fw
 gives an icon a width of its own, narrower than the one OPNsense's menu gives it.
@@ -109,6 +113,21 @@ def escaped_again(text):
             if not re.search(r'\b(plain|decode|back)\(|lang\._', m)]
 
 
+def as_figures(text, values):
+    """What the Overview page's figures() makes of each value: [html, ...]."""
+    code = re.search(r'^ *function figures\(v\) \{.*?^ *\}$', text, re.S | re.M).group(0)
+    p = subprocess.run(['node', '-e', '%s\nconsole.log(JSON.stringify(%s.map(figures)));' % (code, json.dumps(values))],
+                       capture_output=True, text=True, encoding='utf-8')
+    if p.returncode:
+        raise AssertionError(p.stderr.strip()[-600:])
+    return json.loads(p.stdout)
+
+
+def card_values(text):
+    """How each card() of a view sets its value: [the piece of code, ...]."""
+    return re.findall(r'(<div class="v"(?:/>\'\)\.[^;\n]*|>[^;\n]*?</div>))', text)
+
+
 def declared_twice(text):
     """The functions a view declares more than once: {name: [line, ...]}."""
     lines = collections.defaultdict(list)
@@ -173,6 +192,23 @@ class Views(unittest.TestCase):
             with self.subTest(view=os.path.basename(path)):
                 self.assertEqual(escaped_again(read(path)), [], 'the API has escaped it: R&D would read R&amp;D')
 
+    def test_the_value_of_every_card_stands_in_an_element_of_its_own_direction(self):
+        seen = []
+        for path in sorted(glob.glob(os.path.join(VIEWS, '*.volt'))):
+            for how in card_values(read(path)):
+                with self.subTest(view=os.path.basename(path), how=how):
+                    seen.append(os.path.basename(path))
+                    self.assertRegex(how, r'<bdi|figures\(', 'an Arabic page draws "8 / 16" as "16 / 8"')
+        self.assertEqual(seen, ['flows.volt', 'ipsec.volt', 'ports.volt', 'reports.volt', 'status.volt',
+                                'transceivers.volt', 'updates.volt'])
+
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
+    def test_the_overview_s_values_are_kept_whole(self):
+        alone = ['8 / 16', '1.6 MB / 90.0 MB', '1.0.0-beta.1', '-40 mV', '0', 'mmcblk0p1, /boot']
+        arabic, persian, made = '\u0645\u0634\u063a\u0651\u0644 2', '\u0641\u0639\u0627\u0644', '<small>8 / 16</small>'
+        self.assertEqual(as_figures(read(os.path.join(VIEWS, 'status.volt')), alone + [arabic, persian, made]),
+                         ['<bdi dir="ltr">%s</bdi>' % v for v in alone] + [arabic, persian, made])
+
     def test_the_section_s_icon_has_the_width_of_the_others(self):
         sections = list(xml.etree.ElementTree.parse(MENU).getroot())
         self.assertIn('XGS', [s.tag for s in sections])
@@ -189,6 +225,21 @@ class Views(unittest.TestCase):
                 self.assertEqual([how for _, how in uses if how != 'text'], [],
                                  '#%s set as HTML: a "<" in a log or a message would be markup' % element)
                 self.assertNotRegex(text, r"\$\('#%s'\)[^;\n]*\.html\(" % element)
+
+    def test_the_updates_page_keeps_a_name_and_a_sentence_whole_in_an_arabic_page(self):
+        """"Available: 4965f2650aec - ... - 6 changes" was drawn with the 6 before the commit, and a message's last
+        mark before its first word"""
+        text = read(os.path.join(VIEWS, 'updates.volt'))
+        made = re.search(r'function link\(ref\) \{(.*?)\n        \}', text, re.S)
+        self.assertIsNotNone(made)
+        self.assertIn('dir="ltr"', made.group(1))
+        said = re.findall(r'^.*\bplain\((?:chk|ap|job|last)\.message\).*$|^.*\bplain\(p\.(?:check|last)_message\).*$', text, re.M)
+        self.assertEqual(len(said), 6, said)
+        for line in said:
+            with self.subTest(line=line.strip()):
+                self.assertRegex(line, r"own\(plain\(|\$\('<bdi/>'\)\.text\(plain\(")
+        self.assertEqual(re.findall(r'^.*\bshort\([^;\n]*ahead_by.*$', text, re.M),
+                         re.findall(r'^.*\bltr\(short\([^;\n]*ahead_by.*$', text, re.M))
 
 
 if __name__ == '__main__':

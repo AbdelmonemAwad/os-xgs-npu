@@ -160,7 +160,7 @@
                 <tr>
                     <td>{{ lang._('A security problem') }}</td>
                     <td>{{ lang._('Privately, never in an issue:') }}
-                        <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/security/advisories/new" target="_blank" rel="noopener noreferrer">{{ lang._('report a vulnerability on GitHub') }}</a>,
+                        <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/security/advisories/new" target="_blank" rel="noopener noreferrer">{{ lang._('report a vulnerability on GitHub') }}</a> -
                         {{ lang._('or without a GitHub account') }} <a href="mailto:security@npuforge.org">security@npuforge.org</a></td>
                 </tr>
                 <tr>
