@@ -1,8 +1,8 @@
 <!-- reviewed: 2027-01-01 -->
 # XGS: Link Health
 
-Which cables are good, and which are damaged. The page reads the broken frames that each port's driver counts, says how
-bad it is, and helps you find the right socket on the appliance.
+Which cables are good, and which are damaged. The page reads how many frames arrived broken at each port, says how bad
+it is, and helps you find the right socket on the appliance.
 
 This page belongs to the plugin **os-linkhealth**. Install it from the **Plugins** tab of [XGS:
 Updates](xgs-updates.md).
@@ -35,15 +35,23 @@ Updates](xgs-updates.md).
 | *watch* | A few frames break | Look again tomorrow |
 | *warning*, *failing* | Many break, or the link keeps going down | Change the cable first. If it stays, try another port, then the device |
 | *no traffic* | A link, and too little passes to judge it | Nothing. Or press **Test this port** |
+| *unknown* | A link, and nothing counts the frames that arrive broken there | Look at its speed and at how often the link is lost |
 | *down* | No link | No cable, or the other end is off |
 | *disabled* | You switched it off in OPNsense | Nothing |
 
 *Negotiated 100 Mbit/s where the port supports 1 Gbit/s* is nearly always a broken wire in the cable: it works, at a
 tenth of its speed.
 
-The front ports of an XGS are behind its switch and its coprocessor. These throw a damaged frame away before the
-firewall can count it, so what this page knows of them is the link: its speed, and how often it is lost. The damaged
-frames stand on the **Counters** tab of [XGS: Ports](xgs-ports.md#find-a-bad-cable).
+The front ports of an XGS are behind its switch and its coprocessor, and these throw a broken frame away before the
+firewall can count it. So the page asks them:
+
+- **On an XGS 2100, 2300, 3100 or 3300** it reads every five minutes what they counted, and judges the port by it. Each
+  kind of error stands on the **Counters** tab of [XGS: Ports](xgs-ports.md#find-a-bad-cable) too.
+- **On an XGS 87 to 138** these frames are not counted yet. A front port with a link is *unknown* there, in grey, unless
+  its speed or the losses of its link say that something is wrong.
+
+Before release 1.0.15 of the plugin every front port of an XGS was called *clean*, whatever its cable did. Take the
+update from the **Plugins** tab.
 
 ## Which socket is it?
 
@@ -62,6 +70,9 @@ blinks for traffic, if a cable with a device behind it is in the socket.
 back damaged, and those that do not come back at all. Both ends carry real traffic, for three minutes at the most, so do
 it when nobody minds. The result stays on the **Port detail** tab. A few lost frames alone are no fault: a busy device
 leaves some unanswered.
+
+A port that is *unknown* cannot be tested this way: nothing would count the damaged frames. Put another cable in, and
+see whether the speed is right and the link stays.
 
 ## Be told when a cable goes bad
 

@@ -40,13 +40,13 @@ To try it from inside before you open it, choose under **Certificate** *A certif
 os-caddy's DNS provider*, and make the rule last. With plain *ACME* the rule comes first, and passes port 80 as well:
 there the certificate is given only when the name leads to this firewall from the Internet.
 
-The cards above the tabs say what is there and what is missing:
+![The page: the cards above say what is there and what is missing](../images/manual/clientless-access/settings.webp)
 
-| | |
-| --- | --- |
-| **Caddy** | *running*, and the page is in place |
-| **Guacamole** | *reached*: this firewall gets an answer from it |
-| **Refused today** | How many were turned away |
+| | | |
+| --- | --- | --- |
+| 1 | **Caddy** | *running*, and the page is in place |
+| 2 | **Guacamole** | *reached*: this firewall gets an answer from it |
+| 3 | **Refused today** | How many were turned away |
 
 ## Sign in
 
@@ -57,7 +57,7 @@ It is remembered for 60 minutes without use, and never longer than 12 hours. To 
 
 ## Who was here?
 
-The **Sign-ins** tab says who signed in, from where, and who was refused.
+![The Sign-ins tab: who signed in, from where, and who was refused](../images/manual/clientless-access/sign-ins.webp)
 
 Five wrong tries from one address, and it is refused for 15 minutes. Both numbers can be changed on the **Settings**
 tab.

@@ -28,14 +28,14 @@ This page belongs to the plugin **os-openwisp**. Install it from the **Plugins**
 
 ## See your access points
 
-The **Access points** tab has a row for each one:
+![The Access points tab: each one with its health, its settings and its clients](../images/manual/openwisp/access-points.webp)
 
-| | |
-| --- | --- |
-| **Health** | *ok*, *problem* or *critical*, as the server judges it |
-| **Configuration** | *applied*: it has your newest settings. *modified*: it has not fetched them yet |
-| **Clients** | How many telephones and computers are connected to it |
-| **Last address** | Where the server saw it last |
+| | | |
+| --- | --- | --- |
+| 1 | **Health** | *ok*, *problem* or *critical*, as the server judges it |
+| 2 | **Configuration** | *applied*: it has your newest settings. *modified*: it has not fetched them yet |
+| 3 | **Clients** | How many telephones and computers are connected to it |
+| 4 | **Last address** | Where the server saw it last |
 
 The **Clients** tab shows each of them: at which access point it is, and since when.
 
