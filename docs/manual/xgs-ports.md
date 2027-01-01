@@ -83,7 +83,8 @@ One old error means nothing: it can come from the moment when the cable was plug
 you look is what counts.
 
 On an XGS 87, 107, 116, 126, 136 or 138 this tab says that it is not available. Reading these counters there disturbs
-the ports. Use **Test this port** in [Link Health](link-health.md#test-a-cable) instead: it counts what gets lost.
+the ports. What gives a bad cable away there is a speed that is too low, and a link that is lost again and again: both
+stand in [Link Health](link-health.md#which-cable-is-bad).
 
 ## A warning above the ports
 

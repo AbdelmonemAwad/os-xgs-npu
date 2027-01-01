@@ -23,12 +23,12 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | folder | what it holds | images |
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
-| [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 95 |
+| [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 98 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
 | [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1053 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life | 22 |
 
-1360 images in all.
+1363 images in all.
 
 ## The web interface
 
@@ -106,6 +106,13 @@ chooses among them by the reader's screen. The moving ones are drawings made of 
 | [settings.webp](manual/block-lists/settings.webp) | The Settings tab: the address lists chosen, how often they are fetched, and the direction | [block-lists.md](../manual/block-lists.md) |
 | [web-categories.webp](manual/block-lists/web-categories.webp) | The Web categories tab: three kinds chosen, and under them how many names a kind has and how much memory it takes | [block-lists.md](../manual/block-lists.md) |
 
+### manual/clientless-access/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [settings.webp](manual/clientless-access/settings.webp) | The page: the cards above say what is there and what is missing | [clientless-access.md](../manual/clientless-access.md) |
+| [sign-ins.webp](manual/clientless-access/sign-ins.webp) | The Sign-ins tab: who signed in, from where, and who was refused | [clientless-access.md](../manual/clientless-access.md) |
+
 ### manual/configuration-audit/ (2)
 
 | image | what it shows | used on |
@@ -174,6 +181,12 @@ chooses among them by the reader's screen. The moving ones are drawings made of 
 | [report.webp](manual/network-report/report.webp) | A report as it arrives in the mail | [network-report.md](../manual/network-report.md) |
 | [schedules.webp](manual/network-report/schedules.webp) | The Schedules tab: four reports, each with how often it goes out, its time, the period it covers and its language | [network-report.md](../manual/network-report.md) |
 | [settings.webp](manual/network-report/settings.webp) | The Settings tab: the name of the network, who gets the mail, and the mail server | [network-report.md](../manual/network-report.md) |
+
+### manual/openwisp/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [access-points.webp](manual/openwisp/access-points.webp) | The Access points tab: each one with its health, its settings and its clients | [openwisp.md](../manual/openwisp.md) |
 
 ### manual/pim-multicast/ (2)
 
