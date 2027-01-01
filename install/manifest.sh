@@ -220,7 +220,7 @@ manifest_finish() {
             xargs sha256 -r 2> /dev/null | /usr/bin/awk -v d="${DESTDIR}" '{ n = index($0, " ")
                 print substr($0, 1, n) substr($0, n + 1 + length(d)) }' > "${MANIFEST}.new" 2> /dev/null || true
     else
-        : > "${MANIFEST}.new"
+        true > "${MANIFEST}.new" 2> /dev/null || true
     fi
     mv -f "${MANIFEST}.new" "${MANIFEST}" 2> /dev/null || true
     mv -f "${MANIFEST_SOURCES}.new" "${MANIFEST_SOURCES}" 2> /dev/null || true
