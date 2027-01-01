@@ -144,9 +144,115 @@ class IpsecController extends ApiControllerBase
     }
 
     /**
-     * Every counter of the engine's IPsec subtree, with the group it belongs to and what the
-     * driver says it counts (its sysctl description, empty when it has none); the ones at zero
-     * only when the page asks for them (zeros=1), because most of them are, most of the time.
+     * What each counter counts, short and in the page's language. The driver's own description,
+     * English and longer, stands for a counter that has no line here. tools/test-ipsec.py holds
+     * the lines to the counters of both drivers.
+     */
+    private function counts(): array
+    {
+        return [
+            /* settings the subtree carries beside its counters */
+            'on' => gettext('setting: 1 accepts the associations the kernel offers, 0 declines them all'),
+            'flows' =>
+                gettext('setting: what of a tunnelled connection the coprocessor forwards: 0 none, 1 outbound, 2 both'),
+            'esn_decrypt' =>
+                gettext('setting: 1 takes inbound associations with extended sequence numbers, 0 does not'),
+            'accept_decrypt' => gettext('setting: 1 puts decrypt associations in the engine'),
+            'accept_encrypt' => gettext('setting: 1 puts encrypt associations in the engine'),
+            'probe' => gettext('setting, a test aid: each offer handed to the engine and taken straight back'),
+            'interposed' => gettext('1 once an association runs through the driver: it stays loaded until a restart'),
+            'rx_last_word' => gettext('the association word of the last decrypted frame'),
+            /* associations */
+            'sa_installed' => gettext('associations the engine took'),
+            'sa_refused' => gettext('associations declined by the port that owns one of their ends'),
+            'sa_other_port' => gettext('offers made to a port that owns neither end: not refusals'),
+            'sa_removed' => gettext('associations taken out again'),
+            'sa_failed' => gettext('installs the engine answered with an error'),
+            'sa_full' => gettext('offers declined for want of a free place in the engine'),
+            'sa_let_go' => gettext('outbound installs given up: the kernel let the association go meanwhile'),
+            'seq_overlap' =>
+                gettext('outbound installs whose sequence numbers overlapped those of the kernel: should read 0'),
+            'install_us' => gettext('microseconds the last outbound association took to install'),
+            'settle_us' =>
+                gettext('microseconds of the last outbound install spent waiting for packets inside the kernel cipher'),
+            'offered' => gettext('associations the kernel offered to a front port that owns an end'),
+            'offered_decrypt' => gettext('offers of inbound associations'),
+            'offered_encrypt' => gettext('offers of outbound associations'),
+            'accepted' => gettext('decrypt associations installed in the engine'),
+            'accepted_encrypt' => gettext('encrypt associations installed in the engine'),
+            'accept_fail' => gettext('decrypt associations the engine refused, or with no free place'),
+            'accept_encrypt_fail' => gettext('encrypt associations declined'),
+            'removed' => gettext('decrypt associations the kernel removed later'),
+            'removed_encrypt' => gettext('encrypt associations the kernel removed later'),
+            'esn_refused' => gettext('inbound associations with extended sequence numbers left to the kernel'),
+            'esn_taken_decrypt' => gettext('inbound associations with extended sequence numbers in the engine'),
+            'esn_taken_encrypt' => gettext('outbound associations with extended sequence numbers in the engine'),
+            'win_refused' =>
+                gettext('decrypt associations left to the kernel: a replay window the engine does not take'),
+            'probe_ok' => gettext('test offers the engine accepted'),
+            'probe_fail' => gettext('test offers the engine refused'),
+            'lifetime_pushes' =>
+                gettext('times what tunnel flows encrypted was added to the lifetime of an association'),
+            'stat_polls' => gettext('times the engine was asked for the counts of an association: stays 0'),
+            'stat_pushed' => gettext('times the counts of an association were handed to the kernel'),
+            'stat_rebase' => gettext('engine counts taken as a new start rather than told to the kernel: stays 0'),
+            /* receive */
+            'rx_done' => gettext('frames the engine decrypted, delivered to IP'),
+            'rx_v6' => gettext('decrypted frames carrying IPv6 inside'),
+            'rx_bad' => gettext('frames that did not parse as ESP'),
+            'rx_blocked' => gettext('decrypted packets the enc0 rules refused'),
+            'rx_noenc' => gettext('decrypted frames dropped: enc0 does not exist'),
+            'rx_nokey' => gettext('decrypted frames whose association the kernel no longer has'),
+            'rx_nosa' => gettext('decrypted frames that name no association of the driver'),
+            'rx_queuefail' => gettext('decrypted packets the network stack would not queue'),
+            /* transmit */
+            'tx_encrypt' => gettext('ESP frames handed to the engine to encrypt'),
+            'tx_taken' => gettext('forwarded packets handed to the engine to encrypt'),
+            'tx_accel' => gettext('packets of this host handed to the engine to encrypt'),
+            'out_taken' => gettext('packets handed to the engine in place of the kernel cipher'),
+            'tx_bypass' => gettext('frames the kernel marked as needing no IPsec, sent as they were'),
+            'tx_nosa' => gettext('frames for an association this port does not hold: dropped, never sent in the clear'),
+            'tx_natt' => gettext('frames written with the NAT-T UDP header'),
+            'tx_toobig' => gettext('frames too big for the port once encrypted, dropped'),
+            'tx_drop' => gettext('packets dropped: not ready, a bundle, or a short packet'),
+            'tx_nobuf' => gettext('packets dropped: no buffer for the encrypted frame'),
+            'out_drop' => gettext('packets dropped, not encrypted: the association leaving, a bundle, or no memory'),
+            'out_orig' => gettext('packets left to the kernel cipher: their association is not in the engine'),
+            'tx_orig' => gettext('packets left to the kernel cipher: their association is not in the engine'),
+            'out_own_df' =>
+                gettext('IPv4 packets of this host too big for the tunnel with DF set, fragmented all the same'),
+            'tx_own_df' =>
+                gettext('IPv4 packets of this host too big for the tunnel with DF set, fragmented all the same'),
+            'out_own_refused' => gettext('IPv6 packets of this host too big for the tunnel, dropped'),
+            'tx_own_refused' => gettext('IPv6 packets of this host too big for the tunnel, dropped'),
+            'out_nonhop' => gettext('packets dropped: no next hop yet for the far end of the tunnel'),
+            'tx_nonhop' => gettext('packets dropped: no next hop yet for the far end of the tunnel'),
+            'out_needfrag' => gettext('packets too big for the tunnel with DF set: answered with ICMP and dropped'),
+            'tx_needfrag' => gettext('packets too big for the tunnel with DF set: answered with ICMP and dropped'),
+            'out_fragmented' => gettext('packets too big for the tunnel without DF: fragmented before encryption'),
+            'tx_fragmented' => gettext('packets too big for the tunnel without DF: fragmented before encryption'),
+            /* tunnelled connections in the flow table */
+            'flow_made' => gettext('connections a policy covers put in the flow table with their association'),
+            'flow_policy' => gettext('connections a policy covers that were not accelerated, for any reason'),
+            'flow_nosa' =>
+                gettext('connections not accelerated: the association the kernel would use is not in the engine'),
+            'flow_shape' => gettext('connections not accelerated: not one ESP tunnel over IPv4 with matching ends'),
+            'flow_clear' =>
+                gettext('connections not accelerated: a frame came in the clear where the policy wants it decrypted'),
+            'flow_wait' => gettext('polls on which a tunnelled connection waited for its other direction'),
+            'flow_backoff' =>
+                gettext('polls on which a connection was held back, only its encrypting direction in hardware'),
+            'flow_repoint' => gettext('directions moved to the successor of an association being removed'),
+            'flow_gone' => gettext('tunnelled connections taken out: their association went with no successor'),
+            'flow_reval' => gettext('tunnelled connections taken out because the kernel policies changed'),
+            'flow_audit' => gettext('tunnelled connections the once-a-second audit took out'),
+        ];
+    }
+
+    /**
+     * Every counter of the engine's IPsec subtree, with the group it belongs to and what it
+     * counts; the ones at zero only when the page asks for them (zeros=1), because most of them
+     * are, most of the time.
      */
     public function countersAction()
     {
@@ -160,7 +266,7 @@ class IpsecController extends ApiControllerBase
             [gettext('Flows'), '/^flow/'],
             [gettext('Other'), '/./'],
         ];
-        $described = is_array($d['descriptions'] ?? null) ? $d['descriptions'] : [];
+        $described = $this->counts() + (is_array($d['descriptions'] ?? null) ? $d['descriptions'] : []);
         $rows = [];
         $taken = [];
         foreach ($groups as $group) {

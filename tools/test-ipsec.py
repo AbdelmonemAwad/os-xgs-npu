@@ -22,10 +22,12 @@ sa_refused counts only what the association's own port declined. That order is r
 contrib/octep/octep_ipsec.c (OCTEP_IPSEC_C names another copy, to see the check fail), and the card's
 note from the two counters is run.
 
-The Counters tab: each counter labelled by what its driver says it counts, its sysctl description as
-`sysctl -de` prints it, the sysctl name beside it, and the name alone where the description is empty.
-ipsec.py's report over each driver's subtree, then IpsecController::countersAction's rows made from
-that report with PHP and no OPNsense; without PHP that part is skipped and said so. And the page, read
+The Counters tab: each counter labelled by what it counts, in the page's language, the sysctl name
+beside it. Every counter of either driver has its line in IpsecController::counts(), read from the
+sources, and no line names a counter that neither has. A counter without a line, as of a newer driver,
+keeps what its driver says, its sysctl description as `sysctl -de` prints it, and the name alone where
+that is empty. ipsec.py's report over each driver's subtree, then IpsecController::countersAction's rows
+made from that report with PHP and no OPNsense; without PHP that part is skipped and said so. And the page, read
 as text: its Counters grid wraps its cells, since OPNsense's grid keeps a cell on one line and cuts it
 with an ellipsis, and a description that runs to a paragraph would hide the name after it.
 
@@ -340,8 +342,8 @@ refused = newkey.find('sc->ipsec_sa_refused++')
 check('the driver: an offer to another port counted in sa_other_port and declined', other is not None, True)
 check('the driver: that before the first sa_refused', other is not None and 0 <= other.start() < refused, True)
 
-# The Counters tab names each counter by what its driver says it counts, its sysctl description, with
-# the sysctl name beside it; a counter the driver gives no description keeps its name alone. Each
+# What each counter counts is said by the page in its own language, and by the driver, its sysctl
+# description, for a counter the page has no line for; one without either keeps its name alone. Each
 # driver's subtree as `sysctl -e` and `sysctl -de` print it: the subtree's own line first, a text node
 # (table, sas) that is not a counter, a counter with an empty description (sa_full here), and a
 # description holding a "=" of its own (accept_decrypt's, as npuipsec.c words it).
@@ -351,7 +353,9 @@ dev.octep.0.ipsec.table=  1 handle 2 rev 1  decrypt  spi 0xcdba8404  2001:db8::1
 dev.octep.0.ipsec.sa_installed=20
 dev.octep.0.ipsec.sa_refused=0
 dev.octep.0.ipsec.sa_full=0
+dev.octep.0.ipsec.sa_later=3
 dev.octep.0.ipsec.rx_done=900
+dev.octep.0.ipsec.rx_later=4
 """
 OCTEP_DESCRIBED = """dev.octep.0.ipsec=the kernel's IPsec offload contract, answered by the coprocessor's crypto engine
 dev.octep.0.ipsec.on=accept security associations the kernel offers to the front ports
@@ -359,6 +363,8 @@ dev.octep.0.ipsec.table=every association mirrored to the coprocessor
 dev.octep.0.ipsec.sa_installed=associations the coprocessor took
 dev.octep.0.ipsec.sa_refused=associations declined by the port that owns one of their ends
 dev.octep.0.ipsec.sa_full=
+dev.octep.0.ipsec.sa_later=a counter of a later driver
+dev.octep.0.ipsec.rx_later=
 dev.octep.0.ipsec.rx_done=frames the coprocessor decrypted, terminated here and queued to IP
 """
 NPUEP = 'dev.npuep.0.ipsec'
@@ -419,9 +425,9 @@ if callable(describe):
 
 out, calls = report('202 octeontx\n', OCTEP, OCTEP_VALUES, OCTEP_DESCRIBED)
 check('the XGS 3300 report: the counters as before', out.get('counters'),
-      {'on': 1, 'sa_installed': 20, 'sa_refused': 0, 'sa_full': 0, 'rx_done': 900})
+      {'on': 1, 'sa_installed': 20, 'sa_refused': 0, 'sa_full': 0, 'sa_later': 3, 'rx_done': 900, 'rx_later': 4})
 check('the XGS 3300 report: a description for each counter that has one', sorted(out.get('descriptions') or {}),
-      ['on', 'rx_done', 'sa_installed', 'sa_refused'])
+      ['on', 'rx_done', 'sa_installed', 'sa_later', 'sa_refused'])
 check('the descriptions read in one call a run', calls.count(['/sbin/sysctl', '-de', OCTEP]), 1)
 out136, _ = report('201 armada\n', NPUEP, NPUEP_VALUES, NPUEP_DESCRIBED)
 check('the XGS 136 report: its own names described, the list (sas) left out',
@@ -432,11 +438,36 @@ gone, calls = report('202 octeontx\n', OCTEP, None, None)
 check('no driver: no counters, no descriptions, and no sysctl -de', (gone.get('counters'), gone.get('descriptions'),
       ['/sbin/sysctl', '-de', OCTEP] in calls), ({}, {}, False))
 
-# The Counters tab's rows, as IpsecController::countersAction makes them from that report, with PHP and
-# no OPNsense: the controller's base class, the backend and the model are stand-ins, the backend
-# answering with the report above. Each row carries its description, empty where the driver gave none.
+# What the page says each counter counts: one line for every counter in either driver's "ipsec" subtree,
+# read from the sources, and none for a name that is in neither.
 CONTROLLER = os.path.join(HERE, '..', 'src', 'opnsense', 'mvc', 'app', 'controllers', 'OPNsense', 'XGS', 'Api',
                           'IpsecController.php')
+with open(CONTROLLER, encoding='utf-8') as f:
+    m = re.search(r'function counts\(\): array\n.*?\n    }\n', f.read(), re.S)
+lines = re.findall(r"^ +'(\w+)' =>\s+gettext\('((?:[^'\\]|\\.)+)'\),$", m.group(0) if m else '', re.M)
+described = {name: text.replace("\\'", "'") for name, text in lines}
+check('the page: one line a counter', len(described), len(lines))
+
+
+def driver_counters(*path):
+    """The counters a driver's source puts in its "ipsec" subtree, the text nodes left out."""
+    with open(os.path.join(HERE, '..', 'contrib', *path), encoding='utf-8') as f:
+        src = f.read()
+    src = src[src.index('OID_AUTO, "ipsec"'):]
+    nodes = re.findall(r'SYSCTL_CHILDREN\(node\), OID_AUTO, "(\w+)",\s+([^,]+),', src)
+    return {name for name, kind in nodes if 'CTLTYPE_STRING' not in kind}
+
+
+counted = {'octep': driver_counters('octep', 'octep_ipsec.c'), 'npuep': driver_counters('npuep', 'npuipsec.c')}
+check('each driver has counters to describe', [len(counted[d]) > 30 for d in sorted(counted)], [True, True])
+for driver in sorted(counted):
+    check(f'the page: a line for every counter of {driver}', sorted(counted[driver] - set(described)), [])
+check('the page: no line for a counter that no driver has', sorted(set(described) - set().union(*counted.values())), [])
+
+# The Counters tab's rows, as IpsecController::countersAction makes them from that report, with PHP and
+# no OPNsense: the controller's base class, the backend and the model are stand-ins, the backend
+# answering with the report above. Each row carries its description: the page's line, the driver's text
+# for a counter the page has no line for, empty where that has none either.
 HARNESS = r'''
 namespace OPNsense\Base {
     class ApiControllerBase
@@ -512,17 +543,21 @@ else:
     rows = counter_rows(out, '1')
     check('the rows: each counter with its group, value and description',
           rows if isinstance(rows, str) else [(r['group'], r['name'], r['value'], r.get('description')) for r in rows],
-          [('Associations', 'sa_full', 0, ''),
-           ('Associations', 'sa_installed', 20, 'associations the coprocessor took'),
-           ('Associations', 'sa_refused', 0, 'associations declined by the port that owns one of their ends'),
-           ('Receive', 'rx_done', 900, 'frames the coprocessor decrypted, terminated here and queued to IP'),
-           ('Other', 'on', 1, 'accept security associations the kernel offers to the front ports')])
+          [('Associations', 'sa_full', 0, described.get('sa_full')),
+           ('Associations', 'sa_installed', 20, described.get('sa_installed')),
+           ('Associations', 'sa_later', 3, 'a counter of a later driver'),
+           ('Associations', 'sa_refused', 0, described.get('sa_refused')),
+           ('Receive', 'rx_done', 900, described.get('rx_done')),
+           ('Receive', 'rx_later', 4, ''),
+           ('Other', 'on', 1, described.get('on'))])
     rows = counter_rows(out, '0')
     check('the rows: the ones at zero left out unless asked for',
-          rows if isinstance(rows, str) else [r['name'] for r in rows], ['sa_installed', 'rx_done', 'on'])
+          rows if isinstance(rows, str) else [r['name'] for r in rows],
+          ['sa_installed', 'sa_later', 'rx_done', 'rx_later', 'on'])
     rows = counter_rows(dict(out, descriptions=None), '0')
-    check('the rows: a report with no descriptions gives each an empty one',
-          rows if isinstance(rows, str) else [r.get('description') for r in rows], ['', '', ''])
+    check('the rows: a report with no descriptions leaves each with the line of the page, or none',
+          rows if isinstance(rows, str) else [r.get('description') for r in rows],
+          [described.get('sa_installed'), '', described.get('rx_done'), '', described.get('on')])
 
 # The page: the Counter column made by the formatter that sets the description before the name, in a
 # grid given the wrapper's `responsive` option. Without it OPNsense's grid (Tabulator) keeps each cell on

@@ -316,6 +316,18 @@ class Views(unittest.TestCase):
         self.assertEqual(re.findall(r"^ +'([\w.]+)' => gettext\('([^']+)'\),$", read(os.path.join(API, 'StatusController.php')),
                                     re.M), written)
 
+    def test_why_the_host_last_restarted_is_said_in_the_page_s_language(self):
+        """reset_reason.py's words for each bit of the chipset's record, and the controller's: the same bits, the same words"""
+        table = re.search(r'^REASONS = \{\n(.*?)^\}', read(os.path.join(SCRIPTS, 'reset_reason.py')), re.S | re.M).group(1)
+        written = [(bit, one or two) for bit, one, two in re.findall(r'^ +(\d+): (?:\'([^\']+)\'|"([^"]+)"),$', table, re.M)]
+        self.assertEqual(len(written), len(re.findall(r'^ +\d+:', table, re.M)))
+        self.assertGreaterEqual(len(written), 20)
+        text = read(os.path.join(API, 'StatusController.php'))
+        said = re.search(r'function resets\(\): array\n.*?\n    \}\n', text, re.S).group(0)
+        self.assertEqual([(bit, words.replace("\\'", "'")) for bit, words in
+                          re.findall(r"^ +(\d+) =>\s+gettext\('((?:[^'\\]|\\.)+)'\),$", said, re.M)], written)
+        self.assertIn("gettext('%s')" % re.search(r"REASONS\.get\(b, '([^']+)'\)", read(os.path.join(SCRIPTS, 'reset_reason.py'))).group(1), text)
+
     def test_the_section_s_icon_has_the_width_of_the_others(self):
         sections = list(xml.etree.ElementTree.parse(MENU).getroot())
         self.assertIn('XGS', [s.tag for s in sections])
