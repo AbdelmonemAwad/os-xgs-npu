@@ -626,7 +626,7 @@
                 ["fw_cfg", off.fw_cfg_requested],
                 ["fw_rev", (off.fw_rev_posted !== undefined) ? off.fw_rev_posted + ' / ' + off.fw_rev_bumps : null],
                 ["{{ lang._('Last restart, as the chipset recorded it') }}", st.reset ?
-                    '<code>' + st.reset.value + '</code> ' + (st.reset.reasons || []).join('; ') : null],
+                    ['<code>' + st.reset.value + '</code>'].concat(st.reset.reasons || []).join('<br/>') : null],
                 ["{{ lang._('Note') }}", off.note ? "{{ lang._('fw_cfg cannot be read back from the coprocessor: this is what it was last given.') }}" : null]
             ]));
         }

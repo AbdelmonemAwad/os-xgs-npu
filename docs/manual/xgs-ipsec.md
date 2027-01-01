@@ -70,8 +70,9 @@ it plays no part in this.
 
 ## The Counters tab
 
-What the engine did, by the driver's own names: frames encrypted, frames decrypted, frames refused. Those at zero
-are hidden until you tick **show the ones at zero**. A number under *refused* or *failed* that grows belongs in a
+What the engine did: frames encrypted, frames decrypted, associations taken and declined. Each line says what it
+counts, with the driver's own name for it beside that in smaller type, for a search in a log. Those at zero are hidden
+until you tick **show the ones at zero**. A counter that *should stay at 0* and does not belongs in a
 [report](xgs-problem-reports.md).
 
 ## Questions

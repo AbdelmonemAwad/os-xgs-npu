@@ -103,6 +103,22 @@ class ArabicLater(unittest.TestCase):
         done = self.check(False)
         self.assertEqual(done.returncode, 0, done.stdout)
 
+    def test_an_apostrophe_in_php(self):
+        # PHP writes it \' between single quotes, the catalogue as it is.
+        api = os.path.join(self.root, 'src', 'opnsense', 'mvc', 'app', 'controllers', 'OPNsense', 'XGS', 'Api')
+        os.makedirs(api)
+        with open(os.path.join(api, 'LimitController.php'), 'w', encoding='utf-8') as f:
+            f.write("<?php\n$t = gettext('the processor\\'s own limit');\n")
+        with open(self.po, 'a', encoding='utf-8') as f:
+            f.write('\nmsgid "A string nobody has translated yet"\nmsgstr "A string, translated"\n')
+        done = self.check(False)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("the processor's own limit", done.stdout)
+        with open(self.po, 'a', encoding='utf-8') as f:
+            f.write('\nmsgid "the processor\'s own limit"\nmsgstr "a limit"\n')
+        done = self.check(False)
+        self.assertEqual(done.returncode, 0, done.stdout)
+
 
 class FromTheNetwork(unittest.TestCase):
 

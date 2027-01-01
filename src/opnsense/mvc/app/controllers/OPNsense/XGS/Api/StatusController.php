@@ -57,7 +57,42 @@ class StatusController extends ApiControllerBase
         if ($decoded === null) {
             return ['present' => false, 'message' => gettext('the status backend returned nothing readable')];
         }
+        $resets = $this->resets();
+        foreach ($decoded['reset']['bits'] ?? [] as $at => $bit) {
+            $decoded['reset']['reasons'][$at] = $resets[$bit] ?? gettext('no published meaning');
+        }
         return $decoded;
+    }
+
+    /**
+     * What each bit of the chipset's record of the last restart means, in the page's language, by the
+     * bit's number. scripts/xgs/reset_reason.py has them in English, for the system log and the problem
+     * reports as well; tools/test-views.py holds the two together.
+     */
+    private function resets(): array
+    {
+        return [
+            0 => gettext('the thermal trip pin'),
+            1 => gettext('the power button held for four seconds'),
+            2 => gettext('the shutdown pin'),
+            4 => gettext('a remote power-off (ASF)'),
+            9 => gettext('the processor\'s own thermal limit'),
+            16 => gettext('the system reset pin'),
+            17 => gettext('a software PCI reset'),
+            18 => gettext('software wrote 0x4 to port 0xCF9'),
+            19 => gettext('software wrote 0x6 to port 0xCF9, as a reboot does'),
+            20 => gettext('software wrote 0xE to port 0xCF9'),
+            21 => gettext('a sleep-state transition (ACPI)'),
+            22 => gettext('the keyboard reset pin'),
+            23 => gettext('the processor shut down, as after a triple fault'),
+            24 => gettext('the boot failed before its timer ran out'),
+            25 => gettext('the hardware watchdog expired'),
+            26 => gettext('a remote reset (ASF)'),
+            27 => gettext('a sync flood after an uncorrected error'),
+            29 => gettext('the chipset and the processor\'s power controller failed the warm-reset handshake'),
+            30 => gettext('a parity error'),
+            31 => gettext('a sync flood asked for by software'),
+        ];
     }
 
     /**
