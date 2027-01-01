@@ -486,6 +486,56 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 /* On a narrow phone the line under the drawing begins nearer to the edge, so that it ends before the arrow. */
 @media screen and (max-width: 23.9375em) { .md-typeset .nf-life__state { inset-inline-start: 4%; } }
 @media screen and (max-width: 22.4375em) { .md-typeset .nf-life__state { font-size: .56rem; } }
+/* The sponsor's card. Its logo stands in a well of its own, in its own colours, and nothing moves over it. One
+   turn is 8 s: a light crosses the card, a line runs round its edge, and the heart beats. */
+.md-typeset a.nf-backer__card {
+  --nf-light: color-mix(in srgb, var(--xgs-copper) 7%, transparent);
+  position: relative; display: grid; grid-template-columns: 15.3rem minmax(0, 1fr); gap: 1.2rem 2rem; align-items: center;
+  overflow: hidden; margin: 1.2rem 0 .9rem; padding: 1.3rem 1.6rem; border: 1px solid var(--xgs-line); border-radius: 12px;
+  background: var(--xgs-surface); color: var(--xgs-text); transition: border-color .15s;
+}
+[data-md-color-scheme="slate"] .md-typeset a.nf-backer__card { --nf-light: #ffffff0e; }
+.md-typeset a.nf-backer__card:hover { border-color: var(--xgs-copper); }
+.nf-backer__card::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 6px;
+  background: linear-gradient(#fff0, #fffffff2, #fff0) no-repeat 0 -60px / 100% 60px, var(--xgs-copper);
+  animation: nf-backer-bar 8s ease-in-out infinite;
+}
+.nf-backer__card::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 39%, var(--nf-light) 50%, transparent 61%);
+  animation: nf-backer-light 8s ease-in-out infinite;
+}
+.nf-backer__edge { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nf-backer__edge rect { fill: none; stroke: var(--xgs-copper); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 6 94; animation: nf-backer-edge 8s linear infinite; }
+.nf-backer__logo {
+  position: relative; z-index: 1; display: flex; justify-content: center; align-items: center; padding: 1rem 1.1rem;
+  border: 1px solid var(--xgs-line); border-radius: 10px; background: var(--xgs-ground);
+}
+.md-typeset .nf-backer__logo img { display: block; width: 100%; max-width: 13.1rem; height: auto; }
+.nf-backer__words { display: block; min-width: 0; }
+.nf-backer__kicker { display: flex; align-items: center; gap: .3rem; color: var(--xgs-muted); font: 500 .65rem/1.4 var(--md-code-font-family, monospace); letter-spacing: .18em; text-transform: uppercase; }
+.nf-backer__kicker svg { flex: none; width: 2rem; height: 2rem; margin: -.5rem 0 -.5rem -.45rem; fill: var(--xgs-copper); }
+.nf-backer__kicker circle { fill: none; stroke: var(--xgs-copper); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: nf-backer-ring 2s ease-out infinite; }
+.nf-backer__kicker path { transform-box: fill-box; transform-origin: center; animation: nf-backer-beat 2s ease-in-out infinite; }
+.nf-backer__name { display: block; margin: .25rem 0 .3rem; font-size: 1.6rem; line-height: 1.25; letter-spacing: -.01em; }
+.nf-backer__line { display: block; color: var(--xgs-muted); font-size: .85rem; line-height: 1.55; }
+.nf-backer__line > span { white-space: nowrap; }
+@keyframes nf-backer-bar { 0% { background-position: 0 -60px, 0 0; } 45%, 100% { background-position: 0 calc(100% + 60px), 0 0; } }
+@keyframes nf-backer-light { 0%, 8% { transform: translateX(-100%); } 56%, 100% { transform: translateX(100%); } }
+@keyframes nf-backer-edge { to { stroke-dashoffset: -100; } }
+@keyframes nf-backer-beat { 0%, 44%, 100% { transform: scale(1); } 14% { transform: scale(1.2); } 28% { transform: scale(1.03); } 36% { transform: scale(1.12); } }
+@keyframes nf-backer-ring { 0%, 10% { transform: scale(.6); opacity: .5; } 80%, 100% { transform: scale(1.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .nf-backer__card::before, .nf-backer__kicker path { animation: none; }
+  .nf-backer__card::after, .nf-backer__edge, .nf-backer__kicker circle { display: none; }
+}
+@media screen and (max-width: 76.1875em) { .nf-backer__line { font-size: .74rem; } }
+@media screen and (max-width: 44.9375em) {
+  .md-typeset a.nf-backer__card { grid-template-columns: minmax(0, 1fr); padding: 1.1rem 1rem 1.2rem 1.25rem; }
+  .nf-backer__name { font-size: 1.35rem; }
+  .nf-backer__line { font-size: .7rem; }
+}
 .md-typeset a.nf-more { font-weight: 600; text-decoration: none; }
 .md-typeset a.nf-more::after { content: " \2192"; }
 .md-typeset [dir="rtl"] a.nf-more::after { content: " \2190"; }

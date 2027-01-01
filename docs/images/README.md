@@ -17,7 +17,8 @@ to a new image, and the checks fail on one without them. A photograph an applian
 and gives the project stays its taker's: it carries the taker's own notice, under the same licence
 (`tools/mark-images.py --owner NAME --account LOGIN`,
 [#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)) - or, where its taker gave it away,
-the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The sponsor's logo in
+[readme/](readme/) is Holistec Systems' own, shown with its leave and under none of these licences.
 
 | folder | what it holds | images |
 |---|---|---|
@@ -25,9 +26,9 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 95 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
 | [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1053 |
-| [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, and an appliance's second life | 18 |
+| [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life | 22 |
 
-1356 images in all.
+1360 images in all.
 
 ## The web interface
 
@@ -2628,6 +2629,10 @@ The page: [xgs3300-many-2026-10-19.md](../measurements/xgs3300-many-2026-10-19.m
 | [life-narrow-light.svg](readme/life-narrow-light.svg) | [README.md](../../README.md) |
 | [notice-dark.svg](readme/notice-dark.svg) | [2026-10-25-update-opnsense-php2shell.md](../../website/news/2026-10-25-update-opnsense-php2shell.md), [2026-11-07-update-once-signed-releases.md](../../website/news/2026-11-07-update-once-signed-releases.md) |
 | [notice-light.svg](readme/notice-light.svg) | [2026-10-25-update-opnsense-php2shell.md](../../website/news/2026-10-25-update-opnsense-php2shell.md), [2026-11-07-update-once-signed-releases.md](../../website/news/2026-11-07-update-once-signed-releases.md) |
+| [sponsor-dark.svg](readme/sponsor-dark.svg) | [README.md](../../README.md) |
+| [sponsor-light.svg](readme/sponsor-light.svg) | [README.md](../../README.md) |
+| [sponsor-narrow-dark.svg](readme/sponsor-narrow-dark.svg) | [README.md](../../README.md) |
+| [sponsor-narrow-light.svg](readme/sponsor-narrow-light.svg) | [README.md](../../README.md) |
 | [status-dark.svg](readme/status-dark.svg) | *no page yet* |
 | [status-light.svg](readme/status-light.svg) | *no page yet* |
 | [thanks-dark.svg](readme/thanks-dark.svg) | [README.md](../../README.md) |

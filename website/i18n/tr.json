@@ -74,6 +74,10 @@
     "source": "kaynak",
     "models_link": "devices/"
   },
+  "sponsor": {
+    "title": "Sponsor",
+    "lede": "Bu çalışmayı destekleyen şirket."
+  },
   "features": {
     "title": "Ne yapar",
     "items": [
@@ -534,7 +538,7 @@
     "secondary": "Bir issue açın",
     "secondary_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new/choose",
     "sponsor": "Projeye sponsor olun",
-    "sponsor_text": "Test tezgâhı, cihazlar ve site tek bir kişi tarafından karşılanıyor.",
+    "sponsor_text": "Test tezgâhını, cihazları ve siteyi tek bir kişi yürütüyor.",
     "sponsor_link": "https://github.com/sponsors/AbdelmonemAwad"
   },
   "footer": {

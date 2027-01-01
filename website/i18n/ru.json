@@ -74,6 +74,10 @@
     "source": "источник",
     "models_link": "devices/"
   },
+  "sponsor": {
+    "title": "Спонсор",
+    "lede": "Компания, которая поддерживает эту работу."
+  },
   "features": {
     "title": "Что он делает",
     "items": [
@@ -534,7 +538,7 @@
     "secondary": "Открыть issue",
     "secondary_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new/choose",
     "sponsor": "Поддержать проект",
-    "sponsor_text": "Стенд, устройства и сайт оплачивает один человек.",
+    "sponsor_text": "Стендом, устройствами и сайтом занимается один человек.",
     "sponsor_link": "https://github.com/sponsors/AbdelmonemAwad"
   },
   "footer": {

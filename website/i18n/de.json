@@ -74,6 +74,10 @@
     "source": "Quelle",
     "models_link": "devices/"
   },
+  "sponsor": {
+    "title": "Sponsor",
+    "lede": "Das Unternehmen, das diese Arbeit unterstützt."
+  },
   "features": {
     "title": "Was es tut",
     "items": [
@@ -534,7 +538,7 @@
     "secondary": "Ein Issue eröffnen",
     "secondary_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new/choose",
     "sponsor": "Projekt unterstützen",
-    "sponsor_text": "Der Prüfstand, die Geräte und die Website werden von einer Person bezahlt.",
+    "sponsor_text": "Der Prüfstand, die Geräte und die Website werden von einer Person betreut.",
     "sponsor_link": "https://github.com/sponsors/AbdelmonemAwad"
   },
   "footer": {
