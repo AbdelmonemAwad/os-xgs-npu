@@ -8082,6 +8082,20 @@ npuflow_addr(char buf[2][NPUFLOW_ADDR_TEXT], const struct npuep_pf_tuple *t, int
 }
 
 /*
+ * The front port direction d of a connection comes in by, under the name ifconfig gives it; "-" where none is
+ * known. A tunnel connection's in_port is not set: its encrypting direction's port is the first of those
+ * flow.netmap_gate asked about, and its other direction comes out of the tunnel.
+ */
+static const char *
+npuflow_in_name(const struct npuflow_conn *c, int d)
+{
+	int port = c->sa != 0 && d == c->sa_dir ? c->nm_port[0] : c->in_port[d];
+	if_t ifp = port != 0 ? npugiu_port_ifp(port - 1) : NULL;
+
+	return (ifp != NULL ? if_name(ifp) : "-");
+}
+
+/*
  * The connection at place k of the live list: copied under the lock and printed once it is let
  * go, one a line, and only with print set. flow.flows and flow.flows_page both print through this,
  * so a page past the first is in the first page's words, which flows.py reads. -1 past the list's
@@ -8107,7 +8121,7 @@ npuflow_flows_entry(struct npuflow_softc *sc, struct sbuf *sb, int k, int print)
 	if (!print)
 		return (1);
 	sbuf_printf(sb, "%3d rev %u %s%s%s%s %ds | orig mflow %u nhop %u %s:%u -> %s:%u | "
-	    "reply mflow %u nhop %u %s:%u -> %s:%u%s\n",
+	    "reply mflow %u nhop %u %s:%u -> %s:%u%s | proto %u in %s reply in %s\n",
 	    i, c.conn_rev, c.snat ? "snat" : "", c.snat && c.dnat ? "+" : "",
 	    c.dnat ? "dnat" : (c.snat ? "" : "plain"), c.bridged ? " bridged" : "",
 	    (ticks - c.when) / hz,
@@ -8117,7 +8131,8 @@ npuflow_flows_entry(struct npuflow_softc *sc, struct sbuf *sb, int k, int print)
 	    c.mf_id[1], c.nhop[1],
 	    npuflow_addr(a[2], &c.tuple[1], 0), ntohs(c.tuple[1].sport),
 	    npuflow_addr(a[3], &c.tuple[1], 1), ntohs(c.tuple[1].dport),
-	    c.making ? " (being made)" : "");
+	    c.making ? " (being made)" : "", c.tuple[0].proto, npuflow_in_name(&c, 0),
+	    npuflow_in_name(&c, 1));
 	if (c.vlan_rw)
 		sbuf_printf(sb, "      vlan     written: the original direction leaves by VLAN %u, "
 		    "the reply by VLAN %u (0 untagged)\n", c.vlan_out[0], c.vlan_out[1]);
@@ -8535,6 +8550,9 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    "removing them or had marked them for purge (npuep_pf_get)");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "auto_gone", CTLFLAG_RD,
 		    &sc->auto_gone, 0, "flows taken back because pf no longer held their state");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "taken", CTLFLAG_RD,
+		    &sc->taken, 0, "connections taken out of hardware since the driver loaded, for any "
+		    "reason: those of auto_gone are among them");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "remade", CTLFLAG_RD,
 		    &sc->remade, 0, "connections the fast path let go of while pf still held them, "
 		    "made again from the identities their frames came back under");

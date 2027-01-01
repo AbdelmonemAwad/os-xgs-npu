@@ -283,8 +283,10 @@ def drop_ends(groups, path=CONFIG):
     # dropped though it was not cut: a client that used one port to two servers, its connection to
     # the first cut in the same reading as another client's to the second, lost both.
     # A group is a state's ends, or (its protocol, its ends): since 2026-11-14 a connection whose
-    # protocol the table names (the XGS 3300's; the XGS 136's has none) is dropped only for a state
-    # of the same protocol - a UDP connection on the ports of a TCP one cut is not that one.
+    # protocol the table names is dropped only for a state of the same protocol - a UDP connection on
+    # the ports of a TCP one cut is not that one. The ends alone say it where the table names none: a
+    # driver of the XGS 136 loaded before its table did (#1579), or a protocol flows.py writes as its
+    # number, which pf writes by name.
     norm = [(g[0].lower(), g[1]) if isinstance(g, tuple) else ('', g) for g in groups]
 
     def both(f):
@@ -292,6 +294,8 @@ def drop_ends(groups, path=CONFIG):
         pairs = [((address(f.get(s, '')), f.get(sp)), (address(f.get(d, '')), f.get(dp)))
                  for s, sp, d, dp in (('src', 'sport', 'dst', 'dport'), ('rsrc', 'rsport', 'rdst', 'rdport'))]
         proto = (f.get('protocol') or '').lower()
+        if proto.isdigit():
+            proto = ''
         return any(a in ends and b in ends and (not want or not proto or proto == want)
                    for want, ends in norm for a, b in pairs)
     return drop(both, path)

@@ -2290,7 +2290,8 @@ npuep_ipsec_add_sysctls(struct sysctl_ctx_list *ctx, struct sysctl_oid *parent)
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tx_orig", CTLFLAG_RD,
 	    &npuipsec_tx_orig, 0, "packets passed to the kernel's own esp_output: the association is not mirrored");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tx_drop", CTLFLAG_RD,
-	    &npuipsec_tx_drop, 0, "dropped: not ready, a bundle, a short packet, or IPv6 inside");
+	    &npuipsec_tx_drop, 0, "dropped: not ready, a bundle, a short packet, neither IPv4 nor IPv6 inside, "
+	    "or not taken by the port");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tx_nonhop", CTLFLAG_RD,
 	    &npuipsec_tx_nonhop, 0, "dropped: no next hop for the far end on this port yet");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "tx_toobig", CTLFLAG_RD,

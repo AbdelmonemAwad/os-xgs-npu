@@ -16,13 +16,14 @@ written alone, exactly as before. Nothing here comes from an appliance.
 
     python3 tools/test-flows.py
 
-Regression tests for: #1199, #1516
+Regression tests for: #1199, #1516, #1579
 """
 import contextlib
 import importlib.util
 import io
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -190,6 +191,40 @@ for which in ('original', 'reply'):
     rows = fl.npuep(plain_row + tunnel + '      counted in hardware  nothing yet\n' + plain_row)
     check('XGS 136: a tunnel connection, its %s direction encrypted; the next one is none' % which,
           [r['ipsec'] for r in rows], [['out'], []])
+
+# The protocol and the port it arrives on, in the words the XGS 136's driver prints them: its own line, filled. Both
+# columns were empty in every row of that family (#1579).
+SOURCE = open(os.path.join(HERE, '..', 'contrib', 'npuep', 'npuflow.c'), encoding='utf-8').read()
+LINE = ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', re.search(
+    r'sbuf_printf\(sb, ("%3d rev %u (?:[^"\\]|\\.)*"(?:\s*"(?:[^"\\]|\\.)*")*),', SOURCE).group(1))).replace('\\n', '\n')
+
+
+def driver_line(proto, port, reply, making=''):
+    values = iter((6, 9, 'snat', '', '', '', 12, 5, 2, '192.0.2.20', 51001, '203.0.113.9', 22,
+                   6, 1, '203.0.113.9', 22, '203.0.113.5', 51001, making, proto, port, reply))
+    line = re.sub(r'%\d*[uds]', lambda m: str(next(values)), LINE)
+    check('the driver\'s line takes the values of this test, all of them', next(values, None), None)
+    return line
+
+
+for given, want in (((6, 'npup7', 'npup3'), ('TCP', 'npup7', 'active')), ((17, 'npup0', '-'), ('UDP', 'npup0', 'active')),
+                    ((132, '-', 'npup3'), ('132', '', 'active')),
+                    ((6, 'npup7', 'npup3', ' (being made)'), ('TCP', 'npup7', 'being made'))):
+    row = fl.npuep(driver_line(*given))[0]
+    check('XGS 136: protocol %s in %s, reply in %s%s' % (given + ('',))[:4], (row['protocol'], row['port'], row['state']), want)
+    check('and the rest of that row as before', [row[k] for k in ('id', 'rev', 'nat', 'age', 'src', 'sport', 'dst', 'dport',
+                                                                    'rsrc', 'rsport', 'rdst', 'rdport', 'nhop')],
+          [6, 9, 'snat', 12, '192.0.2.20', 51001, '203.0.113.9', 22, '203.0.113.9', 22, '203.0.113.5', 51001, [2, 1]])
+check('a driver loaded before the update: the row without them', (npuep_rows[0]['protocol'], npuep_rows[0]['port']), ('', ''))
+
+# The widget's "Taken back by the host": every connection that left hardware, as the page's card has it.
+for name, has, want in (('the new driver', {'auto': '1\n', 'conns': '123\n', 'taken': '8926\n', 'auto_gone': '5\n'}, 8926),
+                        ('a driver loaded before the update', {'auto': '1\n', 'conns': '123\n', 'auto_gone': '5\n'}, 5)):
+    kept_sysctl, fl.sysctl = fl.sysctl, lambda n: has.get(n[len('dev.npuep.0.flow.'):]) if n.startswith('dev.npuep.0.flow.') else None
+    got = answer(fl.figures)
+    fl.sysctl = kept_sysctl
+    check('the widget\'s figures on an XGS 136, ' + name, (got['family'], got['summary'].get('taken_back'),
+          got['summary'].get('in_hardware')), ('armada', want, 123))
 
 # The first line of the XGS 136's table: how many were taken out of hardware, and of these how many by the sweep.
 HEAD = ('auto on | connections 123 of 1195441 (board 1195441) next hops 2 of 1024 | made 9049 (auto 8693) taken '

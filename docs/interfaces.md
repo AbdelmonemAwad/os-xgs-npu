@@ -908,7 +908,7 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-384 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+385 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -1043,6 +1043,7 @@ the page their value comes from.
 | `flow.streak_out` | u64 | read | connections taken out at a streak's end, flow.revive_hold 1 |
 | `flow.tag` | string | read-write | a rule's tag the owner keeps with the host: a connection any of whose pf states carries it is not made. Letters, digits, _, - and ., up to 63; empty is none. As scripts/xgs/flow_exclude.php writes XGS: Settings' one |
 | `flow.tagged` | u64 | read | times a connection was not made or revived because a rule tagged it with flow.tag |
+| `flow.taken` | u64 | read | connections taken out of hardware since the driver loaded, for any reason: those of auto_gone are among them |
 | `flow.tcp_checked` | u64 | read | TCP connections made with their window checked in hardware |
 | `flow.tcp_followed` | u64 | read | revivals sent with the connection's numbers and the check off (tcp_revive 3) |
 | `flow.tcp_follows` | int | read | 1 once it is known that the fast path moves the numbers of a connection revived with the check off: from the first one on vendor versions 21 and 22, and once it has been seen to on another; until then none of theirs is used |
@@ -1228,7 +1229,7 @@ the page their value comes from.
 | `ipsec.sas` | string | read | associations the kernel has offered to a front port (recorded; declined for now) |
 | `ipsec.tx_accel` | u64 | read | packets this host generated, tagged by the kernel's own offload path and wrapped for the engine at the port's transmit |
 | `ipsec.tx_bypass` | u64 | read | frames the kernel tagged as bypass: sent plain, as told |
-| `ipsec.tx_drop` | u64 | read | dropped: not ready, a bundle, a short packet, or IPv6 inside |
+| `ipsec.tx_drop` | u64 | read | dropped: not ready, a bundle, a short packet, neither IPv4 nor IPv6 inside, or not taken by the port |
 | `ipsec.tx_fragmented` | u64 | read | inner packets fragmented before the envelope, each fragment its own ESP frame |
 | `ipsec.tx_natt` | u64 | read | envelopes written with the NAT-T UDP header (RFC 3948) for the engine |
 | `ipsec.tx_needfrag` | u64 | read | inner packets too big that may not be fragmented (DF): a forwarded one is answered with ICMP fragmentation needed, one of this host's is dropped |

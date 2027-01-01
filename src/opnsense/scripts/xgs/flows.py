@@ -88,6 +88,9 @@ NPUEP_ADDR = r'([\d.]+|\[[0-9a-f:.]+\])'
 NPUEP_LINE = re.compile(r'^\s*(\d+)\s+rev\s+(\d+)\s+(\S+)(?:\s+bridged)?\s+(\d+)s\s+\|\s+orig\s+mflow\s+(\d+)\s+nhop\s+(\d+)\s+'
                         + NPUEP_ADDR + r':(\d+)\s+->\s+' + NPUEP_ADDR + r':(\d+)\s+\|\s+reply\s+mflow\s+(\d+)\s+'
                         r'nhop\s+(\d+)\s+' + NPUEP_ADDR + r':(\d+)\s+->\s+' + NPUEP_ADDR + r':(\d+)(.*)$', re.I)
+# The end of that line, since npuep.ko of 2027-01 (#1579): the protocol, and the front port each direction comes in
+# by, "-" where there is none. A driver loaded before an update does not print it until the restart.
+NPUEP_ENDS = re.compile(r'\|\s+proto\s+(\d+)\s+in\s+(\S+)\s+reply\s+in\s+(\S+)')
 # A connection a bridge carries (discovery 9): both drivers print the word on its first line, the XGS
 # 3300's after the translation marks, the XGS 136's before the age.
 BRIDGED = re.compile(r'\sbridged\s')
@@ -192,10 +195,13 @@ def npuep(text):
             continue
         g = found.groups()
         nat = g[2] if g[2] != 'plain' else ''
-        flows.append({'id': int(g[0]), 'rev': int(g[1]), 'protocol': '', 'nat': nat, 'age': int(g[3]),
+        ends = NPUEP_ENDS.search(g[16])
+        proto, port = (int(ends.group(1)), ends.group(2).strip('-')) if ends else (0, '')
+        flows.append({'id': int(g[0]), 'rev': int(g[1]), 'protocol': PROTOCOLS.get(proto, str(proto or '')),
+                      'nat': nat, 'age': int(g[3]),
                       'src': g[6].strip('[]'), 'sport': int(g[7]), 'dst': g[8].strip('[]'), 'dport': int(g[9]),
                       'rsrc': g[12].strip('[]'), 'rsport': int(g[13]), 'rdst': g[14].strip('[]'), 'rdport': int(g[15]),
-                      'port': '', 'state': 'being made' if 'being made' in g[16] else 'active',
+                      'port': port, 'state': 'being made' if 'being made' in g[16] else 'active',
                       'ipsec': [], 'punts': 0, 'bridged': bool(BRIDGED.search(line.split('|')[0] + ' ')),
                       'vlan': False, 'nhop': [int(g[5]), int(g[11])]})
     return flows
@@ -209,9 +215,11 @@ SUMMARY = {
                                       'taken_back': 'flow_reclaimed', 'revived': 'flow_revived',
                                       'refused_full': 'nhop_full'}),
     'armada': ('dev.npuep.0.flow.', {'in_hardware': 'conns', 'max': 'conn_max', 'next_hops': 'nhops',
-                                     'made': 'auto_made', 'taken_back': 'auto_gone',
+                                     'made': 'auto_made', 'taken_back': 'taken',
                                      'refused_full': 'flow_full'}),
 }
+# A driver loaded before an update has no count of all that were taken back, only of those the sweep took.
+BEFORE = {'taken': 'auto_gone'}
 
 
 def figures():
@@ -223,7 +231,10 @@ def figures():
         answer['family'] = family
         answer['auto'] = auto.strip() == '1'
         for key, name in names.items():
-            value = (sysctl(root + name) or '').strip()
+            value = sysctl(root + name)
+            if value is None and name in BEFORE:
+                value = sysctl(root + BEFORE[name])
+            value = (value or '').strip()
             if value.isdigit():
                 answer['summary'][key] = int(value)
         break
