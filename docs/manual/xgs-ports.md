@@ -42,7 +42,7 @@ View** shows what is blocked.
 | **Assigned** | How many OPNsense has an interface for |
 | **Expansion module** | Which module is in the bay, by its number |
 | **Switch chip** | *Jumbo frames* or *Follows the MTU*: frames larger than 1,500 bytes pass |
-| **VLANs in hardware** | VLANs on the front ports that the coprocessor carries. It has room for 64. The firewall itself carries the others, and those in a bridge |
+| **VLANs in hardware** | VLANs on the front ports that the coprocessor carries. It has room for 64. The firewall itself carries the others, those in a bridge, and those made on a LAGG or on a bridge |
 | **Fail-to-wire** | On an appliance with relays between two ports: whether they would join the two when it fails. **Read the relay** asks for it now, and changes nothing |
 
 ## Switch the power of a device
@@ -107,8 +107,25 @@ Load it again.
 **Can the ports be renamed?** Their names are those on the chassis. The description you give an interface in
 OPNsense stands beside it, under **Assigned as**.
 
-**Do I need to do anything for VLANs in hardware?** No. Make the VLAN in **Interfaces: Devices: VLAN** as always. Only
-a VLAN that you put into a bridge stays with the firewall.
+**Do I need to do anything for VLANs in hardware?** No. Make the VLAN in **Interfaces: Devices: VLAN** as always, with
+the front port as its **Parent**. A VLAN that you put into a bridge stays with the firewall, and so does one whose
+parent is a LAGG or a bridge. They work, and the firewall's own processor carries them.
+
+**A computer in a VLAN answers a ping, but no page loads.** On an XGS 87 to 138 with version 1.0.0-beta.1, this happens
+in a VLAN whose parent is a LAGG or a bridge, and in a bridge of VLANs: once a connection is in hardware, nothing more
+arrives. Until you have the version after it, add a line in **System: Settings: Tunables** with the name
+`dev.npuep.0.flow.vlan_flows` and the value `0`, and press **Apply**. The firewall's own processor then carries every
+VLAN, and goes on doing so after a restart. Before you install the version after it, take the line out and press
+**Apply** again: the restart that follows the update puts the VLANs of the front ports back into hardware. Without such
+a VLAN on a LAGG or a bridge there is nothing to do.
+
+**A telephone goes from one access point to another, and its download, its video or its call stops.** With version
+1.0.0-beta.1, this happens where the two access points are on two ports of one bridge: a connection in hardware is still
+sent to the port that the telephone has left. On an XGS 87 to 138 it is what the telephone only receives, such as a
+download or a video, and a call goes on. On an XGS 2100 to 3300 it is a call as well: the telephone is heard, and hears
+nothing more. A new connection works. Put the addresses of such devices, or their network, into **Never offloaded** in
+[XGS: Settings](xgs-settings.md), and press **Apply**. The firewall's own processor then carries them, and they can go
+from port to port. Take them out again when the notes of a later release say that this is mended for your model.
 
 ## More
 

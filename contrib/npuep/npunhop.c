@@ -130,15 +130,16 @@ npuep_port_bridge(struct ifnet *ifp)
 }
 
 /*
- * Whether a front port may stand in for the interface a route leaves by: for a bridge any port with a
- * link, as before; for a lagg only one of its members. The OCTEON TX driver's octep_nhop_hint_fits,
- * whose comment says why: a lagg told by its driver's name (the lagg interface is IFT_ETHER; its
- * members are retyped IFT_IEEE8023ADLAG), if_lagg.h's struct lagg_port head restated, lp_ifp checked to
- * be the port itself, lp_softc compared with the lagg interface's if_softc, read in the net epoch.
+ * And which lagg. A lagg is told by its driver's name: the lagg interface is IFT_ETHER, and its members
+ * are retyped IFT_IEEE8023ADLAG. if_lagg.h's struct lagg_port head is restated, as the OCTEON TX
+ * driver's octep_nhop_hint_fits says it is, with lp_ifp checked to be the port itself.
  */
 struct npuep_lagg_member {	/* the head of if_lagg.h's struct lagg_port */
 	struct ifnet	*lp_ifp;	/* the member */
 	void		*lp_softc;	/* its lagg */
+};
+struct npuep_lagg_head {	/* and of its struct lagg_softc */
+	struct ifnet	*sc_ifp;	/* the lagg interface */
 };
 
 static int
@@ -148,26 +149,51 @@ npuep_nhop_is_lagg(struct ifnet *ifp)
 	return (strcmp(if_getdname((if_t)ifp), "lagg") == 0);
 }
 
-static int
-npuep_nhop_hint_fits(struct ifnet *route_ifp, struct ifnet *port)
-{
-	const struct npuep_lagg_member *lp;
-
-	if (port == NULL)
-		return (0);
-	if (!npuep_nhop_is_lagg(route_ifp))
-		return (1);
-	lp = port->if_lagg;
-	return (lp != NULL && lp->lp_ifp == port && lp->lp_softc == route_ifp->if_softc);
-}
-
-/* A front port's lagg, by the same record. */
 static void *
 npuep_port_lagg(struct ifnet *ifp)
 {
 	const struct npuep_lagg_member *lp = ifp->if_lagg;
 
 	return ((lp != NULL && lp->lp_ifp == ifp) ? lp->lp_softc : NULL);
+}
+
+/* The bridge that the frames of a front port come into: its own, or that of the lagg it is in. In the net epoch. */
+static void *
+npuep_port_into(struct ifnet *ifp)
+{
+	const struct npuep_lagg_head *lagg = npuep_port_lagg(ifp);
+
+	if (lagg != NULL) {
+		ifp = lagg->sc_ifp;
+		if (ifp == NULL || ifp->if_softc != lagg)
+			return (NULL);
+	}
+	return (npuep_port_bridge(ifp));
+}
+
+/*
+ * Whether a front port may stand in for the interface a route leaves by: a member of it, and no other. A
+ * route to a machine behind a bridge or a lagg names the bridge or the lagg and no port; the port handed
+ * in is the one that machine's own frames come in on. They can come by another cable - a machine with two,
+ * which answers by its default route - and behind that one nobody has the address the frame would carry.
+ *
+ * No port stands in for a VLAN on a lagg or on a bridge, nor for a bridge of VLANs: what goes there stays with
+ * the host. Until 2027-01 any port with a link did, without the tag: what came back to a machine behind one left
+ * for the network that has no tag, where the machine is not, and its connection stopped once it was in hardware
+ * (XGS 136, 2027-01-01). To write the tag is not enough: the machine's own frames meet no logical interface on
+ * the port, go by the host, and the fast path, which follows a TCP window by both directions, gave the connection
+ * back every few seconds. In the net epoch.
+ */
+static int
+npuep_nhop_hint_fits(struct ifnet *route_ifp, struct ifnet *port)
+{
+
+	if (port == NULL)
+		return (0);
+	if (npuep_nhop_is_lagg(route_ifp))
+		return (route_ifp->if_softc != NULL && npuep_port_lagg(port) == route_ifp->if_softc);
+	return (if_gettype((if_t)route_ifp) == IFT_BRIDGE && route_ifp->if_softc != NULL &&
+	    npuep_port_into(port) == route_ifp->if_softc);
 }
 
 /* Whether what holds of one front port holds of another: of, which bridge or which lagg it is in. */
@@ -204,6 +230,22 @@ npuep_ports_one_lagg(int a, int b)
 {
 
 	return (npuep_ports_one(a, b, npuep_port_lagg));
+}
+
+/* Whether a bridge takes in the frames of a front port, by itself or by its lagg. */
+int
+npuep_port_bridged(int port)
+{
+
+	return (npuep_ports_one(port, port, npuep_port_into));
+}
+
+/* Whether a machine can have gone from one front port to the other behind one bridge: no two of one lagg. */
+int
+npuep_ports_apart(int a, int b)
+{
+
+	return (a != b && npuep_ports_one(a, b, npuep_port_into) && !npuep_ports_one_lagg(a, b));
 }
 
 /*
@@ -341,12 +383,7 @@ npuep_nhop_resolve(uint32_t dst, int hint_port, struct npuep_nhop *out)
 	struct ifnet *ifp;
 	u_char lh[LLE_MAX_LINKHDR];
 	uint32_t flags;
-	int i, n, port, is_gw, error, lagg_only = 0;
-
-	if (hint_port >= 0 && (hint_port & NPUEP_HINT_LAGG_ONLY) != 0) {
-		lagg_only = 1;
-		hint_port &= ~NPUEP_HINT_LAGG_ONLY;
-	}
+	int i, n, port, is_gw, error;
 
 	bzero(out, sizeof(*out));
 	out->port = -1;
@@ -405,13 +442,12 @@ npuep_nhop_resolve(uint32_t dst, int hint_port, struct npuep_nhop *out)
 
 	/*
 	 * The bridge: a route to the LAN leaves by the bridge the front ports are members of, and
-	 * the bridge cannot be asked which member holds the address. The caller passes the port the
-	 * flow's own frames arrive on, and it is taken only while that port has link - and, for a
-	 * lagg's route, only when it is one of the lagg's members (npuep_nhop_hint_fits).
+	 * the bridge cannot be asked which member holds the address. The caller passes the port that
+	 * address's own frames arrive on, and it is taken only while that port has link and is a
+	 * member of the bridge, or of the lagg, that the route names (npuep_nhop_hint_fits).
 	 */
 	if (port < 0 && hint_port >= 0 && hint_port < n && npugiu_port_ifp(hint_port) != NULL &&
 	    npugiu_port_link(hint_port) == 1 &&
-	    (!lagg_only || npuep_nhop_is_lagg(ifp)) &&
 	    npuep_nhop_hint_fits(ifp, (struct ifnet *)npugiu_port_ifp(hint_port))) {
 		port = hint_port;
 		out->from_hint = 1;
@@ -484,12 +520,7 @@ npuep_nhop_resolve_via(int af, uint16_t ifindex, const uint32_t *gw, int hint_po
 	struct ifnet *ifp;
 	u_char lh[LLE_MAX_LINKHDR];
 	uint32_t flags;
-	int i, n, port, error, lagg_only = 0;
-
-	if (hint_port >= 0 && (hint_port & NPUEP_HINT_LAGG_ONLY) != 0) {
-		lagg_only = 1;
-		hint_port &= ~NPUEP_HINT_LAGG_ONLY;
-	}
+	int i, n, port, error;
 	bzero(out, sizeof(*out));
 	out->port = -1;
 	NET_EPOCH_ENTER(et);
@@ -519,7 +550,6 @@ npuep_nhop_resolve_via(int af, uint16_t ifindex, const uint32_t *gw, int hint_po
 	}
 	if (port < 0 && hint_port >= 0 && hint_port < n && npugiu_port_ifp(hint_port) != NULL &&
 	    npugiu_port_link(hint_port) == 1 &&
-	    (!lagg_only || npuep_nhop_is_lagg(ifp)) &&
 	    npuep_nhop_hint_fits(ifp, (struct ifnet *)npugiu_port_ifp(hint_port))) {
 		port = hint_port;
 		out->from_hint = 1;
@@ -565,12 +595,7 @@ npuep_nhop_resolve6(const uint32_t *dst6, int hint_port, struct npuep_nhop *out)
 	struct ifnet *ifp;
 	u_char lh[LLE_MAX_LINKHDR];
 	uint32_t flags;
-	int i, n, port, is_gw, error, lagg_only = 0;
-
-	if (hint_port >= 0 && (hint_port & NPUEP_HINT_LAGG_ONLY) != 0) {
-		lagg_only = 1;
-		hint_port &= ~NPUEP_HINT_LAGG_ONLY;
-	}
+	int i, n, port, is_gw, error;
 
 	bzero(out, sizeof(*out));
 	out->port = -1;
@@ -615,7 +640,6 @@ npuep_nhop_resolve6(const uint32_t *dst6, int hint_port, struct npuep_nhop *out)
 	}
 	if (port < 0 && hint_port >= 0 && hint_port < n && npugiu_port_ifp(hint_port) != NULL &&
 	    npugiu_port_link(hint_port) == 1 &&
-	    (!lagg_only || npuep_nhop_is_lagg(ifp)) &&
 	    npuep_nhop_hint_fits(ifp, (struct ifnet *)npugiu_port_ifp(hint_port))) {
 		port = hint_port;
 		out->from_hint = 1;

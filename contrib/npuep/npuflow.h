@@ -297,14 +297,15 @@ int	npuep_pf_numbers(const struct npuep_pf_tuple *tup, const uint8_t *seq, const
 bool	npuep_pf_pfsync_up(void);
 int	npuep_pf_peer_room(const struct npuep_pf_tuple *t);
 
-/* npunhop.c. A hint_port with NPUEP_HINT_LAGG_ONLY added stands in for a lagg's route only, not a bridge's. */
-#define	NPUEP_HINT_LAGG_ONLY	0x4000
+/* npunhop.c. hint_port is the port to leave by where the route names the bridge or the lagg that it is in. */
 int	npuep_nhop_resolve(uint32_t dst, int hint_port, struct npuep_nhop *out);
 int	npuep_nhop_resolve6(const uint32_t *dst6, int hint_port, struct npuep_nhop *out);
 int	npuep_nhop_resolve_via(int af, uint16_t ifindex, const uint32_t *gw, int hint_port,
 	    struct npuep_nhop *out);
 /* npuflow.c: a front port lost its link - its connections are taken back by the next sweep */
 void	npuflow_port_down(int port);
+/* and an untagged frame of this sender came by it, before npuflow_cand_push is told of the frame */
+void	npuflow_station_heard(int port, const uint8_t *smac);
 
 /* npuflow.c: a receive pass begins, and once more when all it took is with the stack */
 #define	NPUFLOW_RX_TICK		0
@@ -325,6 +326,8 @@ void	npuflow_board(uint32_t max_conn, uint32_t max_nhop);
 int	npuep_frame_bridged(int port, const uint8_t *mac);
 int	npuep_ports_one_bridge(int a, int b);
 int	npuep_ports_one_lagg(int a, int b);
+int	npuep_port_bridged(int port);
+int	npuep_ports_apart(int a, int b);
 int	npuep_lif_of(void *ifp, uint16_t *vlan);
 int	npuep_nhop_bridged(int out_port, const uint8_t *mac, struct npuep_nhop *out);
 void	npuflow_cand_push(int port, uint16_t tag, uint32_t id, uint32_t rev,

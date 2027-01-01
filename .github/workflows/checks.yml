@@ -456,6 +456,13 @@ jobs:
       - name: The drivers' next hops
         run: python3 tools/test-nhop.py
 
+      # A machine that something in hardware is sent to, heard by another port of its bridge: its connections
+      # go back to the host at once and are made again from there, and one that stays, or is heard by another
+      # port of its LAGG, by a port in no bridge or with a VLAN's tag, is left alone - npuflow.c's own
+      # functions compiled with stand-ins (#1631). tools/test-station-moves.py.
+      - name: A machine that goes to another port of its bridge
+        run: python3 tools/test-station-moves.py
+
       # SA_ADD laid out by the vendor version: sfosnum.h compiled and its table read, and each driver
       # sending the version's length, refusing a version it has no layout for (#760). tools/test-sa-add-layout.py.
       - name: SA_ADD by the vendor version

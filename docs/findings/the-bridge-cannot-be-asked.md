@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-10-11 -->
+<!-- reviewed: 2027-01-01 -->
 # The bridge cannot be asked, so the flow answers
 
 Measured on an XGS 3300, 2026-10-06.
@@ -98,10 +98,24 @@ most reads land on a frame whose counterpart is not there yet.
 
 ## What it cannot see
 
-**A machine that moves to another front port in the middle of a connection.** Its own direction
+~~**A machine that moves to another front port in the middle of a connection.** Its own direction
 keeps working, because the switch relearns from the frames it sends; this direction keeps using the
 port it was last punted from, until the state expires and the sweep takes the flow out. The port is
-checked for link before it is used, which covers a moved cable and not a moved machine.
+checked for link before it is used, which covers a moved cable and not a moved machine.~~
+
+**A machine that moves to another front port in the middle of a connection**, on the XGS 2100 to 3300.
+On the XGS 87 to 138 it is seen since 2027-01-01. Every untagged frame that reaches the host says by
+which port its sender is behind the bridge now. Where that is another port of the bridge than the one
+its connections in hardware are sent by, they go back to the host, whose bridge has learned the same,
+and are made again from there
+([measured](../measurements/behind-a-bridge-2027-01-01.md#a-machine-that-goes-to-another-port-of-the-bridge)).
+It is still not a learning table of every address: it holds the machines that something in hardware is
+sent to, and it answers one question, whether one of them has gone.
+
+**A machine whose network is a VLAN made on the bridge, or a bridge of VLANs.** Its frames come in by a port, and
+what it is sent has to carry the tag as well. On the XGS 87 to 138 a port stands in for the bridge, or for the LAGG,
+that it is itself a member of, and for nothing else, since 2027-01-01; such a machine's connections stay with the host
+([measured](../measurements/behind-a-bridge-2027-01-01.md#a-vlan-on-a-lagg-or-on-a-bridge-and-a-bridge-of-vlans)).
 
 **A destination behind the bridge whose connection this driver has only seen one half of.** There is
 nothing to fall back on, and it refuses and says which of the two reasons it was.
