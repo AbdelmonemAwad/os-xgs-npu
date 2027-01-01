@@ -51,6 +51,15 @@
     @media (min-width: 768px) {
         #grid-ports .tabulator-tableholder { overflow-x: hidden; }
     }
+    /* On a phone a port's three buttons stood outside the screen: they have a line of their own there,
+       under the port's values. */
+    @media (max-width: 767px) {
+        #xgs_poe table { display: grid; grid-template-columns: repeat(6, auto); }
+        #xgs_poe thead, #xgs_poe tbody, #xgs_poe tfoot, #xgs_poe tr { display: contents; }
+        #xgs_poe [colspan], #xgs_poe_rows td:last-child { grid-column: 1 / -1; }
+        #xgs_poe_rows td:last-child { border-top: 0; }
+        #xgs_poe thead th:empty { display: none; }
+    }
 </style>
 
 <script>

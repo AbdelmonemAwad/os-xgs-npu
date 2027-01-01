@@ -71,6 +71,20 @@
     @media (min-width: 768px) {
         #grid-counters .tabulator-tableholder { overflow-x: hidden; }
     }
+    .xgs-fp-index { width: 4em; }
+    .xgs-fp-value { width: 14em; }
+    /* On a phone the fast path's counters stood outside the screen, for a name was one long word: it breaks
+       behind an underscore there, and the value's column is as wide as its values. */
+    @media (max-width: 767px) {
+        #fp_rows code { white-space: normal; }
+        .xgs-fp-index { width: 3em; }
+        .xgs-fp-value { width: 1%; }
+        #fp_rows td:last-child { white-space: nowrap; }
+        #fp_rows td[colspan] { white-space: normal; }
+        /* the last of twelve front ports stood outside it too */
+        .xgs-panel-ports { flex-wrap: wrap; gap: 3px; }
+        .xgs-port { width: 27px; }
+    }
 </style>
 
 <script>
@@ -1108,7 +1122,7 @@
                 $b.append('<tr><td colspan="3">' + "{{ lang._('All zero') }}" + '</td></tr>');
             }
             (d.counters || []).forEach(function (c) {
-                $b.append('<tr><td>' + c.index + '</td><td><code>' + val(c.name) + '</code></td><td>' +
+                $b.append('<tr><td>' + c.index + '</td><td><code>' + String(val(c.name)).replace(/_/g, '_<wbr>') + '</code></td><td>' +
                     Number(c.value).toLocaleString() + '</td></tr>');
             });
             $('#fp_when').text("{{ lang._('Read') }}" + ' ' + new Date(d.at * 1000).toLocaleString() +
@@ -1256,9 +1270,9 @@
                     </th>
                 </tr>
                 <tr>
-                    <th style="width: 4em;">#</th>
+                    <th class="xgs-fp-index">#</th>
                     <th>{{ lang._('Counter') }}</th>
-                    <th style="width: 14em;">{{ lang._('Value') }}</th>
+                    <th class="xgs-fp-value">{{ lang._('Value') }}</th>
                 </tr>
             </thead>
             <tbody id="fp_rows"></tbody>

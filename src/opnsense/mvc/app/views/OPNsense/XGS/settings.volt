@@ -31,6 +31,17 @@
  # POSSIBILITY OF SUCH DAMAGE.
  #}
 
+<style>
+    /* On a phone a long word of a label - "advertisements", "automatically" - ran into the field beside it,
+       while the column for a field's message took more than a third of the width, empty. */
+    @media (max-width: 767px) {
+        #frm_general col:nth-child(1) { width: 38% !important; }
+        #frm_general col:nth-child(2) { width: 42% !important; }
+        #frm_general col:nth-child(3) { width: 20% !important; }
+        #frm_general .control-label { overflow-wrap: break-word; }
+    }
+</style>
+
 <script>
     $(document).ready(function () {
 

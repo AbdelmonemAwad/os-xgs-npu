@@ -123,21 +123,21 @@
             <tr>
                 <td style="width: 25%;">{{ lang._('File') }}</td>
                 <td>
-                    <input type="file" id="ci_file" accept=".der,.cer,.crt,.pem,.p7b,.p7c,.pfx,.p12"/>
+                    <input type="file" id="ci_file" style="width: 100%; max-width: 360px;" accept=".der,.cer,.crt,.pem,.p7b,.p7c,.pfx,.p12"/>
                     <div class="text-muted"><small>{{ lang._('DER (.der, .cer, .crt), PKCS#7 (.p7b, .p7c) or PKCS#12 (.pfx, .p12), or PEM. System: Trust imports PEM text alone; this page reads the others on the firewall into PEM and hands each certificate to Trust, which checks and stores it as any import.') }}</small></div>
                 </td>
             </tr>
             <tr>
                 <td>{{ lang._('Password') }}</td>
                 <td>
-                    <input type="password" id="ci_password" maxlength="256" style="max-width: 360px;" autocomplete="new-password"/>
+                    <input type="password" id="ci_password" maxlength="256" style="width: 100%; max-width: 360px;" autocomplete="new-password"/>
                     <div class="text-muted"><small>{{ lang._('The PKCS#12 file\'s, or an encrypted PEM key\'s. Used to open the file and not kept.') }}</small></div>
                 </td>
             </tr>
             <tr>
                 <td>{{ lang._('Description') }}</td>
                 <td>
-                    <input type="text" id="ci_descr" maxlength="200" style="max-width: 360px;" autocomplete="off"/>
+                    <input type="text" id="ci_descr" maxlength="200" style="width: 100%; max-width: 360px;" autocomplete="off"/>
                     <div class="text-muted"><small>{{ lang._('Put in front of each certificate\'s name in System: Trust. Empty: its name alone.') }}</small></div>
                 </td>
             </tr>
