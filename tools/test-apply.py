@@ -21,12 +21,14 @@ the driver puts it in hardware (issue 1148). And "Inspection threads per port" (
 rings it gives each port - Suricata takes a thread a ring - and the drivers' flow id, on with more than one
 ring, from 1 to 8, nothing for one or empty. And "Cut in hardware": the action connections are made with,
 and, where a save changed it, the connections in hardware let go of (#1509): one that stayed as it was made
-was not stopped by a cut, and one that had been cut ran again. Reading the file through PHP also says the
-whole of apply.php parses. And no name in it is read that nothing sets.
+was not stopped by a cut, and one that had been cut ran again. And what the driver's inspector is told of
+what Suricata reads (#1601): that depth and "Let rejected TCP segments through", by an apply and by the
+boot's hooks alike. Reading the file through PHP also says the whole of apply.php parses. And no name in it
+is read that nothing sets.
 
     python3 tools/test-apply.py
 
-Regression tests for: #1511, #1588"""
+Regression tests for: #1511, #1588, #1601"""
 import collections
 import json
 import os
@@ -41,7 +43,14 @@ HARNESS = r'''
 putenv('XGS_APPLY_FUNCTIONS_ONLY=1');
 include $argv[1];
 $c = json_decode($argv[2], true);
-if (array_key_exists('cut_was', $c)) {
+if (array_key_exists('overlay', $c)) {
+    $set = [];
+    [$ok, $steps] = xgs_inspector_values($c['oid'], $c['inspect'], $c['reads'], $c['pass_invalid'], $c['overlay'],
+        function ($o) use ($c) { return $c['now'][$o] ?? null; },
+        function ($o, $v) use ($c, &$set) { $set[$o] = $v; return !in_array($o, $c['refuses'], true); },
+        function () use ($c) { return $c['sdepth']; });
+    echo json_encode(['ok' => $ok, 'set' => (object)$set, 'said' => $steps]);
+} elseif (array_key_exists('cut_was', $c)) {
     echo json_encode(xgs_cut_writes($c['family'], $c['cut_was'], $c['on']));
 } elseif (array_key_exists('ids_threads', $c)) {
     echo json_encode(xgs_ids_rings($c['ids_threads']));
@@ -87,6 +96,20 @@ def rings(field):
 
 def cut(family, was, on):
     return php({'family': family, 'cut_was': was, 'on': on})
+
+
+OVERLAY = 'stream.midstream: true\nstream.bypass: yes\n'
+PASSES = OVERLAY + 'stream.drop-invalid: no\n'
+
+
+def told(overlay, pass_invalid=True, inspect=True, reads=True, family='armada', now=None, refuses=()):
+    """What a boot, or an apply, writes to a driver that has just attached: 1 MiB, and the cut held back."""
+    p = 'dev.npuep.0.flow.' if family == 'armada' else 'dev.octep.0.dp.'
+    at_start = {p + 'ips_depth': '1048576', p + 'netmap_gate_cut': '0'} if now is None else \
+        {p + k: v for k, v in now.items()}
+    r = php({'oid': p + 'ips_new', 'overlay': overlay, 'pass_invalid': pass_invalid, 'inspect': inspect, 'reads': reads,
+             'now': at_start, 'refuses': [p + k for k in refuses], 'sdepth': '1mb'})
+    return r if isinstance(r, str) else ({k.replace(p, ''): v for k, v in r['set'].items()}, r['ok'], len(r['said']))
 
 
 def removed(rows, unset=()):
@@ -158,6 +181,34 @@ for family, action, bump in (('octeontx', 'dev.octep.0.dp.mflow_action', 'dev.oc
     check(family + ', a driver without the setting: nothing', cut(family, None, True), [])
 
 # The inspector's depth against Suricata's, as --dump-config prints it.
+# What the driver's inspector is told of what Suricata reads (#1601), by an apply and by the boot.
+BOTH_TOLD = ({'ips_depth': '1310720', 'netmap_gate_cut': '1'}, True, 2)
+for family in ('armada', 'octeontx'):
+    check(family + ', the setting on: the depth, and the cut let through', told(PASSES, family=family), BOTH_TOLD)
+    check(family + ', the setting off: the depth alone, and the cut held back', told(OVERLAY, False, family=family),
+          ({'ips_depth': '1310720', 'netmap_gate_cut': '0'}, True, 2))
+check('on, and Suricata not given the line yet: held back, or its connections would hang at their end',
+      told(OVERLAY)[0]['netmap_gate_cut'], '0')
+check('on, and no overlay at all: nothing but the cut held back', told(False), ({'netmap_gate_cut': '0'}, True, 1))
+check('the Intrusion Detection not in IPS mode: no depth', told('', reads=False), ({'netmap_gate_cut': '0'}, True, 1))
+check('"Inspect, then hardware" off: the cut held back, and nothing said of it', told(PASSES, inspect=False),
+      ({'netmap_gate_cut': '0'}, True, 0))
+check('a depth set already: left, and nothing said of it',
+      told(PASSES, now={'ips_depth': '1310720', 'netmap_gate_cut': '0'}), ({'netmap_gate_cut': '1'}, True, 1))
+check('a driver without the cut: said, where the setting is on', told(PASSES, now={'ips_depth': '1048576'}),
+      ({'ips_depth': '1310720'}, True, 2))
+check('the driver refuses the cut: not taken, and said', told(PASSES, refuses=('netmap_gate_cut',))[1:], (False, 2))
+check('the driver refuses the depth: not taken, and said', told(PASSES, refuses=('ips_depth',))[1:], (False, 2))
+
+# and the hooks that bring a driver up ask for both, right after they have its connections inspected
+for hook, new in (('src/etc/rc.syshook.d/early/07-npuep', 'dev.npuep.0.flow.ips_new=1'),
+                  ('src/opnsense/scripts/octep/bringup.sh', 'dev.octep.0.dp.ips_new=1')):
+    with open(os.path.join(ROOT, *hook.split('/')), encoding='utf-8') as f:
+        text = f.read()
+    asked = text.find('scripts/xgs/apply.php inspector 2>/dev/null)', text.index(new))
+    check(hook + ' asks for them after ' + new, 0 < asked < text.index('\n        fi\n'.replace('        ', '\t\t')
+          if 'bringup' in hook else '\n        fi\n', text.index(new)), True)
+
 check("OPNsense's 1mb, the driver's 1 MiB: raised a quarter", raised('1048576', '1mb'), '1310720')
 check('already a quarter over: left', raised('1310720', '1mb'), None)
 check("the owner's larger depth: left", raised('2097152', '1mb'), None)
@@ -174,8 +225,8 @@ check('no driver: left', raised(None, '1mb'), None)
 # read "Cut in hardware" by the name it had before #1511, so every apply said it needs a setting that was on.
 with open(APPLY, encoding='utf-8') as f:
     names = collections.Counter(re.findall(r'\$([A-Za-z_]\w*)', f.read()))
-check("no name is read that nothing sets: the one that stands once is ifconfig's answer, which nobody needs",
-      sorted(name for name, times in names.items() if times == 1), ['ifout'])
+check("no name is read that nothing sets: those that stand once are PHP's own, and ifconfig's answer, which nobody needs",
+      sorted(name for name, times in names.items() if times == 1), ['argv', 'ifout'])
 
 print('%d failure(s)' % failures)
 sys.exit(1 if failures else 0)

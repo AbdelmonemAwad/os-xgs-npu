@@ -13,6 +13,8 @@
  * Apply the coprocessor's settings page: each setting where it takes effect, and a JSON report.
  *
  *   apply.php            apply what config.xml holds, print {"applied", "reboot", "message", "steps"}
+ *   apply.php inspector  only what the driver's inspector is told of what Suricata reads, and print it in
+ *                        words: at every boot (xgs_inspector_values)
  *
  * WHERE EACH ONE GOES.
  *   offload            the coprocessor, through offload.sh (it forgets the gate at every boot)
@@ -26,7 +28,7 @@
  *                      boot), the running driver's dp.ips_new or flow.ips_new, and the Intrusion
  *                      Detection's configuration through the template overlay OPNsense/IDS/xgs-inspector.yaml;
  *                      while on, the running driver's dp.ips_depth or flow.ips_depth a quarter over
- *                      Suricata's stream depth (xgs_ips_depth)
+ *                      Suricata's stream depth (and at boot; xgs_ips_depth, xgs_inspector_values)
  *   failclose          the running driver's dp.ips_loop or ips.loop, through failclose.py (and from cron)
  *   service_aliases    scripts/xgs/service_aliases.php while on: the missing ready-made port aliases added
  *   pppoe_reconnect    the plugin's cron job (xgs_cron): cron restarted when it changed
@@ -39,7 +41,7 @@
  *   flood_cut          lists_cut.py, which watches pf's overload tables as well while it is on
  *   inspect_pass_invalid  the same overlay (stream.drop-invalid: no), while inspect_then_hardware is on,
  *                      and the running driver's dp.netmap_gate_cut or flow.netmap_gate_cut, 1 while it
- *                      is on and 0 otherwise
+ *                      is on and 0 otherwise (and at boot; xgs_inspector_values)
  *   count_to_pf        the running driver, dev.octep.0.dp.hw_to_pf or dev.npuep.0.flow.hw_to_pf
  *                      (and at boot)
  *   count_ports        the running driver, dev.octep.0.dp.lif_apply or dev.npuep.0.flow.lif_apply
@@ -203,6 +205,81 @@ function xgs_cut_writes(string $family, ?string $was, bool $on): array
     return $was === $want ? [[$action, $want]] : [[$action, $want], [$bump, '1']];
 }
 
+/*
+ * What the running driver's inspector is told of what Suricata has been given to read - by an apply, and by
+ * the boot, which asks this file for it alone ("apply.php inspector", below): the driver starts at its own
+ * 1 MiB and at 0, whatever the page says. $new_oid is its ips_new, whose neighbours the two are; $reads
+ * says whether Suricata may read oxips0 (it is there, and the Intrusion Detection in IPS mode); $overlay is
+ * the template overlay as it stands, false for none; $get, $set and $sdepth read a sysctl, write one, and
+ * read Suricata's own stream depth. The answer: whether the driver took them, and each in words.
+ *
+ * The inspector's depth against Suricata's own (xgs_ips_depth, above): only while the overlay has Suricata
+ * read oxips0 with stream.bypass, for the connections made from now on.
+ *
+ * The cut on a port in netmap mode (flow.netmap_gate_cut, dp.netmap_gate_cut): an inspected connection that
+ * a port Suricata reads in IPS mode carries is put in hardware after the inspected part only while Suricata
+ * lets the segments its TCP state machine rejects through - the overlay's stream.drop-invalid: no, "Let
+ * rejected TCP segments through". Otherwise its last frames come back through that Suricata past what it
+ * saw, are dropped, and the connection hangs (item 16, measured 2026-11-12 on the XGS 136); stream.bypass
+ * alone saves only the streams whose protocol Suricata identifies. 0, the drivers' default, keeps such a
+ * connection inspected for its whole life.
+ *
+ * Until 2027-01-01 an apply alone set the two: after a restart the setting stood on the page and the driver
+ * was without it until the next apply (measured on an XGS 136).
+ */
+function xgs_inspector_values(
+    string $new_oid,
+    bool $inspect,
+    bool $reads,
+    bool $pass_invalid,
+    $overlay,
+    callable $get,
+    callable $set,
+    callable $sdepth
+): array {
+    $ok = true;
+    $steps = [];
+    $has = function (string $line) use ($overlay): bool {
+        return $overlay !== false && strpos($overlay, $line) !== false;
+    };
+    if ($inspect && $reads && $has('stream.bypass')) {
+        $depth_oid = str_replace('ips_new', 'ips_depth', $new_oid);
+        $depth = $sdepth();
+        $raise = xgs_ips_depth($get($depth_oid), $depth);
+        if ($raise !== null) {
+            if ($set($depth_oid, $raise)) {
+                $steps[] = 'inspect, then hardware: ' . $depth_oid . ' ' . $raise .
+                    ', a quarter over Suricata\'s stream depth (' . $depth . '), so Suricata reaches its depth and ' .
+                    'stops following a connection before it is put in hardware';
+            } else {
+                $ok = false;
+                $steps[] = 'inspect, then hardware: the driver refused ' . $depth_oid . '=' . $raise;
+            }
+        }
+    }
+    $pass_invalid = $inspect && $pass_invalid;
+    $cut_oid = str_replace('ips_new', 'netmap_gate_cut', $new_oid);
+    $cut = $pass_invalid && $has('stream.drop-invalid: no') ? '1' : '0';
+    if ($get($cut_oid) === null) {
+        if ($pass_invalid) {
+            $steps[] = 'let rejected TCP segments through: this driver has no ' . $cut_oid .
+                ', and puts every inspected connection in hardware after the inspected part, as before';
+        }
+    } elseif (!$set($cut_oid, $cut)) {
+        $ok = false;
+        $steps[] = 'let rejected TCP segments through: the driver refused ' . $cut_oid . '=' . $cut;
+    } elseif ($inspect) {
+        $steps[] = $cut === '1'
+            ? 'let rejected TCP segments through on: an inspected connection on a port Suricata reads in IPS mode ' .
+              'is put in hardware after the inspected part as well'
+            : 'an inspected connection on a port Suricata reads in IPS mode stays inspected for its whole life (' .
+              ($pass_invalid
+                  ? 'the Intrusion Detection\'s configuration does not let rejected TCP segments through'
+                  : '"Let rejected TCP segments through" is off') . ')';
+    }
+    return [$ok, $steps];
+}
+
 // The tests include this file for the functions above alone.
 if (getenv('XGS_APPLY_FUNCTIONS_ONLY') === '1') {
     return;
@@ -237,11 +314,56 @@ function sysctl_set($oid, $value)
     exec('/sbin/sysctl ' . escapeshellarg($oid . '=' . $value) . ' 2>/dev/null', $out, $rc);
     return $rc === 0;
 }
+/* Suricata's stream.reassembly.depth, as its configuration with every file it includes comes out. */
+function suricata_depth(): ?string
+{
+    $key = 'stream.reassembly.depth = ';
+    $dump = [];
+    exec('/usr/local/bin/suricata --dump-config -c /usr/local/etc/suricata/suricata.yaml 2>/dev/null', $dump);
+    $depth = null;
+    foreach ($dump as $line) {
+        if (strpos($line, $key) === 0) {
+            $depth = trim(substr($line, strlen($key)));
+        }
+    }
+    return $depth;
+}
 
 if ($family !== 'octeontx' && $family !== 'armada') {
     echo json_encode(['applied' => false, 'reboot' => false, 'steps' => [],
         'message' => 'not an XGS appliance this project knows - nothing applied']) . "\n";
     exit(0);
+}
+
+/* "Inspect, then hardware" and what goes with it, as the configuration and this appliance have them. */
+$overlay = '/usr/local/etc/suricata/conf.d/xgs-inspector.yaml';
+$inspect = $get('inspect_then_hardware', '1') === '1';
+$pass_invalid = $get('inspect_pass_invalid', '0') === '1';
+exec('/sbin/ifconfig oxips0 > /dev/null 2>&1', $ifout, $ifrc);
+$have_if = $ifrc === 0;
+$new_oid = $family === 'octeontx' ? 'dev.octep.0.dp.ips_new' : 'dev.npuep.0.flow.ips_new';
+$ids = $c->OPNsense->IDS->general ?? null;
+$ids_on = $ids !== null && (string)$ids->enabled === '1';
+$ids_ips = $ids !== null && (string)$ids->mode === 'netmap';
+
+/*
+ * "apply.php inspector": the inspector's two values alone (xgs_inspector_values), in one line for the
+ * caller's log. The hooks that bring the driver up ask for it, at the boot and after a recovery in place
+ * (07-npuep, octep/bringup.sh), and start/12-xgs-inspector once this boot has written the overlay.
+ */
+if (($argv[1] ?? '') === 'inspector') {
+    [$ok, $steps] = xgs_inspector_values(
+        $new_oid,
+        $inspect,
+        $have_if && $ids_ips,
+        $pass_invalid,
+        @file_get_contents($overlay),
+        'sysctl_get',
+        'sysctl_set',
+        'suricata_depth'
+    );
+    echo implode('; ', $steps) . "\n";
+    exit($ok ? 0 : 1);
 }
 
 /* The offload gate, as it always was. */
@@ -302,10 +424,6 @@ if ($cut_writes === []) {
  */
 $marker = '/var/db/os-xgs-npu/inspector-vf';
 $present = '/var/run/os-xgs-npu.oxips0';
-$overlay = '/usr/local/etc/suricata/conf.d/xgs-inspector.yaml';
-$inspect = $get('inspect_then_hardware', '1') === '1';
-exec('/sbin/ifconfig oxips0 > /dev/null 2>&1', $ifout, $ifrc);
-$have_if = $ifrc === 0;
 if ($inspect) {
     @mkdir(dirname($marker), 0755, true);
     @touch($marker);
@@ -317,10 +435,6 @@ if ($have_if) {
 } else {
     @unlink($present);
 }
-$new_oid = $family === 'octeontx' ? 'dev.octep.0.dp.ips_new' : 'dev.npuep.0.flow.ips_new';
-$ids = $c->OPNsense->IDS->general ?? null;
-$ids_on = $ids !== null && (string)$ids->enabled === '1';
-$ids_ips = $ids !== null && (string)$ids->mode === 'netmap';
 if ($inspect && !$have_if) {
     $reboot = true;
     $steps[] = "inspect, then hardware: the coprocessor's inspector function is made at the next reboot";
@@ -400,61 +514,18 @@ foreach ($mtu_over as $line) {
     $steps[] = $line;
 }
 
-/*
- * The inspector's depth against Suricata's own (xgs_ips_depth, above): only while the overlay has
- * Suricata read oxips0 with stream.bypass, for the connections made from now on. The running driver
- * only - it starts at its own 1 MiB at every boot, until the next save.
- */
-if ($inspect && $have_if && $ids_ips && $after !== false && strpos($after, 'stream.bypass') !== false) {
-    $depth_oid = str_replace('ips_new', 'ips_depth', $new_oid);
-    $dump = [];
-    exec('/usr/local/bin/suricata --dump-config -c /usr/local/etc/suricata/suricata.yaml 2>/dev/null', $dump);
-    $sdepth = null;
-    foreach ($dump as $line) {
-        if (strpos($line, 'stream.reassembly.depth = ') === 0) {
-            $sdepth = trim(substr($line, strlen('stream.reassembly.depth = ')));
-        }
-    }
-    $raise = xgs_ips_depth(sysctl_get($depth_oid), $sdepth);
-    if ($raise !== null) {
-        if (sysctl_set($depth_oid, $raise)) {
-            $steps[] = 'inspect, then hardware: ' . $depth_oid . ' ' . $raise . ', a quarter over Suricata\'s stream depth (' .
-                $sdepth . '), so Suricata reaches its depth and stops following a connection before it is put in hardware';
-        } else {
-            $ok = false;
-            $steps[] = 'inspect, then hardware: the driver refused ' . $depth_oid . '=' . $raise;
-        }
-    }
-}
-
-/*
- * The cut on a port in netmap mode (flow.netmap_gate_cut, dp.netmap_gate_cut): an inspected
- * connection that a port Suricata reads in IPS mode carries is put in hardware after the inspected
- * part only while Suricata lets the segments its TCP state machine rejects through - the overlay's
- * stream.drop-invalid: no, "Let rejected TCP segments through". Otherwise its last frames come back
- * through that Suricata past what it saw, are dropped, and the connection hangs (item 16, measured
- * 2026-11-12 on the XGS 136); stream.bypass alone saves only the streams whose protocol Suricata
- * identifies. 0, the drivers' default, keeps such a connection inspected for its whole life. The
- * running driver only, as the depth above: it starts at 0 at every boot, until the next save.
- */
-$gate_cut_oid = str_replace('ips_new', 'netmap_gate_cut', $new_oid);
-$pass_invalid = $inspect && $get('inspect_pass_invalid', '0') === '1';
-$gate_cut = ($pass_invalid && $after !== false && strpos($after, 'stream.drop-invalid: no') !== false) ? '1' : '0';
-if (sysctl_get($gate_cut_oid) === null) {
-    if ($pass_invalid) {
-        $steps[] = 'let rejected TCP segments through: this driver has no ' . $gate_cut_oid . ', and puts every inspected connection in hardware after the inspected part, as before';
-    }
-} elseif (sysctl_set($gate_cut_oid, $gate_cut)) {
-    if ($inspect) {
-        $steps[] = $gate_cut === '1'
-            ? 'let rejected TCP segments through on: an inspected connection on a port Suricata reads in IPS mode is put in hardware after the inspected part as well'
-            : 'an inspected connection on a port Suricata reads in IPS mode stays inspected for its whole life (' .
-              ($pass_invalid ? 'the Intrusion Detection\'s configuration does not let rejected TCP segments through' : '"Let rejected TCP segments through" is off') . ')';
-    }
-} else {
-    $ok = false;
-    $steps[] = 'let rejected TCP segments through: the driver refused ' . $gate_cut_oid . '=' . $gate_cut;
-}
+[$taken, $values] = xgs_inspector_values(
+    $new_oid,
+    $inspect,
+    $have_if && $ids_ips,
+    $pass_invalid,
+    $after,
+    'sysctl_get',
+    'sysctl_set',
+    'suricata_depth'
+);
+$ok = $ok && $taken;
+$steps = array_merge($steps, $values);
 
 /*
  * Drop when the inspection stops (failclose.py): the inspector's knob, dp.ips_loop or ips.loop, 0 only
