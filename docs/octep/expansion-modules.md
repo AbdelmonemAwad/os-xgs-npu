@@ -94,8 +94,11 @@ through A1 from `oxp15` to `oxp17` - and A8 and A7 are `oxp10` and `oxp11`.
 `src/opnsense/scripts/octep/bringup.sh`, after it has bound the panel's twelve as before:
 
 1. `npu-platform.sh` reads the platform database through the console - logging in only if the
-   console asks (root, no password), reading with `xgs-platform`, and logging out again - into
-   `/var/db/os-xgs-npu/npu-platform.txt`.
+   console asks, reading with `xgs-platform`, and logging out again - into
+   `/var/db/os-xgs-npu/npu-platform.txt`. A console can lose characters without a word, so the
+   coprocessor sends the database's checksum behind it, and a reading whose sum does not agree is
+   asked again, up to five times (#1575). At a later start it is given the checksum of what is kept
+   here, and answers with no more than its own where the two are the same.
 2. `ports.py` issues a discover, takes every port with flag bit 0 set that is not one of the model's
    panel ports - the XGS 3300's twelve, the XGS 2100's ten behind the switch, as `models.py --ports`
    lists them - asks each for its address, and joins it to the database. It prints one line per port for
