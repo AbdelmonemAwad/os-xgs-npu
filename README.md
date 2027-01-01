@@ -104,6 +104,16 @@ Each point at full length, with every measurement: [docs/guide/what-works.md](do
 </picture>
 </p>
 
+<p>
+<a href="https://www.holistec.co.nz"><picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="docs/images/readme/sponsor-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="docs/images/readme/sponsor-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/sponsor-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/sponsor-narrow-light.svg">
+  <img src="docs/images/readme/sponsor-light.svg" alt="Proudly sponsored by Holistec Systems (www.holistec.co.nz) - mike@holistec.co.nz" width="100%">
+</picture></a>
+</p>
+
 ## Pages
 
 <p>
@@ -552,7 +562,8 @@ this, and form your own view.
 Copyright &copy; 2026 Abdelmonem Awad. The photographs and screenshots in
 [docs/images](docs/images/README.md) are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
 use them freely, naming the author and linking here; each carries that notice in a strip added below
-it, never over the picture, and one its taker gave away says CC0 1.0 there. **OPNsense&reg;** is a
+it, never over the picture, and one its taker gave away says CC0 1.0 there. The sponsor's logo is
+Holistec Systems' own, shown with its leave and under none of these licences. **OPNsense&reg;** is a
 registered trademark of Deciso B.V.;
 **Sophos&reg;** and **XGS** are trademarks of Sophos Ltd. This project is independent: it is not
 affiliated with, endorsed by or sponsored by either, and their names are used only to say what this

@@ -74,6 +74,10 @@
     "source": "source",
     "models_link": "devices/"
   },
+  "sponsor": {
+    "title": "Sponsor",
+    "lede": "The company that supports this work."
+  },
   "features": {
     "title": "What it does",
     "items": [
@@ -537,7 +541,7 @@
     "secondary": "Open an issue",
     "secondary_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new/choose",
     "sponsor": "Sponsor the project",
-    "sponsor_text": "The bench, the appliances and the site are paid for by one person.",
+    "sponsor_text": "The bench, the appliances and the site are run by one person.",
     "sponsor_link": "https://github.com/sponsors/AbdelmonemAwad"
   },
   "footer": {

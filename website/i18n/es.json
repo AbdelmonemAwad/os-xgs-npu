@@ -74,6 +74,10 @@
     "source": "fuente",
     "models_link": "devices/"
   },
+  "sponsor": {
+    "title": "Patrocinador",
+    "lede": "La empresa que apoya este trabajo."
+  },
   "features": {
     "title": "Qué hace",
     "items": [
@@ -534,7 +538,7 @@
     "secondary": "Abrir un issue",
     "secondary_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new/choose",
     "sponsor": "Patrocinar el proyecto",
-    "sponsor_text": "El banco de pruebas, los equipos y el sitio los paga una sola persona.",
+    "sponsor_text": "Del banco de pruebas, los equipos y el sitio se ocupa una sola persona.",
     "sponsor_link": "https://github.com/sponsors/AbdelmonemAwad"
   },
   "footer": {

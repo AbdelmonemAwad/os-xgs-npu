@@ -142,6 +142,23 @@
     </p>
   </section>
 
+  {#- The sponsor, with the logo and in the line it gave, which stays in English on every page. The README has
+      the same card as a picture (docs/images/readme/sponsor-*.svg); here it is text, which takes the page's
+      colours and wraps on a telephone. Without motion it is the same card at rest. #}
+  <section class="nf-section nf-backer">
+    <h2>{{ t.sponsor.title }}</h2>
+    <p class="nf-section__lede">{{ t.sponsor.lede }}</p>
+    <a class="nf-backer__card" href="https://www.holistec.co.nz" rel="sponsored" dir="ltr" lang="en">
+      <svg class="nf-backer__edge" aria-hidden="true"><rect width="100%" height="100%" rx="11" pathLength="100"/></svg>
+      <span class="nf-backer__logo"><img src="{{ href('/assets/holistec-logo.svg') }}" alt="" width="262" height="79" loading="lazy"></span>
+      <span class="nf-backer__words">
+        <span class="nf-backer__kicker"><svg viewBox="-20 -20 40 40" aria-hidden="true"><circle r="11"/><path d="M0 7.2C-8.6 1.4-10.4-2.2-10.4-5A5.3 5.3 0 0 1 0-6.9 5.3 5.3 0 0 1 10.4-5C10.4-2.2 8.6 1.4 0 7.2Z"/></svg>With thanks</span>
+        <b class="nf-backer__name">Holistec Systems</b>
+        <span class="nf-backer__line">Proudly sponsored by Holistec Systems <span>(www.holistec.co.nz)</span> <span>- mike@holistec.co.nz</span></span>
+      </span>
+    </a>
+  </section>
+
   <section class="nf-section">
     <h2>{{ t.features.title }}</h2>
     <div class="nf-grid nf-grid--3">

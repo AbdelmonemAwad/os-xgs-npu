@@ -45,7 +45,7 @@ FOLDERS = {
     'measurements': "Each measurement's photographs, in a folder named after its page",
     'screens': 'The web interface, page by page, in English and in Arabic',
     'manual': "The [user guide](../manual/README.md)'s, a folder for each of its pages",
-    'readme': "The README's banner and contributors, drawn by tools/readme-art.py, its thanks, and an appliance's second life",
+    'readme': "The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life",
 }
 
 
@@ -172,7 +172,8 @@ def render(old):
          'and gives the project stays its taker\'s: it carries the taker\'s own notice, under the same licence',
          '(`tools/mark-images.py --owner NAME --account LOGIN`,',
          '[#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)) - or, where its taker gave it away,',
-         'the taker\'s name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).', '',
+         'the taker\'s name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The sponsor\'s logo in',
+         '[readme/](readme/) is Holistec Systems\' own, shown with its leave and under none of these licences.', '',
          '| folder | what it holds | images |', '|---|---|---|']
     for top in ('screens', 'manual', 'hardware', 'measurements', 'readme'):
         n = len({named(p) for p in imgs if rel(p).startswith(top + '/')})

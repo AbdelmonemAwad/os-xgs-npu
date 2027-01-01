@@ -45,6 +45,8 @@ and the English page differ, the English page is the one that holds.
   use them freely, naming the author and linking to the project. Each carries that notice in a
   strip below the picture. One an appliance's owner took names its taker there, and one its taker gave
   away says [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- **The sponsor's logo** on the front page: Holistec Systems' own, shown with its leave and under none of the
+  licences here.
 - **The type:** IBM Plex, under the [SIL Open Font License 1.1](assets/fonts/LICENSE.IBMPlex.txt).
 - **The site's framework:** [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/), under
   the MIT licence; the site's templates made from its own carry its notice

@@ -74,6 +74,10 @@
     "source": "المصدر",
     "models_link": "devices/"
   },
+  "sponsor": {
+    "title": "الراعي",
+    "lede": "الشركة التي تدعم هذا العمل."
+  },
   "features": {
     "title": "ماذا يفعل",
     "items": [
@@ -537,7 +541,7 @@
     "secondary": "افتح بلاغًا",
     "secondary_link": "https://github.com/AbdelmonemAwad/os-xgs-npu/issues/new/choose",
     "sponsor": "ادعم المشروع",
-    "sponsor_text": "المختبر والأجهزة والموقع يدفع ثمنها شخص واحد.",
+    "sponsor_text": "المختبر والأجهزة والموقع يديرها شخص واحد.",
     "sponsor_link": "https://github.com/sponsors/AbdelmonemAwad"
   },
   "footer": {
