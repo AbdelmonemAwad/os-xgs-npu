@@ -14,8 +14,8 @@
 a boot's stages read from its lines as the XGS 3300 and the XGS 136 write them, the appliance and
 its family as models.py names them, rc's lines put in and taken out, the settings held to their
 bounds, the desktops without a front panel, a record downloaded cleaned, a first start from the
-factory configuration (#1491), and the design's origin: its credit at the foot of every boot drawn and
-in every record and download.
+factory configuration (#1491), a start at whose end no front port is up (#1603), and the design's
+origin: its credit at the foot of every boot drawn and in every record and download.
 
 The lines below are the ones the plugin's own scripts and drivers write (bringup.sh, 06-npuctl,
 07-npuep, 08-octep, npuep.c), with their own times, not invented ones, so a change of one of them that the screen would no
@@ -536,6 +536,140 @@ AGAIN = [
     ('console', ">>> Error in start script '50-ntopng'"),
     ('console', ">>> Invoking start script 'openwisp-selfcheck'"),
 ]
+
+
+class NoPort(unittest.TestCase):
+    """A start at whose end no front port is up though no line of it said so (#1603): on the ARMADA the ports are
+    asked for when stage 2 is over, and the network agent can refuse each of them."""
+
+    REFUSED = {'ready': '0', 'silent': '0', 'failures': '14'}
+    WORDS = 'no front port is up: the network agent refuses each'
+
+    @staticmethod
+    def sysctls(nwa, kernel=''):
+        def command(args, timeout=10):
+            if 'dmesg' in args[0]:
+                return kernel
+            return nwa.get(args[-1][len('dev.npuep.0.nwa.'):], '') if args[-1].startswith('dev.npuep.0.nwa.') else ''
+        return command
+
+    def test_the_drivers_word_for_it(self):
+        for family, nwa, words in (
+                ('armada', self.REFUSED, self.WORDS),
+                ('armada', {'ready': '0', 'silent': '1', 'failures': '1'},
+                 'no front port is up: the network agent answers nothing'),
+                ('armada', {'ready': '0', 'silent': '0', 'failures': '0'}, 'no front port is up at the end of the start'),
+                ('armada', {'ready': '1', 'silent': '0', 'failures': '3'}, ''),         # some refused, and others are up
+                ('armada', {}, ''),                                                     # no driver, or one that has no such count
+                ('octeontx', self.REFUSED, ''), ('', self.REFUSED, '')):
+            with mock.patch.object(bs, 'command', self.sysctls(nwa)):
+                self.assertEqual(bs.no_port_up(family), words, (family, nwa))
+            self.assertLessEqual(len(words), 66)                # as much as a line of the screen holds
+
+    def test_the_stage_has_failed_then(self):
+        boot = bs.Boot(True, family='armada')
+        run(boot, ARMADA)
+        self.assertIs(boot.no_port(''), False)
+        self.assertEqual((boot.stages[bs.COPROC]['state'], boot.first_fail), ('pass', None))
+        self.assertIs(boot.no_port(self.WORDS), True)
+        doc = {s['key']: s for s in boot.doc()}
+        self.assertEqual((doc['coprocessor']['state'], doc['coprocessor']['fails'], doc['coprocessor']['reason']),
+                         ('fail', 1, [self.WORDS]))
+        self.assertEqual(boot.first_fail, bs.COPROC)
+        self.assertEqual({s['state'] for k, s in doc.items() if k != 'coprocessor'}, {'pass', 'skip'})
+        self.assertIs(boot.no_port(self.WORDS), False, 'said once')
+        self.assertEqual(boot.stages[bs.COPROC]['fails'], 1)
+
+    def test_what_a_line_has_said_is_not_said_again(self):
+        line = 'npuep: no front port is up: the network agent answers nothing - they stay down until it does'
+        boot = bs.Boot(True, family='armada')
+        run(boot, ARMADA[:9] + [('console', line)] + ARMADA[9:])
+        self.assertIs(boot.no_port('no front port is up: the network agent answers nothing'), False)
+        self.assertEqual((boot.stages[bs.COPROC]['fails'], len(boot.stages[bs.COPROC]['reason'])), (1, 1))
+
+    def test_beside_another_failure_of_the_stage(self):
+        boot = bs.Boot(True, family='armada')
+        run(boot, ARMADA[:9] + [('console', 'npuep: the setting could not be put back')] + ARMADA[9:])
+        self.assertIs(boot.no_port(self.WORDS), False, 'its row is a FAIL already')
+        self.assertEqual(boot.stages[bs.COPROC]['reason'], ['npuep: the setting could not be put back', self.WORDS])
+
+    def test_an_appliance_without_a_stage_two(self):
+        boot = bs.Boot(False)
+        run(boot, FIRST)
+        self.assertIs(boot.no_port(self.WORDS), False)
+        self.assertEqual(boot.stages[bs.COPROC]['state'], 'none')
+
+    def begun(self):
+        shutil.rmtree(bs.RECORDS, ignore_errors=True)
+        with mock.patch.object(bs, 'appliance', lambda: ('XGS 136', 'armada', 'ARMADA')), \
+                mock.patch.object(bs, 'this_boot_mode', lambda: 'lines'), \
+                mock.patch.object(bs, 'boottime', lambda: 1798372800):
+            bs.cmd_begin(os.getpid())
+            return bs.current_record()
+
+    def test_a_boot_shown_with_every_line(self):
+        kernel = ''.join('[%d] %s\n' % (n + 5, re.sub(r'^\[[0-9]+\] ', '', text))
+                         for n, (_where, text) in enumerate(ARMADA))
+        for nwa, result, reason in ((self.REFUSED, 'fail', [self.WORDS]), ({'ready': '1'}, 'pass', [])):
+            path = self.begun()
+            with mock.patch.object(bs, 'command', self.sysctls(nwa, kernel)), \
+                    mock.patch.object(bs, 'boottime', lambda: 1798372800):
+                bs.cmd_end()
+            doc = bs.summary_of(path)
+            stage = [s for s in doc['stages'] if s['key'] == 'coprocessor'][0]
+            self.assertEqual((doc['result'], doc['keep'], stage['reason']), (result, result == 'fail', reason))
+
+    DRAW = '''
+import importlib.util, os, sys, threading
+spec = importlib.util.spec_from_file_location('bootscreen', sys.argv[1])
+bs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bs)
+path, mode, nwa = sys.argv[2], sys.argv[3], dict(x.split('=') for x in sys.argv[4:])
+bs.command = lambda args, timeout=10: nwa.get(args[-1].rpartition('.')[2], '') if '.nwa.' in args[-1] else ''
+bs.subprocess.run = lambda *a, **k: None                # the console's mute is not touched here
+meta = bs.json.loads(bs.read(os.path.join(path, 'meta.json')))
+bs.write(os.path.join(path, 'meta.json'), bs.json.dumps(dict(meta, mode=mode)))
+# the boot goes on for a moment after its lines: stage 2's row is on the console by then
+threading.Timer(1.5, lambda: bs.write(os.path.join(path, 'end'), '')).start()
+bs.render(path, os.getpid())
+'''
+
+    def drawn(self, mode, nwa):
+        path = self.begun()
+        with open(os.path.join(path, 'console.log'), 'w', encoding='utf-8') as f:
+            f.write(''.join(text + '\n' for where, text in ARMADA if where == 'console'))
+        r = subprocess.run([sys.executable, '-c', self.DRAW, SCRIPT, path, mode] + ['%s=%s' % kv for kv in nwa.items()],
+                           capture_output=True, text=True, timeout=60, env=dict(os.environ))
+        with open(os.path.join(path, 'stages.json'), encoding='utf-8') as f:
+            stage = [s for s in json.load(f)['stages'] if s['key'] == 'coprocessor'][0]
+        return re.sub(r'\033\[\??[0-9;]*[A-Za-z]', '', r.stdout).replace('\r', ''), stage, r.stderr
+
+    def test_as_the_screen_draws_it(self):
+        row = re.compile(r'^  2/8  Coprocessor +\[ #+ \]  (PASS|FAIL) .*$', re.M)
+        text, stage, err = self.drawn('stages', self.REFUSED)
+        self.assertEqual([m.group(1) for m in row.finditer(text)], ['PASS', 'FAIL'], err + text)
+        end = text[text.index(bs.RULE, text.index('8/8')):].split('\n')
+        self.assertRegex(end[1], r'^  2/8  Coprocessor .*FAIL')
+        self.assertEqual([x.strip() for x in end[2:4]], [self.WORDS, 'ARMADA: 6 of its 6 steps, the last offload on'])
+        self.assertRegex('\n'.join(end), r'(?m)^  Boot done in .*: [0-9] PASS, 1 FAIL\. Kept: XGS: Boot Records$')
+        self.assertEqual((stage['state'], stage['reason']), ('fail', [self.WORDS]))
+
+        text, stage, err = self.drawn('stages', {'ready': '1', 'silent': '0', 'failures': '0'})
+        self.assertEqual([m.group(1) for m in row.finditer(text)], ['PASS'], err + text)
+        self.assertNotIn('FAIL', text)
+        self.assertRegex(text, r'(?m)^ +ARMADA: front ports present after ')
+        self.assertEqual((stage['state'], stage['reason']), ('pass', []))
+
+    def test_where_the_lines_are_shown_on_failure(self):
+        text, stage, err = self.drawn('failure', self.REFUSED)
+        self.assertIn(bs.FAILED_LINES, text, err)
+        after = text[text.index(bs.FAILED_LINES):]
+        self.assertIn('npuep: offload gate after 40 s', after)          # stage 2's own lines
+        self.assertIn('Launching the init system...done.', after)       # and every one after them
+        table = after[after.index(bs.RULE):]                            # the whole table once more, under them
+        self.assertEqual(len(re.findall(r'(?m)^  2/8  Coprocessor .*FAIL', table)), 1)
+        self.assertNotRegex(table, r'2/8  Coprocessor .*PASS')
+        self.assertEqual(stage['state'], 'fail')
 
 
 class StartedAgain(unittest.TestCase):

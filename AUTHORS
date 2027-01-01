@@ -26,11 +26,20 @@ Contributors
   and a running update not called stopped while its apply lock is held (#1396), both in
   src/opnsense/scripts/xgs/reporter.py with tools/test-reporter.py; and two updates started a moment
   apart both running, in src/opnsense/scripts/xgs/plugins.py with tools/test-plugins.py (#1410), all
-  merged 2026-12-21; and the boot screen's running stage left behind at every redraw in a console
-  narrower than 76 columns, in src/opnsense/scripts/xgs/bootscreen.py with tools/test-bootscreen.py
-  (#1467, merged 2026-12-26), for issue #1466.
+  merged 2026-12-21; a start's token that came out a digit short once in sixteen starts, in
+  src/etc/rc.syshook.d/start/07-npuep-gate, src/opnsense/scripts/xgs/recover.sh and temperatures.sh
+  and contrib/npuep/reload.sh, with tools/test-offload-gate.py (#1452, merged 2026-12-23), for issue
+  #1440; and the boot screen's running stage left behind at every redraw in a console narrower than
+  76 columns, in src/opnsense/scripts/xgs/bootscreen.py with tools/test-bootscreen.py (#1467, merged
+  2026-12-26), for issue #1466.
 - FazlyMR (https://github.com/FazlyMR): the two SPI flash chips of an XGS 136, read out and
   photographed: their table in docs/hardware/xgs136.md and the photographs u12-mx25l3233f.jpg and
   bios1-mx25u6432f.jpg in docs/images/hardware/xgs136/ (#1523), posted in discussion #1520. The
   photographs are given away under CC0 1.0, as each one says. And the finding, in the same
   discussion, that that page's lanes of ports 9 to 12 were wrong.
+
+In the plugins, each in its own repository
+
+- Beehtrix (https://github.com/Beehtrix): a device's path that an Arabic page showed with its first
+  stroke at the other end, in os-frontpanel's page with its test (os-frontpanel#95, merged
+  2027-01-01), for os-frontpanel's issue #93.

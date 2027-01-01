@@ -485,6 +485,11 @@ IPV6 = re.compile(r'(?<![\w.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[\w.
 # machine's own serials are taken out by name, a disk's are not known by name (the support bundle's
 # dmesg.txt carried them).
 SERIAL_NUMBER = re.compile(r'(?i)\b(serial number|s/n)(\s*[:=]?\s*)[\w-]{4,}')
+# Where GEOM names a disk by its serial, the serial is a part of each line about it: diskid/DISK-S3Z9...p2. The
+# partition behind it stays. And a number made with the time of day, as gpart gives one to each partition
+# (gptid/...), ends in the address of a network card. OPNsense switches both kinds of name off; an owner may not.
+DISK_LABEL = re.compile(r'\b(diskid/DISK-)[^\s/:,;()\[\]"\'<>]+?((?:p|s)\d{1,2}[a-h]?)?(?=\.?(?:[\s/:,;()\[\]"\'<>]|$))')
+TIMED_UUID = re.compile(r'(?i)(?<![\w-])[0-9a-f]{8}-[0-9a-f]{4}-1[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?![\w-])')
 # The number FreeBSD makes of the board's UUID and prints at each boot, "Setting hostid: 0x...": the UUID is taken
 # out by name, and this one stays with the machine as long. A boot record carried it until 2026-12-30.
 HOST_ID = re.compile(r'(?i)\b(hostid)(\s*[:=]\s*)(?:0x[0-9a-f]+|-?\d+)')
@@ -589,6 +594,8 @@ class Scrubber:
         text = MAC.sub('<mac>', text)
         text = HEX_PAIRS.sub('<withheld>', text)
         text = SERIAL_NUMBER.sub(lambda m: m.group(1) + m.group(2) + '<withheld>', text)
+        text = DISK_LABEL.sub(lambda m: m.group(1) + '<withheld>' + (m.group(2) or ''), text)
+        text = TIMED_UUID.sub('<withheld>', text)
         text = HOST_ID.sub(lambda m: m.group(1) + m.group(2) + '<withheld>', text)
         text = IPV6.sub(lambda m: address(m, '<ipv6>'), text)
         text = MAC_AFTER_WORD.sub('<mac>', text)

@@ -122,6 +122,8 @@ CONFIGS = ('/conf/config.xml', '/usr/local/etc/config.xml')     # the one in use
 # them writes today
 COPROC_FAILS = re.compile(r'did not finish|stay down|could not be put back|did not get through|'
                           r'will not be available this boot|never appeared|refusing to load', re.I)
+# and what is said of a start that ends with none of them up, though no line of it said so (no_port_up)
+NO_PORT = 'no front port is up'
 ANSWER_WAIT = 20.0      # seconds without a line while one is half written: the boot waits for an answer
 
 # EACH COPROCESSOR FAMILY ITS OWN STAGE 2. A family brings its coprocessor up its own way, with its
@@ -287,6 +289,23 @@ def kernel_lines():
     text = command(['/sbin/sysctl', '-n', 'kern.msgbuf'])
     text = text.rsplit(KERNEL_BOOT, 1)[-1]
     return [x for x in text.splitlines() if x and not x.startswith('<')]
+
+
+def no_port_up(family):
+    """Why no front port is up when the start is over, in words for its record; '' where one is, or where the
+    family's driver does not say. Asked at the end, for stage 2 is over by then: the ARMADA's driver asks the
+    coprocessor's network agent for the ports once they have their addresses, which is what 07-npuep waits for,
+    and the answer to the last of them comes two seconds after that hook has ended on an XGS 136. An agent that
+    refused each of them left a start of eight PASS and not one port (#1603). The OCTEON TX's bringup.sh has asked
+    its agent before it makes the ports, and 08-octep says so when it did not get there."""
+    def nwa(name):
+        return command(['/sbin/sysctl', '-n', 'dev.npuep.0.nwa.' + name])
+    if family != 'armada' or nwa('ready') != '0':
+        return ''
+    if nwa('silent') == '1':
+        return NO_PORT + ': the network agent answers nothing'
+    return NO_PORT + (': the network agent refuses each' if nwa('failures') not in ('', '0') else
+                      ' at the end of the start')
 
 
 def record_dir(rid):
@@ -507,6 +526,18 @@ class Boot:
             s = self.stages[self.cur]
             s.update(state='fail', end=t, fails=s['fails'] + 1)
             s['reason'] = s['reason'][:1] + ['the boot stopped here, before it was done']
+
+    def no_port(self, why):
+        """The start is over and no front port is up (why: no_port_up): stage 2 has failed, whatever its lines
+        said as they went by. True where it stood as passed until now."""
+        s = self.stages[COPROC]
+        if not why or s['state'] not in ('pass', 'fail') or any(NO_PORT in x for x in s['reason']):
+            return False
+        passed = s['state'] == 'pass'
+        s.update(state='fail', fails=s['fails'] + 1, reason=(s['reason'] + [why])[:2])
+        if self.first_fail is None:
+            self.first_fail = COPROC
+        return passed
 
     def progress(self, i, now):
         """How far stage i is, from 0 to 1, by the steps and the time it took in the boot before; None
@@ -872,12 +903,14 @@ def stage_rows(screen, boot, i, now, tick, reasons=True):
 
 def family_word(boot):
     """Under stage 2, once it is done: its family, how often the coprocessor was taken up again, and
-    the family's own line on the end of its bring-up, or the last of its steps it reached."""
+    the family's own line on the end of its bring-up, or the last of its steps it reached. Not that line where
+    no front port is up, for the ARMADA's is "front ports present": the interfaces are, and nothing more."""
     f, n = boot.family, len(boot.steps_of())
+    dark = any(NO_PORT in why for why in boot.stages[COPROC]['reason'])
     word = '         ' + f['name']
     if boot.again:
         word += ', taken up again %s' % ('once' if boot.again == 1 else '%d times' % boot.again)
-    if boot.result and boot.reached == n:
+    if boot.result and boot.reached == n and not dark:
         word += ': ' + re.sub(r'^[a-z0-9]+: ', '', boot.result)      # without its hook's name
     elif n:
         word += ': %d of its %d steps, the last %s' % (boot.reached, n, boot.step_name()) if boot.reached \
@@ -886,6 +919,7 @@ def family_word(boot):
 
 
 RULE = '  ' + '-' * (WIDTH - 4)
+FAILED_LINES = 'A stage failed: every line from here on (boot screen: Lines on failure).'
 
 
 def family_label(meta):
@@ -1052,7 +1086,7 @@ def render(path, rc_pid):
             timed.flush()
             if mode == 'failure' and boot.first_fail is not None and not passing:
                 passing = True
-                pass_through('A stage failed: every line from here on (boot screen: Lines on failure).')
+                pass_through(FAILED_LINES)
                 if buf:
                     screen.put(buf.decode('utf-8', 'replace'))
         ended = os.path.exists(os.path.join(path, 'end'))
@@ -1082,6 +1116,11 @@ def render(path, rc_pid):
     own.close()
     ended = os.path.exists(os.path.join(path, 'end'))
     boot.finish(now, ended)
+    # found only now: stage 2's row is on the console already, as a PASS, and is written once more
+    again = ended and boot.no_port(no_port_up(meta.get('family', ''))) and shown[0] > COPROC
+    if again and mode == 'failure' and not passing:
+        passing = True
+        pass_through(FAILED_LINES)
     if passing:
         # the lines went by: the whole table once more, under them
         screen.put('\r\n')
@@ -1098,7 +1137,8 @@ def render(path, rc_pid):
     else:
         words = '  The boot stopped in stage %s (%s). Its record: XGS: Boot Records' % (
             boot.number(boot.cur).split('/')[0], boot.stages[boot.cur]['name'])
-    screen.fix([RULE, words, '  ' + CREDIT, ''])
+    rows = stage_rows(screen, boot, COPROC, now, tick) if again and not passing else []
+    screen.fix([RULE] + rows + [words, '  ' + CREDIT, ''])
     if panel.used:
         consoles = consoles + ['front panel']
     write(os.path.join(path, 'stages.json'), json.dumps({'stages': boot.doc(), 'ended': ended, 'total': now,
@@ -1313,6 +1353,7 @@ def cmd_end():
             if kernel_steps:
                 boot.own_line('kernel', row, t)
         boot.finish(now, True)
+        boot.no_port(no_port_up(meta.get('family', '')))
         staged = {'stages': boot.doc(), 'ended': True, 'total': now}
     stages = staged['stages']
     result = 'fail' if any(s['state'] == 'fail' for s in stages) else 'pass'

@@ -236,7 +236,7 @@ the receive-filter reconcile already makes in this driver
 
 Not from `bringup.sh`. A shell loop cannot read a reply and branch on it without parsing
 `rpc.last`, and the write gate is deliberately shut at the end of the script, at
-`sc ${S}.rpc.allow_write=0` (`src/opnsense/scripts/octep/bringup.sh:1037`) - so a reconciler driven
+`sc ${S}.rpc.allow_write=0` (`src/opnsense/scripts/octep/bringup.sh:1045`) - so a reconciler driven
 from outside would need that gate held open for the life of the machine, which defeats it.
 
 That argues for the driver, on its own taskqueue, for the same reason `npuep` put it on a thread:
