@@ -25,10 +25,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 98 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1055 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1056 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life | 22 |
 
-1365 images in all.
+1366 images in all.
 
 ## The web interface
 
@@ -835,6 +835,14 @@ The page: [deaf-ring-wakes-2026-10-27.md](../measurements/deaf-ring-wakes-2026-1
 | [02-xgs3300-coprocessor-log.png](measurements/discoveries-2026-10-22/02-xgs3300-coprocessor-log.png) | The XGS 3300's coprocessor log: Dragonfly starting with nDPI and its rules, its settings directory, its flow settings, and the transmit rate limit set for each front port | [discoveries-2026-10-22.md](../findings/discoveries-2026-10-22.md) |
 | [03-xgs136-coprocessor-log.png](measurements/discoveries-2026-10-22/03-xgs136-coprocessor-log.png) | The XGS 136's coprocessor log: no Dragonfly and no /tmp/df_etc, the rate limit disabled, a random number generator and a watchdog | [discoveries-2026-10-22.md](../findings/discoveries-2026-10-22.md) |
 | [where-each-capability-lives.svg](measurements/discoveries-2026-10-22/where-each-capability-lives.svg) | Where each capability found on 2026-10-22 lives: the host, the coprocessor's fast path and its own software, the switch and the front ports, with what is on both appliances and what on the XGS 3300 only | [discoveries-2026-10-22.md](../findings/discoveries-2026-10-22.md) |
+
+### measurements/divert-to-2027-01-01/ (1)
+
+The page: [divert-to-2027-01-01.md](../measurements/divert-to-2027-01-01.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-xgs136-before-and-after.png](measurements/divert-to-2027-01-01/01-xgs136-before-and-after.png) | The runs on the XGS 136, the driver of 1.0.0-beta.1 beside the driver of this change: words that a rule of Suricata drops, sent late in a connection under a rule with Divert-to, and its speed | [divert-to-2027-01-01.md](../measurements/divert-to-2027-01-01.md) |
 
 ### measurements/dos-probe-2026-10-19/ (2)
 

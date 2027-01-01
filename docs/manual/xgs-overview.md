@@ -84,6 +84,7 @@ A reason that stays at 0 needs no thought. For the others:
 | Never offloaded, as set on XGS: Settings | It is on your own list | Take it off the list, on the Acceleration tab of **XGS: Settings** |
 | On a port in netmap mode | The Intrusion Detection in IPS mode, or Zenarmor, reads that port and has to see every frame | Leave the port out of the inspection, if it need not be inspected |
 | Inspected, on a port in netmap mode | The same: what goes through that port is inspected to its end | The same |
+| Handed to the Intrusion Detection by a firewall rule (Divert-to) | The rule wants all of it inspected, and that is done on the firewall | Take *Divert-to* out of the rule, if this need not be inspected |
 | IPv6 that pf translates | The coprocessor carries IPv6 only as it is | IPv6 seldom needs a translation: route it |
 | Source and destination both translated | NAT reflection rewrites both ends | Give the name its inside address in your own DNS, and the reflection is not needed |
 | Out of a PPP link | The firewall itself puts the PPPoE header on | Nothing to set |

@@ -33,7 +33,8 @@ recommended, and many appliances never need more than one or two of these.
 | To see a connection with a packet capture although it is in hardware | **Copies for packet capture**, on Acceleration, for as long as you look |
 | Two appliances with High Availability | **Hardware follows the CARP master**, on Acceleration |
 | A new entry in a block list to end connections that are already open | **Cut open connections when listed**, on Security |
-| The Intrusion Detection to inspect, and most of the traffic to run in hardware all the same | **Inspect, then hardware**, on Security: it is on. Then switch the Intrusion Detection on, in IPS mode. On the ports you choose there, connections stay inspected from end to end and out of hardware, unless **Let rejected TCP segments through** is on, which inspects less |
+| The Intrusion Detection to inspect, and most of the traffic to run in hardware all the same | **Inspect, then hardware**, on Security: it is on. Then switch the Intrusion Detection on, with *Netmap (IPS)* as its capture mode. On the ports you choose there, connections stay inspected from end to end and out of hardware, unless **Let rejected TCP segments through** is on, which inspects less |
+| The Intrusion Detection to see some connections whole, and no others | Nothing here. Switch the Intrusion Detection on with *Divert (IPS)* as its capture mode, and choose it under *Divert-to* in the firewall rule that lets those connections through. They stay with the firewall's own processor. An XGS 2100 to 3300, and version 1.0.0-beta.1 on every model, need [one thing more](#divert-to) |
 | The provider's daily disconnection at night, not at noon | **PPPoE: reconnect every day at**, on Hardware |
 | A word when a line gets unsteady | **Gateway jitter alert** or **TCP probe**, on Hardware |
 
@@ -117,6 +118,13 @@ settings are not in it: set them by the column *New install* on this page.
 **Does *Apply* interrupt the traffic?** No, with one exception. **Inspect, then hardware**, **Inspection threads per
 port** and **Let rejected TCP segments through** restart the Intrusion Detection, and until it reads again the
 connections it was inspecting stand still. Change these when it is quiet.
+
+<a id="divert-to"></a>**A rule hands connections to the Intrusion Detection with *Divert-to*, and it sees only
+how they begin.** With version 1.0.0-beta.1 such a connection goes into hardware soon after its start like any
+other, and what comes later is not inspected. Open the rule, and write a word of your own under *Set local tag* in
+its advanced options, such as `inspect`. Write the same word here, on the Acceleration tab, under **Never
+offloaded: a rule's tag**, and apply both. On an XGS 87 to 138 the version after it needs no tag for this; one that
+is there does no harm.
 
 **Are these settings in my backup?** Yes. They are a part of OPNsense's configuration, like every other page's.
 

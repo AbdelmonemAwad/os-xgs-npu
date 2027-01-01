@@ -12,12 +12,14 @@
 front ports, from each driver's lif_counted ("in" only) against the frames it handed the host, and the
 reason counters each family's driver has - read from a made-up sysctl tree, nothing else. And XGS:
 Overview's words for them (status.volt, REASONS): a row for each reason, and the two netmap rows naming
-both readers of a port in netmap mode, which the one count holds (discussion 1276).
+both readers of a port in netmap mode, which the one count holds (discussion 1276). And when the pages
+say that the Intrusion Detection does not see what the coprocessor carries (intrusion_detection).
 
     python3 tools/test-fastpath-share.py"""
 import os
 import re
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'xgs'))
@@ -86,6 +88,23 @@ for key in ('netmap', 'netmap_cut'):
     check('... the %s row names the port in netmap mode and both its readers' % key,
           ('netmap mode' in label, 'Intrusion Detection in IPS mode' in label, 'Zenarmor' in label),
           (True, True, True))
+
+# What the Intrusion Detection is given, by its mode: in Divert mode what a firewall rule hands it, all of which a
+# driver with that counter keeps with the host. One without it, still running after an update, does not.
+OLD, NEW = {'dev.npuep.0.flow.ips_new': '1'}, {'dev.npuep.0.flow.ips_new': '1', 'dev.npuep.0.flow.divert_kept': '0'}
+with tempfile.TemporaryDirectory() as folder:
+    for mode, driver, on, want in (
+            ('pcap', NEW, 1, True), ('netmap', NEW, 1, False), ('netmap', {}, 1, True), ('divert', OLD, 1, True),
+            ('divert', NEW, 1, False), ('divert', OLD, 0, False)):
+        tree(driver)
+        path = os.path.join(folder, 'config.xml')
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write('<opnsense><OPNsense><IDS><general><enabled>%d</enabled><mode>%s</mode></general></IDS>'
+                         '</OPNsense></opnsense>' % (on, mode))
+        check('the Intrusion Detection %s in %s mode, %s' % (
+            'on' if on else 'off', mode, 'the driver keeps what a rule hands it' if driver is NEW else
+            'an older driver'),
+            status.intrusion_detection(path)['uninspected'], want)
 
 tree({})
 fp = status.fastpath_share('armada')

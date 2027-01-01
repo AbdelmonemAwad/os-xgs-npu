@@ -52,6 +52,8 @@ struck, with what replaced them beside them; links were only re-pointed to work 
   3300 ([measured](../measurements/inspect-2026-10-23.md#the-setting-and-the-intrusion-detection-service)).
   On in a new install since 2026-11-14, and it does nothing while the Intrusion Detection is off; without it, what the IPS must see in full goes in **Never offloaded**, or
   acceleration stays off ([the FAQ](faq.md#what-runs-in-the-coprocessors-hardware)).
+  In its Divert mode it sees whole what a firewall rule's *Divert-to* hands it, and the host carries that
+  ([on which models, and what the others need](limitations.md#suricata-sees-how-a-connection-starts-not-all-of-it)).
 - **Captive Portal clients in hardware.** With the setting on XGS: Settings, each portal session is a
   live user of the coprocessor: its connections run in hardware, and a logout, a hard or an idle
   timeout takes them out at once. What the coprocessor carries is added to the portal's own counts,
