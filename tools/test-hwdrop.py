@@ -19,7 +19,7 @@ is in its replies alone, a source translation's inside machine in its opener's f
 
     python3 tools/test-hwdrop.py
 
-Regression tests for: #1516
+Regression tests for: #1516, #1579
 """
 import importlib.util
 import os
@@ -165,7 +165,8 @@ check('XGS 3300: not the one that takes an end from each', d.writes,
 
 # With the state's protocol (2026-11-14): the XGS 3300's table names each connection's, and a TCP
 # state cut drops only a TCP connection on its ends - all of the table's here are TCP (proto 6) - so
-# a UDP one's group drops nothing; the XGS 136's table names none, and its connection is dropped as before.
+# a UDP one's group drops nothing. The XGS 136's table names it since #1579; the one a driver loaded before
+# that prints names none, and its connection is dropped by its ends, as before.
 d = Driver('octeontx')
 use(d)
 check('XGS 3300: a TCP state cut drops its TCP connection',
@@ -178,6 +179,15 @@ d = Driver('armada')
 use(d)
 check('XGS 136: no protocol in its table, the connection on those ends dropped as before',
       hd.drop_ends([('udp', {('192.168.1.120', 51001), ('203.0.113.9', 22)})], cfg.name), 1)
+before = NPUEP
+for number, cut, want in ((6, 'tcp', 1), (6, 'udp', 0), (17, 'udp', 1), (17, 'tcp', 0), (47, 'gre', 1)):
+    NPUEP = ''.join(line + ' | proto %d in npup7 reply in npup8\n' % number if ' orig mflow ' in line else line + '\n'
+                    for line in before.splitlines())
+    d = Driver('armada')
+    use(d)
+    check('XGS 136: protocol %d in its table, a state of %s cut on those ends: %d' % (number, cut, want),
+          hd.drop_ends([(cut, {('192.168.1.120', 51001), ('203.0.113.9', 22)})], cfg.name), want)
+NPUEP = before
 
 d = Driver('armada')
 use(d)

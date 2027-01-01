@@ -83,8 +83,9 @@ connection was handed over is in the firewall's own count.
 **A connection is in hardware, and a packet capture shows nothing.** The capture sees what passes the firewall.
 **Copies for packet capture** on [XGS: Settings](xgs-settings.md) shows it these frames as well.
 
-**The columns *Protocol* and *Arrives on* are empty.** They are on an XGS 87, 107, 116, 126, 136 and 138: the
-driver of these appliances does not name them yet. The connections are in hardware all the same.
+**The columns *Protocol* and *Arrives on* are empty.** Your appliance is an XGS 87, 107, 116, 126, 136 or 138 and
+runs 1.0.0-beta.1 or an older release. The release after it fills them, from the restart that follows the update.
+The connections are in hardware all the same.
 
 ## More
 
