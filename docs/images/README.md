@@ -22,11 +22,12 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | folder | what it holds | images |
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
+| [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 95 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
 | [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1051 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, and an appliance's second life | 16 |
 
-1257 images in all.
+1352 images in all.
 
 ## The web interface
 
@@ -81,6 +82,272 @@ in [docs/guide/the-pages.md](../guide/the-pages.md), English first and Arabic un
 <tr><td valign="top"><sub>The build page's form: OPNsense release, console speed, driver release and front panel, a build on its way under it</sub></td><td valign="top"><a href="screens/en/21-builder-form-dark.png"><img src="screens/en/21-builder-form-dark.png" alt="The build page's form: OPNsense release, console speed, driver release and front panel, a build on its way under it - English" width="100%"></a></td><td valign="top"><sub>English only</sub></td></tr>
 <tr><td valign="top"><sub>The build page's form: OPNsense release, console speed, driver release and front panel, a build on its way under it</sub></td><td valign="top"><a href="screens/en/21-builder-form.png"><img src="screens/en/21-builder-form.png" alt="The build page's form: OPNsense release, console speed, driver release and front panel, a build on its way under it - English" width="100%"></a></td><td valign="top"><sub>English only</sub></td></tr>
 </table>
+
+## The user guide
+
+Each picture is there light and dark, as a wide window and as a phone show the page, in English and in
+Arabic (`ar/`); `marks.json` says where its numbers stand. [npuforge.org](https://npuforge.org/docs/manual/)
+chooses among them by the reader's screen. The moving ones are drawings made of the same photographs.
+
+### manual/application-control/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [applications.webp](manual/application-control/applications.webp) | The Applications tab: each program, its kind, and how many connections it had | [application-control.md](../manual/application-control.md) |
+| [rules.webp](manual/application-control/rules.webp) | The Rules tab: two rules that block and one that only reports | [application-control.md](../manual/application-control.md) |
+
+### manual/block-lists/ (4)
+
+| image | what it shows | used on |
+|---|---|---|
+| [lists.webp](manual/block-lists/lists.webp) | The Lists tab: each list with its entries, and what it has blocked in both directions | [block-lists.md](../manual/block-lists.md) |
+| [lookup.webp](manual/block-lists/lookup.webp) | The Lookup tab: an address was searched, and the list that holds it | [block-lists.md](../manual/block-lists.md) |
+| [settings.webp](manual/block-lists/settings.webp) | The Settings tab: the address lists chosen, how often they are fetched, and the direction | [block-lists.md](../manual/block-lists.md) |
+| [web-categories.webp](manual/block-lists/web-categories.webp) | The Web categories tab: three kinds chosen, and under them how many names a kind has and how much memory it takes | [block-lists.md](../manual/block-lists.md) |
+
+### manual/configuration-audit/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [accepted.webp](manual/configuration-audit/accepted.webp) | The Accepted tab: two findings, each with its reason | [configuration-audit.md](../manual/configuration-audit.md) |
+| [findings.webp](manual/configuration-audit/findings.webp) | The Configuration Audit page: the score, and each finding with its severity and a way to its page | [configuration-audit.md](../manual/configuration-audit.md) |
+
+### manual/fallback-crypto/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [page.webp](manual/fallback-crypto/page.webp) | The Fallback Crypto page: the processor, the program in use, and the choice | [fallback-crypto.md](../manual/fallback-crypto.md) |
+
+### manual/fan-control/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [quiet.webp](manual/fan-control/quiet.webp) | The Settings tab with Board fan curve set to Quiet | [fan-control.md](../manual/fan-control.md) |
+| [readings.webp](manual/fan-control/readings.webp) | The Readings tab: four cards, then a bar for each temperature with its lowest, mean and highest value | [fan-control.md](../manual/fan-control.md) |
+
+### manual/file-types/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [matches.webp](manual/file-types/matches.webp) | The Matches tab: each file that was seen, from where, and whether it was stopped | [file-types.md](../manual/file-types.md) |
+| [types.webp](manual/file-types/types.webp) | The Types tab: seven kinds of files, and what is done with each | [file-types.md](../manual/file-types.md) |
+
+### manual/front-panel/ (3)
+
+| image | what it shows | used on |
+|---|---|---|
+| [buttons.webp](manual/front-panel/buttons.webp) | The Buttons tab: the drawing of the display with its four keys, and what each one does | [front-panel.md](../manual/front-panel.md) |
+| [preview.webp](manual/front-panel/preview.webp) | The Preview tab: every screen of the rotation, as the display draws it | [front-panel.md](../manual/front-panel.md) |
+| [settings.webp](manual/front-panel/settings.webp) | The Settings tab: the screens in the rotation, and the two lines of the message | [front-panel.md](../manual/front-panel.md) |
+
+### manual/hardware-watchdog/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [page.webp](manual/hardware-watchdog/page.webp) | The page: the watchdog is on, and the last restart was an ordinary one | [hardware-watchdog.md](../manual/hardware-watchdog.md) |
+
+### manual/hotspot-policy/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [policies.webp](manual/hotspot-policy/policies.webp) | The Policies page: one zone, with its destinations and the speed of each guest | [hotspot-policy.md](../manual/hotspot-policy.md) |
+
+### manual/kernel-follower/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [page.webp](manual/kernel-follower/page.webp) | The Kernel Follower page: the kernel running, the one of the next boot, and the drivers built for them | [kernel-follower.md](../manual/kernel-follower.md) |
+
+### manual/link-health/ (3)
+
+| image | what it shows | used on |
+|---|---|---|
+| [faceplate.webp](manual/link-health/faceplate.webp) | The Front panel tab: the appliance drawn, each socket in the colour of its verdict | [link-health.md](../manual/link-health.md) |
+| [ports.webp](manual/link-health/ports.webp) | The Ports tab: four cards, then each port with its errors, its verdict and the reason | [link-health.md](../manual/link-health.md) |
+| [settings.webp](manual/link-health/settings.webp) | The Settings tab: who is told, and from which count of errors | [link-health.md](../manual/link-health.md) |
+
+### manual/network-report/ (3)
+
+| image | what it shows | used on |
+|---|---|---|
+| [report.webp](manual/network-report/report.webp) | A report as it arrives in the mail | [network-report.md](../manual/network-report.md) |
+| [schedules.webp](manual/network-report/schedules.webp) | The Schedules tab: four reports, each with how often it goes out, its time, the period it covers and its language | [network-report.md](../manual/network-report.md) |
+| [settings.webp](manual/network-report/settings.webp) | The Settings tab: the name of the network, who gets the mail, and the mail server | [network-report.md](../manual/network-report.md) |
+
+### manual/pim-multicast/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [interfaces.webp](manual/pim-multicast/interfaces.webp) | The Interfaces tab: the network of the cameras and the network of the televisions | [pim-multicast.md](../manual/pim-multicast.md) |
+| [status.webp](manual/pim-multicast/status.webp) | The Status tab: the streams that run now, and who asked for them | [pim-multicast.md](../manual/pim-multicast.md) |
+
+### manual/port-guard/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [blocked-devices.webp](manual/port-guard/blocked-devices.webp) | The Blocked devices tab: three devices, each with its reason | [port-guard.md](../manual/port-guard.md) |
+| [devices-seen.webp](manual/port-guard/devices-seen.webp) | The Devices seen tab: each device with its address and its maker, and a Block button | [port-guard.md](../manual/port-guard.md) |
+
+### manual/quotas/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [form.webp](manual/quotas/form.webp) | The form of a quota: for whom, how much, how long, and for which period | [quotas.md](../manual/quotas.md) |
+| [quotas.webp](manual/quotas/quotas.webp) | The Quotas page: four cards, and for each device what it has used of its quota | [quotas.md](../manual/quotas.md) |
+
+### manual/sflow/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [page.webp](manual/sflow/page.webp) | The page: four cards, and below them the settings | [sflow.md](../manual/sflow.md) |
+
+### manual/traffic-priority/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [applied.webp](manual/traffic-priority/applied.webp) | The Applied tab: for each class its connections now, and its lane in the switch | [traffic-priority.md](../manual/traffic-priority.md) |
+| [classes.webp](manual/traffic-priority/classes.webp) | The Classes tab: six classes, each with its traffic and its mark | [traffic-priority.md](../manual/traffic-priority.md) |
+
+### manual/user-identity/ (3)
+
+| image | what it shows | used on |
+|---|---|---|
+| [groups.webp](manual/user-identity/groups.webp) | The Groups tab: three groups, the table of each, and how many addresses are in it | [user-identity.md](../manual/user-identity.md) |
+| [settings.webp](manual/user-identity/settings.webp) | The Settings tab: the domain controller, the directory and the time a name is kept | [user-identity.md](../manual/user-identity.md) |
+| [users.webp](manual/user-identity/users.webp) | The Users tab: each address with the person seen on it last | [user-identity.md](../manual/user-identity.md) |
+
+### manual/web-application-firewall/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [incidents.webp](manual/web-application-firewall/incidents.webp) | The Incidents tab: each request that looked like an attack, and what was done with it | [web-application-firewall.md](../manual/web-application-firewall.md) |
+| [sites.webp](manual/web-application-firewall/sites.webp) | The Sites tab: three sites, where each one stands, and what is done with an attack | [web-application-firewall.md](../manual/web-application-firewall.md) |
+
+### manual/who-is-online/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [page.webp](manual/who-is-online/page.webp) | The Who Is Online page: a card for each service, and under it the people connected now | [who-is-online.md](../manual/who-is-online.md) |
+
+### manual/xgs-about/ (2)
+
+| image | what it shows | used on |
+|---|---|---|
+| [contact.webp](manual/xgs-about/contact.webp) | The Contact tab: where a question, a fault, a security problem and a rights holder go | [xgs-about.md](../manual/xgs-about.md) |
+| [releases.webp](manual/xgs-about/releases.webp) | The Releases tab: the installed release at the top, with its changes, and the older ones folded under it | [xgs-about.md](../manual/xgs-about.md) |
+
+### manual/xgs-boot-records/ (3)
+
+| image | what it shows | used on |
+|---|---|---|
+| [lines.webp](manual/xgs-boot-records/lines.webp) | Every line of one start, with a search | [xgs-boot-records.md](../manual/xgs-boot-records.md) |
+| [page.webp](manual/xgs-boot-records/page.webp) | The Boot Records page: four cards, then a row for each start with its result, its time and its stages | [xgs-boot-records.md](../manual/xgs-boot-records.md) |
+| [stages.webp](manual/xgs-boot-records/stages.webp) | The stages of one start, each with its result and its time | [xgs-boot-records.md](../manual/xgs-boot-records.md) |
+
+### manual/xgs-certificate-import/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [page.webp](manual/xgs-certificate-import/page.webp) | The Certificate Import page: a file chosen, and the certificates read from it | [xgs-certificate-import.md](../manual/xgs-certificate-import.md) |
+
+### manual/xgs-coprocessor-ping/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [page.webp](manual/xgs-coprocessor-ping/page.webp) | The Coprocessor Ping page: the firewall's own address on the inner line, and three answers | [xgs-coprocessor-ping.md](../manual/xgs-coprocessor-ping.md) |
+
+### manual/xgs-flows/ (3)
+
+| image | what it shows | used on |
+|---|---|---|
+| [ask-return.webp](manual/xgs-flows/ask-return.webp) | The question before a connection goes back to the firewall: it is forwarded there from now on, until it closes | [xgs-flows.md](../manual/xgs-flows.md) |
+| [left.webp](manual/xgs-flows/left.webp) | The lower table: the connections that left hardware, when, and what the firewall says of them now | [xgs-flows.md](../manual/xgs-flows.md) |
+| [page.webp](manual/xgs-flows/page.webp) | The Offloaded Flows page: six cards, then a row for each connection in hardware | [xgs-flows.md](../manual/xgs-flows.md) |
+
+### manual/xgs-ipsec/ (3)
+
+| image | what it shows | used on |
+|---|---|---|
+| [associations.webp](manual/xgs-ipsec/associations.webp) | The Associations tab: a row for each direction of each tunnel, and who encrypts it | [xgs-ipsec.md](../manual/xgs-ipsec.md) |
+| [profile.webp](manual/xgs-ipsec/profile.webp) | The Encryption profile tab: each connection with its proposals, and who would encrypt each one | [xgs-ipsec.md](../manual/xgs-ipsec.md) |
+| [status.webp](manual/xgs-ipsec/status.webp) | The Status tab of XGS: IPsec: the engine on, the associations in it, how many were installed since the boot, and how many it did not take | [xgs-ipsec.md](../manual/xgs-ipsec.md) |
+
+### manual/xgs-logs/ (3)
+
+| image | what it shows | used on |
+|---|---|---|
+| [coprocessor-console.webp](manual/xgs-logs/coprocessor-console.webp) | XGS: Coprocessor Console with a search for eth0: the coprocessor's own link comes up after a start | [xgs-logs.md](../manual/xgs-logs.md) |
+| [coprocessor-log.webp](manual/xgs-logs/coprocessor-log.webp) | XGS: Coprocessor Log at Informational, with a search for Link: when a port's link came and went | [xgs-logs.md](../manual/xgs-logs.md) |
+| [log-file.webp](manual/xgs-logs/log-file.webp) | XGS: Log File: the search field, the choice of severity, the choice of time, and the lines | [xgs-logs.md](../manual/xgs-logs.md) |
+
+### manual/xgs-overview/ (7)
+
+| image | what it shows | used on |
+|---|---|---|
+| [cards.webp](manual/xgs-overview/cards.webp) | The top of the Overview: the front panel drawn port by port, a green light where there is a link, and the cards under it with their numbers | [xgs-overview.md](../manual/xgs-overview.md) |
+| [coprocessor.webp](manual/xgs-overview/coprocessor.webp) | The Coprocessor tab: eight cards for its software, memory and watchdog, then its software, its chips and its eMMC | [xgs-overview.md](../manual/xgs-overview.md) |
+| [counters.webp](manual/xgs-overview/counters.webp) | The Datapath counters tab: the driver's counters with what each counts, and the coprocessor's own under them | [xgs-overview.md](../manual/xgs-overview.md) |
+| [fastpath.webp](manual/xgs-overview/fastpath.webp) | The table of what the coprocessor forwarded, what it handed over, and each reason for which a connection stayed with the firewall | [xgs-overview.md](../manual/xgs-overview.md) |
+| [graphs.webp](manual/xgs-overview/graphs.webp) | The Graphs tab: the coprocessor's load, its memory in use and the connections in hardware over seven days | [xgs-overview.md](../manual/xgs-overview.md) |
+| [link.webp](manual/xgs-overview/link.webp) | The Coprocessor link table: the board, the driver, the coprocessor's own Linux, and the fast path answering | [xgs-overview.md](../manual/xgs-overview.md) |
+| [recommended.webp](manual/xgs-overview/recommended.webp) | The box with the recommended settings: what differs on this appliance, and the two ways to answer | [xgs-overview.md](../manual/xgs-overview.md) |
+
+### manual/xgs-ports/ (4)
+
+| image | what it shows | used on |
+|---|---|---|
+| [ask-cycle.webp](manual/xgs-ports/ask-cycle.webp) | The question before a power cycle: a device the port powers restarts | [xgs-ports.md](../manual/xgs-ports.md) |
+| [counters.webp](manual/xgs-ports/counters.webp) | The Counters tab: for each port what it received and sent, what arrived damaged, and what was dropped | [xgs-ports.md](../manual/xgs-ports.md) |
+| [poe.webp](manual/xgs-ports/poe.webp) | The Power over Ethernet tab: a row for each port with its power, and the buttons that switch it | [xgs-ports.md](../manual/xgs-ports.md) |
+| [ports.webp](manual/xgs-ports/ports.webp) | The Ports tab: five cards, then a row for each port with its link, assignment, address and speed | [xgs-ports.md](../manual/xgs-ports.md) |
+
+### manual/xgs-problem-reports/ (3)
+
+| image | what it shows | used on |
+|---|---|---|
+| [page.webp](manual/xgs-problem-reports/page.webp) | The Problem Reports page: four cards, the setting for sending, and the list of reports | [xgs-problem-reports.md](../manual/xgs-problem-reports.md) |
+| [report-a-problem.webp](manual/xgs-problem-reports/report-a-problem.webp) | Report a problem: which part, a title, and what happened | [xgs-problem-reports.md](../manual/xgs-problem-reports.md) |
+| [what-is-sent.webp](manual/xgs-problem-reports/what-is-sent.webp) | What is sent: what happened, the evidence and the appliance, with every address replaced | [xgs-problem-reports.md](../manual/xgs-problem-reports.md) |
+
+### manual/xgs-settings/ (4)
+
+| image | what it shows | used on |
+|---|---|---|
+| [acceleration.webp](manual/xgs-settings/acceleration.webp) | The Acceleration tab: the four tabs, the state of the coprocessor now, a setting with its help opened, and the Apply button | [xgs-settings.md](../manual/xgs-settings.md) |
+| [hardware.webp](manual/xgs-settings/hardware.webp) | The Hardware tab: the flow table, the switch chip, the watchdog, the coprocessor's guards and the line's | [xgs-settings.md](../manual/xgs-settings.md) |
+| [ipsec.webp](manual/xgs-settings/ipsec.webp) | The IPsec tab: the engine, the tunnels' outbound connections, and two settings for the tunnels themselves | [xgs-settings.md](../manual/xgs-settings.md) |
+| [security.webp](manual/xgs-settings/security.webp) | The Security tab: what is cut, what is inspected, and what is watched | [xgs-settings.md](../manual/xgs-settings.md) |
+
+### manual/xgs-transceivers/ (1)
+
+| image | what it shows | used on |
+|---|---|---|
+| [page.webp](manual/xgs-transceivers/page.webp) | The Transceivers page: four cards, then a row for each cage with its module, temperature and light | [xgs-transceivers.md](../manual/xgs-transceivers.md) |
+
+### manual/xgs-updates/ (20)
+
+| image | what it shows | used on |
+|---|---|---|
+| [ask-main.webp](manual/xgs-updates/ask-main.webp) | The question before the Test channel: use it on an appliance you can reach, not on one in service | [xgs-updates.md](../manual/xgs-updates.md) |
+| [ask-plugin.webp](manual/xgs-updates/ask-plugin.webp) | The question before a plugin's update: the web GUI restarts while it runs | [xgs-updates.md](../manual/xgs-updates.md) |
+| [ask-reboot.webp](manual/xgs-updates/ask-reboot.webp) | The question before the reboot: traffic stops until the firewall is back, a few minutes | [xgs-updates.md](../manual/xgs-updates.md) |
+| [ask-update.webp](manual/xgs-updates/ask-update.webp) | The question before an update: the driver that is running stays until the next boot, so the firewall keeps forwarding | [xgs-updates.md](../manual/xgs-updates.md) |
+| [changes.webp](manual/xgs-updates/changes.webp) | The What changed tab: the date, the release and the change on each line, and their number beside the tab's name | [xgs-updates.md](../manual/xgs-updates.md) |
+| [check-failed.webp](manual/xgs-updates/check-failed.webp) | A check that failed: could not reach GitHub, in the Latest row | [xgs-updates.md](../manual/xgs-updates.md) |
+| [coprocessor.webp](manual/xgs-updates/coprocessor.webp) | The Coprocessor tab: the versions the coprocessor runs, and that its boot loader matches | [xgs-updates.md](../manual/xgs-updates.md) |
+| [done.webp](manual/xgs-updates/done.webp) | The update is done in 1:39 and waits for a reboot: Reboot now stands beside the sentence that says so | [xgs-updates.md](../manual/xgs-updates.md) |
+| [failed.webp](manual/xgs-updates/failed.webp) | An update that stopped at Download: the reason in red, and the step it stopped at | [xgs-updates.md](../manual/xgs-updates.md) |
+| [log.webp](manual/xgs-updates/log.webp) | The Installer log: the signature, the archive's size and SHA-256, every part the installer put in place, and the plugins | [xgs-updates.md](../manual/xgs-updates.md) |
+| [main.webp](manual/xgs-updates/main.webp) | The Status tab on the Test channel: an amber sentence under the choice, and six changes offered | [xgs-updates.md](../manual/xgs-updates.md) |
+| [move.svg](manual/xgs-updates/move-dark.svg) | An update from start to end, moving: the mouse presses Check for updates, opens What changed, presses Update and confirms; the bar fills through its six steps and the plugins after them; Reboot now is pressed, and after the boot the page reads Installed, and loaded by the boot since | [xgs-updates.md](../manual/xgs-updates.md) |
+| [page.webp](manual/xgs-updates/page.webp) | XGS: Updates as it opens: the menu entry, the five tabs, and the two buttons under the table | [xgs-updates.md](../manual/xgs-updates.md) |
+| [plugin-install.webp](manual/xgs-updates/plugin-install.webp) | os-sflow is not installed: its row offers Install | [xgs-updates.md](../manual/xgs-updates.md) |
+| [plugin-running.webp](manual/xgs-updates/plugin-running.webp) | os-watchdog being updated: its own bar and steps under its row, its clock and the installer's last line | [xgs-updates.md](../manual/xgs-updates.md) |
+| [plugins-all.webp](manual/xgs-updates/plugins-all.webp) | Update all at work: a bar for the whole above the list, and a bar under the plugin in hand | [xgs-updates.md](../manual/xgs-updates.md) |
+| [plugins.webp](manual/xgs-updates/plugins.webp) | The Plugins tab: six plugins with a newer release, their Update buttons, and the two buttons under the list | [xgs-updates.md](../manual/xgs-updates.md) |
+| [running-plugins.webp](manual/xgs-updates/running-plugins.webp) | The last step: the driver's part is done, and the second of five plugins is being updated | [xgs-updates.md](../manual/xgs-updates.md) |
+| [running.webp](manual/xgs-updates/running.webp) | An update at work: the bar at 34 percent, two of six steps done, the third in hand with its clock | [xgs-updates.md](../manual/xgs-updates.md) |
+| [status.webp](manual/xgs-updates/status.webp) | The Status tab with its nine parts numbered | [xgs-updates.md](../manual/xgs-updates.md) |
 
 ## Hardware
 

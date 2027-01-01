@@ -8,6 +8,7 @@
 | know what works, on which board | [guide/what-works.md](guide/what-works.md), what one appliance has and the other lacks in [families/parity.md](families/parity.md), each board's own limits in [families/board-limits.md](families/board-limits.md), and every model's front ports in [families/front-ports-by-model.md](families/front-ports-by-model.md) |
 | know what to check before installing | [guide/before-you-install.md](guide/before-you-install.md): the two updates, the vendor version, MGMT, the warranty there is not, the licence, and what is not complete yet |
 | install it, or update it | [guide/installing.md](guide/installing.md) - its note on DNS first |
+| use it, page by page | [manual/](manual/README.md) - the user guide: each page of the web interface step by step, with numbers on its pictures; in [Arabic](https://npuforge.org/ar/manual/) too |
 | see every page before installing | [guide/the-pages.md](guide/the-pages.md) - each one photographed on an appliance, in English and in Arabic; the thirteen newer plugins' pages described, not photographed yet |
 | find a photograph | [images/README.md](images/README.md) - every image by kind, with what it shows and where it is used |
 | understand how it works | [guide/how-it-works.md](guide/how-it-works.md), then a driver's pages: [npuep/](npuep/) for the ARMADA, [octep/](octep/) for the OCTEON TX |
@@ -27,7 +28,7 @@
 
 ## The documents, by kind
 
-Everything under `docs/` is in one of eight folders, and the folder says what kind of page it is.
+Everything under `docs/` is in one of nine folders, and the folder says what kind of page it is.
 A page that describes a thing stays where it is and is corrected in place; a page that records a
 finding carries its date and is never rewritten to say something it did not say then - a claim
 withdrawn stays on the page, struck through, with what replaced it after.
@@ -35,6 +36,7 @@ withdrawn stays on the page, struck through, with what replaced it after.
 | folder | what is in it |
 |---|---|
 | [guide/](guide/) | **What the README used to carry**, at full length since 2026-10-18: what works, how it works, what it cannot do, the families and the hardware, installing, the background, and every badge |
+| [manual/](manual/) | **The user guide**: one page for each page of the web interface - what it is for, how its work is done, step by step, and what to do when something is wrong |
 | [hardware/](hardware/) | **The appliances as objects**: one page per board, what is on it, photographed and read from software. [xgs136.md](hardware/xgs136.md), [xgs3300.md](hardware/xgs3300.md) |
 | [npuep/](npuep/) | **The ARMADA host driver's protocols**, what `contrib/npuep` speaks: the facility handshake, the management link, the datapath, the control channel, per-port control |
 | [octep/](octep/) | **The OCTEON TX driver's design**, what `contrib/octep` is built against: where a flow comes from, how it binds to a `pf` state, the LIF table, the reload barrier, the kernel's IPsec surface, and offloading as a setting |

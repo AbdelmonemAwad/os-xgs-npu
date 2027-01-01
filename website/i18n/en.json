@@ -506,6 +506,7 @@
     "menu": "In the menu",
     "menu_xgs": "With os-xgs-npu installed: {place}",
     "menu_own": "Without os-xgs-npu: {place}",
+    "menu_guide": "How to use it, step by step: {page}",
     "shot_alt": "{title} in the web GUI",
     "shot_page": "Its page in the web GUI",
     "shot_gui": "Web GUI with it installed",
@@ -518,6 +519,9 @@
     "first_release": "First release",
     "no_release": "none yet",
     "releases": "Releases"
+  },
+  "guide": {
+    "on_its_side": "On a phone, turn it on its side to see this."
   },
   "story": {
     "title": "Story",

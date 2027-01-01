@@ -90,12 +90,13 @@ extra_javascript:
 extra:
   generator: false
   # The top bar's icons, one for each of its sections in the order build.py gives them: home, get
-  # started, hardware, measurements, documentation, the story, the project, contact
-  # (overrides/partials/tabs.html)
+  # started, before you install, the user guide, hardware, measurements, documentation, the story, the
+  # project, forms, contact (overrides/partials/tabs.html)
   tab_icons:
     - material/home-outline
     - material/rocket-launch-outline
     - material/alert-outline
+    - material/gesture-tap-button
     - material/chip
     - material/speedometer
     - material/book-open-page-variant-outline

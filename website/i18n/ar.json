@@ -140,7 +140,7 @@
       {
         "value": "0.4",
         "unit": "في المئة",
-        "label": "انشغال معالجات XGS 136 واتصالٌ في العتاد بسرعة 941 Mbit/s",
+        "label": "انشغال معالجات XGS 136 واتصالٌ في العتاد بسرعة ⁦941 Mbit/s⁩",
         "link": "/docs/measurements/xgs136-hardware-2026-10-18/"
       }
     ],
@@ -190,7 +190,7 @@
         "family": "OCTEON TX · Cavium CN83xx",
         "driver": "octep",
         "points": [
-          "12 من 12 منفذًا أماميًّا، ومنافذ وحدة التوسعة 4×10G",
+          "12 من 12 منفذًا أماميًّا، ومنافذ وحدة التوسعة ⁦4×10G⁩",
           "تمرير التدفقات وIPsec في العتاد",
           "شاشة اللوحة الأمامية وأزرارها"
         ],
@@ -506,6 +506,7 @@
     "menu": "في القائمة",
     "menu_xgs": "مع تثبيت os-xgs-npu: {place}",
     "menu_own": "من دون os-xgs-npu: {place}",
+    "menu_guide": "كيف تُستعمل، خطوة بخطوة: {page}",
     "shot_alt": "{title} في واجهة الويب",
     "shot_page": "صفحتها في واجهة الويب",
     "shot_gui": "واجهة الويب والإضافة مثبّتة",
@@ -518,6 +519,9 @@
     "first_release": "أول إصدار",
     "no_release": "لم يصدر بعد",
     "releases": "الإصدارات"
+  },
+  "guide": {
+    "on_its_side": "على الهاتف، أدِره على جانبه ليظهر هذا."
   },
   "story": {
     "title": "القصة",
@@ -538,7 +542,7 @@
   },
   "footer": {
     "independent": "مشروع مستقل، لا علاقة له بشركة Sophos ولا بشركة Deciso، ولا يوزّع أي برنامج أو برامج ثابتة لشركة Sophos. لأصحاب الحقوق: contact@npuforge.org.",
-    "copyright": "&copy; 2026 Abdelmonem Awad &middot; الكود بترخيص BSD-2-Clause، والصور بترخيص CC BY 4.0 &middot; OPNsense&reg; علامة تجارية لشركة Deciso B.V.، وSophos&reg; وXGS علامتان تجاريتان لشركة Sophos Ltd.، وهذا المشروع مستقل عنهما.<br><a href=\"/privacy/\">الخصوصية</a> &middot; <a href=\"/legal/\">القانونية</a> &middot; <a href=\"/ar/contact/\">تواصل</a> &middot; <a href=\"https://github.com/sponsors/AbdelmonemAwad\">ادعم المشروع</a> &middot; <a href=\"/stats/\">الزيارات</a> &middot; <a href=\"/.well-known/security.txt\">security.txt</a>",
+    "copyright": "&copy; 2026 Abdelmonem Awad &middot; الكود بترخيص BSD-2-Clause، والصور بترخيص CC BY 4.0 &middot; OPNsense&reg; علامة تجارية لشركة Deciso B.V.‎، وSophos&reg; وXGS علامتان تجاريتان لشركة Sophos Ltd.‎، وهذا المشروع مستقل عنهما.<br><a href=\"/privacy/\">الخصوصية</a> &middot; <a href=\"/legal/\">القانونية</a> &middot; <a href=\"/ar/contact/\">تواصل</a> &middot; <a href=\"https://github.com/sponsors/AbdelmonemAwad\">ادعم المشروع</a> &middot; <a href=\"/stats/\">الزيارات</a> &middot; <a href=\"/.well-known/security.txt\">security.txt</a>",
     "columns_label": "الموقع، بحسب ما جئت له",
     "columns": [
       {
@@ -619,6 +623,7 @@
     "home": "الرئيسية",
     "start": "البدء",
     "before": "قبل التثبيت",
+    "manual": "دليل الاستخدام",
     "builder": "نزّل صورة أو ابنِها",
     "hardware": "العتاد",
     "devices": "الطرازات",
@@ -734,7 +739,7 @@
     "arch_switch": "المحوّل {chip}",
     "arch_uplink": "وصلته: {mac}، {link}",
     "arch_phy": "شريحة PHY {chip}",
-    "arch_direct": "مقابس SFP+ مباشرةً إلى المعالج المساعد",
+    "arch_direct": "مقابس SFP+‎ مباشرةً إلى المعالج المساعد",
     "arch_own": "على منافذ MAC الخاصة بالمعالج المساعد",
     "arch_slot": "للمعالج المساعد - الفتحة في ملف لوحته",
     "arch_run": "حاسوبان في صندوق واحد: المضيف يشغّل OPNsense ولا يصل إلى أي منفذ أمامي إلا عبر المعالج المساعد الذي يملكها كلها. الوصلات ومنافذ MAC من ملف لوحة المورد وشجرة أجهزته، وقُرئت على هذا الجهاز.",
@@ -1081,7 +1086,7 @@
       "look": "اللغة والسمة",
       "look_note": "يبقى في OPNsense كل لغاته، والإنجليزية افتراضيًا. تُضاف العربية إلى القائمة، ولا ينقلب التخطيط من اليمين إلى اليسار إلا حين تُختار العربية أو الفارسية من System: Settings: General."
     },
-    "independent": "OPNsense® علامة تجارية مسجلة لشركة Deciso B.V.؛ وSophos® وXGS علامتان تجاريتان لشركة Sophos Ltd. هذه الصور مستقلة - لا تتبع أيًّا منهما ولا يعتمدها أو يرعاها - ولا تحمل أي برمجيات أو برمجيات ثابتة من Sophos.",
+    "independent": "OPNsense®‎ علامة تجارية مسجلة لشركة Deciso B.V.‎؛ وSophos®‎ وXGS علامتان تجاريتان لشركة Sophos Ltd.‎ هذه الصور مستقلة - لا تتبع أيًّا منهما ولا يعتمدها أو يرعاها - ولا تحمل أي برمجيات أو برمجيات ثابتة من Sophos.",
     "js": {
       "latest": "latest - {tag}",
       "released": "{tag} · {date}",

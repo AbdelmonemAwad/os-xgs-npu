@@ -403,9 +403,11 @@ def image_size(path):
             if str(path).endswith('.svg'):
                 m = re.search(rb'<svg\b[^>]*? width="(\d+)" height="(\d+)"', f.read(600))
                 return (int(m.group(1)), int(m.group(2))) if m else None
-            head = f.read(26)
+            head = f.read(30)
             if head[:8] == b'\x89PNG\r\n\x1a\n':
                 return int.from_bytes(head[16:20], 'big'), int.from_bytes(head[20:24], 'big')
+            if head[:4] == b'RIFF' and head[8:12] == b'WEBP':
+                return webp_size(head)
             if head[:2] != b'\xff\xd8':
                 return None
             f.seek(2)
@@ -423,6 +425,20 @@ def image_size(path):
                 f.seek(size - 2, 1)
     except OSError:
         return None
+
+
+def webp_size(head):
+    """(width, height) of a WebP from its first thirty bytes: of a picture kept without loss, of one with
+    loss, or of either in the extended form, the one that carries a notice."""
+    kind = head[12:16]
+    if kind == b'VP8L':
+        bits = int.from_bytes(head[21:25], 'little')
+        return (bits & 0x3fff) + 1, (bits >> 14 & 0x3fff) + 1
+    if kind == b'VP8X':
+        return int.from_bytes(head[24:27], 'little') + 1, int.from_bytes(head[27:30], 'little') + 1
+    if kind == b'VP8 ':
+        return int.from_bytes(head[26:28], 'little') & 0x3fff, int.from_bytes(head[28:30], 'little') & 0x3fff
+    return None
 
 
 IMG = re.compile(r'<img ([^>]*?)\s*/?>')
@@ -485,14 +501,95 @@ def looks(html, page, config):
     return PICTURE.sub(one, html)
 
 
+# The user guide (docs/manual/) shows the web interface with numbers on it, and the table under a picture
+# says what each number is. A page names one picture, the one GitHub shows. Beside it, in
+# docs/images/manual/, lie its others - dark, and as a phone shows the same page - and marks.json says where
+# each number stands on each. Here the picture follows the site's look and the reader's screen, and carries
+# its numbers as buttons over it, which site.js's guide() ties to the table's rows. The table's head, which
+# GitHub's Markdown asks for, holds no words and is left out.
+#
+# OPNsense's grids leave columns out where the screen is narrow, and a phone's picture is without their numbers.
+# The rows that name them say so, at that width alone: a phone on its side shows them.
+MANUAL = HERE.parent / 'docs' / 'images' / 'manual'
+NO_HEAD = r'<table>\s*<thead>\s*<tr>(?:\s*<th[^>]*></th>)+\s*</tr>\s*</thead>'
+GUIDE = re.compile(r'<p><img ([^>]*?)src="([^"]*images/manual/)([\w-]+)/((?:[a-z]{2}/)?)([\w-]+)\.webp"[^>]*></p>'
+                   r'(\s*' + NO_HEAD + r'(\s*<tbody>\s*<tr>\s*<td[^>]*>\d+</td>.*?</table>))?', re.S)
+NUMBER = re.compile(r'<tr>(\s*)<td([^>]*)>(\d+)</td>(.*?)(</td>\s*</tr>)', re.S)
+
+
+def guide(html, ours=False):
+    # ours: a page of the guide. One without a picture has its tables of facts all the same.
+    if not ours and 'images/manual/' not in html:
+        return html
+    count = [0]
+
+    def one(m):
+        alt, root, topic, lang, name, table, rows = m.groups()
+        folder = MANUAL / topic / lang
+        kept = MANUAL / topic / 'marks.json'
+        marks = json.loads(kept.read_text(encoding='utf-8')).get(name, {}) if kept.exists() else {}
+        count[0] += 1
+
+        def of(kind):
+            # the picture of this kind, or, where it was not taken, the one the page names
+            kind = kind if (folder / (name + kind + '.webp')).exists() else ''
+            wh = image_size(folder / (name + kind + '.webp'))
+            return root + topic + '/' + lang + name + kind + '.webp', ' width="%d" height="%d"' % wh if wh else ''
+
+        out = []
+        for look, dark in (('dark', '-dark'), ('light', '')):
+            out.append('<picture class="nf-look nf-look--%s"><source media="(max-width: 640px)" srcset="%s"%s>'
+                       '<img %ssrc="%s"%s decoding="async" loading="lazy"></picture>' % ((look,) + of('-phone' + dark) + (alt,) + of(dark)))
+        over = ''
+        for form in ('wide', 'phone'):
+            spots = marks.get((lang[:-1] or 'en') + '-' + form)
+            if spots and table:
+                over += '<span class="nf-guide__marks nf-guide__marks--%s">%s</span>' % (form, ''.join(
+                    '<i class="nf-mark__area" data-n="%d" style="left:%s%%;top:%s%%;width:%s%%;height:%s%%"></i>'
+                    '<button type="button" class="nf-mark" data-n="%d" style="left:%s%%;top:%s%%" aria-label="%d"></button>'
+                    % (n, left, top, width, height, n, x, y, n) for n, x, y, left, top, width, height in spots))
+        out = '<figure class="nf-guide" data-nf-guide="%d"><a class="nf-guide__open" href="%s">%s</a>%s</figure>' % (
+            count[0], of('')[0], ''.join(out), over)
+        if table:
+            there = [{spot[0] for spot in marks.get((lang[:-1] or 'en') + '-' + form, ())} for form in ('wide', 'phone')]
+            away = there[0] - there[1] if (folder / (name + '-phone.webp')).exists() else ()
+            words = (catalogues.get(lang[:-1] or 'en') or json.loads(
+                (HERE / 'i18n' / ((lang[:-1] or 'en') + '.json')).read_text(encoding='utf-8')))['guide'] if away else {}
+
+            def row(r):
+                gap, cell, n, rest, end = r.groups()
+                side = int(n) in away
+                return '<tr data-n="%s"%s>%s<td%s><span class="nf-n">%s</span></td>%s%s%s' % (
+                    n, ' class="nf-away"' if side else '', gap, cell, n, rest,
+                    '<span class="nf-side">%s</span>' % words['on_its_side'] if side else '', end)
+            out += '\n<table class="nf-keys" data-nf-keys="%d">' % count[0] + NUMBER.sub(row, rows)
+        return out
+    return re.sub(NO_HEAD, '<table class="nf-facts">', GUIDE.sub(one, html))
+
+
 # After an Arabic letter a browser sets a number's parts from the right: 2026-11-07 was read there as
-# 07-11-2026, #1397 as 1397#, and 0.2.0-alpha.1.3 as alpha.1.3-0.2.0. Each is kept in one piece, in the
-# order it is written; code, links' addresses and what a page isolates itself are left alone.
-ONE_PIECE = re.compile(r'(?<![\w.:/#-])(\d{4}-\d{2}-\d{2}|#\d+|\d+(?:\.\d+)+-(?:alpha|beta|rc)(?:\.\d+)*)(?![\w-])')
+# 07-11-2026, #1397 as 1397#, and 0.2.0-alpha.1.3 as alpha.1.3-0.2.0. A sign at the end of what is not
+# Arabic goes to its other end: -3 was read as 3-, 4 ms as ms 4, /boot/kernel as boot/kernel/, SFP+ as
+# +SFP; and in OPNsense «fec» the first mark stood before OPNsense. Each is kept in one piece, in the
+# order it is written; code (site.css), links' addresses and what a page isolates itself are left alone.
+# A number in percent stays as it is: Arabic has the sign there.
+ONE_PIECE = re.compile(
+    r'(?<![A-Za-z0-9_.:/#&-])('
+    r'\d{4}-\d{2}(?:-\d{2})?|\d{1,2}:\d{2}(?::\d{2})? UTC|#\d+'
+    r'|(?<=")[A-Z][A-Za-z ]*[!?](?=")|(?<=«)[^«»<\u0600-\u06ff]*[A-Za-z0-9][^«»<\u0600-\u06ff]*(?=»)'
+    r'|\d+(?:\.\d+)+-(?:alpha|beta|rc)(?:\.\d+)*|\d+(?:\.\d+)+_\d+|\d+\.x|\d+-bit|\d+×\d+[A-Z]?'
+    r'|[+-]?\d[\d.,]*[ \u00a0](?:°C|[KMGT]i?B|ppm|px|ms|UTC|dBm|rpm|[MG]Hz|[kMG]bit/s)|[+-]\d+(?:[.,]\d+)*'
+    r'|SFP\+|[A-Za-z]+®|/[A-Za-z0-9_-][A-Za-z0-9_./-]*(?<![./])/?|[A-Za-z0-9_-][A-Za-z0-9_./-]*/(?=[\s<\u060c\u061b:.)]|$)'
+    r')(?![A-Za-z0-9_-])')
 NOT_TEXT = re.compile(r'(<(code|pre|script|style|svg|bdi)\b.*?</\2>|<[^>]+>)', re.S)
+# Words of a page or a program put in bold, in italics or in a link, that begin or end with a sign of their
+# own or begin with a number: !192.168.1.0/24, time=, uid_, Flash!, Is your copy official?, 100% packet loss.
+SIGNED = re.compile(r'<(em|strong|a)((?: (?!dir=)[a-z-]+="[^"]*")*)>((?:[!+/_=-][^<\u0600-\u06ff]*[A-Za-z0-9]|[^<\u0600-\u06ff]*[A-Za-z0-9][!?=_+/]'
+                    r'|\d[\d.,]*%? [A-Za-z][^<\u0600-\u06ff]*[A-Za-z0-9]))</\1>')
 
 
 def in_one_piece(html):
+    html = SIGNED.sub(r'<\1\2 dir="ltr">\3</\1>', html)
     out, at = [], 0
     for m in NOT_TEXT.finditer(html):
         out += [ONE_PIECE.sub(r'<bdi dir="ltr">\1</bdi>', html[at:m.start()]), m.group(0)]
@@ -501,7 +598,7 @@ def in_one_piece(html):
 
 
 def on_page_content(html, page, config, files):
-    html = sized(looks(html, page, config), page, config)
+    html = sized(looks(guide(html, page.url.startswith('manual/')), page, config), page, config)
     if page.meta.get('lang') == 'ar':
         html = in_one_piece(html)
     if not page.meta.get('description'):

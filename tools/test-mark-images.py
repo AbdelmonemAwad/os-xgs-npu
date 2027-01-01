@@ -16,12 +16,12 @@ A photograph an appliance's owner took and gives the project carries the taker's
 project's: --owner and --account name the taker. Checked here, in a temporary folder: --check takes the
 project's notice and a taker's as marked, of any year, and neither a file without one nor one whose
 licence text is not the notice's; what cannot be meant - one of the two words without the other, a name
-EXIF cannot hold, a word the tool does not know, a year to come, a path with no PNG or JPEG in it - ends
+EXIF cannot hold, a word the tool does not know, a year to come, a path with no picture in it - ends
 the run with nothing marked; and the year is this one, or --year's. With Pillow, where there is one: a
 PNG and a JPEG marked with a taker's notice carry it in the file - the PNG's Copyright and Author, the
 JPEG's EXIF Copyright and Artist, and nothing of the camera's - and in a strip below the picture, the
 picture above it unchanged; a phone's JPEG with a second picture in it stays a JPEG, turned upright; one
-marked already is left alone. One its taker gave away under CC0 1.0 (--cc0) says that, in the strip and
+marked already is left alone; a WebP keeps every point of the picture. One its taker gave away under CC0 1.0 (--cc0) says that, in the strip and
 in the file, and claims no copyright. And tools/images-index.py: what a new model's folder is called.
 
     python3 tools/test-mark-images.py
@@ -121,8 +121,8 @@ class MarkImages(unittest.TestCase):
                 (('--cc0', p), 'own word'),
                 (('--ovner', 'Sam Taker', '--account', 'samtaker', p), 'unrecognized'), (('--chek', p), 'unrecognized'),
                 ((*SAM, '--year', str(YEAR + 1), p), '--year'), ((*SAM, '--year', '1999', p), '--year'),
-                ((*SAM, self.path('*.jpg')), 'no PNG or JPEG there'), ((*SAM, p, self.path('gone.jpg')), 'gone.jpg'),
-                ((*SAM, empty), 'no PNG or JPEG there'), ((*SAM, heic), 'no PNG or JPEG there')):
+                ((*SAM, self.path('*.jpg')), 'no PNG, JPEG or WebP there'), ((*SAM, p, self.path('gone.jpg')), 'gone.jpg'),
+                ((*SAM, empty), 'no PNG, JPEG or WebP there'), ((*SAM, heic), 'no PNG, JPEG or WebP there')):
             rc, out, err = self.main(*argv)
             self.assertEqual((rc, out), (2, ''), argv)
             self.assertIn(said, err, argv)
@@ -233,6 +233,33 @@ class MarkImages(unittest.TestCase):
         with Image.open(p) as im:
             self.assertEqual(im.format, 'JPEG')
             self.strip(im, 360, 640)
+
+    @unittest.skipUnless(PILLOW, 'no Pillow here')
+    def test_a_page_of_the_web_interface_as_webp(self):
+        from PIL import Image
+        p = self.path('page.webp')
+        page = Image.new('RGB', (640, 360), GREEN)
+        for x in range(640):
+            page.putpixel((x, x % 360), (x % 256, 255 - x % 256, 90))
+        page.save(p, 'WEBP', lossless=True)
+        self.assertEqual(self.main('--check', p)[0], 1)
+        rc, _, err = self.main('--year', '2025', p)
+        self.assertEqual(rc, 0, err)
+        with Image.open(p) as im:
+            self.assertEqual((im.format, im.getexif().get(0x8298), im.getexif().get(0x013B)),
+                             ('WEBP', self.m.notice(self.m.OWNER, 2025), self.m.OWNER))
+            self.assertEqual(im.convert('RGB').crop((0, 0, 640, 360)).tobytes(), page.tobytes(), 'every point as it was')
+        self.assertEqual(self.main('--check', p)[0], 0)
+
+    def test_the_user_guides_pictures_are_listed_once(self):
+        named = load('images-index').named
+        base = 'docs/images/manual/updates/'
+        for name in ('page.webp', 'page-dark.webp', 'page-phone.webp', 'page-phone-dark.webp', 'ar/page.webp', 'ar/page-phone-dark.webp'):
+            self.assertEqual(named(base + name), base + 'page.webp', name)
+        for name in ('move-dark.svg', 'move-narrow-light.svg', 'ar/move-narrow-dark.svg'):
+            self.assertEqual(named(base + name), base + 'move.svg', name)
+        for other in ('docs/images/screens/en/page-dark.webp', 'docs/images/readme/tour-dark.svg'):
+            self.assertEqual(named(other), other)
 
     def test_what_a_new_models_folder_is_called(self):
         folder = load('images-index').folder

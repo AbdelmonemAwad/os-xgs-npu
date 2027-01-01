@@ -12,7 +12,8 @@
 #
 """What the built pages say, where a hand could get it wrong: every section of the menu with an icon of
 its own, an appliance's completion in each language's way of writing it and equal to the English page's,
-and a date or an issue's number in an Arabic line in the order it is written.
+a date or an issue's number in an Arabic line in the order it is written, and the user guide's pictures
+with the tables of their numbers.
 
     python3 website/test-pages.py        (with website/requirements.txt installed)
 """
@@ -20,12 +21,14 @@ import json
 import pathlib
 import re
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'website'))
 import build  # noqa: E402 - website/build.py, beside this file
 import hooks  # noqa: E402 - website/hooks.py, beside it too
+import plugins  # noqa: E402 - website/plugins.py, and it too
 import project_pages  # noqa: E402 - website/project_pages.py, and it too
 
 failures = 0
@@ -85,8 +88,80 @@ for name, given, want in (
         ('code is as it was', '<code>2026-11-07 #12</code><pre><span>#13</span></pre>',
          '<code>2026-11-07 #12</code><pre><span>#13</span></pre>'),
         ('what a page isolates itself is as it was', '<bdi dir="ltr">2026-11-07</bdi>', '<bdi dir="ltr">2026-11-07</bdi>'),
-        ('a file\'s name and a longer number are no dates', 'fix-2026-11-07 2026-11-071 a#1', 'fix-2026-11-07 2026-11-071 a#1')):
+        ('a file\'s name and a longer number are no dates', 'fix-2026-11-07 2026-11-071 a#1', 'fix-2026-11-07 2026-11-071 a#1'),
+        ('a month, and a date with a letter before it', '\u0645\u0646\u0630 2026-09\u060c \u06482026-11-07',
+         '\u0645\u0646\u0630 ' + one % '2026-09' + '\u060c \u0648' + one % '2026-11-07'),
+        ('a number and its unit', '\u0646\u062d\u0648 74 MiB \u06484.5 ms \u0648941 Mbit/s.',
+         '\u0646\u062d\u0648 ' + one % '74 MiB' + ' \u0648' + one % '4.5 ms' + ' \u0648' + one % '941 Mbit/s' + '.'),
+        ('a number with its sign, and a range without one', '\u0648-10 \u0636\u0639\u064a\u0641\u060c 5-10', '\u0648' + one % '-10' + ' \u0636\u0639\u064a\u0641\u060c 5-10'),
+        ('a path, from its first stroke to its last', '\u0641\u064a /boot/kernel. \u0648kernel-sources/ \u0648/30',
+         '\u0641\u064a ' + one % '/boot/kernel' + '. \u0648' + one % 'kernel-sources/' + ' \u0648' + one % '/30'),
+        ('a stroke between two words is none', 'TCP/UDP, IPv4/\u0623\u0648, https://npuforge.org/ar/', 'TCP/UDP, IPv4/\u0623\u0648, https://npuforge.org/ar/'),
+        ('a name that ends in a sign', 'SFP+ OPNsense\u00ae', one % 'SFP+' + ' ' + one % 'OPNsense\u00ae'),
+        ('a percent stays as it is', '100 % 0.00%', '100 % 0.00%'),
+        ('Latin words in the Arabic quotation marks', 'OPNsense \u00abfec\u00bb \u00ab\u0627\u0644\u0639\u062a\u0627\u062f\u00bb \u00abEvery line\u00bb',
+         'OPNsense \u00ab' + one % 'fec' + '\u00bb \u00ab\u0627\u0644\u0639\u062a\u0627\u062f\u00bb \u00ab' + one % 'Every line' + '\u00bb'),
+        ('a time and its UTC', '\u0627\u0644\u0633\u0627\u0639\u0629 18:36:09 UTC', '\u0627\u0644\u0633\u0627\u0639\u0629 ' + one % '18:36:09 UTC'),
+        ('an answer in quotes that ends in a sign', '\u0628\u0639\u0628\u0627\u0631\u0629 "Verification succeeded!"', '\u0628\u0639\u0628\u0627\u0631\u0629 "' + one % 'Verification succeeded!' + '"'),
+        ('a link whose words end in a sign, its address as it was', '<a href="/official/">Is your copy official?</a> <a href="/a/">XGS 136</a>',
+         '<a href="/official/" dir="ltr">Is your copy official?</a> <a href="/a/">XGS 136</a>'),
+        ('words of a page that begin or end with a sign, or begin with a number',
+         '<em>!192.168.1.0/24</em> <em>time=</em> <em>uid_</em> <strong>Flash!</strong> <em>100% packet loss</em>',
+         '<em dir="ltr">!192.168.1.0/24</em> <em dir="ltr">time=</em> <em dir="ltr">uid_</em> <strong dir="ltr">Flash!</strong> <em dir="ltr">100% packet loss</em>'),
+        ('other words in bold or italics are as they were', '<strong>XGS</strong> 136 <em>\u0644\u0627 \u0634\u064a\u0621!</em> <strong>Caddy.</strong>',
+         '<strong>XGS</strong> 136 <em>\u0644\u0627 \u0634\u064a\u0621!</em> <strong>Caddy.</strong>')):
     check('Arabic: ' + name, hooks.in_one_piece(given), want)
+
+# The user guide. A table of numbers belongs to the picture right above it: with a line between the two its
+# numbers were plain text that pointed at nothing, on five pages.
+GUIDES = {'en': ROOT / 'docs' / 'manual', 'ar': ROOT / 'website' / 'i18n' / 'ar' / 'manual'}
+NUMBERS = re.compile(r'^(.*)\n\n\| \| \| \|\n\|[ -]+\|[ -]+\|[ -]+\|\n\| 1 \|', re.M)
+shown = {}
+for lang, folder in GUIDES.items():
+    loose = []
+    for path in sorted(folder.glob('*.md')):
+        text = path.read_text(encoding='utf-8')
+        loose += [path.name for above in NUMBERS.findall(text) if 'images/manual/' not in above]
+        shown.setdefault(path.name.replace('README', 'index'), {})[lang] = re.findall(r'images/manual/([\w-]+)/(?:ar/)?([\w-]+\.\w+)\)', text)
+    check('the user guide, %s: each table of numbers stands right under its picture' % lang, loose, [])
+check('the user guide: both languages have the same pages, with the same pictures in the same order',
+      sorted(name for name, of in shown.items() if len(of) < 2 or of['en'] != of['ar']), [])
+
+# Each plugin's page of the site leads to its page of the guide, in its own language where there is one.
+for lang, where in (('en', '/docs/manual/'), ('ar', '/ar/manual/'), ('de', '/docs/manual/')):
+    words = json.loads((ROOT / 'website' / 'i18n' / (lang + '.json')).read_text(encoding='utf-8'))
+    check('plugins, %s: each with a page in the web interface leads to its page of the guide' % lang,
+          [p['repo'] for p in plugins.load() if p['menu'] and '](%s' % where not in plugins.page_md(p, words, lang)], [])
+
+HEAD = '<table>\n<thead>\n<tr>\n<th></th>\n<th></th>\n<th></th>\n</tr>\n</thead>\n'
+ROW = '<tr>\n<td>%d</td>\n<td><strong>%s</strong></td>\n<td>what it is</td>\n</tr>\n'
+GIVEN = ('<p><img alt="A page" src="../../images/manual/a-page/cards.webp" /></p>\n' + HEAD + '<tbody>\n'
+         + ROW % (1, 'Link') + ROW % (2, 'NAT') + '</tbody>\n</table>\n')
+with tempfile.TemporaryDirectory() as made_up:
+    kept, hooks.MANUAL = hooks.MANUAL, pathlib.Path(made_up)
+    (hooks.MANUAL / 'a-page').mkdir()
+    (hooks.MANUAL / 'a-page' / 'marks.json').write_text(json.dumps({'cards': {
+        'en-wide': [[1, 10, 20, 9, 19, 30, 5], [2, 50, 20, 49, 19, 30, 5]], 'en-phone': [[1, 10, 8, 9, 7, 80, 4]]}}))
+    for kind, width, height in (('', 1300, 900), ('-dark', 1300, 900), ('-phone', 430, 1700), ('-phone-dark', 430, 1700)):
+        (hooks.MANUAL / 'a-page' / ('cards%s.webp' % kind)).write_bytes(
+            b'RIFF\0\0\0\0WEBPVP8X' + bytes(8) + (width - 1).to_bytes(3, 'little') + (height - 1).to_bytes(3, 'little'))
+    got = hooks.guide(GIVEN)
+    check('a guide\'s picture: one for each look, each with one for a phone, and their sizes',
+          re.findall(r'(?:srcset|src)="\.\./\.\./images/manual/a-page/([\w-]+)\.webp" width="(\d+)" height="(\d+)"', got),
+          [('cards-phone-dark', '430', '1700'), ('cards-dark', '1300', '900'), ('cards-phone', '430', '1700'), ('cards', '1300', '900')])
+    check('its numbers stand on it, those of the wide picture and those of the phone\'s',
+          [(form, re.findall(r'class="nf-mark" data-n="(\d)"', marks)) for form, marks in
+           re.findall(r'nf-guide__marks--(\w+)">(.*?)</span>', got)], [('wide', ['1', '2']), ('phone', ['1'])])
+    check('its table is tied to it, without the empty head', re.findall(r'<table[^>]*>|<thead>|data-nf-guide="\d"', got),
+          ['data-nf-guide="1"', '<table class="nf-keys" data-nf-keys="1">'])
+    check('the row that a phone\'s picture has no number for says so, and no other',
+          re.findall(r'<tr data-n="(\d)"( class="nf-away")?>', got), [('1', ''), ('2', ' class="nf-away"')])
+    check('a table that is no picture\'s is one of facts', 'class="nf-facts"' in hooks.guide(GIVEN.replace('<table>', '<p>Between</p>\n<table>')), True)
+    none = HEAD + '<tbody>\n' + ROW % (1, 'Link') + '</tbody>\n</table>\n'
+    check('a page of the guide without a picture has its tables of facts too, and another page keeps its own',
+          [re.findall(r'<table[^>]*>|<thead>', hooks.guide(none, ours)) for ours in (True, False)],
+          [['<table class="nf-facts">'], ['<table>', '<thead>']])
+    hooks.MANUAL = kept
 
 print('%d checks, %d failed' % (checks, failures))
 sys.exit(1 if failures else 0)

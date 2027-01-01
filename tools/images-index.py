@@ -9,7 +9,8 @@
 # lines, or presenting such a work without them, infringes the author's copyright.
 # SPDX-License-Identifier: BSD-2-Clause
 """Write docs/images/README.md: every image in docs/images, by folder, with what it shows and the
-pages that use it.
+pages that use it. The user guide's come in several forms - dark, as a phone shows the page, Arabic -
+and are listed once, by the one the page names.
 
     python3 tools/images-index.py           write it
     python3 tools/images-index.py --check   exit 1 if the file is not what this would write
@@ -43,6 +44,7 @@ FOLDERS = {
     'hardware/bench': 'The bench the appliances are measured on',
     'measurements': "Each measurement's photographs, in a folder named after its page",
     'screens': 'The web interface, page by page, in English and in Arabic',
+    'manual': "The [user guide](../manual/README.md)'s, a folder for each of its pages",
     'readme': "The README's banner and contributors, drawn by tools/readme-art.py, its thanks, and an appliance's second life",
 }
 
@@ -98,6 +100,15 @@ def images():
             if f.lower().endswith(EXT):
                 out.append(os.path.relpath(os.path.join(base, f), ROOT).replace(os.sep, '/'))
     return out
+
+
+FORM = re.compile(r'(images/manual/[\w-]+/)(?:[a-z]{2}/)?([\w-]+?)(?:-phone|-narrow)?(?:-dark|-light)?(\.\w+)$')
+
+
+def named(path):
+    """The image a page names for this one: itself, but for the user guide's, whose dark, phone and
+    Arabic forms lie beside the one its page names."""
+    return FORM.sub(r'\1\2\3', path)
 
 
 def rel(path):
@@ -163,10 +174,10 @@ def render(old):
          '[#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)) - or, where its taker gave it away,',
          'the taker\'s name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).', '',
          '| folder | what it holds | images |', '|---|---|---|']
-    for top in ('screens', 'hardware', 'measurements', 'readme'):
-        n = sum(1 for p in imgs if rel(p).startswith(top + '/'))
+    for top in ('screens', 'manual', 'hardware', 'measurements', 'readme'):
+        n = len({named(p) for p in imgs if rel(p).startswith(top + '/')})
         L.append(f'| [{top}/]({top}/) | {FOLDERS[top]} | {n} |')
-    L += ['', f'{len(imgs)} images in all.', '']
+    L += ['', f'{len({named(p) for p in imgs})} images in all.', '']
 
     # The web interface, English beside Arabic.
     L += ['## The web interface', '',
@@ -183,6 +194,24 @@ def render(old):
         L.append(f'<tr><td valign="top"><sub>{cap}</sub></td><td valign="top"><a href="{rel(p)}"><img src="{rel(p)}" '
                  f'alt="{cap} - English" width="100%"></a></td><td valign="top">{cell_ar}</td></tr>')
     L += ['</table>', '']
+
+    # The user guide, a list per page.
+    L += ['## The user guide', '',
+          'Each picture is there light and dark, as a wide window and as a phone show the page, in English and in',
+          'Arabic (`ar/`); `marks.json` says where its numbers stand. [npuforge.org](https://npuforge.org/docs/manual/)',
+          "chooses among them by the reader's screen. The moving ones are drawings made of the same photographs.", '']
+    for d in sorted(k for k in by_dir if re.fullmatch(r'manual/[\w-]+', k)):
+        page = 'docs/manual/' + d.split('/')[1] + '.md'
+        paths = sorted({named(p) for p in by_dir[d]})
+        L += [f'### {d}/ ({len(paths)})', '', '| image | what it shows | used on |', '|---|---|---|']
+        for p in paths:
+            uses = {q: refs[q] for q in refs if named(q) == p}
+            # the English page's words before another language's: that one's forms lie in a folder below
+            first = next((q for q in [p] + sorted(uses, key=lambda q: (q.count('/'), q)) if caption(q, refs)), p)
+            shown = p if p in imgs else next(q for q in by_dir[d] if named(q) == p)
+            both = {p: [r for q in uses for r in uses[q] if r[1] == page] or [r for q in uses for r in uses[q]]}
+            L.append(f'| [{posixpath.basename(p)}]({rel(shown)}) | {caption(first, refs)} | {used_on(p, both)} |')
+        L.append('')
 
     # The appliances.
     L += ['## Hardware', '']
@@ -211,7 +240,8 @@ def render(old):
         L.append(f'| [{posixpath.basename(p)}]({rel(p)}) | {used_on(p, refs)} |')
     L.append('')
 
-    unused = [p for p in imgs if p not in refs]
+    shown = {named(p) for p in refs}
+    unused = [p for p in imgs if named(p) not in shown]
     L += ['## Not on any page yet', '']
     if unused:
         L += ['Kept for a page that will use them - or for the wiki, which links here:', '']

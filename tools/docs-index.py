@@ -44,6 +44,7 @@ MARK = re.compile(r'^<!-- reviewed: (\d{4}-\d{2}-\d{2}) -->\s*$')
 CADENCE = {
     '': 60,             # the pages at the top of docs/: the hub, the road, provenance
     'guide': 60,        # what the README used to carry: the first thing anyone reads
+    'manual': 60,       # the user guide: what a page of the web interface shows and does, and its pictures
     'families': 90,     # what each family is and how far along it is
     'hardware': 90,
     'npuep': 90,
@@ -55,6 +56,7 @@ CADENCE = {
 KIND = {
     '': 'the hub and the pages beside it',
     'guide': 'the guide - what the README used to carry',
+    'manual': 'the user guide - every page of the web interface, tab by tab',
     'families': 'the coprocessor families',
     'hardware': 'the appliances as objects',
     'npuep': 'the ARMADA driver',
@@ -63,7 +65,7 @@ KIND = {
     'measurements': 'the measurements',
     'findings': 'the findings, dated',
 }
-ORDER = ['', 'guide', 'families', 'hardware', 'npuep', 'octep', 'octeontx', 'measurements', 'findings']
+ORDER = ['', 'guide', 'manual', 'families', 'hardware', 'npuep', 'octep', 'octeontx', 'measurements', 'findings']
 
 
 def pages():

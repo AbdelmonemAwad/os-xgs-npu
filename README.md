@@ -121,6 +121,9 @@ was measured with 1.0.0-beta.1 on the lab's two appliances. Fourteen of the fift
 Ping is not described yet), the dashboard and the pages of the twenty-two plugins built so far, each with what it is for:
 **[docs/guide/the-pages.md](docs/guide/the-pages.md)**.
 
+**How to use each page, step by step:** the [user guide](docs/manual/README.md), with numbers on its pictures; in
+[Arabic](https://npuforge.org/ar/manual/) too.
+
 ## Families
 
 | family | coprocessor | boards | driver | hardware here | state |
@@ -235,7 +238,8 @@ cd os-xgs-npu
 ```
 
 Then **XGS** in the menu: the fifteen pages of the XGS section
-([the-pages.md](docs/guide/the-pages.md)). Updates come from the [releases](https://github.com/AbdelmonemAwad/os-xgs-npu/releases),
+([the-pages.md](docs/guide/the-pages.md)), explained step by step in the
+[user guide](docs/manual/README.md). Updates come from the [releases](https://github.com/AbdelmonemAwad/os-xgs-npu/releases),
 not from every change merged. Everything about installing, the boot hooks, the pages, updating
 and the first boot is in [docs/guide/installing.md](docs/guide/installing.md) - read its note on DNS
 before blaming the driver for a network with no internet.
@@ -475,6 +479,7 @@ Every badge links to the page that holds its number, and the page names the modu
 | | |
 |---|---|
 | [**docs/README.md**](docs/README.md) | **Start here**: the documentation by what you want to do, and every folder by what it holds |
+| [**docs/manual/**](docs/manual/README.md) | **The user guide**: each page of the web interface step by step - what it is for, how its work is done, what every part of it says, and what to do when something is wrong; in [Arabic](https://npuforge.org/ar/manual/) too |
 | [docs/INDEX.md](docs/INDEX.md) | Every page, one line each, with the date it was last reviewed and when it is due again ([how pages are reviewed](docs/REVIEW.md)) |
 | [docs/guide/the-pages.md](docs/guide/the-pages.md) | Every page of the web interface, photographed on an appliance in English and in Arabic, with what each one is for; the thirteen newer plugins' pages are described there, not photographed yet |
 | [docs/images/README.md](docs/images/README.md) | Every image in the repository by kind - the appliances, the measurements, the web interface - with what it shows and the pages that use it |
