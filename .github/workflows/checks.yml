@@ -257,6 +257,14 @@ jobs:
       - name: The bring-up's handshake and its ports
         run: python3 tools/test-bringup.py
 
+      # The coprocessor's platform database, which gives an expansion module's ports the names printed on
+      # them, read over a console that loses a stretch of it (#1575): taken only when its sum is the one
+      # the coprocessor sends behind it; asked again, and joined from two readings with their gaps at
+      # different places; two that are the same where the coprocessor has no cksum; and where nothing
+      # whole comes, the longest, which is said. tools/test-npu-platform.py.
+      - name: The coprocessor's platform database, taken only whole
+        run: python3 tools/test-npu-platform.py
+
       # What is done when the fast path stops answering its heartbeat: the coprocessor taken up again in
       # place and, if that fails, the appliance restarted, by default; a restart after the minutes the
       # setting names; or nothing. Never more than three restarts a day. And a recovery that leaves no
