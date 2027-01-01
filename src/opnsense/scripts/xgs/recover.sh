@@ -332,6 +332,14 @@ agent_or_again() {
 	say "the network agent is there after the second reset ($(since) s)"
 }
 
+# NOTHING IS TAKEN AWAY ON A FULL DISK: OPNsense's reload of its interfaces, below, makes a temporary file in its first
+# step and ends there where it cannot (2027-01-01, on an XGS 136), and the front ports would come back without an
+# address. fastpath.py has made what room there is to be had before it starts this (its reserve).
+room=$(mktemp "${TMPDIR:-/tmp}/xgs-recover.XXXXXX" 2>/dev/null) && { echo room > "${room}"; } 2>/dev/null
+full=$?
+[ -z "${room}" ] || rm -f "${room}"
+[ "${full}" -eq 0 ] || { say "the disk is full, and OPNsense would give the front ports no address; nothing done"; exit 1; }
+
 say "taking the coprocessor up again in place (${FAMILY}, ${DRV}.ko)${FOR:+, for its front ports}"
 step
 # Whether a front port has come up since the driver was loaded, before anything is taken away (kept_instead): on the

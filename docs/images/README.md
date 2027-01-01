@@ -24,10 +24,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 95 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1051 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1053 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, and an appliance's second life | 18 |
 
-1354 images in all.
+1356 images in all.
 
 ## The web interface
 
@@ -939,6 +939,15 @@ The page: [frontports-2026-10-25.md](../measurements/frontports-2026-10-25.md).
 | [03-sfos21-xgs136-a-frame-for-the-other-port.png](measurements/frontports-2026-10-25/03-sfos21-xgs136-a-frame-for-the-other-port.png) | The XGS 136, vendor version 21: the same into its Port7 - the switch took in 10 at port 7 and sent out none at port 8, none arrived, and the host saw the ten on Port7 | [frontports-2026-10-25.md](../measurements/frontports-2026-10-25.md) |
 | [04-sfos21-xgs136-routed-a-rule-the-states-killed.png](measurements/frontports-2026-10-25/04-sfos21-xgs136-routed-a-rule-the-states-killed.png) | The XGS 136: the same between its Port7 and Port8 - the stream at 912 Mbit/s in hardware; with the rule, on at 899 and 893 while new pings and the connect were refused; the states killed: 0, out of hardware; the rule removed: through again | [frontports-2026-10-25.md](../measurements/frontports-2026-10-25.md) |
 | [05-three-boards-the-tcam.png](measurements/frontports-2026-10-25/05-three-boards-the-tcam.png) | Each board's TCAM as its firmware leaves it: on for ports 1 to 10 and off for port 0 on all three; 254 of 256 entries in use on both XGS 3300s, vendor version 22 and 23, and on the XGS 136 a walk of the entries that did not end | [frontports-2026-10-25.md](../measurements/frontports-2026-10-25.md) |
+
+### measurements/full-disk-2027-01-01/ (2)
+
+The page: [full-disk-2027-01-01.md](../measurements/full-disk-2027-01-01.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-taken-up-again-on-a-full-disk.png](measurements/full-disk-2027-01-01/01-taken-up-again-on-a-full-disk.png) | The console of the XGS 136: the fast path taken as stopped at 11:17:22, the coprocessor taken up again from 11:17:43, its fast path back at 11:18:25, and the recovery over after 87 s; beside it 0 KB left before, 1,417,888 KB while the recovery runs and 0 KB behind it, the addresses 7, 2 and 7 again | [full-disk-2027-01-01.md](../measurements/full-disk-2027-01-01.md) |
+| [02-xgs-log-file.png](measurements/full-disk-2027-01-01/02-xgs-log-file.png) | XGS: Log File on the XGS 136, searched for "disk is full": at 11:17:43 and 11:20:09 the coprocessor is taken up again with room taken from what ZFS keeps back, at 11:26:21 that is not done because nothing is left, and at 11:34:01 the restart is not done because OPNsense would start without its network | [full-disk-2027-01-01.md](../measurements/full-disk-2027-01-01.md) |
 
 ### measurements/gate-again-2026-12-27/ (3)
 

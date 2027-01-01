@@ -320,6 +320,10 @@ as gone. XGS: Overview shows that heartbeat as not asked, and its Coprocessor ta
 the driver found, as **Detected generation**. The ARMADA family is asked on vendor version 21 too, the
 XGS 136 among it: there the answer is the beat taken off the host's queue.
 
+With a full disk the appliance is not restarted for a fast path that has stopped, for OPNsense comes up without its
+network then. A recovery is given room, and where there is none to be had it waits until there is
+([what is done then](../octep/appliance-defaults.md)).
+
 1. **Services: Monit: Settings**, **General Settings**: tick **Enable Monit**, and on **Alert Settings**
    add where alerts go (your mail address), if that is not done yet. Apply.
 2. **Service Tests Settings**, **+**: **Name** `FastPathHeartbeat`, **Condition** `status != 0`,
