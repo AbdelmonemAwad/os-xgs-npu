@@ -2,3 +2,4 @@
 # (i18n/**, *.po): one glob per line, the reason beside it.
 
 website/data/plugins/*.json   # each plugin's page on the site, in every language the site has - a catalogue of its own (website/plugins.py)
+docs/images/manual/*/ar/*.svg   # the user guide's moving pictures of the interface in Arabic: pictures of what the catalogue says

@@ -10,15 +10,16 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Mark the photographs and screenshots with their owner and their licence.
 
-Every PNG and JPEG under the folders given (docs/images by default) gets a strip added below it -
+Every PNG, JPEG and WebP under the folders given (docs/images by default) gets a strip added below it -
 under the picture, never over it, so a measurement photographed is still exactly what the screen
 showed and an appliance's labels and lights are not covered - reading
 
     © 2026 Abdelmonem Awad  ·  github.com/AbdelmonemAwad  ·  CC BY 4.0
 
-and the same notice inside the file (a PNG text chunk, the JPEG's EXIF Copyright and Artist). A
-JPEG's other EXIF - the camera's, where it was taken - is not kept. An image already marked is left
-alone, so this can run after every new photograph, and the check finds one that was not.
+and the same notice inside the file (a PNG text chunk, the EXIF Copyright and Artist of a JPEG and of a
+WebP). A JPEG's other EXIF - the camera's, where it was taken - is not kept. A WebP, the user guide's
+form for a page of the web interface, is written without loss. An image already marked is left alone,
+so this can run after every new photograph, and the check finds one that was not.
 
     python3 tools/mark-images.py [dir|file ...]          mark what is not marked yet (needs Pillow)
     python3 tools/mark-images.py --owner NAME --account LOGIN dir|file ...
@@ -55,7 +56,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT = ['docs/images']
-EXT = ('.png', '.jpg', '.jpeg')
+EXT = ('.png', '.jpg', '.jpeg', '.webp')
 OWNER = 'Abdelmonem Awad'
 ACCOUNT = 'AbdelmonemAwad'
 LICENCE = '. Licensed CC BY 4.0: https://creativecommons.org/licenses/by/4.0/'
@@ -135,11 +136,12 @@ def mark(path, owner, account, year, given=False):
     d = ImageDraw.Draw(out)
     top, bottom = f.getbbox(shown)[1], f.getbbox(shown)[3]
     d.text((pad, h + (band - (bottom - top)) / 2 - top), shown, font=f, fill=INK)
-    if jpeg:
+    if jpeg or src.format == 'WEBP':
         exif = Image.Exif()
         exif[0x8298] = written      # Copyright
         exif[0x013B] = owner        # Artist
-        out.save(path, 'JPEG', quality=92, exif=exif.tobytes())
+        how = {'format': 'JPEG', 'quality': 92} if jpeg else {'format': 'WEBP', 'lossless': True, 'quality': 100, 'method': 6}
+        out.save(path, exif=exif.tobytes(), **how)
     else:
         info = PngInfo()
         info.add_text('Copyright', written)
@@ -178,7 +180,7 @@ def options(argv):
             ap.error('--owner marks what is named, never the whole of ' + DEFAULT[0])
         for p in a.paths:
             if next(images([p]), None) is None:
-                ap.error('no PNG or JPEG there: ' + os.path.join(ROOT, p).replace(os.sep, '/'))
+                ap.error('no PNG, JPEG or WebP there: ' + os.path.join(ROOT, p).replace(os.sep, '/'))
     a.year = a.year or this_year
     return a
 

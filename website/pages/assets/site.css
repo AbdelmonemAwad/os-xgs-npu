@@ -108,13 +108,17 @@
    The theme's bar scrolls sideways and clips what hangs below it; here every section has its room. */
 .md-tabs.nf-tabs, .nf-tabs .md-tabs__list { overflow: visible; contain: none; }
 .nf-tab { position: relative; }
-/* Ten sections on one line, in every language: German, Spanish, French and Russian words are longer. */
+/* Ten sections on one line, in every language: German, Spanish, French and Russian words are longer. English
+   and Arabic have an eleventh, the user guide, and English is set closer for it. */
 .nf-tabs .md-tabs__item { padding-inline: .42rem; }
 .nf-tab__en { font-size: .46rem; font-weight: 600; letter-spacing: .04em; opacity: .65; }
 .nf-tabs:is(:lang(de), :lang(es), :lang(fr), :lang(ru)) .md-tabs__item { padding-inline: .26rem; }
 .nf-tabs:is(:lang(de), :lang(es), :lang(fr), :lang(ru)) .md-tabs__link { font-size: .66rem; }
 .nf-tabs .md-tabs__link { align-items: center; gap: .35rem; }
 .nf-tabs .md-tabs__link svg { margin: 0; height: 1.05rem; width: 1.05rem; flex: none; }
+.nf-tabs:lang(en) .md-tabs__item { padding-inline: .27rem; }
+.nf-tabs:lang(en) .md-tabs__link { gap: .26rem; }
+.nf-tabs:lang(en) .md-tabs__link svg { height: .92rem; width: .92rem; }
 .nf-tab--menu > .md-tabs__link::after {
   content: ""; width: .35rem; height: .35rem; margin-inline-start: .1rem;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
@@ -327,6 +331,9 @@
 /* A page named in Latin in the Arabic site's navigation - a module's "4 x 10GBase-SR (SFP+)" - keeps
    its own order: each entry takes its direction from its first letter. */
 [dir="rtl"] .md-nav__link .md-ellipsis { unicode-bidi: plaintext; }
+/* A path, a name or an option in code keeps its own order inside an Arabic line: /boot/modules was read
+   there as boot/modules/. */
+.md-typeset :not(pre) > code, .md-typeset kbd { unicode-bidi: isolate; }
 .nf-hw-screw { fill: none; stroke: var(--xgs-muted); stroke-width: 1.5; }
 .nf-hw-foot { fill: var(--xgs-line); }
 .nf-hw-model { fill: var(--xgs-muted); font: 600 11px var(--md-code-font); letter-spacing: .06em; }
@@ -1002,3 +1009,53 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
   .nfb-form { grid-template-columns: 1fr; }
   .nfb-chip { min-width: 0; flex: 1 1 100%; }
 }
+
+/* The user guide (hooks.py and site.js, guide()): a picture of the web interface with numbers on it, and under
+   it the table of its numbers. The violet is the pictures' own, a colour the interface uses for nothing else. */
+[data-md-color-scheme="default"] { --nf-mark: #6233cf; --nf-mark-fill: #6233cf; --nf-mark-wash: #6233cf1c; }
+[data-md-color-scheme="slate"] { --nf-mark: #a78bfa; --nf-mark-fill: #7447e0; --nf-mark-wash: #a78bfa26; }
+.md-typeset figure.nf-guide { position: relative; display: block; width: 100%; max-width: none; margin: 1.2rem 0 1rem; }
+.nf-guide__open { display: block; cursor: zoom-in; }
+.md-typeset .nf-guide img { display: block; width: 100%; height: auto; border-radius: var(--nf-radius); box-shadow: 0 0 0 1px var(--xgs-line), 0 .5rem 1.6rem #00000024; }
+.nf-guide__marks { position: absolute; inset: 0; direction: ltr; pointer-events: none; }
+.nf-guide__marks--phone { display: none; }
+@media (max-width: 640px) {
+  .nf-guide__marks--wide { display: none; }
+  .nf-guide__marks--phone { display: block; }
+}
+.nf-mark { position: absolute; width: 4.4%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: auto; cursor: pointer; }
+.nf-guide__marks--phone .nf-mark { width: 8.4%; }
+.nf-mark::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--nf-mark); opacity: 0; }
+.nf-mark.is-lit::after { animation: nf-mark 1.1s cubic-bezier(.2, .6, .3, 1) infinite; }
+.nf-mark:focus-visible { outline: 2px solid var(--nf-mark); outline-offset: 2px; }
+@keyframes nf-mark { 0% { opacity: .95; transform: scale(.75); } 100% { opacity: 0; transform: scale(1.8); } }
+.nf-mark__area { position: absolute; border-radius: 9px; background: var(--nf-mark-wash); box-shadow: 0 0 0 2px var(--nf-mark); opacity: 0; transition: opacity .18s; }
+.nf-mark__area.is-lit { opacity: 1; }
+.md-typeset table.nf-keys, .md-typeset table.nf-facts { width: 100%; margin: .8rem 0 1.5rem; border-collapse: collapse; font-size: .76rem; }
+.nf-keys td, .nf-facts td { padding: .44rem .7rem; border-top: 1px solid var(--xgs-line); vertical-align: top; text-align: start; }
+.nf-keys tr:first-child td, .nf-facts tr:first-child td { border-top: 0; }
+.nf-keys td:first-child { width: 2.15rem; padding-inline: .45rem 0; }
+.nf-keys td:nth-child(2) { width: 27%; min-width: 7rem; }
+.nf-keys tr[data-n] { cursor: default; }
+.nf-keys tr[data-n] td { transition: background .18s; }
+.nf-keys tr.is-lit td { background: var(--nf-mark-wash); }
+.nf-n { display: inline-block; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--nf-mark-fill); color: #fff; font: 700 .66rem/1.25rem var(--md-text-font); text-align: center; }
+.nf-facts td:first-child { width: 27%; min-width: 7.5rem; font-weight: 600; color: var(--xgs-muted); }
+.nf-side { display: none; }
+/* On a phone what a number is stands under its name, so that a sentence has the width of the page. */
+@media (max-width: 640px) {
+  .nf-keys, .nf-keys tbody { display: block; }
+  .nf-keys tr { display: grid; grid-template-columns: 2.15rem 1fr; border-top: 1px solid var(--xgs-line); }
+  .nf-keys tr:first-child { border-top: 0; }
+  .nf-keys td { border-top: 0; }
+  .nf-keys td:first-child { grid-row: 1 / span 2; width: auto; }
+  .nf-keys td:nth-child(2) { width: auto; min-width: 0; padding-bottom: .05rem; font-weight: 600; }
+  .nf-keys td:nth-child(3) { padding-top: .05rem; }
+  .nf-away .nf-n { background: none; color: var(--nf-mark); box-shadow: inset 0 0 0 1.5px var(--nf-mark); }
+  .nf-side { display: block; margin-top: .1rem; font-size: .68rem; color: var(--xgs-muted); }
+  .nf-facts td:first-child { width: 31%; min-width: 0; }
+}
+.nf-guide__full { max-width: none; max-height: none; width: 100vw; height: 100vh; margin: 0; padding: 1rem; border: 0; background: #000000d9; overflow: auto; cursor: zoom-out; }
+.nf-guide__full img { display: block; margin: auto; max-width: none; border-radius: var(--nf-radius); }
+.nf-guide__full::backdrop { background: none; }
+@media (prefers-reduced-motion: reduce) { .nf-mark.is-lit::after { animation: none; opacity: 1; } }

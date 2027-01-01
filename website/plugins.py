@@ -236,6 +236,23 @@ def fallback(text, have):
     return PAGE_LINK.sub(lambda m: m.group(0) if m.group(1) in have else OWNER + m.group(1), text)
 
 
+def guide_pages(lang):
+    """Each plugin's page in the user guide (docs/manual/), as {repository: (title, address)}: the plugin
+    is the one the page names first, above its first heading. The language's own page where there is
+    one, else the English."""
+    out = {}
+    for page in sorted((ROOT / 'docs' / 'manual').glob('*.md')):
+        text = page.read_text(encoding='utf-8')
+        named = re.search(r'\*\*(os-[a-z-]+)\*\*', text.split('\n## ', 1)[0])
+        if not named:
+            continue
+        own = HERE / 'i18n' / lang / 'manual' / page.name
+        here = own.exists()
+        title = re.search(r'^# (.+)$', own.read_text(encoding='utf-8') if here else text, re.M).group(1)
+        out[named.group(1)] = title, ('/%s/manual/%s/' % (lang, page.stem) if here else '/docs/manual/%s/' % page.stem)
+    return out
+
+
 def fallback_link(url, have):
     """The same for a link on its own, a catalogue's: the plugin's page, or its repository."""
     m = re.fullmatch(PAGE, url or '')
@@ -333,6 +350,9 @@ def page_md(p, t, lang):
         for k in ('xgs', 'own'):
             if p['menu'].get(k):
                 md.append('    - %s' % w['menu_' + k].format(place='<strong>%s</strong>' % b(esc(p['menu'][k]))))
+        guide = guide_pages(lang).get(p['repo'])
+        if guide:
+            md.append('    - %s' % w['menu_guide'].format(page='[%s](%s)' % guide))
         md.append('')
     shot = moving(p, w, lang) or screenshot(p, w, lang)
     if shot:

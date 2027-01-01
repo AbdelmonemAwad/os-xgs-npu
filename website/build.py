@@ -749,6 +749,16 @@ class Site:
         nav.append(page('build.md', 'builder', '/build/'))
         nav.append('  - %s: %s' % (n['before'], 'guide/before-you-install.md' if (src / 'guide' / 'before-you-install.md').exists()
                                    else '/docs/guide/before-you-install/'))
+        # the user guide has a section where it is translated; elsewhere the English one is an entry of the
+        # documentation's, and the bar keeps its ten sections and their icons
+        manual = manual_order(sorted(p.relative_to(src).as_posix() for p in (src / 'manual').glob('*.md')),
+                              ROOT / 'docs' / 'manual' / 'README.md')
+        if manual:
+            nav.append('  - %s:' % n['manual'])
+            nav += [nav_name(src, sp, cat) for sp in manual]
+        else:
+            assert MANUAL_ICON in text, MANUAL_ICON
+            text = text.replace(MANUAL_ICON, '')
         nav.append('  - %s:' % n['hardware'])
         nav.append('    - %s:' % n['devices'])
         nav += ['      - ' + sp for sp in made['devices']]
@@ -760,6 +770,8 @@ class Site:
         nav.append(page('measurements/methods.md', 'methods', '/docs/measurements/methods/'))
         nav.append('  - %s:' % n['documentation'])
         nav += [guide('how-it-works'), guide('glossary')]
+        if not manual:
+            nav.append('    - %s: /docs/manual/' % n['manual'])
         nav.append('    - %s: /docs/' % n['docs'])
         nav.append('  - %s: /story/' % n['story'])
         nav.append('  - %s:' % n['project'])
@@ -919,6 +931,12 @@ class Site:
         if BEFORE in self.sources:
             nav.append('  - Before you install: ' + BEFORE)
             placed.add(BEFORE)
+        # how each page of the web interface is used, a tab of its own too
+        manual = manual_order([sp for sp in docs if sp.startswith('docs/manual/')], ROOT / 'docs' / 'manual' / 'README.md')
+        if manual:
+            nav.append('  - User guide:')
+            nav += ['    - ' + sp for sp in manual]
+            placed.update(manual)
         # the hardware: every model, every module, owners' reports, the families, the two appliances
         nav.append('  - Hardware:')
         group('Models', self.device_pages)
@@ -997,6 +1015,26 @@ class Site:
         icon_for_each_tab(text, nav.splitlines())
         cfg.write_text(text + '\n' + nav, encoding='utf-8', newline='\n')
         return cfg
+
+
+MANUAL_ICON = '    - material/gesture-tap-button\n'
+
+
+def manual_order(pages, readme):
+    """The user guide's pages, its front page first and the rest as that page's table lists them, which is the
+    order of the web interface's menu; one the table does not name comes last."""
+    listed = re.findall(r'\]\(([\w-]+)\.md\)', readme.read_text(encoding='utf-8')) if readme.exists() else []
+    place = {name: i for i, name in enumerate(['README', 'index'] + listed)}
+    return sorted(pages, key=lambda sp: (place.get(posixpath.basename(sp)[:-3], len(place)), sp))
+
+
+def nav_name(src, page, cat):
+    """A page of the user guide in the navigation. There a name takes its direction from its first letter
+    (site.css), so in Arabic a name that begins in Latin, "XGS: ...", begins with a right-to-left mark."""
+    if cat['meta']['dir'] != 'rtl':
+        return '    - ' + page
+    name = re.search(r'^# (.+)$', (src / page).read_text(encoding='utf-8'), re.M).group(1)
+    return '    - %s: %s' % (json.dumps('\u200f' + name, ensure_ascii=False), page)
 
 
 def icon_for_each_tab(text, nav):

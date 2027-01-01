@@ -1,6 +1,9 @@
 <!-- reviewed: 2026-11-08 -->
 # The pages, one by one
 
+To learn how one of them is used, step by step, read the [user guide](../manual/README.md). This page shows
+them all, and says what each is for.
+
 Every page this project and its plugins add to OPNsense; those there on 2026-11-08 photographed that
 day on a real appliance - the second XGS 3300, with its 4x10G expansion module and vendor version
 22's software on its coprocessor (build 22.0.2.546), running os-xgs-npu v0.1.0-alpha.15.2 on

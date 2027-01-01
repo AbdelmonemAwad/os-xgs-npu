@@ -1018,6 +1018,71 @@
     }
   }
 
+  /* The user guide's pictures (hooks.py, guide()): a number on a picture and its row in the table under it
+     answer each other, by pointer, by touch and by keyboard, and a picture pressed anywhere else opens at
+     its full size. The first time a picture comes into view its numbers light up one after the other, once;
+     not for a reader who asked for less motion. */
+  function guide() {
+    var pictures = document.querySelectorAll("[data-nf-guide]");
+    if (!pictures.length) return;
+    var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var full = document.querySelector("dialog.nf-guide__full");
+    if (!full) {
+      full = document.createElement("dialog");
+      full.className = "nf-guide__full";
+      full.appendChild(document.createElement("img"));
+      full.addEventListener("click", function () { full.close(); });
+      document.body.appendChild(full);
+    }
+    pictures.forEach(function (picture) {
+      var keys = document.querySelector('[data-nf-keys="' + picture.getAttribute("data-nf-guide") + '"]');
+      var walk = null;
+      function light(n) {
+        [picture, keys].forEach(function (part) {
+          if (part) part.querySelectorAll("[data-n]").forEach(function (e) { e.classList.toggle("is-lit", e.getAttribute("data-n") === n); });
+        });
+      }
+      function rest() { clearInterval(walk); walk = null; }
+      function seen(e) { var r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }
+      if (keys) {
+        [picture, keys].forEach(function (part) {
+          part.querySelectorAll(part === keys ? "tr[data-n]" : "button[data-n]").forEach(function (e) {
+            var n = e.getAttribute("data-n");
+            e.addEventListener("mouseenter", function () { rest(); light(n); });
+            e.addEventListener("mouseleave", function () { light(null); });
+            e.addEventListener("focus", function () { rest(); light(n); });
+            e.addEventListener("click", function () {
+              rest(); light(n);
+              var other = part === keys ? picture : keys.querySelector('tr[data-n="' + n + '"]');
+              if (other && !seen(other)) other.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+            });
+          });
+        });
+        if (!still && "IntersectionObserver" in window) {
+          var watch = new IntersectionObserver(function (found) {
+            if (!found.some(function (f) { return f.isIntersecting; })) return;
+            watch.disconnect();
+            var rows = keys.querySelectorAll("tr[data-n]"), i = 0;
+            walk = setInterval(function () {
+              if (i === rows.length) { rest(); light(null); return; }
+              light(rows[i++].getAttribute("data-n"));
+            }, 700);
+          }, { threshold: .6 });
+          watch.observe(picture);
+        }
+      }
+      var open = picture.querySelector(".nf-guide__open");
+      if (open && full.showModal) open.addEventListener("click", function (e) {
+        var shown = Array.prototype.filter.call(open.querySelectorAll("img"), function (i) { return i.offsetParent; })[0];
+        if (!shown || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        var big = full.querySelector("img");
+        big.src = shown.currentSrc || shown.src; big.alt = shown.alt;
+        full.showModal();
+      });
+    });
+  }
+
   function onPage() {
     release();
     facts();
@@ -1029,6 +1094,7 @@
     notices();
     counters();
     builder();
+    guide();
   }
   // Material's instant navigation replaces the page without a load event; document$ is its signal.
   if (window.document$ && window.document$.subscribe) window.document$.subscribe(onPage);
