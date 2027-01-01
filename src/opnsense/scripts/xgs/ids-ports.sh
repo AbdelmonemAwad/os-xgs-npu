@@ -132,7 +132,11 @@ if [ "${what}" = stop ]; then
 		echo "the Intrusion Detection goes on while the front ports are away: it inspects${other} as well"
 		exit 0
 	fi
-	: > "${STOPPED}"
+	# not where that cannot be noted (a full disk): the restart afterwards would leave it off
+	if ! true > "${STOPPED}"; then
+		echo "the Intrusion Detection was not stopped while the front ports are away: ${STOPPED} cannot be written"
+		exit 0
+	fi
 	timeout "${STOP_SECONDS}" configctl ids stop > /dev/null 2>&1
 	# configd's answer can come in Suricata's last moment. Taken for one that runs on, it was not
 	# remembered as ended here, and a recovery that ends early would have left it off.

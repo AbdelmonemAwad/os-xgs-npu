@@ -376,7 +376,7 @@ idle*)
 	# configuration that cannot be read leaves the marker as it is.
 	case "$(/usr/local/bin/php -r 'require_once("config.inc"); $g = $config["OPNsense"]["XGS"]["general"] ?? []; echo (($g["inspect_then_hardware"] ?? "1") === "1") ? "1" : "0";' 2>/dev/null)" in
 	1)	if [ ! -e /var/db/os-xgs-npu/inspector-vf ]; then
-			mkdir -p /var/db/os-xgs-npu && : > /var/db/os-xgs-npu/inspector-vf &&
+			mkdir -p /var/db/os-xgs-npu && true > /var/db/os-xgs-npu/inspector-vf &&
 			    log "the configuration has inspect, then hardware: its marker made"
 		fi ;;
 	0)	if [ -e /var/db/os-xgs-npu/inspector-vf ]; then

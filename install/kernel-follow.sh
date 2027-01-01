@@ -324,7 +324,7 @@ pin_old_kernel() {
 		warn "${NEXTBOOT} -k kernel.old failed"
 		return 1
 	fi
-	: > "${ARMED}" 2>/dev/null || true
+	true > "${ARMED}" 2>/dev/null || true
 	${say} "the next boot will take /boot/kernel.old, which this module matches"
 	${say} "  the appliance comes up with its front ports and WAN, one kernel behind"
 	${say} "  with the WAN back, the five-minute tick fetches, builds, and the boot after is current"
@@ -748,7 +748,7 @@ if [ "${PINONLY}" = "1" ]; then
 	log "  kernel     : ${NEXTV}"
 	log "  module     : ${STAMP:-<none>}"
 	if pin_old_kernel log; then
-		[ "${DRY}" = "1" ] || : > "${PINNED}" 2>/dev/null || true
+		[ "${DRY}" = "1" ] || true > "${PINNED}" 2>/dev/null || true
 		exit 0
 	fi
 	exit 1
@@ -1179,7 +1179,7 @@ fi
 if [ "${WHERE}" = "${KERNEL}" ] && [ "${STAMP}" != "${TARGET}" ] && [ ! -f "${PINNED}" ] &&
     [ -f "${MODULE}" ]; then
 	pin_old_kernel log || true
-	: > "${PINNED}" 2>/dev/null || true
+	true > "${PINNED}" 2>/dev/null || true
 fi
 
 # ---------------------------------------------------------------- the library first

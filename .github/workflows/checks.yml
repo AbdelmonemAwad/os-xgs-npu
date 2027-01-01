@@ -972,6 +972,13 @@ jobs:
       - name: The shutdown's order and five small hooks
         run: python3 tools/test-hooks.py
 
+      # A small file that cannot be written, as on a full disk: `: > file` ends a whole shell script there,
+      # so no script of ours has it; the boot hook of the ARMADA loads the driver without the inspector's
+      # marker; and the Intrusion Detection is not stopped before a recovery where that cannot be noted.
+      # tools/test-full-disk.py.
+      - name: A full disk ends no script
+        run: python3 tools/test-full-disk.py
+
       # watchdog.sh against stand-ins for the timer's driver and watchdogd: armed where the setting is on,
       # once - a second start leaves the running watchdogd as it is, but one started for another time is
       # started again - and a timer another watchdogd holds left to it, none started beside it; the record

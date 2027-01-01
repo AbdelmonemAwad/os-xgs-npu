@@ -195,7 +195,7 @@ tool_there() {
 		return 1
 		;;
 	esac
-	: > "${TMP}.tool"
+	true > "${TMP}.tool"
 }
 # ask <seconds> <commands>: run on the coprocessor, its key=value lines kept in RES
 ask() {
