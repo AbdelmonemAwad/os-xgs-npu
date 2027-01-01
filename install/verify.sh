@@ -56,6 +56,24 @@ note() { warn=$((warn + 1)); printf '  note  %s\n' "$1"; }
 # OCTEON TX coprocessor of vendor version 21 is not asked (heartbeat(), below).
 info() { printf '  info  %s\n' "$1"; }
 
+# Whose driver is in place (octep/driver-kept.sh): a release's that does not work here gives its place to the one that
+# last did, and gets it back where that one did no better. Told by the bytes, since another driver may have been
+# installed after that was written down.
+whose() { # <module>
+    back=/var/db/os-xgs-npu/driver-back
+    [ "$(sed -n 's/^module=//p' "$back" 2>/dev/null)" = "$1" ] || return 0
+    there=$(sha256 -q "$1" 2>/dev/null)
+    if [ -z "$there" ]; then
+        return 0
+    elif grep -q '^again=[0-9]' "$back"; then
+        grep -q "^out=$there\$" "$back" &&
+            note "the driver that last worked here did no better than the installed release's, so the driver may not be the reason; the release's is in place"
+    elif grep -q "^kept=$there\$" "$back"; then
+        note "the driver in place is the one that last worked here: the installed release's did not"
+    fi
+    return 0
+}
+
 echo "== the appliance =="
 printf '  %s\n' "$(uname -sr)"
 printf '  %s\n' "$(opnsense-version 2>/dev/null || echo 'opnsense-version unavailable')"
@@ -382,6 +400,7 @@ if [ "$armada" = 1 ]; then
     # failure of the chain there as well, beside "npuep is loaded" (issue 1229).
     if [ -f /boot/modules/npuep.ko ]; then
         ok "the module is installed in /boot/modules"
+        whose /boot/modules/npuep.ko
     elif [ "$opnsense" = 1 ]; then
         bad "/boot/modules/npuep.ko missing - the boot hook will skip and there will be no front ports"
     else
@@ -447,6 +466,7 @@ else
         note "/boot/modules/octep.ko missing - there is none there for the next boot to load"
     else
         ok "octep.ko is installed in /boot/modules"
+        whose /boot/modules/octep.ko
         obuilt=$(cat /boot/modules/octep.ko.kernel 2>/dev/null)
         onow=$(uname -v)
         if [ -z "${obuilt}" ]; then

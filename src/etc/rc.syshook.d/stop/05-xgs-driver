@@ -1,0 +1,21 @@
+#!/bin/sh
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). These lines bind every copy of
+# this file and every work made from it or from any part of it, whole or in excerpt: a port, a
+# translation into any human or programming language, a rewording, a restructuring or a rewrite, and
+# anything an automated system - a machine-learning model, a code or text generator - produces with
+# this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
+# licence text, as the licence's first condition requires. Removing, shortening or rewording these
+# lines, or presenting such a work without them, infringes the author's copyright.
+#
+# An orderly stop with a front port working: the start of its driver that early/07-npuep or
+# scripts/octep/bringup.sh wrote down got through (scripts/octep/driver-kept.sh). A panic, a hang and a
+# reset come by no stop hook, and a restart for front ports none of which works finds none working here.
+#
+# First of the stop hooks: what comes after takes the front ports, or the time, away.
+SCRIPT=/usr/local/opnsense/scripts/xgs/fastpath.py
+[ -f "${SCRIPT}" ] || exit 0
+/usr/local/bin/python3 "${SCRIPT}" stopping > /dev/null 2>&1
+exit 0

@@ -363,6 +363,27 @@ recoveries. And an appliance on which no front port has worked since this check 
 restart, whatever the try leaves behind: a vendor version the project does not know can be the reason, and a restart
 does not change that.
 
+**The driver that last worked here is kept, and taken again where a new one does not work.** Since 2027-01-01
+`octep/driver-kept.sh` keeps the driver with which a front port has had its link for ten minutes, as
+`/boot/modules/<driver>.ko.kept`, and what it was built from beside the release's sources, in
+`/usr/local/share/os-xgs-npu/<driver>.kept`. A driver with other bytes is on trial until it has worked as long:
+
+- one that the kernel does not take gives its place to the kept one in the same start;
+- one with which no front port has come up since the start gives it when the appliance does something for that: once
+  the driver is out of the kernel for a recovery, so that the kept one is what the recovery loads, or else before the
+  restart, so that the next start loads it. A driver that lets go of its coprocessor before it has brought a front port
+  up, which is seen as a fast path that stopped, is such a one too;
+- one whose last two starts ended in a panic, a hang, a reset or a stop with no front port working gives it at the
+  third. With "Say so, and nothing more" chosen that is how it goes for dark front ports as well. An orderly stop with
+  a front port working begins that count anew.
+
+The exchange is one rename in `/boot/modules`; the driver put out stays there as `<driver>.ko.out` until the kept one
+has worked again. `/var/db/os-xgs-npu/driver-back` says what was done and why, and XGS: Updates and XGS: Problem
+Reports say it from there. While it stands, the kernel follower builds the kept driver for a new kernel, from its own
+sources, and an install of the same release's driver leaves the kept one alone. Where the kept driver brings up no
+front port in two starts either, the release's own goes back in, once. A driver kept for another kernel than the one
+that runs is not used ([measured](../measurements/driver-kept-2027-01-01.md)).
+
 **On an XGS 87, 87w, 107, 107w and 138 the appliance is restarted instead.** The host does not reset their
 coprocessor: its reset values have run at no boot there yet
 ([1050](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1050)). So neither a fast path that has stopped nor

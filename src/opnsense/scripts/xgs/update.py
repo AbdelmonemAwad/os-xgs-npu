@@ -1091,6 +1091,8 @@ KERNEL_OLD = '/boot/kernel.old/kernel'
 WORKPREFIX = '/var/cache/opnsense-update'
 FOLLOW_RESULT = '/var/db/os-xgs-npu/kernel-follow.result'
 FOLLOW_LOCK = '/var/run/octep-follow.lock'
+# What octep/driver-kept.sh writes down when a driver that does not work here gives its place to the one that last did.
+DRIVER_BACK = '/var/db/os-xgs-npu/driver-back'
 # The follower's mark of a fall-back to /boot/kernel.old it armed itself (ARMED in kernel-follow.sh),
 # in /var/run, which a boot empties: a mark there is of a fall-back still to come.
 FOLLOW_ARMED = '/var/run/octep-follow.armed'
@@ -1180,14 +1182,38 @@ def running_kernel():
         return ''
 
 
-def follower_record():
-    """The follower's record of its last whole run, KEY=value a line, as a dict."""
+def record_in(path):
+    """A record of KEY=value lines, as a dict."""
     record = {}
-    for line in read_text(FOLLOW_RESULT).splitlines():
+    for line in read_text(path).splitlines():
         if '=' in line:
             key, value = line.split('=', 1)
             record[key.strip()] = value.strip()
     return record
+
+
+def follower_record():
+    """The follower's record of its last whole run."""
+    return record_in(FOLLOW_RESULT)
+
+
+def went_back(module):
+    """Which driver stands in the place of the release's, and since when: {'to': 'kept', 'at': ...}, the one that last
+    worked here, where the release's does not (octep/driver-kept.sh), or 'to': 'again', the release's put back in since
+    the kept one did no better. None where neither is so - the module there is another one by now, which its bytes
+    tell."""
+    record = record_in(DRIVER_BACK)
+    if not record or record.get('module') != module:
+        return None
+    again = number(record.get('again'))
+    try:
+        with open(module, 'rb') as handle:
+            there = hashlib.sha256(handle.read()).hexdigest()
+    except OSError:
+        return None
+    if there != record.get('out' if again else 'kept'):
+        return None
+    return {'to': 'again' if again else 'kept', 'at': again or number(record.get('at'))}
 
 
 def number(text):
@@ -1226,8 +1252,8 @@ def driver():
     (kernel_old), what its last whole run found or did (last: result, message, target, at), when it last
     installed a module it built or took (built_at) and where that module came from (built_from: 'library',
     the signed prebuilt module of the module library, or 'here', built on this appliance; None where the
-    record does not tell) - these three only from a record of this module. And state, which the page says
-    in words:
+    record does not tell) - these three only from a record of this module - and whether another driver than the
+    release's stands in its place (back: went_back). And state, which the page says in words:
 
         none        no module of this project is installed
         unread      the kernel the next boot takes cannot be read
@@ -1255,9 +1281,10 @@ def driver():
     nxt, where = next_kernel()
     line = {'module': module, 'stamp': None, 'next': nxt, 'where': where, 'running': running_kernel(),
             'following': lock_held(FOLLOW_LOCK), 'fallback': False, 'kernel_old': None, 'last': None,
-            'built_at': None, 'built_from': None, 'state': 'none'}
+            'built_at': None, 'built_from': None, 'back': None, 'state': 'none'}
     if module is None:
         return line
+    line['back'] = went_back(module)
     stamp = read_text(module + '.kernel').strip() or None
     record = follower_record()
     if record.get('module') == module:
@@ -1629,10 +1656,10 @@ def apply_locked(lock, made):
     if not unchanged:
         say('installed %s. The coprocessor driver takes effect at the next boot.' % (tag or sha[:12]))
     elif steps:
-        say('installed %s. The driver it built is the one running, but %d of its boot steps changed '
+        say('installed %s. The driver in place is the one running, but %d of its boot steps changed '
             '(%s): they take effect at the next boot.' % (tag or sha[:12], len(steps), ', '.join(steps)))
     else:
-        say('installed %s. The driver it built is the one running and no boot step changed, so '
+        say('installed %s. The driver in place is the one running and no boot step changed, so '
             'nothing waits for a reboot.' % (tag or sha[:12]))
     # The last check found this commit; it is installed now, so the page stops offering it.
     found.update({'installed': sha, 'compare': 'identical', 'ahead_by': 0, 'behind_by': 0,

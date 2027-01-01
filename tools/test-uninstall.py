@@ -29,8 +29,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNINSTALL = os.path.join(HERE, '..', 'install', 'uninstall.sh')
-MODULES = ('npuep.ko', 'npuep.ko.kernel', 'npuep.ko.prev', 'npuep.ko.prev.kernel',
-           'octep.ko', 'octep.ko.kernel', 'octep.ko.prev', 'octep.ko.prev.kernel')
+MODULES = tuple(driver + more for driver in ('npuep.ko', 'octep.ko')
+                for more in ('', '.kernel', '.prev', '.prev.kernel', '.kept', '.kept.kernel', '.out'))
 MOVED = re.compile(r'(?<![\w.}$/-])(\$\{DESTDIR\})?(/usr/sbin/service|/sbin/nextboot|/boot/|/conf/|/tmp/|/usr/local/|/var/)')
 
 
@@ -129,6 +129,13 @@ class Uninstall(unittest.TestCase):
         self.assertEqual(self.read('nextboot.args'), '')
         self.assertNotIn('the kernel follower armed', said)
         self.assertFalse(self.there('var/run/octep-follow.pinned'))
+
+    def test_what_is_known_of_the_driver_that_last_worked_goes_with_it(self):
+        records = ['var/db/os-xgs-npu/driver-' + name for name in ('trial', 'back', 'back.said', 'sources')]
+        for name in records + ['usr/local/share/os-xgs-npu/npuep.kept/Makefile']:
+            self.write(name, 'a line\n')
+        self.uninstall()
+        self.assertEqual([name for name in records + ['usr/local/share/os-xgs-npu'] if self.there(name)], [])
 
     def test_the_follower_s_record_of_its_last_run_goes_with_it(self):
         # what XGS: Updates and os-kernelfollow's status read of the follower's last run (2026-11-17)

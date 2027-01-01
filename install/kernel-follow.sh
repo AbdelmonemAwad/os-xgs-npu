@@ -136,6 +136,11 @@ fi
 # 2026-11-06 nothing said which, and uninstall.sh left the fall-back armed after the package had gone
 # (the review's U12); it takes back the one marked here, and no other.
 : ${ARMED:=/var/run/octep-follow.armed}
+# What driver-kept.sh and this follower leave each other ("the driver that works here", below).
+: ${DRIVER_DB:=/var/db/os-xgs-npu}
+: ${DRIVER_BACK:=${DRIVER_DB}/driver-back}
+: ${DRIVER_SOURCES:=${DRIVER_DB}/driver-sources}
+: ${SHA:=/sbin/sha256}
 # Set below when the kernel to follow is a staged set, not yet in /boot; pin_old_kernel() reads it.
 STAGED=
 # The directory of the signed prebuilt modules this run takes, once "the library first" found them.
@@ -1094,6 +1099,44 @@ fi
 RUNNING=$(${UNAME} -v)
 STAMP=$(/bin/cat "${MODULE}.kernel" 2>/dev/null || true)
 
+# ---------------------------------------------------------------- the driver that works here
+#
+# THE DRIVER OF THE RELEASE INSTALLED MAY BE ONE THAT DID NOT WORK HERE. One that does not get through its
+# first starts gives its place to the driver that last worked (scripts/octep/driver-kept.sh), and
+# ${DRIVER_BACK} names both. The sources in ${SRCTREE} are the release's all the same: a build of them for the
+# next kernel would put the driver that did not work back in, with none kept for that kernel to go back to. So
+# the one that works is what follows the kernel then, from its own sources, which driver-kept.sh put beside the
+# release's when it worked (${SRCTREE}.kept) - and an installer that asks for the release's driver again, by a
+# re-install or by a release whose driver is the same, leaves the one that works in place. A driver with other
+# sources is a new one: it is built and tried as always. To try the same one once more, remove
+# ${DRIVER_BACK} and run this with FORCE=1.
+#
+# Settled before anything asks the module library, which the eMMC's part below does first of all: it is asked
+# once, for the driver of the sources in ${SRCTREE}.
+sum() { ${SHA} -q "$1" 2>/dev/null; }
+# What is compiled, as one sum, in the order of the names; driver-kept.sh reads the sources the same way.
+srcsum() { [ -f "$1/Makefile" ] && ( cd "$1" && export LC_ALL=C && /bin/cat Makefile ./*.c ./*.h ) 2>/dev/null | ${SHA} -q; }
+back_says() { /usr/bin/sed -n "s/^$1=//p" "${DRIVER_BACK}" 2>/dev/null | /usr/bin/head -1; }
+# back_set <name> <value>: one line of it written anew, the file whole at every moment.
+back_set() {
+	{ /usr/bin/grep -v "^$1=" "${DRIVER_BACK}"; echo "$1=$2"; } > "${DRIVER_BACK}.new" 2>/dev/null &&
+	    /bin/mv "${DRIVER_BACK}.new" "${DRIVER_BACK}" 2>/dev/null
+}
+# The one that last worked is in its place: what driver-kept.sh wrote down is about the module there now, and
+# it did not have to give the place back (again).
+kept_there() {
+	[ -f "${DRIVER_BACK}" ] && [ -f "${MODULE}" ] && [ "$(back_says module)" = "${MODULE}" ] &&
+	    [ -z "$(back_says again)" ] && kt=$(back_says kept) && [ -n "${kt}" ] && [ "$(sum "${MODULE}")" = "${kt}" ]
+}
+NOTHERE="the driver of the release installed did not work here"
+KEPT_DRIVES=0
+if kept_there; then
+	out=$(back_says outsources)
+	[ -n "${out}" ] && [ "$(srcsum "${SRCTREE}")" = "${out}" ] && KEPT_DRIVES=1
+fi
+KEPT_SOURCES=${SRCTREE}.kept
+[ "${KEPT_DRIVES}" = 1 ] && [ -f "${KEPT_SOURCES}/Makefile" ] && SRCTREE=${KEPT_SOURCES}
+
 # NOTHING TO DO IS SAID ONCE. The cron entry runs this every five minutes, and on a machine with
 # nothing to follow it logged the same six lines each time: 960 in a day on an XGS 3300, every one a
 # Notice that the module already matched (2026-10-28). Those lines go to the log once for each
@@ -1142,8 +1185,12 @@ if [ ! -f "${MODULE}" ] && [ "${FORCE}" != "1" ]; then
 	exit 0
 fi
 
-if [ "${STAMP}" = "${TARGET}" ] && [ "${FORCE}" != "1" ]; then
-	note "the module already matches the kernel to follow - nothing to do"
+if [ "${STAMP}" = "${TARGET}" ] && { [ "${FORCE}" != "1" ] || [ "${KEPT_DRIVES}" = 1 ]; }; then
+	if [ "${FORCE}" = "1" ]; then
+		log "kept the driver that last worked here in ${MODULE}: ${NOTHERE}"
+	else
+		note "the module already matches the kernel to follow - nothing to do"
+	fi
 	# But a fall-back to kernel.old this follower armed: it goes now (unpin_old_kernel, 2026-11-17).
 	[ -f "${ARMED}" ] && unpin_old_kernel
 	record ok "matches the kernel to follow"
@@ -1180,6 +1227,16 @@ if [ "${WHERE}" = "${KERNEL}" ] && [ "${STAMP}" != "${TARGET}" ] && [ ! -f "${PI
     [ -f "${MODULE}" ]; then
 	pin_old_kernel log || true
 	true > "${PINNED}" 2>/dev/null || true
+fi
+
+if [ "${KEPT_DRIVES}" = 1 ]; then
+	if [ "${SRCTREE}" != "${KEPT_SOURCES}" ]; then
+		warn "${NOTHERE}, and the sources of the one that does are not here; ${MODULE} is untouched"
+		no_fallback "the next boot will refuse it and the front ports will not come up"
+		record failed "${NOTHERE}, and the sources of the one that does are not here"
+		exit 1
+	fi
+	log "${NOTHERE}: the one that last worked follows the kernel, from its own sources"
 fi
 
 # ---------------------------------------------------------------- the library first
@@ -1404,6 +1461,19 @@ put_move() {
 	return 1
 }
 
+# THE SAME DRIVER AGAIN, whose sources differ in what the compiler does not read - a comment: it is byte for
+# byte the one that did not work here for this very kernel, and the one that does stays.
+if [ "${KEPT_DRIVES}" = 0 ] && [ "${STAMP}" = "${TARGET}" ] && kept_there &&
+    [ "$(sum "${BUILDROOT}/${DRIVER}.ko")" = "$(back_says out)" ]; then
+	back_set outsources "$(srcsum "${SRCTREE}")" || true
+	log "kept the driver that last worked here in ${MODULE}: ${NOTHERE}"
+	record ok "matches the kernel to follow"
+	unpin_old_kernel
+	follow_fchemmc "${SYSDIR}"
+	emmc_after
+	exit 0
+fi
+
 # Write to a temporary name and move it into place, so a full disk or an interrupted copy cannot
 # leave a truncated module where a working one was.
 /bin/mkdir -p "${MODDIR}"
@@ -1461,6 +1531,22 @@ if ! put_move "${MODULE}.kernel.new" "${MODULE}.kernel"; then
 fi
 /bin/chmod 0555 "${MODULE}" 2>/dev/null || true
 /bin/chmod 0444 "${MODULE}.kernel" 2>/dev/null || true
+
+# What it was built from, by both sums, for driver-kept.sh: the sources beside the module are the release's,
+# and a build that failed leaves the module of the release before. The last few, as a driver put out has its
+# line read as well. And where the driver that works here was built for the next kernel, it is still that one.
+nsum=$(sum "${MODULE}")
+if [ -n "${nsum}" ] && ssum=$(srcsum "${SRCTREE}") && [ -n "${ssum}" ]; then
+	{ /bin/mkdir -p "${DRIVER_SOURCES%/*}" &&
+	    { /usr/bin/grep -v "^${nsum} " "${DRIVER_SOURCES}" | /usr/bin/tail -5; echo "${nsum} ${ssum}"; } \
+	        > "${DRIVER_SOURCES}.new" && /bin/mv "${DRIVER_SOURCES}.new" "${DRIVER_SOURCES}"; } 2>/dev/null
+	if [ "${KEPT_DRIVES}" = 1 ]; then
+		back_set kept "${nsum}" || true
+	elif [ "$(back_says kept)" = "${nsum}" ]; then
+		# The release's own driver is the one that works here: nothing is in another's place any more.
+		/bin/rm -f "${DRIVER_BACK}"
+	fi
+fi
 
 log "installed ${MODULE}, stamped for the kernel the next boot will use"
 log "the front ports will come up on that boot without anything else being done"

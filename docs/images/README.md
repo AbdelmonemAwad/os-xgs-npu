@@ -23,10 +23,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 |---|---|---|
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1048 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1051 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, and an appliance's second life | 16 |
 
-1254 images in all.
+1257 images in all.
 
 ## The web interface
 
@@ -565,6 +565,16 @@ The page: [dragonfly-2026-10-25.md](../measurements/dragonfly-2026-10-25.md).
 | [02-sfos22-the-tunnels-port.png](measurements/dragonfly-2026-10-25/02-sfos22-the-tunnels-port.png) | The second XGS 3300, vendor version 22: Dragonfly on for oxp12, where the tunnel's ESP from the first board arrives - plain traffic on the link answered and streamed at 9.02 Gbit/s, the tunnel's 10 pings none; the 10 replies received, sent for decryption, through Dragonfly, and counted nowhere after; off again, the tunnel answered | [dragonfly-2026-10-25.md](../measurements/dragonfly-2026-10-25.md) |
 | [03-sfos23-the-tunnels-port.png](measurements/dragonfly-2026-10-25/03-sfos23-the-tunnels-port.png) | The first XGS 3300, vendor version 23: the same on oxp0, the tunnel's other end - plain traffic 5 of 5 and 8.89 Gbit/s, the tunnel 0 of 10; the 10 pings received, sent for decryption, through Dragonfly, and nothing after; off again, 5 of 5 | [dragonfly-2026-10-25.md](../measurements/dragonfly-2026-10-25.md) |
 | [04-sfos21-xgs136-no-dragonfly.png](measurements/dragonfly-2026-10-25/04-sfos21-xgs136-no-dragonfly.png) | The XGS 136, vendor version 21: no line naming Dragonfly in its coprocessor's log, no /tmp/df_etc, no /opt/sophos/dragonfly; 176 fast-path counters, none of them Dragonfly's; no command to read its counters in vendor version 21's numbering | [dragonfly-2026-10-25.md](../measurements/dragonfly-2026-10-25.md) |
+
+### measurements/driver-kept-2027-01-01/ (3)
+
+The page: [driver-kept-2027-01-01.md](../measurements/driver-kept-2027-01-01.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-xgs-updates-the-driver-row.png](measurements/driver-kept-2027-01-01/01-xgs-updates-the-driver-row.png) | XGS: Updates on the XGS 136: the row Driver says that the driver of the installed release did not work here, so the one that last worked is in its place | [driver-kept-2027-01-01.md](../measurements/driver-kept-2027-01-01.md) |
+| [02-the-log.png](measurements/driver-kept-2027-01-01/02-the-log.png) | The log of the XGS 136: at 23:40:01 no front port has worked for 6 minutes, at 23:40:05 the driver that last worked here is in its place | [driver-kept-2027-01-01.md](../measurements/driver-kept-2027-01-01.md) |
+| [03-xgs-problem-reports.png](measurements/driver-kept-2027-01-01/03-xgs-problem-reports.png) | XGS: Problem Reports on the XGS 136: a row with the kind "driver put back" | [driver-kept-2027-01-01.md](../measurements/driver-kept-2027-01-01.md) |
 
 ### measurements/esn-136-2026-10-20/ (9)
 

@@ -1326,6 +1326,43 @@ class ReporterTest(unittest.TestCase):
         kinds = [r['kind'] for r in self.reporter.listing()['rows']]
         self.assertIn('module-mismatch', kinds)
 
+    def test_a_driver_that_gave_its_place_to_the_one_that_last_worked(self):
+        back = '/var/db/os-xgs-npu/driver-back'
+        said = {'module': '/boot/modules/octep.ko', 'out': 'a1' * 32, 'outsources': 'c3' * 32, 'kernel': KERNEL,
+                'kept': 'b2' * 32, 'at': '1763370000', 'why': 'no front port has worked with the driver'}
+
+        def write(**more):
+            self.write(back, ''.join('%s=%s\n' % kv for kv in dict(said, **more).items()))
+
+        self.assertEqual(self.reporter.from_driver_back(), [])
+        write()
+        problem, = self.reporter.from_driver_back()
+        self.assertEqual((problem['kind'], problem['part']), ('driver-back', 'os-xgs-npu'))
+        self.assertEqual(problem['title'], 'octep.ko of the release installed did not work here')
+        self.assertIn('why: no front port has worked with the driver', problem['evidence'])
+        self.assertIn('at: 2025-11-17 09:00:00 UTC', problem['evidence'])
+        self.assertIn('the release\'s driver: a1a1a1a1a1a1a1a1, its sources c3c3c3c3c3c3c3c3', problem['evidence'])
+        self.assertEqual(problem['evidence'][-1], 'the kernel\'s lines about it: none were left')
+        self.write(back + '.said', ''.join('[%d] octep0: line %d\n' % (n, n) for n in range(40)))
+        with_them, = self.reporter.from_driver_back()
+        self.assertEqual(with_them['evidence'][-25:], ['the kernel\'s last lines about it:'] +
+                         ['[%d] octep0: line %d' % (n, n) for n in range(16, 40)])
+        self.assertLessEqual(len(with_them['evidence']), self.reporter.EVIDENCE_LINES)
+        self.assertEqual((with_them['signature'], with_them['condition']), (problem['signature'], problem['condition']))
+        self.collect()
+        self.collect()
+        self.assertEqual([(e['kind'], e['count']) for e in self.reporter.entries().values()
+                          if e['kind'] == 'driver-back'], [('driver-back', 1)])      # not once at each look
+        write(again='1763370600')
+        again, = self.reporter.from_driver_back()
+        self.assertNotEqual((again['signature'], again['condition']), (problem['signature'], problem['condition']))
+        self.assertIn('the driver may not be the reason', again['summary'])
+        write(outsources='', at='', kept='', why='x')
+        self.assertIn('the release\'s driver: a1a1a1a1a1a1a1a1, its sources not known', self.reporter.from_driver_back()[0]['evidence'])
+        for text in ('', 'nonsense', 'module=/etc/passwd\nout=1\n', 'module=/boot/modules/octep.ko\nout=\n'):
+            self.write(back, text)
+            self.assertEqual(self.reporter.from_driver_back(), [], text)
+
     def test_a_module_rebuilt_for_the_next_boot_s_kernel_waits_for_its_reboot(self):
         # As install/kernel-follow.sh leaves it after an update, before the reboot (#881): the module
         # stamped for the kernel in /boot, the one it replaced kept as .prev, stamped for the running

@@ -497,6 +497,10 @@ staged, the one in `/boot/kernel` now, which applying the update moves there: bu
 behind, with the front ports up; not, and that boot refuses it unless the build kept beside it is built
 for it.
 
+Where the driver of the installed release did not work here, a second line of the row says that the driver that last
+worked is in its place, since when, and links to **XGS: Problem Reports**
+([If the new driver does not work](updating.md#if-the-new-driver-does-not-work)).
+
 The row is read before a reboot only where there is time between a new kernel or driver and that
 reboot: after an update of this project, which leaves the reboot to the owner; after a kernel installed
 from a shell with `opnsense-update`, which asks for a reboot and does not reboot; and in a boot that fell

@@ -43,6 +43,11 @@ SCRIPT = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'xgs', 'fastpath
 spec = importlib.util.spec_from_file_location('fastpath', SCRIPT)
 fastpath = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fastpath)
+# no check here keeps what it finds of the driver, or looks for a front port that has come up in this boot,
+# outside a test that asks for it
+fastpath.WORKS = os.path.join(os.devnull, 'works')
+fastpath.KEPT = os.path.join(os.devnull, 'driver-kept.sh')
+came_up, fastpath.came_up = fastpath.came_up, lambda: True
 
 NOW = 1_800_000_000
 
@@ -1555,6 +1560,220 @@ class TheGuideOnTheMonitScript(unittest.TestCase):
             guide = ' '.join(f.read().split())
         self.assertIn('`%s`' % NOT_ASKED, guide)
         self.assertIn('`fast path heartbeat alive (octep), last answer 912 ms ago`', guide)
+
+
+class TheDriverThatWorks(unittest.TestCase):
+    """The driver kept as the one that works here, once a front port has had a link and the fast path has answered
+    for ten minutes in a row, and an orderly stop told as one (octep/driver-kept.sh). No driver is kept here."""
+
+    NAMES = ('WORKS', 'UP', 'MODULE', 'came_up', 'driver_kept', 'ports_up', 'linked', 'heartbeat', 'sysctl', 'time', 'save_state',
+             'log', 'collect_report', 'subprocess', 'TAG')
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        for name in self.NAMES:
+            self.addCleanup(setattr, fastpath, name, getattr(fastpath, name))
+        self.told, self.now, self.hb, self.ports, self.link = [], 5000.0, hb('alive', 2), True, True
+        test = self
+
+        class Clock:
+            time = staticmethod(time.time)
+
+            @staticmethod
+            def monotonic():
+                return test.now
+        fastpath.WORKS, fastpath.UP = os.path.join(self.dir.name, 'works'), os.path.join(self.dir.name, 'up')
+        fastpath.came_up = came_up
+        fastpath.driver_kept = lambda *words: self.told.append(' '.join(words))
+        fastpath.ports_up = lambda: self.ports
+        fastpath.linked = lambda: self.link
+        fastpath.heartbeat = lambda: self.hb
+        fastpath.time = Clock
+
+    def minutes(self, n):
+        for _ in range(n):
+            fastpath.driver_works(self.hb)
+            self.now += 60
+
+    def test_after_ten_minutes_and_once(self):
+        self.minutes(10)
+        self.assertEqual(self.told, [])
+        self.minutes(1)
+        self.assertEqual(self.told, ['worked'])
+        self.minutes(60)
+        self.assertEqual(self.told, ['worked'])
+
+    def test_the_minutes_begin_anew_with_what_breaks_them(self):
+        gone = dict(hb('alive', 2), gone=True)
+        for name, value in (('link', False), ('link', None), ('ports', False), ('hb', hb('late', 20)),
+                            ('hb', hb('dead', 60)), ('hb', hb('waiting', 0)), ('hb', gone), ('hb', None)):
+            with self.subTest(**{name: value}):
+                self.minutes(9)
+                before = getattr(self, name)
+                setattr(self, name, value)
+                self.minutes(1)
+                setattr(self, name, before)
+                self.minutes(10)
+                self.assertNotIn('worked', self.told)
+                self.link = False           # and this case leaves nothing to the next
+                self.minutes(1)
+                self.link = True
+
+    def test_with_nothing_plugged_in_its_start_got_through_and_no_more(self):
+        self.now, self.link = 0.0, False
+        self.minutes(10)
+        self.assertEqual(self.told, [])
+        self.minutes(1)
+        self.assertEqual(self.told, ['through'])
+        self.minutes(60)
+        self.assertEqual(self.told, ['through'])            # once, not at each look
+        self.link = True
+        self.minutes(10)
+        self.assertEqual(self.told, ['through'])
+        self.minutes(1)
+        self.assertEqual(self.told, ['through', 'worked'])
+
+    def test_nor_did_that_of_one_that_does_not_work(self):
+        self.link = False
+        for ports, state in ((False, hb('alive', 2)), (True, hb('dead', 60)), (True, hb('late', 20)),
+                             (True, dict(hb('alive', 2), gone=True)), (True, None)):
+            with self.subTest(ports=ports, state=state):
+                self.ports, self.hb = ports, state
+                self.minutes(20)
+                self.assertEqual(self.told, [])
+
+    def test_a_heartbeat_that_is_off_says_nothing_against_it(self):
+        self.hb = hb('off', 0)
+        self.minutes(11)
+        self.assertEqual(self.told, ['worked'])
+
+    def test_a_time_no_clock_of_this_boot_gave(self):
+        for text in ('9999999.0\n', 'nonsense\n', ''):
+            with self.subTest(text=text):
+                self.told.clear()
+                with open(fastpath.WORKS, 'w', encoding='ascii') as f:
+                    f.write(text)
+                self.minutes(10)
+                self.assertEqual(self.told, [])
+                self.minutes(1)
+                self.assertEqual(self.told, ['worked'])
+
+    def test_the_stop(self):
+        for ports, state, told in ((True, hb('alive', 2), ['through']), (True, hb('off', 0), ['through']),
+                                   (False, hb('alive', 2), []), (True, hb('dead', 60), []),
+                                   (True, dict(hb('alive', 2), gone=True), []), (True, None, [])):
+            with self.subTest(ports=ports, state=state):
+                self.told.clear()
+                self.ports, self.hb, self.link = ports, state, False
+                self.assertEqual(fastpath.stopping(), 0)
+                self.assertEqual(self.told, told)
+
+    def test_before_an_installer_writes_another_over_it(self):
+        fastpath.MODULE = os.path.join(self.dir.name, '%s.ko')
+        module = fastpath.MODULE % fastpath.TAG
+        with open(module, 'w', encoding='ascii') as f:
+            f.write('ELF')
+        os.utime(module, (1000, 1000))
+        boot = '{ sec = %s, usec = 12345 } Thu Dec 31 20:00:00 2026'
+        fastpath.sysctl = {'kern.boottime': boot % 2000}.get
+        self.assertEqual(fastpath.keep(), 0)
+        self.assertEqual(self.told, ['loaded ' + module, 'worked'])
+        # written since the boot: what runs is told by what the boot wrote down, or by nothing
+        for since in (boot % 1000, boot % 999, None, 'unreadable'):
+            with self.subTest(boottime=since):
+                self.told.clear()
+                fastpath.sysctl = {'kern.boottime': since}.get
+                fastpath.keep()
+                self.assertEqual(self.told, ['worked'])
+        self.told.clear()
+        os.unlink(module)
+        fastpath.sysctl = {'kern.boottime': boot % 2000}.get
+        fastpath.keep()
+        self.assertEqual(self.told, ['worked'])
+
+    def test_and_not_one_that_does_not_work_there(self):
+        for name, value in (('now', 599.0), ('link', False), ('link', None), ('ports', False), ('hb', None),
+                            ('hb', hb('dead', 60)), ('hb', dict(hb('alive', 2), gone=True))):
+            with self.subTest(**{name: value}):
+                before = getattr(self, name)
+                setattr(self, name, value)
+                self.assertEqual(fastpath.keep(), 0)
+                setattr(self, name, before)
+                self.assertEqual(self.told, [])
+
+    def test_whether_a_front_port_has_come_up_in_this_boot(self):
+        self.ports = False
+        self.assertFalse(fastpath.came_up())
+        self.assertEqual(os.listdir(self.dir.name), [])
+        self.ports = True
+        self.assertTrue(fastpath.came_up())
+        self.ports = False		# a recovery took them away
+        self.assertTrue(fastpath.came_up())
+        fastpath.UP = os.path.join(self.dir.name, 'not there', 'up')
+        self.ports = True		# and where it cannot be written down, for as long as one is there
+        self.assertTrue(fastpath.came_up())
+        self.ports = False
+        self.assertFalse(fastpath.came_up())
+
+    def test_a_restart_with_none_up_since_the_boot_is_into_the_driver_that_last_worked(self):
+        """The next start is the kept one's, told behind the report and before the restart. Where one had come up there
+        is nothing to say of the driver."""
+        fastpath.save_state = fastpath.log = lambda *_: None
+        fastpath.collect_report = lambda: self.told.append('report')
+        fastpath.subprocess = type('Programs', (), {'DEVNULL': None, 'Popen': lambda command, **_: self.told.append(command[0])})
+        for driver in ('npuep', 'octep'):
+            for before, now, kept in ((False, False, ['dark /boot/modules/%s.ko next' % driver]), (True, False, []),
+                                      (True, True, []), (False, True, [])):
+                with self.subTest(driver=driver, before=before, now=now):
+                    fastpath.TAG, self.told, self.ports = driver, [], before
+                    if os.path.exists(fastpath.UP):
+                        os.unlink(fastpath.UP)
+                    fastpath.came_up()
+                    self.ports = now
+                    fastpath.restart({}, NOW, 'why', 'this')
+                    self.assertEqual(self.told, ['report'] + kept + [fastpath.REBOOT])
+
+    def test_each_check_looks_whether_one_has_come_up(self):
+        """Also one that finds the fast path stopped, before it does anything for that."""
+        for name in ('check_lock', 'recovering', 'setting', 'load_state', 'boot_time', 'run_recover', 'send_reports',
+                     'restart'):
+            self.addCleanup(setattr, fastpath, name, getattr(fastpath, name))
+        fastpath.check_lock, fastpath.recovering, fastpath.setting = lambda: 1, lambda: False, lambda: 1
+        fastpath.load_state, fastpath.boot_time = lambda: {}, lambda: 'this'
+        fastpath.save_state = fastpath.log = fastpath.collect_report = fastpath.send_reports = lambda *_: None
+        seen = []
+
+        def recover(**_):
+            seen.append(os.path.exists(fastpath.UP))
+            self.ports = False
+            return ['20:00:00 the driver\'s bring-up did not finish; no front port works'], False
+        fastpath.run_recover = recover
+        fastpath.restart = lambda *_: seen.append(fastpath.came_up())
+        self.hb = dict(hb('dead', 60), gone=True)
+        for up in (True, False):
+            with self.subTest(up=up):
+                self.ports = up
+                seen.clear()
+                if os.path.exists(fastpath.UP):
+                    os.unlink(fastpath.UP)
+                self.assertEqual(fastpath.check(), 0)
+                self.assertEqual(seen, [up, up])
+
+    @unittest.skipUnless(os.path.exists('/bin/sh'), 'no /bin/sh here')
+    def test_the_word_reaches_the_script(self):
+        script, said = os.path.join(self.dir.name, 'kept.sh'), os.path.join(self.dir.name, 'said')
+        with open(script, 'w', encoding='ascii', newline='\n') as f:
+            f.write('echo "$@" > "%s"\n' % said)
+        self.addCleanup(setattr, fastpath, 'KEPT', fastpath.KEPT)
+        fastpath.KEPT = script
+        spec.loader.exec_module(other := importlib.util.module_from_spec(spec))
+        other.KEPT = script
+        for words in (('worked',), ('loaded', '/boot/modules/npuep.ko')):
+            other.driver_kept(*words)
+            with open(said, encoding='ascii') as f:
+                self.assertEqual(f.read(), ' '.join(words) + '\n')
 
 
 if __name__ == '__main__':

@@ -329,7 +329,20 @@ if [ -e /var/db/os-xgs-npu/inspector-vf ]; then
     echo "npuep: the inspector's functions published this load"
 fi
 
-if ! ${KLDLOAD} "${MODULE}" 2>/dev/null; then
+# A driver that is new here is on trial until a front port has worked with it for some minutes, and the one
+# before it that did is kept: this start is written down first, and where the last ones of this driver did
+# not get through, or the kernel does not take it now, the kept one is there instead (driver-kept.sh).
+# Not for the .prev of another kernel, chosen above: there is no other for the kernel that runs.
+: ${KEPT:=/usr/local/opnsense/scripts/octep/driver-kept.sh}
+kept() {
+    [ -f "${KEPT}" ] && [ "${MODULE%.prev}" = "${MODULE}" ] || return 1
+    SAID=$(/bin/sh "${KEPT}" "$1" "${MODULE}")
+    rc=$?
+    [ -z "${SAID}" ] || log "${SAID#octep-driver: }"
+    return ${rc}
+}
+kept start
+if ! ${KLDLOAD} "${MODULE}" 2>/dev/null && ! { kept refused && ${KLDLOAD} "${MODULE}" 2>/dev/null; }; then
     log "kldload ${MODULE} failed - the front ports will not be available this boot"
     exit 0
 fi

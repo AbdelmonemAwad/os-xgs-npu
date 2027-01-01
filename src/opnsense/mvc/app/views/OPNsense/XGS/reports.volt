@@ -70,6 +70,10 @@
             'driver-absent': "{{ lang._('driver missing') }}",
             'driver-not-ready': "{{ lang._('driver not ready') }}",
             'module-mismatch': "{{ lang._('module and kernel') }}",
+            'driver-back': "{{ lang._('driver put back') }}",
+            'fast-path-stopped': "{{ lang._('fast path stopped') }}",
+            'port-silent': "{{ lang._('front port receiving nothing') }}",
+            'untested-model': "{{ lang._('untested model') }}",
             'kernel-panic': "{{ lang._('kernel panic') }}",
             'unexpected-reset': "{{ lang._('restart without shutdown') }}",
             'manual': "{{ lang._('written by hand') }}"

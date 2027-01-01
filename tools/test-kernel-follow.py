@@ -27,7 +27,9 @@ somebody else armed left as it is. And since 2026-12-22 a write of the module's 
 named with the system's own words for it, on npuep.ko as on octep.ko (#1308), npuep.ko's stamp being
 the one 07-npuep reads at boot. And since 2026-12-23 a rebuild whose kernel sources cannot be had, as the
 system log and the problem reporter see it: notices, and nothing filed, where the module in place is
-built for the kernel to follow already, and errors, filed, where it is built for another (#628).
+built for the kernel to follow already, and errors, filed, where it is built for another (#628). And since
+2027-01-01 the driver that last worked, where the release's own did not: that one follows
+the kernel, and an install leaves it in place.
 logger, sysctl, lockf, tar, pciconf, make and date are stand-ins in copies of the scripts, uname answers
 the kernel that is running, and every other path is a variable they have.
 
@@ -35,9 +37,11 @@ the kernel that is running, and every other path is a variable they have.
 
 Regression tests for: #1039, #1404, #1419, #1448
 """
+import hashlib
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -122,7 +126,8 @@ class StandIns(unittest.TestCase):
                    PENDINGDIR=self.path('pending'), PENDING_KERNEL=self.path('kernel.pending'),
                    PINNED=self.path('pinned'), ARMED=self.path('armed'), SAID=self.path('said'),
                    LOCK=self.path('lock'), RESULT=self.path('result'),
-                   BUILDROOT=self.path('build'), SRCTREE=self.path('src'),
+                   BUILDROOT=self.path('build'), SRCTREE=self.path('src'), DRIVER_DB=self.path('db'),
+                   SHA='/bin/sh ' + self.stub('sha', 'sha256sum ${2+"$2"} 2>/dev/null | cut -d" " -f1'),
                    FETCH=self.stub('fetch-sources.sh', 'echo "no sources for c962f76493b6 here, '
                                    'and NONET=1 forbids fetching them."; exit 1'))
         env.update(more)
@@ -1140,6 +1145,198 @@ class Record(StandIns):
         done = self.follow(PINONLY='1')
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertFalse(os.path.exists(self.path('result')), self.read('result'))
+
+
+class TheDriverThatWorks(StandIns):
+    """The driver of the release installed is one that did not work here, and the one that last did is
+    in its place (octep/driver-kept.sh). The next kernel gets the one that works, from its own sources, and an install
+    leaves it alone, until a release has another driver. make stands in as one that writes what octep.c says, its
+    comments left out, and the kernel it is for."""
+
+    T, at, recorded = Record.T, Record.at, Record.recorded
+
+    def setUp(self):
+        super().setUp()
+        self.kernel('kernel.old', OLD)
+        os.makedirs(self.path('sys/sys'))
+        open(self.path('sys/sys/param.h'), 'w').close()
+        self.sources('src', 'the driver of the release')
+        self.sources('src.kept', 'the driver that works')
+        self.place('the driver that works', KERNEL)
+        self.back(out=self.sum('the driver of the release for %s\n' % KERNEL))
+
+    @staticmethod
+    def sum(text):
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    def sources(self, where, words, comment=''):
+        os.makedirs(self.path(where), exist_ok=True)
+        for name, text in (('Makefile', 'KMOD=octep\n'), ('octep.c', words + '\n' + comment), ('octep.h', '')):
+            with open(self.path(where + '/' + name), 'w', newline='\n') as f:
+                f.write(text)
+
+    def srcsum(self, where):
+        text = ''.join(self.read(where + '/' + name) for name in ('Makefile', 'octep.c', 'octep.h'))
+        return self.sum(text)
+
+    def place(self, words, stamp):
+        """The module of these words in /boot/modules, built for stamp; its sum."""
+        for name in ('octep.ko', 'octep.ko.kernel'):            # the follower leaves both read-only
+            if os.path.exists(self.path('modules/' + name)):
+                os.unlink(self.path('modules/' + name))
+        self.module(stamp)
+        text = '%s for %s\n' % (words, stamp)
+        with open(self.path('modules/octep.ko'), 'w', newline='\n') as f:
+            f.write(text)
+        return self.sum(text)
+
+    def back(self, **more):
+        said = dict(module=self.path('modules/octep.ko'), out='-', outsources=self.srcsum('src'), kernel=KERNEL,
+                    kept=self.sum(self.read('modules/octep.ko')), at='1763369000', why='no front port has worked')
+        said.update(more)
+        os.makedirs(self.path('db'), exist_ok=True)
+        with open(self.path('db/driver-back'), 'w', newline='\n') as f:
+            f.write(''.join('%s=%s\n' % kv for kv in said.items()))
+
+    def said_back(self):
+        return dict(line.split('=', 1) for line in self.read('db/driver-back').splitlines())
+
+    def follow(self, **more):
+        self.at(self.T)
+        make = self.stub('make', 'for a in "$@"; do case "$a" in SYSDIR=*) s=${a#SYSDIR=} ;; esac; done\n'
+                                 'ln -s "$s/x86" machine\nfor c in *.c; do : > "${c%.c}.o"; done\n'
+                                 'echo ran >> "' + self.path('made') + '"\n'
+                                 'echo "$(grep -v ^// octep.c) for ' + KERNEL + '" > octep.ko')
+        now = self.path('now')
+        script = self.copy(SCRIPT, 'kernel-follow.sh', (
+            ('/usr/bin/logger', self.stub('logger', 'exit 0')), ('/sbin/sysctl', self.stub('sysctl', 'exit 1')),
+            ('/var/db/os-xgs-npu/build.log', self.path('build.log')), ('/usr/bin/make', make),
+            ('/bin/date', self.stub('date', 'if [ "$1" = +%%s ]; then cat \'%s\'; else exec /bin/date "$@"; fi' % now))))
+        env = self.env(OCTEP_FOLLOW_LOCKED='1', UNAME=self.stub('uname', 'echo "%s"' % OLD),
+                       NEXTBOOT=self.recorder('nextboot', 'nextboot.args'),
+                       FETCH=self.stub('fetch-here.sh', 'echo "SYSDIR=%s"' % self.path('sys')), **more)
+        for name in ('NOPREBUILT', 'NONET'):
+            if more.get(name) == '':
+                env.pop(name)
+        done = subprocess.run(['/bin/sh', script], env=env, capture_output=True, text=True, timeout=60)
+        return done.returncode, done.stdout + done.stderr
+
+    def in_place(self):
+        return self.read('modules/octep.ko').strip(), self.read('modules/octep.ko.kernel').strip()
+
+    def test_an_install_leaves_the_driver_that_works(self):
+        before = self.said_back()
+        code, said = self.follow(FORCE='1', NOFETCH='1')
+        self.assertEqual(code, 0, said)
+        self.assertIn('kept the driver that last worked here in ' + self.path('modules/octep.ko'), said)
+        self.assertEqual(self.in_place(), ('the driver that works for ' + KERNEL, KERNEL))
+        self.assertEqual(self.read('made'), '')
+        self.assertEqual(self.recorded()['result'], 'ok')
+        self.assertEqual(self.said_back(), before)
+
+    def test_the_next_kernel_gets_the_driver_that_works(self):
+        self.place('the driver that works', OLD)
+        self.back()
+        code, said = self.follow()
+        self.assertEqual(code, 0, said)
+        self.assertIn('the one that last worked follows the kernel, from its own sources', said)
+        self.assertEqual(self.in_place(), ('the driver that works for ' + KERNEL, KERNEL))
+        new = self.sum('the driver that works for %s\n' % KERNEL)
+        self.assertEqual(self.said_back()['kept'], new)         # still in the other's place, under its new sum
+        self.assertEqual(self.said_back()['outsources'], self.srcsum('src'))
+        self.assertEqual(self.read('db/driver-sources'), '%s %s\n' % (new, self.srcsum('src.kept')))
+        os.unlink(self.path('made'))
+        code, said = self.follow(FORCE='1', NOFETCH='1')            # and the next install leaves that one alone too
+        self.assertEqual(code, 0, said)
+        self.assertEqual((self.read('made'), self.in_place()[0]), ('', 'the driver that works for ' + KERNEL))
+
+    def test_without_its_sources_the_other_is_not_built_for_it(self):
+        self.place('the driver that works', OLD)
+        self.back()
+        shutil.rmtree(self.path('src.kept'))
+        code, said = self.follow()
+        self.assertEqual(code, 1, said)
+        self.assertEqual((self.read('made'), self.in_place()), ('', ('the driver that works for ' + OLD, OLD)))
+        self.assertEqual(self.recorded()['result'], 'failed')
+        self.assertIn('the sources of the one that does are not here', self.recorded()['message'])
+        self.assertEqual(self.said_back()['outsources'], self.srcsum('src'))
+
+    def test_a_driver_with_other_sources_is_built_and_tried(self):
+        self.sources('src', 'the driver of the next release')
+        code, said = self.follow(FORCE='1', NOFETCH='1')
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.in_place()[0], 'the driver of the next release for ' + KERNEL)
+        self.assertEqual(self.read('db/driver-sources').split()[1], self.srcsum('src'))
+        self.assertIn('out', self.said_back())                      # until that one has worked
+
+    def test_the_same_driver_with_another_comment_is_not(self):
+        self.sources('src', 'the driver of the release', '// said better\n')
+        self.assertNotEqual(self.said_back()['outsources'], self.srcsum('src'))
+        code, said = self.follow(FORCE='1', NOFETCH='1')
+        self.assertEqual(code, 0, said)
+        self.assertIn('kept the driver that last worked here in', said)
+        self.assertEqual(self.in_place()[0], 'the driver that works for ' + KERNEL)
+        self.assertEqual(self.said_back()['outsources'], self.srcsum('src'))
+        self.assertEqual(self.recorded()['result'], 'ok')
+
+    def test_a_release_with_the_driver_that_works_ends_it(self):
+        self.sources('src', 'the driver that works')
+        code, said = self.follow(FORCE='1', NOFETCH='1')
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.in_place()[0], 'the driver that works for ' + KERNEL)
+        self.assertEqual(self.read('db/driver-back'), '')
+
+    def test_one_that_gave_the_place_back_is_not_built_again(self):
+        """The kept driver did no better: the release's is there again, and is what is built."""
+        out = self.place('the driver of the release', KERNEL)
+        self.back(out=out, kept=self.sum('the driver that works for %s\n' % KERNEL), again='1763369900')
+        code, said = self.follow(FORCE='1', NOFETCH='1')
+        self.assertEqual(code, 0, said)
+        self.assertEqual((self.read('made'), self.in_place()[0]), ('ran\n', 'the driver of the release for ' + KERNEL))
+
+    def test_nor_is_it_left_in_place_where_it_had_given_it_back(self):
+        """It did no better, and its release was installed again since: the next one is tried anew."""
+        self.back(again='1763369900')
+        code, said = self.follow(FORCE='1', NOFETCH='1')
+        self.assertEqual(code, 0, said)
+        self.assertEqual((self.read('made'), self.in_place()[0]), ('ran\n', 'the driver of the release for ' + KERNEL))
+
+    def test_the_library_is_asked_for_the_driver_that_works(self):
+        """On the eMMC system disk too, where it is asked before anything of the driver is looked at."""
+        library = self.stub('fetch-prebuilt.py', "printf '%%s\\n' \"$3\" >> '%s'\nexit 1" % self.path('asked'))
+        for emmc in ('0', '1'):
+            with self.subTest(EMMCROOT=emmc):
+                self.place('the driver that works', OLD)
+                self.back()
+                os.makedirs(self.path('emmc-src'), exist_ok=True)
+                for name in ('Makefile', 'fchemmc.c'):
+                    open(self.path('emmc-src/' + name), 'w').close()
+                if os.path.exists(self.path('asked')):
+                    os.unlink(self.path('asked'))
+                code, said = self.follow(EMMCROOT=emmc, NOPREBUILT='', PYTHON='/bin/sh', PREBUILT_FETCH=library,
+                                         PREBUILT_DIR=self.path('prebuilt'), FCHEMMC_SRCTREE=self.path('emmc-src'),
+                                         FCHEMMC_BUILDROOT=self.path('emmc-build'), FCHEMMC_LOADER=self.path('emmc-loader'),
+                                         FCHEMMC_SAID=self.path('emmc-said'), FCHEMMC_TRIED=self.path('emmc-tried'))
+                self.assertEqual(self.read('asked'), 'octep.ko=%s\n' % self.path('src.kept'), said)
+                self.assertEqual(self.in_place()[0], 'the driver that works for ' + KERNEL)
+
+    def test_the_last_six_are_remembered(self):
+        lines = ['%064x %064x' % (n, n) for n in range(9)]
+        with open(self.path('db/driver-sources'), 'w', newline='\n') as f:
+            f.write('\n'.join(lines) + '\n')
+        self.sources('src', 'the driver of the next release')
+        self.follow(FORCE='1', NOFETCH='1')
+        self.assertEqual(self.read('db/driver-sources').splitlines()[:5], lines[4:])
+        self.assertEqual(len(self.read('db/driver-sources').splitlines()), 6)
+
+    def test_both_scripts_read_the_sources_the_same_way(self):
+        kept = os.path.join(HERE, '..', 'src', 'opnsense', 'scripts', 'octep', 'driver-kept.sh')
+        lines = []
+        for script in (SCRIPT, kept):
+            with open(script, encoding='utf-8') as f:
+                lines.append([line for line in f if line.startswith('srcsum()')])
+        self.assertEqual(len(lines[0]), 1)
+        self.assertEqual(lines[0], lines[1])
 
 
 class LetGo(StandIns):
