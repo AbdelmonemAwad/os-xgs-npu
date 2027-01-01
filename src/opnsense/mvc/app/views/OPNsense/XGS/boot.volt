@@ -212,16 +212,25 @@
         function alertBox(message) {
             $('#xb_alert').toggle(Boolean(message)).text(message || '');
         }
+        /* OPNsense hands a browser each answer of its API with < > and & written as entities (Mvc/Response.php).
+           This page sets what it gets as text, so they are turned back here, where an answer arrives: until
+           2027-01-01 a line of a start with ">>>" was shown as "&gt;&gt;&gt;" (#1574). */
+        function back(v) {
+            if (typeof v === 'string') { return v.includes('&') ? $('<textarea/>').html(v).text() : v; }
+            if (v && typeof v === 'object') { Object.keys(v).forEach((k) => { v[k] = back(v[k]); }); }
+            return v;
+        }
         function get(path, then) {
             ajaxGet('/api/xgs/boot/' + path, {}, function (d, status) {
                 if (status !== 'success' || !d) { alertBox(w('failedCall')); return; }
                 alertBox('');
-                then(d);
+                then(back(d));
             });
         }
         function post(path, data, then) {
             ajaxCall('/api/xgs/boot/' + path, data, function (d, status) {
                 if (status !== 'success' || !d) { alertBox(w('failedCall')); if (then) { then({status: 'failed'}); } return; }
+                back(d);
                 if (d.status && d.status !== 'ok') {
                     BootstrapDialog.alert({type: BootstrapDialog.TYPE_DANGER, title: w('failedCall'), message: $('<div/>').text(d.message || '?')});
                 }

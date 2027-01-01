@@ -28,6 +28,12 @@ are set with .text() and never with .html().
 tag are run here, by node, for every language OPNsense has. (The names a page's script asks and nobody
 declares are check-style.py's.)
 
+#1574: OPNsense hands a browser each answer of its API with < > and & written as entities. A page either puts
+a value in as it comes, or turns it back and sets it as text. XGS: Boot Records set what came as text, so
+">>> Invoking start script" read "&gt;&gt;&gt; ..."; XGS: Settings escaped names a second time. The Boot
+Records page's own code is run here, by node, on an answer as OPNsense writes it, and no view escapes a
+value of an answer again.
+
 The menu's XGS section: its name stood closer to its icon than the other sections' names, because fa-fw
 gives an icon a width of its own, narrower than the one OPNsense's menu gives it.
 
@@ -35,6 +41,7 @@ gives an icon a width of its own, narrower than the one OPNsense's menu gives it
 """
 import collections
 import glob
+import html
 import json
 import os
 import re
@@ -68,6 +75,38 @@ def language_tags(text, languages):
     if p.returncode:
         raise AssertionError(p.stderr.strip()[-600:])
     return json.loads(p.stdout)
+
+
+# The five calls of jQuery's that the code run here makes: what a <textarea/> does with the HTML it is given.
+STUB = '''
+const back_of = {'&lt;': '<', '&gt;': '>', '&amp;': '&'};
+const $ = (made) => ({
+    html(v) { this.v = v.replace(/&(lt|gt|amp);/g, (e) => back_of[e]); return this; },
+    text(v) { if (v === undefined) { return this.v; } return this; },
+    toggle() { return this; }
+});
+const w = (k) => k, got = [];
+const answer = (url, data, then) => then(JSON.parse(ANSWER), 'success');
+const ajaxGet = answer, ajaxCall = answer;
+'''
+
+
+def handed_on(text, answer):
+    """What the Boot Records page's get() and post() hand on of an answer that OPNsense writes for a browser."""
+    code = text[text.index('function alertBox('):text.index('function b64(')]
+    written = html.escape(json.dumps(answer), quote=False)
+    script = ('const ANSWER = %s;\n%s\n%s\nget("show/x", (d) => got.push(d));\npost("keep", {}, (d) => got.push(d));\n'
+              'console.log(JSON.stringify(got));\n') % (json.dumps(written), STUB, code)
+    p = subprocess.run(['node', '-e', script], capture_output=True, text=True, encoding='utf-8')
+    if p.returncode:
+        raise AssertionError(p.stderr.strip()[-600:])
+    return json.loads(p.stdout)
+
+
+def escaped_again(text):
+    """The values a view puts through .text().html() without turning them back first: [what, ...]."""
+    return [m for m in re.findall(r"\.text\(([^;\n]+)\)\.html\(\)", text)
+            if not re.search(r'\b(plain|decode|back)\(|lang\._', m)]
 
 
 def declared_twice(text):
@@ -111,7 +150,7 @@ class Views(unittest.TestCase):
         """The view escapes each word it prints into the script, and the page sets it as text: until 2026-12-29 the
         apostrophe in the hint of the button that deletes a record was shown as &#039;."""
         text = read(os.path.join(VIEWS, 'boot.volt'))
-        self.assertNotRegex(text, r'\.html\((?!words\[k\]\))', 'a word goes in as text only')
+        self.assertNotRegex(text, r'\.html\((?!(?:words\[k\]|v)\)\.text\(\))', 'a word goes in as text only')
         lists = re.findall(r"const (\w+) = \{\n(?:(?!\n        \};).)*?lang\._", text, re.S)
         self.assertIn('WORDS', lists)
         back = re.search(r"\[([\w, ]+)\]\.forEach\(\(words\) => Object\.keys\(words\)\.forEach\(\(k\) => \{\n"
@@ -119,6 +158,20 @@ class Views(unittest.TestCase):
         self.assertTrue(back, 'the words are used as the view escaped them')
         self.assertEqual(sorted(back.group(1).split(', ')), sorted(lists))
         self.assertLess(back.start(), text.index('const w = '), 'read back before the first word is used')
+
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
+    def test_the_boot_records_page_reads_an_answer_back(self):
+        answer = {'status': 'ok', 'text': ">>> Invoking start script 'beep'\nA & B <none>\n&lt; as it is written",
+                  'stages': [{'key': 'plugins', 'secs': 2.5, 'note': None, 'reason': ['no <stamp>'],
+                              'lines': [[1.5, '>>> Error in start script'], [2, 'plain']]}]}
+        self.assertEqual(handed_on(read(os.path.join(VIEWS, 'boot.volt')), answer), [answer, answer])
+
+    def test_no_view_escapes_a_value_of_an_answer_again(self):
+        self.assertEqual(escaped_again("$('<b/>').text(z.name || '').html(); $('<b/>').text(plain(x)).html()"),
+                         ["z.name || ''"])
+        for path in sorted(glob.glob(os.path.join(VIEWS, '*.volt'))):
+            with self.subTest(view=os.path.basename(path)):
+                self.assertEqual(escaped_again(read(path)), [], 'the API has escaped it: R&D would read R&amp;D')
 
     def test_the_section_s_icon_has_the_width_of_the_others(self):
         sections = list(xml.etree.ElementTree.parse(MENU).getroot())
