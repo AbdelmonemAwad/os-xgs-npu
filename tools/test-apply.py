@@ -22,13 +22,15 @@ rings it gives each port - Suricata takes a thread a ring - and the drivers' flo
 ring, from 1 to 8, nothing for one or empty. And "Cut in hardware": the action connections are made with,
 and, where a save changed it, the connections in hardware let go of (#1509): one that stayed as it was made
 was not stopped by a cut, and one that had been cut ran again. Reading the file through PHP also says the
-whole of apply.php parses.
+whole of apply.php parses. And no name in it is read that nothing sets.
 
     python3 tools/test-apply.py
 
-Regression tests for: #1511"""
+Regression tests for: #1511, #1588"""
+import collections
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -167,6 +169,13 @@ check('a depth in capitals with a space', raised('1048576', '2 MB'), '2621440')
 check('a depth this cannot read: left', raised('1048576', 'lots'), None)
 check('no depth read (no suricata): left', raised('1048576', None), None)
 check('no driver: left', raised(None, '1mb'), None)
+
+# A name that stands once in the file is read and never set, or set and never read. "Inspect, then hardware"
+# read "Cut in hardware" by the name it had before #1511, so every apply said it needs a setting that was on.
+with open(APPLY, encoding='utf-8') as f:
+    names = collections.Counter(re.findall(r'\$([A-Za-z_]\w*)', f.read()))
+check("no name is read that nothing sets: the one that stands once is ifconfig's answer, which nobody needs",
+      sorted(name for name, times in names.items() if times == 1), ['ifout'])
 
 print('%d failure(s)' % failures)
 sys.exit(1 if failures else 0)
