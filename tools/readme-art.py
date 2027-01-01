@@ -23,8 +23,10 @@ computed here from its family page's table (WEIGHED), so re-weighing a row is al
     python3 tools/readme-art.py               write the SVGs into docs/images/readme
     python3 tools/readme-art.py --out DIR     write them into DIR (website/build.py, for npuforge.org)
     python3 tools/readme-art.py --contributors
-                                              draw docs/images/readme/contributors-{dark,light}.svg
+                                              draw docs/images/readme/contributors{,-narrow}-{dark,light}.svg
                                               from PEOPLE, with each one's GitHub picture inside
+    python3 tools/readme-art.py --contributors --of os-frontpanel --out DIR
+                                              the same for a plugin's own README: its people alone
     python3 tools/readme-art.py --check       say whether every page that states a completion states
                                               the one its table weighs, whether every contributor in
                                               AUTHORS has a card and the contributors drawings are
@@ -671,10 +673,11 @@ def notice(theme):
 # Work on hardware not yet supported: one line and the same tags for each person who does it.
 NOT_YET = dict(line='Readings, tests, photos and help completing a driver for hardware not yet supported',
                tags=('Readings', 'Tests', 'Photos', 'Driver'))
-# One card per person whose work is in the repository, in the order of their first contribution.
-# 'changes' are their pull requests in main, each one named in their entry in AUTHORS; the checks
-# fail when AUTHORS names a contributor who has no card here, when a card names a change their
-# entry does not, and when the drawings in docs/images/readme are not the ones these cards draw.
+# One card per person whose work is in the repository or in one of its plugins, in the order of their
+# first contribution. 'changes' are their pull requests in main, 'plugins' those in a plugin's main as
+# (repository, number), each one named in their entry in AUTHORS; the checks fail when AUTHORS names a
+# contributor who has no card here, when a card names a change their entry does not, and when the
+# drawings in docs/images/readme are not the ones these cards draw.
 # A '{changes}' in a line is the number of its changes, in words.
 PEOPLE = [
     dict(login='AbdelmonemAwad', uid=25832699, name='Abdelmonem Awad', role='Developer', since=None,
@@ -693,12 +696,15 @@ PEOPLE = [
          tags=('Reports', 'Readings', 'Docs'), changes=(1335,)),
     dict(login='jay23606', uid=4602056, name='jay23606', role='Contributor', since='Dec 2026',
          line='{changes} changes with tests: problem reporter, updates, checks',
-         tags=('Code', 'Tests'), changes=(1322, 1355, 1384, 1388, 1396, 1410, 1467)),
+         tags=('Code', 'Tests'), changes=(1322, 1355, 1384, 1388, 1396, 1410, 1452, 1467)),
     dict(login='Redders03', uid=17726896, name='Redders03', role='Contributor', since='Dec 2026',
          changes=(), **NOT_YET),
     dict(login='FazlyMR', uid=69378798, name='FazlyMR', role='Contributor', since='Dec 2026',
          line='XGS\u00a0136\'s two SPI flash chips, read out and photographed',
          tags=('Readings', 'Photos', 'Docs'), changes=(1523,)),
+    dict(login='Beehtrix', uid=26940511, name='Beehtrix', role='Contributor', since='Jan 2027',
+         line='Front Panel in Arabic: device paths in their right order, with a test',
+         tags=('Code', 'Tests'), changes=(), plugins=(('os-frontpanel', 95),)),
 ]
 WORDS = ('No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten')
 # The card's own colours: the page behind the cards and the cards themselves; the rest is THEMES'.
@@ -709,6 +715,34 @@ PCW = (PW - 2 * PAD - (COLS - 1) * GAP) / COLS     # a card's width
 PCH = 338                                           # a card's height
 GRID_Y = 150
 LINE_CHARS = 44   # a card's line at 14.5 px: about 7 px a character, inside the card's 320 px
+# On a phone the cards stand below one another, and so do a plugin's one or two in the wide form: the
+# picture at the left, the words beside it, every measure of such a card times Z.
+PNW, PNPAD = 640, 24
+Z_NARROW, Z_WIDE = 1.5, 1.25
+# Once a turn a light goes from card to card, round its edge and round its picture. The words stand
+# still, and a reader whose system asks for less motion sees the cards without it.
+LIT = 2.6   # seconds each card is lit
+
+
+def people_of(of):
+    """The cards of a repository: all of them, or the developer's and those of a plugin's own people."""
+    return [p for p in PEOPLE if of == 'os-xgs-npu' or p['role'] == 'Developer' or
+            any(repo == of for repo, _ in p.get('plugins', ()))]
+
+
+def merged(p, of):
+    """A card's changes counted in a drawing: every one in os-xgs-npu's, a plugin's own in its."""
+    return ((len(p['changes']) if of == 'os-xgs-npu' else 0) +
+            sum(1 for repo, _ in p.get('plugins', ()) if of in ('os-xgs-npu', repo)))
+
+
+def outside(of):
+    n = sum(merged(p, of) for p in people_of(of))
+    return n, 'outside change%s merged' % ('' if n == 1 else 's')
+
+
+def whose(of):
+    return 'People whose work is in os-xgs-npu and its plugins' if of == 'os-xgs-npu' else 'People whose work is in ' + of
 
 
 def people_line(p):
@@ -716,23 +750,10 @@ def people_line(p):
     return p['line'].replace('{changes}', WORDS[n] if n < len(WORDS) else str(n))
 
 
-def wrap(s, limit):
-    """A card's line in lines of at most limit characters, broken at spaces only (a no-break space
-    keeps a model's name with its number)."""
-    lines, cur = [], ''
-    for w in s.split(' '):
-        if cur and len(cur) + 1 + len(w) > limit:
-            lines.append(cur)
-            cur = w
-        else:
-            cur = (cur + ' ' + w) if cur else w
-    return lines + [cur]
-
-
-def people_alt():
-    parts = ['os-xgs-npu contributors, by first contribution: %d people, %d outside '
-             'changes in main.' % (len(PEOPLE), sum(len(p['changes']) for p in PEOPLE))]
-    for p in PEOPLE:
+def people_alt(of='os-xgs-npu'):
+    cards = people_of(of)
+    parts = ['%s contributors, by first contribution: %d people, %d %s.' % ((of, len(cards)) + outside(of))]
+    for p in cards:
         who = p['role'].lower() + (' since ' + p['since'] if p['since'] else '')
         parts.append('%s, %s: %s (%s).' % (p['name'], who, people_line(p).replace('\u00a0', ' '),
                                            ', '.join(p['tags']).lower()))
@@ -752,26 +773,61 @@ def avatar(uid):
     return 'data:image/%s;base64,%s' % (kind, base64.b64encode(data).decode('ascii'))
 
 
-def person(i, p, t, pc, pictures):
+def shade(x, y, w, h, r, pc):
+    """A card's shadow: laid in steps, where a blur would be worked out again for every step of the light."""
+    return ''.join(f'<rect x="{x - s:.1f}" y="{y - s + 6:.1f}" width="{w + 2 * s:.1f}" height="{h + 2 * s:.1f}" '
+                   f'rx="{r + s}" fill="#000000" opacity="{pc["shade"] / 6:.3f}"/>' for s in (11, 8, 5, 2, 0))
+
+
+def lit(m, i, cards, shape):
+    """`shape`, an outline, as the light that goes round it once while it is card i's turn."""
+    total, at = LIT * cards, LIT * i
+    frames = [(at, 'opacity:0;stroke-dashoffset:0'), (at + 0.3, 'opacity:1'), (at + LIT - 0.4, 'opacity:1'),
+              (at + LIT, 'opacity:0;stroke-dashoffset:-100')]
+    if i:
+        frames.insert(0, (0, 'opacity:0;stroke-dashoffset:0'))
+    if i < cards - 1:
+        frames.append((total, 'opacity:0;stroke-dashoffset:-100'))
+    return shape.replace('/>', f' fill="none" stroke-linecap="round" pathLength="100" stroke-dasharray="24 76" '
+                               f'opacity="0" class="{m.run(frames, total)}"/>')
+
+
+def face(i, p, cx, cy, r, t, pc, pictures, m, cards, k=1.0):
+    """A person's picture in its ring, r its radius."""
+    acc = t['wip'] if p['role'] == 'Developer' else t['ok']
+    return (f'<clipPath id="face{i}"><circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}"/></clipPath>'
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r + 6 * k:.1f}" fill="{acc}"/>'
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r + 3 * k:.1f}" fill="{pc["raise_"]}"/>'
+            f'<image href="{pictures[p["uid"]]}" x="{cx - r:.1f}" y="{cy - r:.1f}" width="{2 * r:.1f}" '
+            f'height="{2 * r:.1f}" preserveAspectRatio="xMidYMid slice" clip-path="url(#face{i})"/>' +
+            lit(m, i, cards, f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r + 4.5 * k:.1f}" stroke="{t["acc"]}" '
+                             f'stroke-width="{3 * k:g}"/>'))
+
+
+def sheet(i, p, x, y, w, h, t, pc, m, cards):
+    """A card before anything is written on it: its shadow, its edge, the bar along its top, its light."""
+    acc = t['wip'] if p['role'] == 'Developer' else t['ok']
+    edge = f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="16"'
+    return (f'<clipPath id="card{i}">{edge}/></clipPath>' + shade(x, y, w, h, 16, pc) +
+            f'{edge} fill="{pc["raise_"]}" stroke="{t["line"]}"/>'
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="6" fill="{acc}" clip-path="url(#card{i})"/>' +
+            lit(m, i, cards, f'{edge} stroke="{t["acc"]}" stroke-width="2.4"/>'))
+
+
+def person(i, p, t, pc, pictures, m, cards):
+    """A card of the grid: the picture above, the words centred below it."""
     col, row = i % COLS, i // COLS
     x, y = PAD + col * (PCW + GAP), GRID_Y + row * (PCH + GAP)
     cx, cy = x + PCW / 2, y + 88
     acc = t['wip'] if p['role'] == 'Developer' else t['ok']
-    lines = wrap(people_line(p), LINE_CHARS)
+    lines = wrapped(people_line(p), LINE_CHARS)
     if len(lines) > 2:
         sys.exit('%s: the card line takes %d lines, and the card has room for 2' % (p['login'], len(lines)))
     pill = len(p['role']) * 6.4 + 24
     since = len(p['since']) * 6.3 if p['since'] else 0
     px = cx - (pill + (10 + since if since else 0)) / 2
-    out = [f'<clipPath id="card{i}"><rect x="{x:.1f}" y="{y}" width="{PCW:.1f}" height="{PCH}" rx="16"/></clipPath>',
-           f'<clipPath id="face{i}"><circle cx="{cx:.1f}" cy="{cy}" r="52"/></clipPath>',
-           f'<rect x="{x:.1f}" y="{y}" width="{PCW:.1f}" height="{PCH}" rx="16" fill="{pc["raise_"]}" '
-           f'stroke="{t["line"]}" filter="url(#shade)"/>',
-           f'<rect x="{x:.1f}" y="{y}" width="{PCW:.1f}" height="6" fill="{acc}" clip-path="url(#card{i})"/>',
-           f'<circle cx="{cx:.1f}" cy="{cy}" r="58" fill="{acc}"/>',
-           f'<circle cx="{cx:.1f}" cy="{cy}" r="55" fill="{pc["raise_"]}"/>',
-           f'<image href="{pictures[p["uid"]]}" x="{cx - 52:.1f}" y="{cy - 52}" width="104" height="104" '
-           f'preserveAspectRatio="xMidYMid slice" clip-path="url(#face{i})"/>',
+    out = [sheet(i, p, x, y, PCW, PCH, t, pc, m, cards),
+           face(i, p, cx, cy, 52, t, pc, pictures, m, cards),
            text(f'{cx:.1f}', y + 180, html.escape(p['name']), 21, t['fg'], 700, anchor='middle'),
            f'<rect x="{px:.1f}" y="{y + 197}" width="{pill:.1f}" height="26" rx="13" fill="{acc}"/>',
            text(f'{px + pill / 2:.1f}', y + 214.5, p['role'], 12.5, t['bg'], 600, anchor='middle')]
@@ -788,35 +844,94 @@ def person(i, p, t, pc, pictures):
     return ''.join(out)
 
 
-def people(theme, pictures):
-    t, pc = THEMES[theme], PANEL[theme]
-    rows = -(-len(PEOPLE) // COLS)
-    foot = GRID_Y + rows * PCH + (rows - 1) * GAP + 40
-    h = foot + 34
-    stats = [(str(len(PEOPLE)), 'contributors'),
-             (str(sum(len(p['changes']) for p in PEOPLE)), 'outside changes in main')]
-    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {PW} {h}" width="{PW}" height="{h}" '
-           f'role="img" aria-label="{people_alt()}">',
-           f'<defs><filter id="shade" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" '
-           f'stdDeviation="10" flood-color="#000000" flood-opacity="{pc["shade"]}"/></filter></defs>',
-           f'<rect x="1" y="1" width="{PW - 2}" height="{h - 2}" rx="20" fill="{pc["panel"]}" stroke="{t["line"]}"/>',
-           text(PAD, 84, 'Contributors', 34, t['fg'], 700, extra=' letter-spacing="-0.5"'),
-           text(PAD, 114, 'People whose work is in os-xgs-npu, by first contribution',
-                16, t['sub'])]
-    sx = PW - PAD
-    for big, small in reversed(stats):
-        w = len(small) * 7 + 40
-        sx -= w
-        out.append(f'<rect x="{sx:.1f}" y="36" width="{w:.1f}" height="66" rx="14" fill="{pc["raise_"]}" '
-                   f'stroke="{t["line"]}"/>')
-        out.append(text(f'{sx + w / 2:.1f}', 69, big, 24, t['fg'], 700, anchor='middle'))
-        out.append(text(f'{sx + w / 2:.1f}', 90, small, 12.5, t['sub'], anchor='middle'))
-        sx -= 14
-    out += [person(i, p, t, pc, pictures) for i, p in enumerate(PEOPLE)]
-    out.append(text(PAD, foot, 'What each wrote here is in AUTHORS', 13, t['sub']))
-    out.append(text(PW - PAD, foot, 'github.com/AbdelmonemAwad/os-xgs-npu', 13, t['sub'], anchor='end'))
+def beside_lines(p, w, z):
+    return wrapped(people_line(p), int((w - 122 * z) / (7.05 * z)))
+
+
+def beside_height(p, w, z):
+    return (136 + 21 * (len(beside_lines(p, w, z)) - 1)) * z
+
+
+def beside(i, p, x, y, w, h, z, t, pc, pictures, m, cards):
+    """A card with the picture at the left and the words beside it."""
+    acc = t['wip'] if p['role'] == 'Developer' else t['ok']
+    tx, pill = x + 106 * z, (len(p['role']) * 6.4 + 22) * z
+    out = [sheet(i, p, x, y, w, h, t, pc, m, cards),
+           face(i, p, x + 54 * z, y + 58 * z, 32 * z, t, pc, pictures, m, cards, z * 0.7),
+           text(f'{tx:.1f}', f'{y + 36 * z:.1f}', html.escape(p['name']), f'{20 * z:g}', t['fg'], 700),
+           f'<rect x="{tx:.1f}" y="{y + 46 * z:.1f}" width="{pill:.1f}" height="{22 * z:.1f}" rx="{11 * z:.1f}" fill="{acc}"/>',
+           text(f'{tx + pill / 2:.1f}', f'{y + 61.3 * z:.1f}', p['role'], f'{12.4 * z:g}', t['bg'], 600, anchor='middle')]
+    if p['since']:
+        out.append(text(f'{tx + pill + 9 * z:.1f}', f'{y + 61.3 * z:.1f}', 'since ' + p['since'], f'{13 * z:g}', t['sub']))
+    lines = beside_lines(p, w, z)
+    for k, s in enumerate(lines):
+        out.append(text(f'{tx:.1f}', f'{y + (89 + 21 * k) * z:.1f}', html.escape(s), f'{15 * z:g}', t['fg']))
+    ty = y + (100 + 21 * (len(lines) - 1)) * z
+    for tag in p['tags']:
+        tw = (len(tag) * 6.5 + 18) * z
+        out.append(f'<rect x="{tx:.1f}" y="{ty:.1f}" width="{tw:.1f}" height="{21 * z:.1f}" rx="{7 * z:.1f}" fill="{t["track"]}"/>')
+        out.append(text(f'{tx + tw / 2:.1f}', f'{ty + 14.7 * z:.1f}', tag, f'{11.8 * z:g}', t['fg'], 600, anchor='middle'))
+        tx += tw + 6 * z
+    return ''.join(out)
+
+
+def people(theme, pictures, narrow=False, of='os-xgs-npu'):
+    t, pc, m, cards = THEMES[theme], PANEL[theme], Motion(), people_of(of)
+    w, pad = (PNW, PNPAD) if narrow else (PW, PAD)
+    stats = [(str(len(cards)), 'contributors'), (str(outside(of)[0]), outside(of)[1])]
+    drawn, tiles = [], []
+    if narrow:
+        y = 262
+        for i, p in enumerate(cards):
+            h = beside_height(p, w - 2 * pad, Z_NARROW)
+            drawn.append(beside(i, p, pad, y, w - 2 * pad, h, Z_NARROW, t, pc, pictures, m, len(cards)))
+            y += h + 18
+        foot = y + 26
+        for k, s in enumerate((whose(of) + ',', 'by first contribution')):
+            tiles.append(text(pad, 104 + 28 * k, s, 21, t['sub']))
+        for k, (big, small) in enumerate(stats):
+            tw = (w - 2 * pad - 16) / 2
+            tx = pad + k * (tw + 16)
+            tiles.append(f'<rect x="{tx:.1f}" y="154" width="{tw:.1f}" height="84" rx="14" fill="{pc["raise_"]}" stroke="{t["line"]}"/>')
+            tiles.append(text(f'{tx + tw / 2:.1f}', 193, big, 32, t['fg'], 700, anchor='middle'))
+            tiles.append(text(f'{tx + tw / 2:.1f}', 222, small, 19, t['sub'], anchor='middle'))
+    else:
+        if len(cards) <= 2:
+            cw = (w - 2 * pad - GAP) / 2
+            h = max(beside_height(p, cw, Z_WIDE) for p in cards)
+            drawn = [beside(i, p, pad + i * (cw + GAP), GRID_Y, cw, h, Z_WIDE, t, pc, pictures, m, len(cards))
+                     for i, p in enumerate(cards)]
+            foot = GRID_Y + h + 40
+        else:
+            drawn = [person(i, p, t, pc, pictures, m, len(cards)) for i, p in enumerate(cards)]
+            rows = -(-len(cards) // COLS)
+            foot = GRID_Y + rows * PCH + (rows - 1) * GAP + 40
+        tiles.append(text(pad, 114, whose(of) + ', by first contribution', 16, t['sub']))
+        sx = w - pad
+        for big, small in reversed(stats):
+            tw = len(small) * 7 + 40
+            sx -= tw
+            tiles.append(f'<rect x="{sx:.1f}" y="36" width="{tw:.1f}" height="66" rx="14" fill="{pc["raise_"]}" stroke="{t["line"]}"/>')
+            tiles.append(text(f'{sx + tw / 2:.1f}', 69, big, 24, t['fg'], 700, anchor='middle'))
+            tiles.append(text(f'{sx + tw / 2:.1f}', 90, small, 12.5, t['sub'], anchor='middle'))
+            sx -= 14
+    h, size = round(foot + (30 if narrow else 34)), 19 if narrow else 13
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" '
+           f'role="img" aria-label="{people_alt(of)}">', m.style(),
+           f'<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="20" fill="{pc["panel"]}" stroke="{t["line"]}"/>',
+           text(pad, 68 if narrow else 84, 'Contributors', 38 if narrow else 34, t['fg'], 700, extra=' letter-spacing="-0.5"')]
+    out += tiles + drawn
+    out.append(text(pad, f'{foot:.0f}', 'What each wrote is in AUTHORS', size, t['sub']))
+    if not narrow:
+        out.append(text(w - pad, f'{foot:.0f}', 'github.com/AbdelmonemAwad/' + of, size, t['sub'], anchor='end'))
     out.append('</svg>')
     return '\n'.join(out) + '\n'
+
+
+def people_files(of='os-xgs-npu'):
+    """{file name: (theme, narrow)} of a repository's contributors' drawings."""
+    return {'contributors%s-%s.svg' % ('-narrow' if narrow else '', theme): (theme, narrow)
+            for narrow in (False, True) for theme in THEMES}
 
 
 def check_people():
@@ -833,11 +948,11 @@ def check_people():
         if login not in cards:
             bad.append('AUTHORS: %s is a contributor, and the contributors drawing has no card for them' % login)
     for p in PEOPLE:
-        for n in p['changes']:
-            if not re.search(r'#%d\b' % n, entries.get(p['login'], '')):
-                bad.append('AUTHORS: the card for %s names #%d, and their entry does not' % (p['login'], n))
-    for theme in THEMES:
-        f = README_ART / f'contributors-{theme}.svg'
+        for n in ['#%d' % n for n in p['changes']] + ['%s#%d' % c for c in p.get('plugins', ())]:
+            if not re.search(r'%s\b' % re.escape(n), entries.get(p['login'], '')):
+                bad.append('AUTHORS: the card for %s names %s, and their entry does not' % (p['login'], n))
+    for name in people_files():
+        f = README_ART / name
         if not f.exists() or f'aria-label="{people_alt()}"' not in f.read_text(encoding='utf-8'):
             bad.append('docs/images/readme/%s is not the drawing of the cards in tools/readme-art.py: '
                        'python3 tools/readme-art.py --contributors draws it' % f.name)
@@ -851,10 +966,11 @@ if __name__ == '__main__':
         OUT = pathlib.Path(sys.argv[sys.argv.index('--out') + 1])
     OUT.mkdir(parents=True, exist_ok=True)
     if '--contributors' in sys.argv:
-        pictures = {p['uid']: avatar(p['uid']) for p in PEOPLE}
-        for theme in THEMES:
-            (OUT / f'contributors-{theme}.svg').write_text(people(theme, pictures), encoding='utf-8', newline='\n')
-        print(f'wrote {OUT}/contributors-{{dark,light}}.svg: {len(PEOPLE)} cards')
+        of = sys.argv[sys.argv.index('--of') + 1] if '--of' in sys.argv else 'os-xgs-npu'
+        pictures = {p['uid']: avatar(p['uid']) for p in people_of(of)}
+        for name, (theme, narrow) in people_files(of).items():
+            (OUT / name).write_text(people(theme, pictures, narrow, of), encoding='utf-8', newline='\n')
+        print(f'wrote {OUT}/contributors{{,-narrow}}-{{dark,light}}.svg: {len(people_of(of))} cards')
         sys.exit(0)
     for theme in THEMES:
         (OUT / f'status-{theme}.svg').write_text(status(theme), encoding='utf-8', newline='\n')
