@@ -71,14 +71,14 @@
             <tr>
                 <td style="width: 25%;">{{ lang._('Address or host name') }}</td>
                 <td>
-                    <input type="text" id="ping_address" maxlength="253" style="max-width: 360px;" autocomplete="off" value="169.254.254.1"/>
+                    <input type="text" id="ping_address" maxlength="253" style="width: 100%; max-width: 360px;" autocomplete="off" value="169.254.254.1"/>
                     <div class="text-muted"><small>{{ lang._('Sent by the coprocessor\'s own Linux. Its one network is the management link, 169.254.254.0/30, with no route beyond it: it reaches this firewall\'s end, 169.254.254.1, and any other address answers "Network is unreachable". The front ports carry traffic in its data path, not in its Linux. So this tests the link and the coprocessor\'s network stack.') }}</small></div>
                 </td>
             </tr>
             <tr>
                 <td>{{ lang._('Count') }}</td>
                 <td>
-                    <select id="ping_count" class="selectpicker" data-width="auto">
+                    <select id="ping_count" class="selectpicker" data-width="120px">
                         <option value="1">1</option>
                         <option value="3">3</option>
                         <option value="4" selected="selected">4</option>

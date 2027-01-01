@@ -36,6 +36,7 @@
     #xb .xb-cards:before, #xb .xb-cards:after { display: none; }
     #xb .xb-cards > div { display: flex; margin-bottom: 15px; }
     #xb .xb-card { padding: 12px 14px; margin-bottom: 0; width: 100%; display: flex; flex-direction: column; }
+    @media (max-width: 767px) { #xb .xb-cards > div { width: 100%; } }
     #xb .xb-card .xb-foot { margin-top: auto; padding-top: 8px; }
     #xb .xb-card h3 { font-size: 15px; margin: 0 0 10px; font-weight: bold; }
     #xb .xb-card h3 .fa { opacity: .7; }
