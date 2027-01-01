@@ -221,8 +221,8 @@
                        its sysctl name beside it, smaller, to match a name in the docs or a log; the
                        name alone where the driver gives no description */
                     counter: function (column, row) {
-                        /* the description is the driver's free text: put in as text, not as markup */
-                        return row.description ? $('<span/>').text(row.description).html() +
+                        /* the driver's free text, as the API escaped it */
+                        return row.description ? row.description +
                             ' <small class="text-muted"><code>' + row.name + '</code></small>' :
                             '<code>' + row.name + '</code>';
                     },

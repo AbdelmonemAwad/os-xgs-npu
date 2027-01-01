@@ -812,17 +812,14 @@
             warning: "{{ lang._('warning: %s of them used') }}".replace('%s', '80 %'),
             urgent: "{{ lang._('urgent') }}"
         };
-        function emmc_text(s) {
-            return $('<span/>').text(String(s)).html();
-        }
         function emmc_life(l) {
             return l.state === 'used' ? figures(l.low + '-' + l.high + ' %') : (EMMC_STATE[l.state] || val(l.state));
         }
         function emmc_rows(d) {
             const c = d.card || {}, list = [];
-            let what = '<code>' + emmc_text(d.disk) + '</code>';
+            let what = '<code>' + d.disk + '</code>';
             if (c.version) {
-                what += ' &middot; <bdi dir="ltr">eMMC ' + emmc_text(c.version) + '</bdi>';
+                what += ' &middot; <bdi dir="ltr">eMMC ' + c.version + '</bdi>';
             }
             if (c.bytes) {
                 what += ' &middot; <bdi dir="ltr">' + size_kb(c.bytes / 1024) + '</bdi>';
@@ -830,7 +827,7 @@
             list.push(["{{ lang._('eMMC') }}", what]);
             const life = "{{ lang._('Estimated life used') }}";
             if (!d.read) {
-                list.push([life, "{{ lang._('not read from the card') }}" + ' <small class="text-muted">' + emmc_text(d.reason || '') + '</small>']);
+                list.push([life, "{{ lang._('not read from the card') }}" + ' <small class="text-muted">' + (d.reason || '') + '</small>']);
             } else if (!c.estimate) {
                 list.push([life, "{{ lang._('not kept by a card before eMMC 5.0') }}"]);
             } else {

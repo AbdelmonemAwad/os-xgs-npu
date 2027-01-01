@@ -67,7 +67,9 @@
             if (!ids || ids.uninspected !== true) {
                 return '';
             }
-            const where = $('<span/>').text((ids.interfaces || []).join(', ')).html();
+            /* as the API escaped it, like every value here: escaped again until 2027-01-01, an interface called
+               R&D was shown as R&amp;D (#1574) */
+            const where = (ids.interfaces || []).join(', ');
             let text = '<p><b>' + "{{ lang._('The Intrusion Detection does not see what the coprocessor carries') }}" + '</b></p><p>' +
                 (ids.mode === 'ids' ?
                     "{{ lang._('It listens on %s in IDS mode. A connection the coprocessor carries no longer crosses this firewall, so Suricata sees how each one starts and nothing after it: an alert that would come later does not come.') }}" :
@@ -98,7 +100,7 @@
                 'auto': "{{ lang._('in IPS mode drops the connection, or the frame where it cannot') }}"
             };
             function value(v) {
-                const code = '<code>' + $('<span/>').text(v).html() + '</code>';
+                const code = '<code>' + v + '</code>';
                 return words[v] ? code + ' <span class="text-muted">' + words[v] + '</span>' : code;
             }
             let html = '<div>' + "{{ lang._('For every limit:') }}" + ' ' + (ep.master ? value(ep.master) :
@@ -107,7 +109,7 @@
             if (keys.length) {
                 html += '<div>' + "{{ lang._('Set apart for one limit:') }}" + '</div>';
                 keys.forEach(function (k) {
-                    html += '<div>&nbsp;&nbsp;<code>' + $('<span/>').text(k).html() + '</code> ' + value(ep.set[k]) + '</div>';
+                    html += '<div>&nbsp;&nbsp;<code>' + k + '</code> ' + value(ep.set[k]) + '</div>';
                 });
             }
             return html;
@@ -141,7 +143,7 @@
                 if (hw) {
                     why += (why ? ' ' : '') + "{{ lang._('Clients now: %s') }}".replace('%s', String(z.clients || 0));
                 }
-                return '<div><b>' + $('<span/>').text(z.name || '').html() + '</b> ' +
+                return '<div><b>' + (z.name || '') + '</b> ' +
                     badge(hw, "{{ lang._('In hardware') }}", "{{ lang._('With the firewall') }}") +
                     (why ? ' <span class="text-muted">' + why + '</span>' : '') + '</div>';
             }).join('');
