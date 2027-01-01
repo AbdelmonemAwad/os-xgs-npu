@@ -34,6 +34,33 @@
  # in the GUI, in tabs: nothing here says more than those do.
  #}
 
+<style>
+    /* Releases: each one folds, its notes are English and run from left to right in every language */
+    #releases .rel-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 12px; }
+    #rel-find { width: 100%; max-width: 360px; margin: 0; }
+    .rel { border-top: 1px solid rgba(128, 128, 128, 0.25); }
+    .rel > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 12px;
+                     cursor: pointer; list-style: none; }
+    .rel > summary::-webkit-details-marker { display: none; }
+    .rel > summary:hover { background-color: rgba(128, 128, 128, 0.08); }
+    .rel > summary > .fa { transition: transform 0.15s; }
+    .rel[open] > summary > .fa { transform: rotate(90deg); }
+    html[dir=rtl] .rel:not([open]) > summary > .fa { transform: rotate(180deg); }
+    .rel > summary > a { margin-inline-start: auto; }
+    .rel-notes { max-width: 1000px; padding: 2px 40px 12px; line-height: 1.6; text-align: left;
+                 overflow-wrap: break-word; }
+    .rel-notes p { margin: 0 0 10px; }
+    .rel-notes h4 { margin: 16px 0 6px; font-size: 14px; font-weight: bold; }
+    .rel-notes ul { margin: 0 0 10px; padding-left: 18px; }
+    .rel-notes li { margin-bottom: 6px; }
+    .rel-notes li.below { margin-left: 18px; }
+    .rel-notes code { white-space: normal; }
+    ::highlight(rel-found) { background-color: #f0ad4e; color: #000; }
+    @media (max-width: 767px) {
+        .rel-notes { padding: 2px 12px 12px; }
+    }
+</style>
+
 <script>
     $(document).ready(function () {
         /* the tab in the address, as the other pages keep it */
@@ -43,6 +70,63 @@
         $('.nav-tabs a').on('shown.bs.tab', function (e) {
             history.pushState(null, null, e.target.hash);
         });
+
+        /* The search in Releases. A paragraph or an item stays where it holds every word, or its release's number and
+           date do; a heading stays over one that does, and a release with none of them goes. What is left is unfolded,
+           its words marked where the browser can (CSS.highlights); with the field empty again every release stands as
+           it did before. */
+        const $releases = $('#releases details');
+        let before = null;
+        $('#rel-find').on('input', function () {
+            const words = $(this).val().toLowerCase().split(/\s+/).filter(Boolean);
+            const found = [];
+            before = before || $releases.map(function () { return this.open; }).get();
+            $releases.each(function (n) {
+                const head = $(this).children('summary').text().toLowerCase() + ' ';
+                let $heading = $();
+                let any = false;
+                $(this).find('p, h4, li:not(.below)').each(function () {
+                    const $row = $(this).add($(this).nextUntil('li:not(.below)', 'li.below'));
+                    const text = head + $row.text().toLowerCase();
+                    const stays = words.every(function (word) { return text.includes(word); });
+                    $row.prop('hidden', !stays);
+                    if ($row.is('h4')) {
+                        $heading = $row;
+                    } else if (stays) {
+                        $heading.prop('hidden', false);
+                        any = true;
+                        found.push(...$row.get());
+                    }
+                });
+                $(this).prop('hidden', !any);
+                this.open = words.length ? any : before[n];
+            });
+            before = words.length ? before : null;
+            $('#rel-none').prop('hidden', found.length > 0);
+            mark(words, found);
+        });
+
+        function mark(words, rows) {
+            if (!window.CSS || !CSS.highlights) {
+                return;
+            }
+            const ranges = [];
+            rows.forEach(function (row) {
+                const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+                while (texts.nextNode()) {
+                    const text = texts.currentNode.data.toLowerCase();
+                    words.forEach(function (word) {
+                        for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + word.length)) {
+                            const range = new Range();
+                            range.setStart(texts.currentNode, at);
+                            range.setEnd(texts.currentNode, at + word.length);
+                            ranges.push(range);
+                        }
+                    });
+                }
+            });
+            CSS.highlights.set('rel-found', new Highlight(...ranges));
+        }
     });
 </script>
 
@@ -202,43 +286,48 @@
         </table>
     </div>
 
-    <div id="releases" class="tab-pane table-responsive">
+    <div id="releases" class="tab-pane">
         {% if releases|length == 0 %}
         <table class="table table-striped table-condensed"><tbody><tr><td class="text-muted">
             {{ lang._('This install keeps no list of the releases; the releases page on GitHub has them all.') }}
             <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/releases" target="_blank" rel="noopener noreferrer">github.com/AbdelmonemAwad/os-xgs-npu/releases</a>
         </td></tr></tbody></table>
+        {% else %}
+        <div class="rel-top">
+            <input type="search" class="form-control" id="rel-find" autocomplete="off" placeholder="{{ lang._('Search') }}" aria-label="{{ lang._('Search') }}">
+            <span class="text-muted" id="rel-none" hidden>{{ lang._('No results found') }}</span>
+        </div>
         {% endif %}
         {% for r in releases %}
-        <table class="table table-condensed" style="margin-bottom: 18px;">
-            <thead>
-                <tr>
-                    <th>
-                        <i class="fa fa-tag fa-fw text-muted"></i>
-                        <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/releases/tag/v{{ r['version']|escape }}" target="_blank" rel="noopener noreferrer">{{ r['version']|escape }}</a>
-                        <small class="text-muted">{{ r['date']|escape }}</small>
-                        {% if r['version'] == installedVersion %}<span class="label label-success">{{ lang._('installed here') }}</span>{% endif %}
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for p in r['summary'] %}
-                <tr><td>{{ p|escape }}</td></tr>
+        <details class="rel"{% if loop.first or r['version'] == installedVersion %} open{% endif %}>
+            <summary>
+                <i class="fa fa-chevron-right fa-fw text-muted"></i>
+                <b><bdi>{{ r['version']|escape }}</bdi></b>
+                <span class="text-muted"><bdi>{{ r['date']|escape }}</bdi></span>
+                {% if r['version'] == installedVersion %}<span class="label label-success">{{ lang._('installed here') }}</span>{% endif %}
+                <a href="https://github.com/AbdelmonemAwad/os-xgs-npu/releases/tag/v{{ r['version']|escape }}" target="_blank" rel="noopener noreferrer">GitHub</a>
+            </summary>
+            <div class="rel-notes" dir="ltr" lang="en">
+                {% for g in r['groups'] %}
+                {% if g['tag'] == 'list' %}<ul>{% endif %}
+                {% for row in g['rows'] %}
+                {% if g['tag'] == 'list' %}<li{% if row['below'] %} class="below"{% endif %}>{% elseif g['tag'] == 'heading' %}<h4>{% else %}<p>{% endif %}
+                {%- for x in row['parts'] -%}
+                {%- if x['url'] != '' %}<a href="{{ x['url']|escape }}" target="_blank" rel="noopener noreferrer">{% endif -%}
+                {%- if x['bold'] %}<b>{% endif %}{% if x['struck'] %}<s>{% endif %}{% if x['code'] %}<code>{% endif -%}
+                {%- if g['tag'] == 'heading' and x['text'] == 'Fixes' %}{{ lang._('Fixes') }}
+                {%- elseif g['tag'] == 'heading' and x['text'] == 'Improvements and additions' %}{{ lang._('Improvements and additions') }}
+                {%- elseif g['tag'] == 'heading' and x['text'] == 'Documentation' %}{{ lang._('Documentation') }}
+                {%- else %}{{ x['text']|escape }}{% endif -%}
+                {%- if x['code'] %}</code>{% endif %}{% if x['struck'] %}</s>{% endif %}{% if x['bold'] %}</b>{% endif -%}
+                {%- if x['url'] != '' %}</a>{% endif -%}
+                {%- endfor -%}
+                {% if g['tag'] == 'list' %}</li>{% elseif g['tag'] == 'heading' %}</h4>{% else %}</p>{% endif %}
                 {% endfor %}
-                {% for s in r['sections'] %}
-                <tr>
-                    <td>
-                        <b>{% if s['name'] == 'Fixes' %}{{ lang._('Fixes') }}{% elseif s['name'] == 'Improvements and additions' %}{{ lang._('Improvements and additions') }}{% elseif s['name'] == 'Documentation' %}{{ lang._('Documentation') }}{% else %}{{ s['name']|escape }}{% endif %}</b>
-                        <ul style="margin: 6px 0 0 0;">
-                            {% for i in s['items'] %}
-                            <li>{{ i['text']|escape }}{% if i['pr'] != '' %} <a href="{{ i['url']|escape }}" target="_blank" rel="noopener noreferrer">#{{ i['pr']|escape }}</a>{% endif %}</li>
-                            {% endfor %}
-                        </ul>
-                    </td>
-                </tr>
+                {% if g['tag'] == 'list' %}</ul>{% endif %}
                 {% endfor %}
-            </tbody>
-        </table>
+            </div>
+        </details>
         {% endfor %}
     </div>
 </div>

@@ -189,6 +189,11 @@
                 /* The count is the driver's own: the listing below stops at the first 4,096. */
                 const inUse = counters.flows !== undefined ? counters.flows : flows.length;
                 const v6 = flows.filter(function (f) { return String(f.src || '').indexOf(':') >= 0; }).length;
+                /* Every connection that has left hardware. The XGS 136's driver counts beside them those its
+                   sweep took out, "gone", and the card showed that one: 5 of 8,926 (#1579). */
+                const left = [counters.taken, counters.flow_reclaimed, counters.gone, 0].find(function (n) {
+                    return n !== undefined;
+                });
                 $('#xgs_cards').empty()
                     .append(card(inUse ? 'ok' : '', 'fa-bolt', "{{ lang._('In hardware now') }}",
                         Number(inUse).toLocaleString(), counters.conn_max !== undefined ?
@@ -203,7 +208,7 @@
                     .append(card(sealed ? 'ok' : '', 'fa-lock', "{{ lang._('Through IPsec') }}", String(sealed),
                         "{{ lang._('with their association in hardware') }}"))
                     .append(card('', 'fa-history', "{{ lang._('Taken back') }}",
-                        String(counters.gone !== undefined ? counters.gone : (counters.flow_reclaimed || 0)),
+                        Number(left).toLocaleString(),
                         "{{ lang._('since the driver loaded') }}"))
                     .append(card(counters.flow_excluded || counters.flow_released ? 'warn' : '', 'fa-shield',
                         "{{ lang._('Kept with the host') }}",

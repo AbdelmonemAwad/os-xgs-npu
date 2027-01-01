@@ -221,7 +221,8 @@ firewall, configuration audit, who is online, file types, hotspot policy, PIM mu
 sFlow export, clientless access and the OpenWISP connector, those installed - each with its own
 updater, by hand. A plugin of the family that is not installed is listed too, with its latest
 release, and its **Install** installs it the way an update does.
-**Check for updates** asks for each one's latest release; a plugin with one ahead of it gets its
+**Check for updates** asks for each one's latest release, and the tab asks by itself as it is opened
+where the last answer is more than a day old; a plugin with a release ahead of it gets its
 **Update**, and **Update all** takes them all, one after the other. Each update has its own bar and
 steps - queued, ask GitHub, download, unpack, install, updated - with its clock and its installer's
 last line, and **Update all** a bar for the whole; a plugin's installer restarts the web GUI, and the

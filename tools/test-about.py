@@ -12,7 +12,8 @@
 #
 """XGS: About's Releases tab, AboutController::releases() in
 src/opnsense/mvc/app/controllers/OPNsense/XGS/AboutController.php, with PHP and no OPNsense: the
-CHANGELOG.md install.sh puts beside the plugin, read as releases, summaries and items.
+CHANGELOG.md install.sh puts beside the plugin, read as releases, and each of them as paragraphs, headings and
+lists.
 
 Regression tests for: #807
 
@@ -20,14 +21,19 @@ Regression tests for: #807
 shown in its text as "!XGS: Overview, the new card". They are left out now: the page shows text, and a
 paragraph that was only a photograph leaves nothing.
 
+The notes of 1.0.0-beta.1 begin with a list that has no heading over it and no empty line before it. Until
+2027-01-01 a list was one only under a heading, so the whole of it was one paragraph with the text before it, its
+items' names no longer bold and its "(#1503)" no link.
+
 A copy of the controller is run whose CHANGELOG.md is a file made here, its base class a stand-in;
 releases() is called through ReflectionMethod and its answer printed as JSON. Then the same over the
-repository's own CHANGELOG.md: no summary and no item starts with '!' or holds '!['.
+repository's own CHANGELOG.md: no Markdown is left in what the page shows, and no word of a release is missing.
 
     python3 tools/test-about.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -37,20 +43,38 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTROLLER = os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'controllers', 'OPNsense', 'XGS',
                           'AboutController.php')
 INSTALLED = '/usr/local/share/os-xgs-npu/CHANGELOG.md'
-PR = 'https://github.com/AbdelmonemAwad/os-xgs-npu/pull/807'
+GITHUB = 'https://github.com/AbdelmonemAwad/os-xgs-npu/'
 
 MADE_UP = '''# Changelog
 
-## 0.1.0-alpha.9 - 2026-10-26
+What is in this file.
 
-What the release is for, in a paragraph of text.
+## Unreleased
+
+- Not released yet
+
+## 1.0.0-beta.1 - 2026-12-31
+
+What the release is for, in a paragraph
+of text. It is told in [the guide](docs/guide/limitations.md).
+- **Front ports that stay dark:** taken up again
+  by the appliance (#1503).
+- A list needs no heading
+  - and has one below it
 
 ![XGS: Overview, the new card](docs/images/x.png)
 
 ### Fixes
 
-- XGS: About - a release's photographs left out of its text ([#807](%s))
-''' % PR
+- XGS: About - a release's photographs left out of its text ([#807](%spull/807))
+- `a < b`, ~~held before~~ and [a site](https://npuforge.org/news/), [no site](javascript:history.back), <b>&#8226;</b>
+
+## 0.1.0-alpha.9 - 2026-10-26
+
+![A picture](docs/images/y.png) with words beside it.
+
+### Thanks
+To its owners.''' % GITHUB
 
 RUN = r'''<?php
 namespace OPNsense\Base;
@@ -89,22 +113,55 @@ class Releases(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         return json.loads(ran.stdout)
 
-    def test_a_photograph_is_left_out_of_the_summary(self):
+    def made_up(self):
         path = os.path.join(self.tmp, 'CHANGELOG.md')
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(MADE_UP)
-        out = self.releases(path)
-        self.assertEqual([(r['version'], r['date']) for r in out], [('0.1.0-alpha.9', '2026-10-26')])
-        self.assertEqual(out[0]['summary'], ['What the release is for, in a paragraph of text.'])
-        self.assertEqual(out[0]['sections'], [{'name': 'Fixes', 'items': [
-            {'text': "XGS: About - a release's photographs left out of its text", 'pr': '807', 'url': PR}]}])
+        return self.releases(path)
 
-    def test_the_repository_s_changelog_shows_no_photograph(self):
+    def test_a_release_is_its_paragraphs_headings_and_lists(self):
+        out = self.made_up()
+        self.assertEqual([(r['version'], r['date']) for r in out],
+                         [('1.0.0-beta.1', '2026-12-31'), ('0.1.0-alpha.9', '2026-10-26')])
+        self.assertEqual([(g['tag'], [(row['below'], said(row)) for row in g['rows']]) for g in out[0]['groups']], [
+            ('text', [(False, 'What the release is for, in a paragraph of text. It is told in the guide.')]),
+            ('list', [(False, 'Front ports that stay dark: taken up again by the appliance (#1503).'),
+                      (False, 'A list needs no heading'), (True, 'and has one below it')]),
+            ('heading', [(False, 'Fixes')]),
+            ('list', [(False, "XGS: About - a release's photographs left out of its text (#807)"),
+                      (False, 'a < b, held before and a site, no site, <b>&#8226;</b>')])])
+        self.assertEqual([(g['tag'], [said(row) for row in g['rows']]) for g in out[1]['groups']], [
+            ('text', ['with words beside it.']), ('heading', ['Thanks']), ('text', ['To its owners.'])])
+
+    def test_what_is_bold_code_struck_or_a_link_is_said_beside_the_text(self):
+        parts = [x for g in self.made_up()[0]['groups'] for row in g['rows'] for x in row['parts']]
+        self.assertEqual([x['text'] for x in parts if x['bold']], ['Front ports that stay dark:'])
+        self.assertEqual([x['text'] for x in parts if x['code']], ['a < b'])
+        self.assertEqual([x['text'] for x in parts if x['struck']], ['held before'])
+        self.assertEqual({x['text']: x['url'] for x in parts if x['url']}, {
+            'the guide': GITHUB + 'blob/v1.0.0-beta.1/docs/guide/limitations.md', '#1503': GITHUB + 'issues/1503',
+            '#807': GITHUB + 'pull/807', 'a site': 'https://npuforge.org/news/'})
+
+    def test_every_release_of_the_repository_is_shown_whole(self):
         out = self.releases(os.path.join(ROOT, 'CHANGELOG.md'))
+        with open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf-8') as f:
+            sections = re.split(r'(?m)^## (\S+) - \d{4}-\d{2}-\d{2}\s*$', f.read())[1:]
         self.assertGreater(len(out), 10)
-        texts = [line for r in out for line in r['summary']]
-        texts += [item['text'] for r in out for s in r['sections'] for item in s['items']]
-        self.assertEqual([t for t in texts if '![' in t or t.lstrip().startswith('!')], [])
+        self.assertEqual([r['version'] for r in out], sections[::2])
+        for r, text in zip(out, sections[1::2]):
+            with self.subTest(r['version']):
+                shown = ' '.join(said(row) for g in r['groups'] for row in g['rows'])
+                self.assertEqual(re.findall(r'!\[|\]\(|\*\*|~~|`', shown), [])
+                text = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', text)
+                text = re.sub(r'(?m)^(#{3,}|\s*-) +|\*\*|~~|`', '', re.sub(r'\]\([^)\s]+\)', '', text).replace('[', ''))
+                self.assertEqual(shown.replace('[', '').split(), text.split())
+                lists = [g for g in r['groups'] if g['tag'] == 'list']
+                self.assertEqual(sum(len(g['rows']) for g in lists), len(re.findall(r'(?m)^\s*- ', sections[
+                    sections.index(r['version']) + 1])))
+
+
+def said(row):
+    return ''.join(x['text'] for x in row['parts'])
 
 
 if __name__ == '__main__':

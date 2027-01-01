@@ -695,9 +695,10 @@ image, the issues and the plugins' repositories; **Contact** - contact@npuforge.
 Reports for something wrong on the appliance, security@npuforge.org or a private GitHub report for a
 vulnerability; **Disclaimer** - no warranty, what the measurements say and do not, the trademarks and
 that no Sophos software is distributed; **Licences**; **Releases** - every release's changes as
-CHANGELOG.md has them, from the newest, each change linked to its pull request and the release
-installed here marked. The same facts as the README, the site's Legal and Contact pages, the security
-policy and the changelog, nothing more.
+CHANGELOG.md has them, from the newest, every number in them a link to GitHub. The newest release and the one
+installed here, which is marked, stand open, and the others fold open; a search over all of them leaves what
+holds its words. The same facts as the README, the site's Legal and Contact pages, the security policy and the
+changelog, nothing more.
 
 <details markdown="1"><summary>Contact and Disclaimer</summary>
 

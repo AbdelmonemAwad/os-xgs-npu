@@ -38,6 +38,9 @@ value of an answer again.
 "MB / 90.0 MB 1.6", unless an element of its own direction holds it. The value of every card stands in one, and
 XGS: Overview's own rule for a table's values is run here, by node.
 
+XGS: Updates, the Plugins tab: what its last check found is shown however old it is, so the tab asks again by
+itself where that is more than a day old. What decides it is run here, by node.
+
 The menu's XGS section: its name stood closer to its icon than the other sections' names, because fa-fw
 gives an icon a width of its own, narrower than the one OPNsense's menu gives it.
 
@@ -111,6 +114,19 @@ def escaped_again(text):
     """The values a view puts through .text().html() without turning them back first: [what, ...]."""
     return [m for m in re.findall(r"\.text\(([^;\n]+)\)\.html\(\)", text)
             if not re.search(r'\b(plain|decode|back)\(|lang\._', m)]
+
+
+def plugins_asked(text, answers, active=True):
+    """How often the Plugins tab asks for the releases by itself as it is given each of these answers in turn."""
+    code = re.search(r'^ *function pluginsAsk\(d\) \{.*?^ {8}\}$', text, re.S | re.M).group(0)
+    script = ('let pluginsAsked = false, clicks = 0;\n'
+              'const $ = (s) => ({hasClass: () => s === "#plugins" && %s, click() { clicks += s === "#pluginsCheckAct"; }});\n'
+              '%s\nconsole.log(JSON.stringify(%s.map((d) => { pluginsAsk(d); return clicks; })));') % (
+                  json.dumps(active), code, json.dumps(answers))
+    p = subprocess.run(['node', '-e', script], capture_output=True, text=True, encoding='utf-8')
+    if p.returncode:
+        raise AssertionError(p.stderr.strip()[-600:])
+    return json.loads(p.stdout)
 
 
 def as_figures(text, values):
@@ -191,6 +207,23 @@ class Views(unittest.TestCase):
         for path in sorted(glob.glob(os.path.join(VIEWS, '*.volt'))):
             with self.subTest(view=os.path.basename(path)):
                 self.assertEqual(escaped_again(read(path)), [], 'the API has escaped it: R&D would read R&amp;D')
+
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
+    def test_the_plugins_tab_asks_again_by_itself(self):
+        text = read(os.path.join(VIEWS, 'updates.volt'))
+        now = 1798700000
+        fresh, old = [{'now': now, 'checked_at': now - age, 'checking': None, 'queue': {'running': False}}
+                      for age in (86400, 86401)]
+        none = {'now': now, 'checked_at': None, 'checking': None, 'queue': {'running': False}}
+        for answers, asked, active in (([fresh, fresh], [0, 0], True), ([old, old, fresh], [1, 1, 1], True),
+                                       ([none], [1], True), ([{'now': now}], [1], True), ([old, none], [0, 0], False),
+                                       ([dict(old, checking={'since': now}), old], [0, 1], True),
+                                       ([dict(none, queue={'running': True}), none], [0, 1], True)):
+            with self.subTest(answers=answers, active=active):
+                self.assertEqual(plugins_asked(text, answers, active), asked)
+        # asked from the list as it is read, and the list is read as the tab is opened
+        self.assertRegex(text, r'pluginsAsk\(d\);\s+\}\)\.fail\(')
+        self.assertRegex(text, r"\$\('a\[href=\"#plugins\"\]'\)\.on\('shown\.bs\.tab', function \(\) \{\s+pluginsLoad\(\);")
 
     def test_the_value_of_every_card_stands_in_an_element_of_its_own_direction(self):
         seen = []

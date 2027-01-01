@@ -608,8 +608,8 @@ jobs:
       - name: The pages' scripts
         run: python3 tools/test-views.py
 
-      # XGS: About's Releases tab, AboutController's releases() with PHP and no OPNsense: a release's
-      # photographs left out of its text (#807). tools/test-about.py.
+      # XGS: About's Releases tab, AboutController's releases() with PHP and no OPNsense: each release whole, its
+      # lists as lists, its photographs left out of its text (#807). tools/test-about.py.
       - name: "XGS: About's releases"
         run: |
           command -v php > /dev/null || sudo apt-get install -y --no-install-recommends php-cli > /dev/null
