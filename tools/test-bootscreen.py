@@ -126,6 +126,15 @@ class Families(unittest.TestCase):
         self.assertEqual((c['family'], c['reached'], c['of'], c['again']), ('ARMADA', 6, 6, 0))
         self.assertEqual(sum(1 for o in boot.own if 'facility table' in o[2]), 1)
 
+    def test_the_page_names_every_step(self):
+        # XGS: Boot Records says a step in the page's language: by these names
+        with open(os.path.join(ROOT, 'src/opnsense/mvc/app/views/OPNsense/XGS/boot.volt'), encoding='utf-8') as handle:
+            names = handle.read().split('const STEP_NAMES = {', 1)[1].split('};', 1)[0]
+        said = re.findall(r'''^ +'([^']+)': "\{\{ lang\._\('([^']+)'\) \}\}",?$''', names, re.M)
+        self.assertEqual([a for a, b in said if a != b], [])
+        self.assertEqual(sorted(a for a, b in said),
+                         sorted({name for f in bs.FAMILIES.values() for _, _, name in f['steps']} | {'again'}))
+
     def test_no_driven_family_seven_stages(self):
         boot = bs.Boot(False, family='octeontx')
         doc = run(boot, OCTEONTX)

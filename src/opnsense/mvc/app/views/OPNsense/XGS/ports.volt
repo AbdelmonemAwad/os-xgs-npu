@@ -103,7 +103,7 @@
 
         function card(cls, icon, key, value, sub) {
             return '<div class="xgs-card ' + cls + '"><i class="fa ' + icon + '"></i>' +
-                '<div class="k">' + key + '</div><div class="v">' + value + '</div>' +
+                '<div class="k">' + key + '</div><div class="v"><bdi>' + value + '</bdi></div>' +
                 '<div class="s">' + (sub || '&nbsp;') + '</div></div>';
         }
 
@@ -230,7 +230,7 @@
                 '<i class="fa fa-check text-success"></i> ' + "{{ lang._('Follows the MTU') }}" :
                 sw.indexOf('10,240') >= 0 ?
                 '<i class="fa fa-check text-success"></i> ' + "{{ lang._('jumbo, 10,240 bytes') }}" :
-                "{{ lang._('2,048 bytes') }}") + ' <small class="text-muted">' + sw + '</small>' :
+                "{{ lang._('2,048 bytes') }}") + ' <small class="text-muted"><bdi>' + sw + '</bdi></small>' :
                 '<span class="text-muted">' + "{{ lang._('set at the end of each boot') }}" + '</span>');
         });
         /* the fail-to-wire pair, read on a click: one session through the coprocessor's console */
@@ -265,8 +265,9 @@
          * elsewhere the tab says so. Switching a port is granted with XGS: Settings; a user who may
          * only read is told so by the answer.
          */
+        /* in an element of its own direction: on an Arabic page "0 W, 53.9 V, 6 mA" stood torn */
         function poeCell(text, cls) {
-            return $('<td/>').text(text === undefined || text === null ? '' : String(text)).addClass(cls || '');
+            return $('<td/>').append($('<bdi/>').text(text === undefined || text === null ? '' : String(text))).addClass(cls || '');
         }
         function poeLoad() {
             ajaxGet('/api/xgs/ports/poe', {}, function (data) {
@@ -298,8 +299,8 @@
                         state = powered ? "{{ lang._('on, delivering power') }}" : "{{ lang._('on, no device powered') }}";
                         cls = powered ? 'text-success' : '';
                     }
-                    const drawn = [p.power_w ? p.power_w + ' W' : '', p.voltage_v ? p.voltage_v + ' V' : '',
-                        p.current_ma ? p.current_ma + ' mA' : ''].filter(Boolean).join(', ');
+                    const drawn = [p.power_w ? p.power_w + '\u00a0W' : '', p.voltage_v ? p.voltage_v + '\u00a0V' : '',
+                        p.current_ma ? p.current_ma + '\u00a0mA' : ''].filter(Boolean).join(', ');
                     const $act = $('<td/>');
                     $('<button type="button" class="btn btn-xs btn-default xgs-poe"/>')
                         .attr('data-label', p.label).attr('data-do', p.kept_off ? 'on' : 'off')
@@ -369,7 +370,8 @@
             }
             $td.append($('<span/>').addClass(fresh ? 'text-danger' : 'text-warning').text(parts.join(', ')));
             if (fresh) {
-                $td.append(' ', $('<small class="text-danger"/>').text('+' + num(fresh) + ' ' + "{{ lang._('since the reading before') }}"));
+                $td.append(' ', $('<small class="text-danger"/>').append($('<bdi dir="ltr"/>').text('+' + num(fresh)),
+                    ' ' + "{{ lang._('since the reading before') }}"));
             }
             return $td;
         }
@@ -498,7 +500,7 @@
         <table id="grid-ports" class="table table-bordered table-condensed table-hover table-striped table-responsive">
             <thead>
                 <tr>
-                    <th data-column-id="status" data-width="5em" data-formatter="status" data-type="string">{{ lang._('Status') }}</th>
+                    <th data-column-id="status" data-width="6em" data-formatter="status" data-type="string">{{ lang._('Status') }}</th>
                     <th data-column-id="port" data-formatter="port" data-type="string">{{ lang._('Port') }}</th>
                     <th data-column-id="assigned" data-formatter="assigned" data-type="string">{{ lang._('Assigned as') }}</th>
                     <th data-column-id="address" data-type="string">{{ lang._('Address') }}</th>
@@ -530,7 +532,7 @@
                     <td>
                         <span id="xgs_ftw"><span class="text-muted">{{ lang._('Port1 and Port2 behind relays that join them when the appliance fails, if armed.') }}</span></span>
                         <button class="btn btn-xs btn-default" id="xgs_ftw_read" type="button"><i class="fa fa-fw fa-refresh"></i> {{ lang._('Read the relay') }}</button>
-                        <br/><small class="text-muted" id="xgs_ftw_boot"></small>
+                        <br/><small class="text-muted" id="xgs_ftw_boot" dir="auto"></small>
                     </td>
                 </tr>
                 <tr>

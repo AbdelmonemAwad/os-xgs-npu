@@ -65,7 +65,7 @@
             return $('<div class="xgs-card"/>').addClass(cls)
                 .append($('<i class="fa"/>').addClass(icon))
                 .append($('<div class="k"/>').text(plain(key)))
-                .append($('<div class="v"/>').text(plain(value)))
+                .append($('<div class="v"/>').append($('<bdi/>').text(plain(value))))
                 .append($('<div class="s"/>').text(plain(sub || ' ')));
         }
 
@@ -102,8 +102,10 @@
                         }[row.medium_by];
                         return row.medium + (by ? ' <small class="text-muted">' + by + '</small>' : '');
                     },
+                    /* a figure with its sign or its unit is read left to right in every language: in an
+                       Arabic page "-3.01 dBm" stood as "dBm 3.01-" and "68.5 °C" as "C° 68.5" */
                     temp: function (column, row) {
-                        return row.temp !== '' ? row.temp + ' &deg;C' : '';
+                        return row.temp !== '' ? '<bdi dir="ltr">' + row.temp + ' &deg;C</bdi>' : '';
                     },
                     /* read only; not read yet - see the note under the table */
                     fec: function (column, row) {
@@ -118,7 +120,7 @@
                             return row.present === '1' && row.diagnostics !== '1' && column.id === 'rx'
                                 ? '<span class="text-muted">' + "{{ lang._('no diagnostics') }}" + '</span>' : '';
                         }
-                        const text = value === '-inf' ? "{{ lang._('no light') }}" : value + ' dBm';
+                        const text = value === '-inf' ? "{{ lang._('no light') }}" : '<bdi dir="ltr">' + value + ' dBm</bdi>';
                         return column.id === 'rx' ? '<span class="' + rxClass(row) + '">' + text + '</span>' : text;
                     }
                 }
@@ -193,8 +195,8 @@
                 <th data-column-id="medium" data-formatter="medium" data-type="string" data-width="12em">{{ lang._('Medium') }}</th>
                 <th data-column-id="serial" data-type="string" data-visible="false">{{ lang._('Serial number') }}</th>
                 <th data-column-id="rate" data-type="string" data-visible="false">{{ lang._('Signalling rate (MBd)') }}</th>
-                <th data-column-id="temp" data-formatter="temp" data-type="string" data-width="7em">{{ lang._('Temperature') }}</th>
-                <th data-column-id="vcc" data-type="string" data-width="6em">{{ lang._('Voltage (V)') }}</th>
+                <th data-column-id="temp" data-formatter="temp" data-type="string" data-width="8em">{{ lang._('Temperature') }}</th>
+                <th data-column-id="vcc" data-type="string" data-width="7em">{{ lang._('Voltage (V)') }}</th>
                 <th data-column-id="bias" data-type="string" data-width="7em">{{ lang._('Bias (mA)') }}</th>
                 <th data-column-id="tx" data-formatter="power" data-type="string" data-width="8em">{{ lang._('Transmit') }}</th>
                 <th data-column-id="rx" data-formatter="power" data-type="string" data-width="9em">{{ lang._('Receive') }}</th>

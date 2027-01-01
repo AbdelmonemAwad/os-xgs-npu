@@ -109,7 +109,7 @@
 
         function card(cls, icon, key, value, sub) {
             return '<div class="xgs-card ' + cls + '"><i class="fa ' + icon + '"></i>' +
-                '<div class="k">' + key + '</div><div class="v">' + value + '</div>' +
+                '<div class="k">' + key + '</div><div class="v"><bdi>' + value + '</bdi></div>' +
                 '<div class="s">' + (sub || '&nbsp;') + '</div></div>';
         }
 
@@ -122,14 +122,24 @@
         function ltr(text) {
             return '\u2066' + text + '\u2069';
         }
+        /* A sentence of the updater's own, in the direction of its first letter (FSI, PDI): in an Arabic
+           page the mark at the end of an English one stood before its first word. */
+        function own(text) {
+            return '\u2068' + text + '\u2069';
+        }
         /* The milliseconds go: toISOString() of a check time wrote 18:39:01.000 on the card. */
         function when(iso) {
             return iso ? ltr(String(iso).replace('T', ' ').replace(/\.\d+Z$/, 'Z').replace('Z', ' UTC')) : '';
         }
-        /* A release by its number, a commit by its first twelve characters, each linked to its page. */
+        /* The same in a row of its own: on a phone "2026-12-" stood at the end of a line and "29 23:08:14" under it. */
+        function day(iso) {
+            return $('<span style="white-space: nowrap;"/>').text(when(iso));
+        }
+        /* A release by its number, a commit by its first twelve characters, each linked to its page. Each has
+           a direction of its own: a number behind it, "6 changes", was drawn before it in an Arabic page. */
         function link(ref) {
             const tag = /^v[0-9]/.test(String(ref || ''));
-            return $('<a target="_blank" rel="noopener"/>')
+            return $('<a target="_blank" rel="noopener" dir="ltr"/>')
                 .attr('href', 'https://github.com/AbdelmonemAwad/os-xgs-npu/' + (tag ? 'releases/tag/' : 'commit/') + ref)
                 .text(tag ? ref : short(ref));
         }
@@ -140,7 +150,7 @@
            Read back to text first, as the messages are: until 2026-11-06 a line's & < and > read
            &amp; &lt; and &gt;, and a link's address kept its &amp; (the review's G9). */
         function md_text(line) {
-            const $span = $('<span/>');
+            const $span = $('<bdi/>');
             const text = plain(line);
             const pattern = /\[([^\]]+)\]\((https:\/\/github\.com\/[^)\s]+)\)/g;
             let at = 0;
@@ -163,8 +173,8 @@
             if (inst.release) {
                 $box.append(link(inst.release)).append(document.createTextNode(' - '));
             }
-            $box.append(link(inst.commit))
-                .append(document.createTextNode(' - ' + when(inst.date) + ' (' + (inst.source || '') + ')'));
+            $box.append(link(inst.commit)).append(document.createTextNode(' - ')).append(day(inst.date))
+                .append(document.createTextNode(' (' + (inst.source || '') + ')'));
             if (!inst.release) {
                 $box.append($('<div class="text-muted"/>').text(
                     "{{ lang._('A commit, not a release: installed before this page followed releases, or by hand.') }}"));
@@ -266,13 +276,13 @@
             } else if (last.result) {
                 const took = last.result === 'built' && d.built_from === 'library';
                 $follower.append(document.createTextNode((took ? TOOK : (FOLLOWER[last.result] || last.result)) +
-                    (last.at ? ', ' + whenAt(last.at) : '')));
+                    (last.at ? ' - ' + whenAt(last.at) : '')));
                 if (last.target && d.next && last.target !== d.next) {
                     $follower.append(document.createTextNode(' (' + "{{ lang._('for another kernel') }}" + ')'));
                 }
                 /* why it failed, in the follower's own words, as the installer's log has them */
                 if (last.result === 'failed' && last.message) {
-                    $follower.append(document.createTextNode(' - ' + plain(last.message)));
+                    $follower.append(document.createTextNode(' - ' + own(plain(last.message))));
                 }
             } else {
                 $follower.append(document.createTextNode("{{ lang._('no run recorded yet') }}"));
@@ -301,7 +311,7 @@
                 return;
             }
             if (chk.status !== 'ok') {
-                $res.attr('class', 'text-warning').text(plain(chk.message) || "{{ lang._('The check failed.') }}");
+                $res.attr('class', 'text-warning').text(own(plain(chk.message) || "{{ lang._('The check failed.') }}"));
                 return;
             }
             if (!chk.update_available) {
@@ -341,7 +351,8 @@
             $res.attr('class', 'text-info')
                 .append(document.createTextNode("{{ lang._('Available:') }} "))
                 .append(link(chk.target.tag || chk.target.sha))
-                .append(document.createTextNode(' - ' + when(chk.target.date) +
+                .append(document.createTextNode(' - ')).append(day(chk.target.date))
+                .append(document.createTextNode(
                     (/-beta/.test(chk.target.tag || '') ? ' - ' + "{{ lang._('beta') }}" :
                         chk.target.prerelease || /-alpha/.test(chk.target.tag || '') ? ' - ' + "{{ lang._('alpha') }}" : '') +
                     (chk.releases_since > 1 ? ' - ' + chk.releases_since + " {{ lang._('releases since the installed one') }}" :
@@ -485,7 +496,7 @@
             }
             if (ap.status === 'failed') {
                 $('#apply-row').show();
-                $('#apply-state').attr('class', 'text-danger').text(plain(ap.message) || "{{ lang._('The update failed.') }}");
+                $('#apply-state').attr('class', 'text-danger').text(own(plain(ap.message) || "{{ lang._('The update failed.') }}"));
             } else if (ap.status === 'waiting') {
                 /* a release published minutes ago whose signed module is still being made (update.py,
                    modules_coming): nothing installed, the installer log says the rest (#1417) */
@@ -511,7 +522,7 @@
             if (chk.status === 'ok' && chk.update_available) {
                 latest = card('warn', 'fa-cloud-download', "{{ lang._('Latest') }}", "{{ lang._('Update available') }}",
                     (chk.target && chk.target.tag) ? chk.target.tag :
-                        short(chk.target && chk.target.sha) + (chk.ahead_by ? ' - ' + chk.ahead_by + " {{ lang._('change(s)') }}" : ''));
+                        ltr(short(chk.target && chk.target.sha)) + (chk.ahead_by ? ' - ' + chk.ahead_by + " {{ lang._('change(s)') }}" : ''));
             } else if (chk.status === 'ok') {
                 latest = card('ok', 'fa-check', "{{ lang._('Latest') }}", "{{ lang._('Up to date') }}", when(chk.checked_at ? new Date(chk.checked_at * 1000).toISOString() : ''));
             } else if (chk.status) {
@@ -681,10 +692,10 @@
         /*
          * Seconds since the epoch, as plugins.py keeps them. Not when(): a second function of that
          * name took the place of the first, which formats GitHub's dates, and every date at the top
-         * of the page read "Invalid Date" (0.1.0-alpha.3 to alpha.4).
+         * of the page read "Invalid Date" (0.1.0-alpha.3 to alpha.4). A date and its time stay on one line.
          */
         function whenAt(at) {
-            return at ? ltr(new Date(at * 1000).toLocaleString()) : '';
+            return at ? ltr(new Date(at * 1000).toLocaleString().replace(/ /g, '\u00a0')) : '';
         }
 
         /*
@@ -744,7 +755,7 @@
                 $now.addClass('text-success').text("{{ lang._('Already the latest release.') }}");
             } else if (failed) {
                 $now.addClass('text-danger').text("{{ lang._('Stopped at:') }} " +
-                    (at >= 0 ? PSTEPS[at][1] : '') + (job.message ? ' - ' + plain(job.message) : ''));
+                    (at >= 0 ? PSTEPS[at][1] : '') + (job.message ? ' - ' + own(plain(job.message)) : ''));
             } else {
                 let text = PSTEP_TEXT[job.step] || '';
                 if (job.step === 'download' && job.detail) {
@@ -816,7 +827,7 @@
                 if (p.check_status === 'none') {
                     latest = "{{ lang._('no release published') }}";
                 } else if (p.check_status === 'failed') {
-                    latest = plain(p.check_message);
+                    latest = own(plain(p.check_message));
                 } else if (p.latest && !p.take && !p.not_installed) {
                     latest += ' - ' + "{{ lang._('installed') }}";
                     current = true;
@@ -844,7 +855,7 @@
                             $('<code/>').text(p.installed || '-'), '<br/>',
                             $('<small class="text-muted"/>').text(when(p.installed_date))),
                     $('<td/>').append($latest),
-                    $('<td/>').toggleClass('xgs-none', !p.last_message && !p.last_at).append($('<span/>').text(plain(p.last_message))
+                    $('<td/>').toggleClass('xgs-none', !p.last_message && !p.last_at).append($('<bdi/>').text(plain(p.last_message))
                             .toggleClass('text-success', p.last_status === 'updated')
                             .toggleClass('text-danger', p.last_status === 'failed'), '<br/>',
                         $('<small class="text-muted"/>').text(whenAt(p.last_at))),

@@ -58,7 +58,7 @@
             return $('<div class="xgs-card"/>').addClass(cls)
                 .append($('<i class="fa"/>').addClass(icon))
                 .append($('<div class="k"/>').text(plain(key)))
-                .append($('<div class="v"/>').text(plain(value)))
+                .append($('<div class="v"/>').append($('<bdi/>').text(plain(value))))
                 .append($('<div class="s"/>').text(plain(sub || ' ')));
         }
 
@@ -90,6 +90,10 @@
             search: '/api/xgs/flows/search',
             options: {
                 selection: false,
+                /* the two ends of a connection are longer than their column in most windows: the cells
+                   wrap, so that the second is read whole instead of ending in three dots, and the column
+                   is never narrower than one address with its port */
+                responsive: true,
                 formatters: {
                     /*
                      * Addresses, arrows and sizes read left to right in every language: in an
@@ -115,14 +119,16 @@
                         }
                         return '<i class="fa fa-lock text-success"></i> ' + row.ipsec.split(',').map(function (d) {
                             return d === 'out' ? "{{ lang._('encrypted out') }}" : "{{ lang._('decrypted in') }}";
-                        }).join(', ');
+                        }).join(' &middot; ');
                     },
                     traffic: function (column, row) {
                         if (row.bytes === '') {
                             return '<span class="text-muted">' + "{{ lang._('not counted yet') }}" + '</span>';
                         }
+                        /* each way in one piece, where the cell is too narrow for both */
                         return '<span dir="ltr" title="' + "{{ lang._('from the opener') }}" + ' / ' + "{{ lang._('back to it') }}" + '">' +
-                            size(row.bytes_orig) + ' &rarr; / &larr; ' + size(row.bytes_reply) + '</span>';
+                            '<span class="text-nowrap">' + size(row.bytes_orig) + ' &rarr;</span> / ' +
+                            '<span class="text-nowrap">&larr; ' + size(row.bytes_reply) + '</span></span>';
                     },
                     state: function (column, row) {
                         return row.state === 'active'
@@ -158,12 +164,14 @@
             search: '/api/xgs/flows/left',
             options: {
                 selection: false,
+                responsive: true,
                 formatters: {
                     connection: function (column, row) {
                         return '<span dir="ltr"><code>' + row.source + '</code> &rarr; <code>' + row.destination + '</code></span>';
                     },
                     between: function (column, row) {
-                        return row.after ? when(row.after) + ' &ndash; ' + when(row.before) : "{{ lang._('before') }}" + ' ' + when(row.before);
+                        const at = function (t) { return '<bdi dir="ltr" class="text-nowrap">' + when(t) + '</bdi>'; };
+                        return row.after ? at(row.after) + ' &ndash; ' + at(row.before) : "{{ lang._('before') }}" + ' ' + at(row.before);
                     },
                     pf: function (column, row) {
                         return row.pf === 'gone' ? "{{ lang._('its pf state is gone: closed, killed or expired') }}" :
@@ -262,9 +270,9 @@
     <table id="grid-flows" class="table table-bordered table-condensed table-hover table-striped table-responsive">
         <thead>
             <tr>
-                <th data-column-id="id" data-identifier="true" data-type="numeric" data-width="5em">{{ lang._('Slot') }}</th>
-                <th data-column-id="protocol" data-type="string" data-width="6em">{{ lang._('Protocol') }}</th>
-                <th data-column-id="connection" data-formatter="connection" data-sortable="false" data-type="string">{{ lang._('Connection') }}</th>
+                <th data-column-id="id" data-identifier="true" data-type="numeric" data-width="6em">{{ lang._('Slot') }}</th>
+                <th data-column-id="protocol" data-type="string" data-width="8em">{{ lang._('Protocol') }}</th>
+                <th data-column-id="connection" data-formatter="connection" data-sortable="false" data-type="string" data-min-width="190">{{ lang._('Connection') }}</th>
                 <th data-column-id="source" data-type="string" data-visible="false">{{ lang._('Source') }}</th>
                 <th data-column-id="destination" data-type="string" data-visible="false">{{ lang._('Destination') }}</th>
                 <th data-column-id="port" data-type="string" data-width="7em">{{ lang._('Arrives on') }}</th>
@@ -287,8 +295,8 @@
         <thead>
             <tr>
                 <th data-column-id="n" data-identifier="true" data-type="numeric" data-visible="false">#</th>
-                <th data-column-id="protocol" data-type="string" data-width="6em">{{ lang._('Protocol') }}</th>
-                <th data-column-id="connection" data-formatter="connection" data-sortable="false" data-type="string">{{ lang._('Connection') }}</th>
+                <th data-column-id="protocol" data-type="string" data-width="8em">{{ lang._('Protocol') }}</th>
+                <th data-column-id="connection" data-formatter="connection" data-sortable="false" data-type="string" data-min-width="190">{{ lang._('Connection') }}</th>
                 <th data-column-id="source" data-type="string" data-visible="false">{{ lang._('Source') }}</th>
                 <th data-column-id="destination" data-type="string" data-visible="false">{{ lang._('Destination') }}</th>
                 <th data-column-id="before" data-formatter="between" data-type="numeric">{{ lang._('Left between') }}</th>

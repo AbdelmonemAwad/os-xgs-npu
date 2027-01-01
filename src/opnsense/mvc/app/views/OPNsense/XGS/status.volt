@@ -120,10 +120,12 @@
             return '<span class="label label-' + (on ? 'success' : 'default') + '">' + (on ? yes : no) + '</span>';
         }
 
-        /* A value of figures only ("8 / 16") is set left to right on its own: in an Arabic page the
-           bidirectional algorithm would otherwise draw it as "16 / 8". */
+        /* A value without a letter of a right-to-left script is set left to right on its own: in an
+           Arabic page the bidirectional algorithm would otherwise draw "8 / 16" as "16 / 8",
+           "1.6 MB / 90.0 MB" as "MB / 90.0 MB 1.6" and "1.0.0-beta.1" as "beta.1-1.0.0". One that
+           holds an element is left as it is: whoever made it has set its parts. */
         function figures(v) {
-            return /^[0-9\s.,\/:%+\-]+$/.test(String(v)) ? '<bdi dir="ltr">' + v + '</bdi>' : v;
+            return /[<\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(String(v)) ? v : '<bdi dir="ltr">' + v + '</bdi>';
         }
 
         function card(cls, icon, key, value, sub) {
@@ -142,7 +144,7 @@
                     bar = '<div class="xgs-bar"><span style="width: ' +
                         Math.max(0, Math.min(100, r[2] * 100)).toFixed(1) + '%;"></span></div>';
                 }
-                $body.append('<tr><td style="width: 30%;">' + r[0] + '</td><td>' + val(r[1]) + bar + '</td></tr>');
+                $body.append('<tr><td style="width: 30%;">' + r[0] + '</td><td>' + figures(val(r[1])) + bar + '</td></tr>');
             });
         }
 
@@ -226,7 +228,7 @@
             module_phy: "{{ lang._('Module PHY') }}"
         };
         function degrees(c) {
-            return '<bdi dir="ltr">' + Number(c).toFixed(1) + ' &deg;C</bdi>';
+            return '<bdi dir="ltr">' + Number(c).toFixed(1) + '&nbsp;&deg;C</bdi>';
         }
         function fan_name(f) {
             return f.number !== undefined ? "{{ lang._('Fan %s') }}".replace('%s', f.number) : val(f.name);
@@ -301,8 +303,9 @@
             const up = (d ? d + ' ' + "{{ lang._('d') }}" + ' ' : '') + hh + ' ' + "{{ lang._('h') }}" + ' ' + mm + ' ' + "{{ lang._('min') }}";
             const parts = ["{{ lang._('up') }}" + ' ' + up];
             if (h.load) {
-                parts.push("{{ lang._('load') }}" + ' ' + h.load.join(' / ') +
-                    (h.cpus ? ' ' + "{{ lang._('on') }}" + ' ' + h.cpus + ' ' + "{{ lang._('cores') }}" : ''));
+                /* one sentence, not three words: "on" alone is a switch's state in other languages */
+                parts.push((h.cpus ? "{{ lang._('load {load} on {n} cores') }}".replace('{n}', h.cpus)
+                    : "{{ lang._('load {load}') }}").replace('{load}', h.load.join(' / ')));
             }
             if (h.mem_total_kb) {
                 parts.push("{{ lang._('memory') }}" + ' ' + Math.round((h.mem_available_kb || 0) / 1024).toLocaleString() + ' ' +
@@ -961,7 +964,7 @@
             cards += card('', 'fa-microchip', "{{ lang._('Coprocessor') }}", val(chip.name),
                 chip.cpus ? chip.cpus + ' ' + "{{ lang._('cores') }}" + ', ' + size_kb(chip.memkb) : '');
             cards += card(running.slot ? 'ok' : '', 'fa-code-fork', "{{ lang._('Running copy') }}",
-                running.slot ? "{{ lang._('Copy') }}" + ' ' + running.slot : val(running.partition),
+                running.slot ? "{{ lang._('Copy {name}') }}".replace('{name}', running.slot) : val(running.partition),
                 other.partition ? (other.inside && other.inside.sfversion ?
                     "{{ lang._('Other copy holds') }}" + ' ' + other.inside.sfversion :
                     "{{ lang._('Other copy holds') }}" + ': ' + "{{ lang._('not read yet') }}") : '');
@@ -977,7 +980,7 @@
             /* a reading kept from before these two were read has nothing to say about them */
             cards += card(!h ? '' : (h.fed_by ? 'ok' : 'warn'), 'fa-heartbeat', "{{ lang._('Watchdog') }}",
                 h ? val(h.watchdog) : '&mdash;', !h ? "{{ lang._('Not read yet') }}" : (h.fed_by ?
-                "{{ lang._('fed every') }}" + ' ' + (h.feed_every || '?') + ' s' : "{{ lang._('not fed') }}"));
+                "{{ lang._('fed every') }}" + ' ' + (h.feed_every || '?') + ' ' + "{{ lang._('s') }}" : "{{ lang._('not fed') }}"));
             cards += card(!e ? '' : (e.uncorrected ? 'bad' : (e.corrected ? 'warn' : 'ok')), 'fa-shield',
                 "{{ lang._('Memory errors') }}", e && e.counters ? e.corrected + ' / ' + e.uncorrected : '&mdash;',
                 !h ? "{{ lang._('Not read yet') }}" : (e && e.counters ? "{{ lang._('corrected / uncorrected') }}" :
@@ -1028,7 +1031,8 @@
                     what += ' &mdash; ' + c.detail;
                 }
                 if (c.cpus) {
-                    what += ' &mdash; ' + c.cpus + ' ' + "{{ lang._('cores') }}" + ', ' + size_kb(c.memkb) + ' ' + "{{ lang._('memory') }}";
+                    what += ' &mdash; <bdi>' + c.cpus + ' ' + "{{ lang._('cores') }}" + ', ' + size_kb(c.memkb) + ' ' +
+                        "{{ lang._('memory') }}" + '</bdi>';
                 }
                 if (c.where) {
                     what += ' &mdash; <bdi dir="ltr">' + c.where + '</bdi>';
@@ -1046,16 +1050,16 @@
 
             const devs = d.emmc || [];
             rows($('#copro_emmc_dev'), devs.map(function (e) {
-                return [e.device, [size_kb(e.kb), e.maker, e.name, e.date].filter(function (x) { return x; }).join(' &mdash; ') +
+                return [e.device, figures([size_kb(e.kb), e.maker, e.name, e.date].filter(function (x) { return x; }).join(' &mdash; ')) +
                     (e.boot_areas && e.boot_areas.length ? '<br><small style="opacity: 0.7;">' + "{{ lang._('Boot areas') }}" + ': ' +
-                    e.boot_areas.map(function (b) { return b.device + ' ' + size_kb(b.kb); }).join(', ') + '</small>' : '')];
+                    figures(e.boot_areas.map(function (b) { return b.device + ' ' + size_kb(b.kb); }).join(', ')) + '</small>' : '')];
             }));
             $('#copro_emmc').empty();
             devs.forEach(function (e) {
                 (e.partitions || []).forEach(function (p) {
                     let role = COPRO.roles[p.role] || val(p.role);
                     if (p.slot) {
-                        role = "{{ lang._('Copy') }}" + ' ' + p.slot + ' &mdash; ' + role;
+                        role = "{{ lang._('Copy {name}') }}".replace('{name}', p.slot) + ' &mdash; ' + role;
                     }
                     let holds = [];
                     if (p.role === 'root_running' && d.software.sfversion) {
@@ -1072,14 +1076,14 @@
                             holds.push(p.inside.os);
                         }
                         if (p.inside.boot) {
-                            holds.push('<small>/boot: ' + p.inside.boot + '</small>');
+                            holds.push('<small>' + figures('/boot: ' + p.inside.boot) + '</small>');
                         }
                     }
                     const used = p.used_kb !== null && p.used_kb !== undefined ? p.used_kb :
                         (p.inside && p.inside.usedkb ? p.inside.usedkb : null);
                     $('#copro_emmc').append('<tr><td>' + p.partition + '</td><td>' + val(size_kb(p.kb)) + '</td><td>' + role +
-                        '</td><td>' + (p.mounted ? p.mounted + ' (' + (p.rw ? "{{ lang._('read-write') }}" : "{{ lang._('read-only') }}") + ')' :
-                        "{{ lang._('no') }}") + '</td><td>' + val(size_kb(used)) + '</td><td>' + val(holds.join('<br>')) + '</td></tr>');
+                        '</td><td>' + (p.mounted ? figures(p.mounted) + ' (' + (p.rw ? "{{ lang._('read-write') }}" : "{{ lang._('read-only') }}") + ')' :
+                        "{{ lang._('no') }}") + '</td><td>' + val(size_kb(used)) + '</td><td>' + val(holds.map(figures).join('<br>')) + '</td></tr>');
                 });
             });
             $('#copro_when').text("{{ lang._('Read') }}" + ' ' + new Date(d.at * 1000).toLocaleString() +
