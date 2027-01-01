@@ -69,13 +69,21 @@ be what it waits for, and every ten minutes otherwise (turns.py, #1534).
 NEVER A LOOP: at most RECOVERIES_PER_DAY recoveries and RESTARTS_PER_DAY automatic restarts in any
 24 hours, kept in STATE; a recovery that failed is not tried again for the same stop, which is
 restarted for instead. Past the restarts it says so, once a boot, and leaves the appliance up for
-somebody to look at.
+somebody to look at. What cannot be counted there is not done.
+
+A FULL DISK. OPNsense's reload of its interfaces makes a temporary file in its first step and ends there
+where the disk takes none: a recovery would bring the front ports back without an address. And OPNsense does
+not start with a full disk: no interface is set up, and the appliance has no network at all (both measured on an
+XGS 136, 2027-01-01). So neither is done on a full disk. For a recovery there is room on ZFS all the same: of what
+ZFS keeps back of its pool, half is opened for the time it takes and closed behind it (reserve). Otherwise it is
+said, once a boot, and done by the first check that finds room.
 """
 
 try:
     import fcntl
 except ImportError:		# not on the appliance: tools/test-fastpath.py runs anywhere
     fcntl = None
+import contextlib
 import json
 import os
 import re
@@ -102,6 +110,16 @@ RECOVERIES_PER_DAY = 6
 # the boots before in its future, and a bound on such ages, or such times set to now, would let each
 # boot forget them and restart again (the review's F14; a boot itself is told apart by boot_time).
 DAY = 86400
+# The room a start of the appliance is given, and a recovery without opening anything for it; and the least a recovery
+# is made with, for OPNsense's reload of its interfaces writes less than a megabyte beside the logs. On ZFS a full
+# disk has nothing left at all. WRITTEN: where both write; its first may be in memory, and empty after a start.
+ROOM = 32 << 20
+LEAST = 2 << 20
+WRITTEN = ('/tmp', '/var/run', '/usr/local/etc', os.path.dirname(STATE))
+# ZFS keeps one part in 2^5 of a pool back from everybody, 128 MB at least, so that a full one can still be worked on
+# (its "slop space"). One more halves it: 1.7 GB on the 110 GB of an XGS 136, and 200 MB on a disk of 16 GB.
+SLOP = 'vfs.zfs.spa.slop_shift'
+SLOP_MOST = 8
 # The driver's own tag, so the log shows it beside the driver's lines: the driver whose heartbeat is
 # read, octep on the OCTEON TX family and npuep on the ARMADA one, as heartbeat() finds it; octep
 # until a heartbeat is found. A warning, not an error: the report is reporter.py's own kind, and an
@@ -172,6 +190,14 @@ def sysctl(name):
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout.strip() if done.returncode == 0 else None
+
+
+def set_sysctl(name, value):
+    try:
+        subprocess.run(['/sbin/sysctl', '%s=%s' % (name, value)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def heartbeat():
@@ -255,13 +281,63 @@ def load_state():
 
 
 def save_state(kept):
-    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    """kept put on the disk; None, or why it could not be. Until 2027 that ended the check where it stood, so that
+    nothing was done on a full disk, and nothing said."""
     tmp = STATE + '.new'
-    with open(tmp, 'w') as f:
-        json.dump(kept, f)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, STATE)
+    try:
+        with reserve():
+            os.makedirs(os.path.dirname(STATE), exist_ok=True)
+            with open(tmp, 'w') as f:
+                json.dump(kept, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, STATE)
+    except OSError as failure:
+        return failure.strerror or str(failure)
+    return None
+
+
+def no_room(least=ROOM, paths=WRITTEN):
+    """That the disk is full, in words, where one of paths has less than least bytes left for root; None where
+    each has more, or where it cannot be told."""
+    left = []
+    for path in paths:
+        try:
+            there = os.statvfs(path)
+        except (AttributeError, OSError):
+            continue
+        left.append(there.f_bfree * there.f_frsize)
+    return 'the disk is full (%d MB left)' % (min(left) >> 20) if left and min(left) < least else None
+
+
+@contextlib.contextmanager
+def reserve():
+    """Half of what ZFS keeps back of its pool opened where the disk is full, and closed again behind it: whether it
+    was. What is written meanwhile stays. Nothing is opened where there is room, or no ZFS."""
+    before = sysctl(SLOP) if no_room() else None
+    opened = before is not None and before.isdigit() and int(before) < SLOP_MOST
+    if opened:
+        set_sysctl(SLOP, int(before) + 1)
+    try:
+        yield opened
+    finally:
+        if opened:
+            set_sysctl(SLOP, before)
+
+
+def held_back(boot, reason, why, due=None):
+    """A recovery or a restart that was due (reason) and is not made: said once a boot, as far as that can be
+    noted, with room for the note and for the log's line. What the check had counted for it goes with it. due: the
+    reason kept as well, where no later check would find it again."""
+    with reserve():
+        kept = load_state()
+        if boot and kept.get('held_boot') == boot:
+            return
+        kept['held_boot'] = boot
+        if due:
+            kept['restart_due'] = due
+        save_state(kept)
+        log('warning', '%s. Not done: %s' % (reason, why))
 
 
 def restart_or_refuse(silent, restarts, now, why, state=None):
@@ -558,10 +634,19 @@ def send_reports():
 
 
 def restart(kept, now, reason, boot):
+    due = kept.pop('restart_due', None)
+    full = no_room(ROOM, WRITTEN[1:])
+    if full:
+        held_back(boot, reason, full + ', and OPNsense would start without its network. It is done within a minute of '
+                  'there being room again', due)
+        return
     kept['restarts'] = [t for t in kept.get('restarts', []) if now - t < DAY] + [now]
     # this boot's restart asked for: the next minute's check, while the stop hooks still run, leaves it
     kept['restarting'] = boot
-    save_state(kept)
+    failure = save_state(kept)
+    if failure:
+        held_back(boot, reason, UNCOUNTED % (STATE, failure))
+        return
     log('warning', reason)
     # the report found and queued before the boot takes the counters, and sent from the next one
     collect_report()
@@ -569,6 +654,9 @@ def restart(kept, now, reason, boot):
         driver_kept('dark', MODULE % TAG, 'next')
     subprocess.Popen([REBOOT], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+UNCOUNTED = 'it could not be noted in %s (%s), and nothing would limit how often it is done'
 
 
 def members(group):
@@ -757,6 +845,14 @@ def check():
     # asked for another - two restarts counted against the day's three.
     if boot and kept.get('restarting') == boot:
         return 0
+    # A restart held back on a full disk, for front ports that a recovery left without a part of their configuration:
+    # the fast path answers, and nothing below would find it again. Made once there is room, if it is still so.
+    if boot and kept.get('held_boot') == boot and 'restart_due' in kept and not no_room(ROOM, WRITTEN[1:]):
+        if lacks():
+            restart(kept, now, kept['restart_due'], boot)
+            return 0
+        kept.pop('restart_due')
+        save_state(kept)
     if let_go(kept, hb, boot):
         return 0
     action, reason = decide(hb, minutes, kept.get('restarts', []), now,
@@ -795,15 +891,25 @@ def check():
         kept['dark_boot'] = boot
         kept['dark_tried'] = now
     kept['recoveries'] = [t for t in kept.get('recoveries', []) if now - t < DAY] + [now]
-    kept.pop('recover_failed', None)
-    save_state(kept)
-    log('warning', reason)
-    # the stop's report found before the recovery, which reloads the driver and its counters, and sent
-    # behind it, through the fast path it brought back
-    collect_report()
-    lines, ok = run_recover(ports=True) if ports else run_recover()
-    for line in lines[-20:]:
-        log('notice', 'recover: ' + line)
+    for gone in ('recover_failed', 'held_boot', 'restart_due'):
+        kept.pop(gone, None)
+    with reserve() as opened:
+        full = no_room(LEAST)
+        if full:
+            held_back(boot, reason, full + ', and OPNsense would give the front ports no address. It is done within a '
+                      'minute of there being room again')
+            return 0
+        failure = save_state(kept)
+        if failure:
+            held_back(boot, reason, UNCOUNTED % (STATE, failure))
+            return 0
+        log('warning', reason + ('. The disk is full: room is taken for it from what ZFS keeps back' if opened else ''))
+        # the stop's report found before the recovery, which reloads the driver and its counters, and sent
+        # behind it, through the fast path it brought back
+        collect_report()
+        lines, ok = run_recover(ports=True) if ports else run_recover()
+        for line in lines[-20:]:
+            log('notice', 'recover: ' + line)
     if ok:
         # The fast path came back by itself before anything was restarted (recover.sh's still_stopped):
         # not a recovery, so not one of the day's RECOVERIES_PER_DAY. Nor this boot's one try for front ports none
@@ -863,6 +969,8 @@ def check():
     if action == 'restart':
         if ports:
             kept['dark_restarts'] = kept.get('dark_restarts', 0) + 1
+        if state:
+            kept['restart_due'] = reason        # for held_back: the next check would not find it
         restart(kept, int(time.time()), reason, boot)
     elif action == 'refuse' and kept.get('refused_boot') != boot:
         log('warning', reason)

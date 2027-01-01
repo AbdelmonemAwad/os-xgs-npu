@@ -432,6 +432,31 @@ class Reload(object):
                 self.assertIn('(its reload of the interfaces ended at 2 s; see the warning above)', done.stdout)
                 open(os.path.join(self.dir, 'calls'), 'w').close()
 
+    def test_a_full_disk_takes_nothing_away(self):
+        """OPNsense's reload makes a temporary file in its first step and ends there where it cannot: the front
+        ports would come back without an address."""
+        none = os.path.join(self.dir, 'full')           # no file can be made in it
+        self.env['TMPDIR'] = none
+        done = self.recover()
+        words = 'the disk is full, and OPNsense would give the front ports no address; nothing done'
+        self.assertEqual((done.returncode, self.said()), (1, []), done.stdout + done.stderr)
+        self.assertRegex(done.stdout, r'^[0-9:]{8} %s\n$' % words)
+        # and one on which a file can be made, and nothing written into it
+        os.symlink('/dev/full', none)
+        self.stub('mktemp', 'echo "%s"' % none)
+        done = self.recover()
+        self.assertEqual((done.returncode, self.calls('mktemp') == self.said()), (1, True), done.stdout + done.stderr)
+        self.assertRegex(done.stdout, r'^[0-9:]{8} %s\n$' % words)
+        self.assertFalse(os.path.lexists(none))
+
+    def test_the_look_at_the_disk_leaves_no_file(self):
+        self.assertEqual(self.recover().returncode, 0)
+        left = []
+        for name in os.listdir(self.env['TMPDIR']):
+            with open(os.path.join(self.env['TMPDIR'], name), encoding='utf-8') as f:
+                left.append(f.read())
+        self.assertNotIn('room\n', left)
+
     def test_a_word_it_does_not_know_does_nothing(self):
         done = self.recover('port')
         self.assertEqual(done.returncode, 64, done.stdout + done.stderr)

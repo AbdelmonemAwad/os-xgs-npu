@@ -418,6 +418,22 @@ ended, and what the ports were left without was for somebody to find. Since 2026
 What `whole.py` cannot tell changes nothing. It is read-only, and can be run at any time: a line for each
 thing that is missing and exit 3, or one line and exit 0.
 
+**On a full disk the appliance is not restarted, and a recovery is given room** (#1609). A recovery ends with
+OPNsense's reload of its interfaces. That reload makes a temporary file in its first step and ends there where the
+disk takes none: the front ports would come back without an address. And OPNsense does not start with a full disk: no
+interface is set up, MGMT included, no rule is loaded, and nothing answers. Until 2027 the minute's check ended at the
+note it could not write, so a coprocessor that stopped on a full disk was left as it was, and nothing was said.
+Since 2027-01-01 ([measured](../measurements/full-disk-2027-01-01.md)):
+
+- with less than 32 MB left, a recovery has ZFS open half of what it keeps back of its pool
+  (`vfs.zfs.spa.slop_shift` one step up), for as long as the recovery takes. That is 1.7 GB on the 110 GB of an
+  XGS 136. The setting is put back behind it, and what was written meanwhile stays;
+- where that leaves less than 2 MB, and where the disk has no ZFS, the coprocessor is left as it is. The log says once
+  a boot what was due and why it is not done, and the first check that finds room does it;
+- a restart is not asked for with less than 32 MB left, whether it was chosen in the settings or a recovery did not
+  help. It is said and made up for in the same way;
+- `recover.sh` run by hand says that the disk is full, and takes nothing away.
+
 **And the PoE ports are as their owner has them** behind a recovery in place. The coprocessor's reset puts every one of
 them on, at 30 W; the ones switched off or held to 15.4 W in XGS: Settings are set again in the background, by the
 start hook that does it at each boot (`66-xgs-poe`). It looks and sets again, up to nine times and 20 seconds apart,

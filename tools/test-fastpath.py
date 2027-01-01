@@ -1562,6 +1562,246 @@ class TheGuideOnTheMonitScript(unittest.TestCase):
         self.assertIn('`fast path heartbeat alive (octep), last answer 912 ms ago`', guide)
 
 
+class FullDisk(unittest.TestCase):
+    """A full disk: until 2027 the check ended where it put its count on the disk, so nothing was done and nothing
+    said. A recovery is given what ZFS keeps back of its pool, and the appliance is not restarted: OPNsense does not
+    start with a full disk. The disk, ZFS and the commands are made up here; the state is a file."""
+
+    NAMES = ('check_lock', 'recovering', 'heartbeat', 'setting', 'boot_time', 'sysctl', 'set_sysctl', 'log', 'turns',
+             'collect_report', 'send_reports', 'run_recover', 'driver_kept', 'driver_works', 'ports_up', 'dark', 'lacks',
+             'subprocess', 'time', 'os', 'STATE')
+    FULL, MB = 0, 1 << 20
+
+    def setUp(self):
+        import tempfile
+        self.real = {name: getattr(fastpath, name) for name in self.NAMES}
+        self.tmp = tempfile.TemporaryDirectory()
+        self.hb, self.choice, self.boot, self.now = dict(hb('dead', 60), gone=True), 1, 'one', NOW
+        self.left, self.slop, self.kept_back = self.FULL, '5', 1700 * self.MB      # bytes left; ZFS's setting; what one more gives
+        self.did, self.logged, self.wrote, self.ok, self.unwritable, self.memory = [], [], [], True, False, None
+        self.lacking = []                                   # what the front ports are without after a recovery
+        test = self
+
+        class Disk(object):
+            """os, whose disk has as much left as the test says."""
+            def __getattr__(self, name):
+                return getattr(test.real['os'], name)
+
+            @staticmethod
+            def statvfs(path):
+                if path == '/tmp' and test.memory is not None:
+                    left = test.memory
+                else:
+                    left = test.room()
+                return type('There', (), {'f_bfree': left // 512, 'f_bavail': 0, 'f_frsize': 512})()
+
+            @staticmethod
+            def replace(old, new):
+                if test.unwritable or test.room() < 1024:
+                    raise OSError(28, 'No space left on device')
+                test.wrote.append(test.slop)
+                test.real['os'].replace(old, new)
+
+        class Sub(object):
+            DEVNULL = None
+
+            @staticmethod
+            def Popen(args, **_):
+                test.did.append('restart')
+
+        def recover(seconds=None, ports=False):
+            test.did.append('recovery with %d MB' % (test.room() // test.MB))
+            if test.ok or test.lacking:
+                test.hb = dict(hb('alive', 1), gone=False)
+            return ['20:00:00 as the test says'] + ['20:00:09   missing: ' + x for x in test.lacking] + (
+                ['20:00:09 ' + fastpath.NOT_WHOLE] if test.lacking else []), test.ok
+
+        def put(name, value):
+            self.assertEqual(name, fastpath.SLOP)
+            self.did.append('ZFS: %s' % value)
+            self.slop = str(value)
+        fastpath.STATE = os.path.join(self.tmp.name, 'db', 'fastpath.json')
+        fastpath.os = Disk()
+        fastpath.subprocess = Sub
+        fastpath.check_lock = lambda: 1
+        fastpath.recovering = lambda: False
+        fastpath.heartbeat = lambda: self.hb
+        fastpath.setting = lambda: self.choice
+        fastpath.boot_time = lambda: self.boot
+        fastpath.sysctl = lambda name: self.slop if name == fastpath.SLOP else None
+        fastpath.set_sysctl = put
+        fastpath.log = lambda priority, message: self.logged.append((priority, message))
+        fastpath.collect_report = fastpath.send_reports = lambda: None
+        fastpath.driver_kept = fastpath.driver_works = fastpath.dark = lambda *_: None
+        fastpath.ports_up = lambda: True
+        fastpath.lacks = lambda: self.lacking
+        fastpath.run_recover = recover
+        fastpath.turns = type('Turns', (), {'look': staticmethod(lambda driver: None)})
+        fastpath.time = type('Clock', (), {'time': staticmethod(lambda: self.now), 'monotonic': staticmethod(lambda: 5000.0)})
+
+    def tearDown(self):
+        for name, value in self.real.items():
+            setattr(fastpath, name, value)
+        self.tmp.cleanup()
+
+    def room(self):
+        opened = int(self.slop) - 5 if self.slop else 0
+        return self.left + sum(self.kept_back >> n for n in range(opened))
+
+    def minute(self):
+        self.did, self.logged = [], []
+        self.assertEqual(fastpath.check(), 0)
+        self.now += 60
+        return self.did
+
+    def done(self):
+        """A minute's recovery or restart, without what was asked of ZFS for it."""
+        return [x for x in self.minute() if not x.startswith('ZFS')]
+
+    def state(self):
+        try:
+            with open(fastpath.STATE, encoding='utf-8') as f:
+                return json.load(f)
+        except OSError:
+            return {}
+
+    def test_a_recovery_has_room_from_what_zfs_keeps_back(self):
+        self.assertEqual(self.minute(), ['ZFS: 6', 'recovery with 1700 MB', 'ZFS: 5'])
+        self.assertEqual((self.state()['recoveries'], self.slop), ([NOW], '5'))
+        self.assertEqual(self.logged[0][0], 'warning')
+        self.assertTrue(self.logged[0][1].endswith('. The disk is full: room is taken for it from what ZFS keeps back'),
+                        self.logged[0][1])
+        self.assertEqual(self.done(), [], 'the fast path answers')
+
+    def test_closed_again_however_the_recovery_ends(self):
+        def ended(*_, **__):
+            raise KeyboardInterrupt
+        fastpath.run_recover = ended
+        with self.assertRaises(KeyboardInterrupt):
+            fastpath.check()
+        self.assertEqual(self.slop, '5')
+
+    def test_nothing_is_opened_where_there_is_room(self):
+        self.left = 400 * self.MB
+        self.assertEqual(self.minute(), ['recovery with 400 MB'])
+        self.assertNotIn('disk', self.logged[0][1])
+
+    def test_a_disk_nearly_full(self):
+        """Opened where less than ROOM is left; and a recovery is made with little, where there is nothing to open."""
+        self.left = 10 * self.MB
+        self.assertEqual(self.minute(), ['ZFS: 6', 'recovery with 1710 MB', 'ZFS: 5'])
+        self.hb, self.slop = dict(hb('dead', 60), gone=True), None
+        self.assertEqual(self.minute(), ['recovery with 10 MB'])
+
+    def test_without_zfs_it_waits_for_room(self):
+        for slop, kept_back in ((None, 0), ('8', 0), ('5', 0)):         # no ZFS; as far open as it goes; and it gives nothing
+            self.slop, self.kept_back, self.left = slop, kept_back, self.FULL
+            self.hb = dict(hb('dead', 60), gone=True)
+            self.assertEqual((self.done(), self.slop), ([], slop))
+            self.assertEqual(len(self.logged), 1)
+            self.assertIn('Not done: the disk is full (0 MB left), and OPNsense would give the front ports no address. '
+                          'It is done within a minute of there being room again', self.logged[0][1])
+            self.assertEqual(self.state().get('recoveries', []), [])
+            self.left = 300 * self.MB
+            self.assertEqual(self.minute(), ['recovery with 300 MB'])
+            os.unlink(fastpath.STATE)
+
+    def test_said_once_in_a_boot_where_that_can_be_noted(self):
+        self.slop, self.left = None, self.MB                # a file of a few bytes still goes in
+        self.minute()
+        self.assertEqual((len(self.logged), self.state()), (1, {'held_boot': 'one'}))
+        self.minute()
+        self.assertEqual(self.logged, [])
+        self.boot = 'two'
+        self.minute()
+        self.assertEqual(len(self.logged), 1)
+        self.left = 300 * self.MB
+        self.minute()
+        self.assertNotIn('held_boot', self.state())
+
+    def test_the_appliance_is_not_restarted_with_a_full_disk(self):
+        """By the owner's choice, and after a recovery that did not help: nothing is counted for it either."""
+        self.choice, self.hb = 2, dict(hb('dead', 600), gone=True)
+        self.assertEqual(self.done(), [])
+        self.assertIn('Not done: the disk is full (0 MB left), and OPNsense would start without its network. It is done '
+                      'within a minute of there being room again', self.logged[0][1])
+        self.assertNotIn('restarts', self.state())
+        self.assertNotIn('restarting', self.state())
+        self.minute()
+        self.assertEqual(self.logged, [], 'said once')
+        self.left = 300 * self.MB
+        self.assertEqual(self.minute(), ['restart'])
+        self.assertEqual(len(self.state()['restarts']), 1)
+
+        # a recovery that failed is noted, and so not made again for the same stop
+        self.left, self.choice, self.ok, self.boot = self.FULL, 1, False, 'two'
+        self.assertEqual(self.done(), ['recovery with 1700 MB'])
+        self.assertIn('OPNsense would start without its network', self.logged[-1][1])
+        self.assertEqual(len(self.state()['restarts']), 1)
+        self.assertEqual((self.done(), self.logged, self.slop), ([], [], '5'))
+
+    def test_ports_left_without_their_configuration_are_restarted_for_once_there_is_room(self):
+        """What filled the disk took the room made for the recovery as well, and the fast path answers: the next check
+        finds nothing wrong any more. So the restart is kept, and made only if something is missing still."""
+        for after in (['restart'], []):
+            self.left, self.ok, self.lacking = self.FULL, False, ['npup1 has no address']
+            self.hb = dict(hb('dead', 60), gone=True)
+            self.assertEqual(self.done(), ['recovery with 1700 MB'])
+            self.assertIn('a part of their configuration: npup1 has no address - restarting the appliance. Not done: the '
+                          'disk is full', self.logged[-1][1])
+            self.assertEqual((self.done(), self.logged), ([], []))
+            self.left = 300 * self.MB
+            self.lacking = self.lacking if after else []
+            self.assertEqual(self.done(), after)
+            self.assertNotIn('restart_due', self.state())
+            self.assertEqual(self.done(), [])
+            self.boot = 'two'
+
+    def test_a_full_memory_disk_keeps_no_restart_away(self):
+        """/tmp in memory is empty after a start; for a recovery it has to have room."""
+        self.left, self.memory, self.choice, self.hb = 300 * self.MB, 0, 2, dict(hb('dead', 600), gone=True)
+        self.assertEqual(self.done(), ['restart'])
+        self.choice, self.boot, self.slop = 1, 'two', None
+        self.assertEqual(self.minute(), [])
+
+    def test_what_cannot_be_counted_is_not_done(self):
+        """A disk that takes no file though it has room, as one mounted read-only."""
+        self.left, self.unwritable = 300 * self.MB, True
+        for choice, silent in ((1, 60), (2, 600)):
+            self.choice, self.hb = choice, dict(hb('dead', silent), gone=True)
+            self.assertEqual(self.minute(), [])
+            self.assertIn('Not done: it could not be noted in %s (No space left on device), and nothing would limit how often '
+                          'it is done' % fastpath.STATE, self.logged[0][1])
+        self.unwritable = False
+        self.assertEqual(self.minute(), ['restart'])
+
+    def test_what_the_state_says_of_a_disk(self):
+        self.left = 300 * self.MB
+        self.assertIsNone(fastpath.save_state({'recoveries': [1]}))
+        self.assertEqual((self.state(), self.wrote), ({'recoveries': [1]}, ['5']))
+        self.left = self.FULL
+        self.assertIsNone(fastpath.save_state({'recoveries': [1, 2]}))
+        self.assertEqual((self.state(), self.wrote, self.slop), ({'recoveries': [1, 2]}, ['5', '6'], '5'))
+        self.slop = None
+        self.assertEqual(fastpath.save_state({'recoveries': [1, 2, 3]}), 'No space left on device')
+        self.assertEqual(self.state(), {'recoveries': [1, 2]}, 'what was there stays')
+
+    def test_a_boot_that_cannot_be_told_from_another_is_said_each_time(self):
+        self.slop, self.boot = None, None
+        for _ in range(2):
+            self.assertEqual(self.minute(), [])
+            self.assertEqual(len(self.logged), 1)
+
+    def test_where_the_room_cannot_be_told(self):
+        """As away from an appliance: as before."""
+        def none(path):
+            raise OSError(2, 'No such file or directory')
+        fastpath.os.statvfs = none
+        self.left = 300 * self.MB
+        self.assertIsNone(fastpath.no_room())
+        self.assertEqual(self.minute(), ['recovery with 300 MB'])
+
+
 class TheDriverThatWorks(unittest.TestCase):
     """The driver kept as the one that works here, once a front port has had a link and the fast path has answered
     for ten minutes in a row, and an orderly stop told as one (octep/driver-kept.sh). No driver is kept here."""

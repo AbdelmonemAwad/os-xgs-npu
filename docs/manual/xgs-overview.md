@@ -186,6 +186,13 @@ cores awake all the time, with traffic or without.
 **A connection in hardware shows few bytes in the firewall's own list of sessions.** The coprocessor carries it,
 so the firewall does not see its frames. **Count hardware traffic in pf** on **XGS: Settings** adds them.
 
+**The disk is nearly full. What now?** OPNsense says so itself, in a message behind the circle at the top right, when
+only a few gigabytes are left. Make room then: **Reset Log Files**, on **System: Settings: Logging**, empties the logs,
+and on **System: Snapshots** you delete those you no longer need. Do not wait for the last byte, and do not restart the
+appliance before there is room. With nothing left OPNsense takes no sign-in any more, and after a restart it comes up
+without its network, on every port. Until there is room the appliance does not restart by itself for a fast path that
+has stopped.
+
 **Is there a short form for the dashboard?** Yes: four widgets, for the coprocessor, the connections in hardware,
 the tunnels and the ports. Add them on **Lobby: Dashboard**.
 
