@@ -94,6 +94,9 @@ BRIDGED = re.compile(r'\sbridged\s')
 # A connection by a VLAN subinterface, its tag written by the coprocessor (discovery 10): the XGS 3300's
 # driver ends a microflow's line with the words, the XGS 136's prints a line of its own under the first.
 VLAN_WRITTEN = re.compile(r'\bvlan\s+written\b')
+# A tunnel connection on the XGS 136 (#1579): its driver prints a line of its own under the first, naming the
+# direction the coprocessor encrypts. The other direction stays with the host, so the row says 'out' alone.
+NPUEP_TUNNEL = re.compile(r'^\s*tunnel\s+the\s+(?:original|reply)\s+direction\s+encrypted\b')
 # What the coprocessor counted for a connection, since 2026-10-19: its statistics messages, read by
 # the driver (octep_dp_cmsg_rx, npuflow_cmsg_rx) and printed under the connection's first line - the
 # same line on both families, "counted in hardware" since 2026-12 and "counted" before (a driver
@@ -180,6 +183,9 @@ def npuep(text):
             continue
         if flows and VLAN_WRITTEN.match(line.strip()):
             flows[-1]['vlan'] = True
+            continue
+        if flows and NPUEP_TUNNEL.match(line):
+            flows[-1]['ipsec'].append('out')
             continue
         found = NPUEP_LINE.match(line)
         if not found:

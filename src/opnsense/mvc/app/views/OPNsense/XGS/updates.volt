@@ -688,7 +688,7 @@
          * as the last check found it, and its last update. Update starts the plugin's own
          * self-update; the list is read again every few seconds while one runs.
          */
-        let pluginPoll = null, pluginSkew = 0, pluginsWereBusy = false;
+        let pluginPoll = null, pluginSkew = 0, pluginsWereBusy = false, pluginsAsked = false;
         /*
          * Seconds since the epoch, as plugins.py keeps them. Not when(): a second function of that
          * name took the place of the first, which formats GitHub's dates, and every date at the top
@@ -916,12 +916,26 @@
                     clearInterval(pluginPoll);
                     pluginPoll = null;
                 }
+                pluginsAsk(d);
             }).fail(function () {
                 if (pluginPoll !== null) {
                     $('#plugins-away').show();
                 }
             });
         }
+        /* What the last check found is shown however old it is, and after eleven days a plugin was still said to have
+           no signed release (2026-12-31). So the tab asks again by itself as it is opened, where that check is more
+           than a day old or there was none: once while the page is open, and not while anything of it runs. */
+        function pluginsAsk(d) {
+            const old = d.now - (d.checked_at || 0) > 86400;
+            if (old && !pluginsAsked && !d.checking && !(d.queue && d.queue.running) && $('#plugins').hasClass('active')) {
+                pluginsAsked = true;
+                $('#pluginsCheckAct').click();
+            }
+        }
+        $('a[href="#plugins"]').on('shown.bs.tab', function () {
+            pluginsLoad();
+        });
         /* The clocks of what runs, every second between two reads - on the appliance's time - so
            they do not stand still while a read waits for the web GUI to come back. */
         setInterval(function () {

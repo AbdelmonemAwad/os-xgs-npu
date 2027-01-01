@@ -180,6 +180,31 @@ for word in ('counted in hardware', 'counted'):
           [(r.get('hw_bytes'), r.get('hw_packets'), r.get('moved'), 'bytes' in r) for r in (o, n)],
           [([11621728, 403208], [7754, 7754], 1, False)] * 2)
 
+# A connection through a tunnel: the XGS 3300 marks each direction, the XGS 136 prints a line for the one it
+# encrypts (#1579). Its row stayed without the mark, and the page's card "Through IPsec" at 0.
+plain_row = ('  6 rev 9 plain 12s | orig mflow 5 nhop 2 192.0.2.20:51001 -> 203.0.113.9:22 | '
+             'reply mflow 6 nhop 1 203.0.113.9:22 -> 192.0.2.20:51001\n')
+for which in ('original', 'reply'):
+    tunnel = '      tunnel   the %s direction encrypted by the fast path with association 3 rev 1; ' \
+             'the other with the host\n' % which
+    rows = fl.npuep(plain_row + tunnel + '      counted in hardware  nothing yet\n' + plain_row)
+    check('XGS 136: a tunnel connection, its %s direction encrypted; the next one is none' % which,
+          [r['ipsec'] for r in rows], [['out'], []])
+
+# The first line of the XGS 136's table: how many were taken out of hardware, and of these how many by the sweep.
+HEAD = ('auto on | connections 123 of 1195441 (board 1195441) next hops 2 of 1024 | made 9049 (auto 8693) taken '
+        '8926 gone 5 | flow-full 0 nhop-full 0 v6-refused 0 netmap-refused 0 | IPsec: refused 0 taken out 7, '
+        'tunnel flows 1 made 4 gone 3 | fw_rev 4 bumps 4/0\n')
+kept_sysctl, fl.sysctl = fl.sysctl, lambda name: HEAD + plain_row if name == 'dev.npuep.0.flow.flows' else None
+counted = fl.listing()['counters']
+fl.sysctl = kept_sysctl
+check('XGS 136: all that left hardware, and those of the sweep, apart', (counted.get('taken'), counted.get('gone')),
+      (8926, 5))
+view = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'opnsense', 'mvc', 'app', 'views',
+                         'OPNsense', 'XGS', 'flows.volt'), encoding='utf-8').read()
+check('the card "Taken back" shows all that left before the sweep\'s', '[counters.taken, counters.flow_reclaimed, '
+      'counters.gone, 0]' in view, True)
+
 # The next hop each direction leaves by (2026-11-14): the XGS 3300's per direction from "nhop N", the
 # XGS 136's from its line; the XGS 3300's table read for the MAC, MTU and VLAN, the neighbour's address
 # from ARP.
