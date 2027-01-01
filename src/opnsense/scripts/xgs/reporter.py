@@ -643,6 +643,16 @@ def normalise(text):
     return ' '.join(text.split())
 
 
+def brief(text, width):
+    """text for a title, in width characters at most: cut between two words, and three dots say that it was.
+    Until 2027-01-01 it was cut at the character - "its build failed (/var/db/os-xgs-npu/install" (#1417)."""
+    if len(text) <= width:
+        return text
+    cut = text[:width - 3]
+    at = cut.rfind(' ')
+    return (cut[:at] if at > width // 2 else cut).rstrip(' ,;:-(\'"') + '...'
+
+
 def fingerprint(part, kind, signature, key=None):
     """`key`, when a problem has one, is what names its subject - a model's assembly number - and is
     taken as it is: normalise() drops numbers, and two models' reports were one (#786)."""
@@ -1104,7 +1114,7 @@ def remember(found, scrub, problem, held=None):
     if entry is None:
         entry = {
             'id': ident, 'part': part, 'kind': kind,
-            'title': scrub(problem['title'])[:150],
+            'title': brief(scrub(problem['title']), 150),
             'summary': scrub(problem.get('summary', '')),
             'evidence': evidence[-keep:],
             'first_seen': problem.get('at') or now, 'last_seen': problem.get('at') or now,
@@ -1142,16 +1152,21 @@ def remember(found, scrub, problem, held=None):
     return entry
 
 
+def drop(found, entry):
+    """A report out of the queue."""
+    try:
+        os.unlink(os.path.join(QUEUE, entry['id'] + '.json'))
+    except OSError:
+        pass
+    found.pop(entry['id'], None)
+
+
 def prune(found, holding=()):
     # A condition that holds is kept whatever its age: its time is the one it began at, and dropped it
     # would be found at the next look as a report of its own.
     ordered = sorted(found.values(), key=lambda e: (e['id'] in holding, e['last_seen']), reverse=True)
     for entry in ordered[KEEP:]:
-        try:
-            os.unlink(os.path.join(QUEUE, entry['id'] + '.json'))
-        except OSError:
-            pass
-        found.pop(entry['id'], None)
+        drop(found, entry)
 
 
 # ---------------------------------------------------------------------------------- the sources
@@ -1701,7 +1716,7 @@ def from_update(cursor):
     return [{
         'part': 'os-xgs-npu', 'kind': 'update-failed',
         'title': 'update to %s failed: %s' % (target or 'the checked version',
-                                               re.sub(r'<[^>]+>', '', message)[:100]),
+                                               brief(re.sub(r'<[^>]+>', '', message), 100)),
         'summary': STOPPED_SUMMARY if stopped else 'The update from XGS: Updates did not complete.',
         'at': record.get('finished_at') or None,
         'evidence': log + built, 'evidence_lines': EVIDENCE_LINES + len(built),
@@ -1752,7 +1767,7 @@ def from_fanctl(parts):
         at = None
     return [{
         'part': 'os-fanctl', 'kind': 'fan-incident', 'at': at,
-        'title': 'fan incident: %s' % (said or 'a restore did not complete')[:100],
+        'title': 'fan incident: %s' % brief(said or 'a restore did not complete', 100),
         'summary': 'Fan control recorded an incident: the fans may not be back under hardware control.',
         'evidence': [text[i:i + EVIDENCE_WIDTH] for i in range(0, min(len(text), 4000), EVIDENCE_WIDTH)],
         # what the keys it was read from always gave it: the fingerprint its issues were filed under
@@ -1810,6 +1825,27 @@ def installed_this_boot(module, boot):
     this_boot = run(['/sbin/dmesg']).split('---<<BOOT>>---')[-1]
     attached = re.search(r'^(?:<\d{1,3}>)?(?:\[\d+\] )?%s\d+: ' % module, this_boot, re.MULTILINE)
     return built >= boot and logged >= boot and not attached
+
+
+def drop_first_installs(found):
+    """A 'driver-absent' that still waits to be sent, of the start in which the driver was installed for
+    the first time: nothing had failed, and the driver is attached now. Nothing is found for such a start
+    since #818 (installed_this_boot()), but a release from before it had queued one, and without the front
+    ports it had no way to send it: on 2026-12-31 the release after it sent one from an XGS 136 two days
+    later, with a table that said the driver was there (#625). Its evidence tells it from one that failed
+    (module_state()): no line of the kernel or of the driver's early hook before the module's, the module
+    built for the kernel that ran and not loaded, and the installer's log of the first one built here."""
+    boot = boot_time()
+    for entry in list(found.values()):
+        lines = entry.get('evidence') or ['']
+        module = re.match(r'module: /boot/modules/(octep|npuep)\.ko, built for (.+)', lines[0])
+        if entry.get('kind') != 'driver-absent' or entry.get('sent_count') or not module:
+            continue
+        if (lines[1:3] == ['running: ' + module.group(2), 'loaded: no']
+                and any(line.strip() == 'module stamp   : <none>' for line in lines)
+                and any(line.endswith('stamped for the kernel the next boot will use') for line in lines)
+                and entry['last_seen'] < boot and sysctl('dev.%s.0.%%desc' % module.group(1))):
+            drop(found, entry)
 
 
 def from_driver():
@@ -3199,7 +3235,7 @@ def payload(entry, mode, system, scrub):
         'repo': entry['part'],
         'fingerprint': entry['id'],
         'kind': entry['kind'],
-        'title': '[%s] %s' % (entry['kind'], entry['title'])[:200],
+        'title': brief('[%s] %s' % (entry['kind'], entry['title']), 200),
         'body': scrub(body),
         'appliance': appliance_id(),
         'model': system.get('model', ''),
@@ -3343,6 +3379,7 @@ def collect(at_boot=False):
                 holding[entry['id']] = problem['condition']
         queue_saved()		# each report is in the queue (remember()): what marks it as made can be kept
         save('conditions.json', holding)
+        drop_first_installs(found)
         prune(found, holding)
         sent = 0
         # XGS_REPORT_NO_SEND: find and queue, send nothing - for trying it on an appliance by hand, and
@@ -3441,7 +3478,7 @@ def main(argv):
             request = json.loads(base64.b64decode(argv[2] if len(argv) > 2 else '').decode('utf-8'))
         except (ValueError, UnicodeDecodeError):
             request = {}
-        title = ' '.join(str(request.get('title', '')).split())[:150]
+        title = brief(' '.join(str(request.get('title', '')).split()), 150)
         description = str(request.get('description', ''))[:4000]
         part = request.get('part') if request.get('part') in [p['name'] for p in PARTS] else 'os-xgs-npu'
         if not title or not description:

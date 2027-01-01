@@ -1712,6 +1712,38 @@ class ReporterTest(unittest.TestCase):
     def kinds(self):
         return [e['kind'] for e in self.reporter.entries().values()]
 
+    def queued_before(self, *before, **changes):
+        """#1627: as the XGS 136 of #625 had it on 2026-12-31: the start that installed the driver for the first
+        time, found and queued by a release from before #818, and the appliance started again since."""
+        evidence = ['module: /boot/modules/octep.ko, built for %s' % KERNEL, 'running: %s' % KERNEL, 'loaded: no',
+                    '/var/db/os-xgs-npu/install-build.log, its last 12 lines:',
+                    '  module         : /boot/modules/octep.ko',
+                    '  module stamp   : <none>',
+                    '  installed /boot/modules/octep.ko, stamped for the kernel the next boot will use',
+                    '  any fall-back to kernel.old is cleared; the next boot takes /boot/kernel']
+        entry = {'id': 'f' * 12, 'part': 'os-xgs-npu', 'kind': 'driver-absent', 'title': 'the octep driver is not attached',
+                 'summary': '', 'evidence': list(before) + evidence, 'first_seen': BOOT - 7200, 'last_seen': BOOT - 6900,
+                 'count': 2, 'status': 'new', 'issue': None, 'sent_at': 0, 'sent_count': 0, 'error': ''}
+        entry.update(changes)
+        os.makedirs(os.path.join(self.state, 'queue'), exist_ok=True)
+        self.reporter.store(entry)
+        self.collect()
+        return 'driver-absent' in self.kinds(), len(self.relay.received)
+
+    def test_1627_a_first_install_that_waited_in_the_queue_is_not_sent(self):
+        self.assertEqual(self.queued_before(), (False, 0))
+
+    def test_1627_what_failed_before_that_start_is_sent(self):
+        # the kernel's own word, or the early hook's, that the driver did not come up
+        self.assertEqual(self.queued_before('[12] KLD octep.ko: depends on kernel - not available'), (True, 1))
+
+    def test_1627_a_first_install_waits_while_the_driver_is_not_there(self):
+        self.machine.attached = False
+        self.assertTrue(self.queued_before()[0])
+
+    def test_1627_one_of_this_start_is_not_taken_for_an_old_one(self):
+        self.assertEqual(self.queued_before(last_seen=BOOT + 700), (True, 1))
+
     def test_a_module_installed_in_this_boot_waits_for_its_restart(self):
         self.install_this_boot()
         self.collect()
@@ -3493,6 +3525,31 @@ class ReporterTest(unittest.TestCase):
                                       self.reporter.system_block(), self.reporter.Scrubber())
         self.assertNotIn('192.168.1.1', shown['body'])
         self.assertIn('The LCD shows garbage', shown['title'])
+
+    def test_1627_a_long_title_is_cut_between_two_words(self):
+        """#1627: a title was cut at its 150th character, an update's message at its 100th, wherever that fell:
+        #1417's ended with "its build failed (/var/db/os-xgs-npu/install", #1458's with "returned non-"."""
+        brief = self.reporter.brief
+        self.assertEqual(brief('as short as it is', 17), 'as short as it is')
+        self.assertEqual(brief('install/install.sh installed everything but the driver: its build failed '
+                               '(/var/db/os-xgs-npu/install.log says why)', 100),
+                         'install/install.sh installed everything but the driver: its build failed...')
+        self.assertEqual(brief('one, two, three', 13), 'one, two...')
+        # one word alone: nothing to cut it at
+        self.assertEqual(brief('x' * 40, 20), 'x' * 17 + '...')
+        for width in range(20, 90):
+            self.assertLessEqual(len(brief('a line of some words, of 12 characters and more: (as many as this)', width)), width)
+        words = 'The front ports stay dark after the third restart of the evening. ' * 4
+        self.manual(words, 'What was seen')
+        row = self.reporter.listing()['rows'][0]
+        self.assertTrue(row['title'].endswith('...'), row['title'])
+        self.assertTrue(words.startswith(row['title'][:-3]))
+        self.assertIn(words[len(row['title']) - 3], ' .')
+        # and the issue's, whose kind comes before it, within what the relay takes
+        shown = self.reporter.payload(self.reporter.entries()[row['id']], 'manual',
+                                      self.reporter.system_block(), self.reporter.Scrubber())
+        self.assertEqual(shown['title'], '[manual] ' + row['title'])
+        self.assertLessEqual(len(shown['title']), 200)
 
     def test_a_report_seen_in_a_boot_before_this_one_says_its_table_is_this_boot_s(self):
         """#1403: the table is read as a report is sent; on 2026-12-21 a coprocessor seen not ready went out
