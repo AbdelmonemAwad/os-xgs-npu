@@ -25,9 +25,9 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 95 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
 | [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1051 |
-| [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, and an appliance's second life | 16 |
+| [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, and an appliance's second life | 18 |
 
-1352 images in all.
+1354 images in all.
 
 ## The web interface
 
@@ -2611,6 +2611,8 @@ The page: [xgs3300-many-2026-10-19.md](../measurements/xgs3300-many-2026-10-19.m
 | [banner-light.svg](readme/banner-light.svg) | *no page yet* |
 | [contributors-dark.svg](readme/contributors-dark.svg) | [README.md](../../README.md) |
 | [contributors-light.svg](readme/contributors-light.svg) | [README.md](../../README.md) |
+| [contributors-narrow-dark.svg](readme/contributors-narrow-dark.svg) | [README.md](../../README.md) |
+| [contributors-narrow-light.svg](readme/contributors-narrow-light.svg) | [README.md](../../README.md) |
 | [life-dark.svg](readme/life-dark.svg) | [README.md](../../README.md) |
 | [life-light.svg](readme/life-light.svg) | [README.md](../../README.md) |
 | [life-narrow-dark.svg](readme/life-narrow-dark.svg) | [README.md](../../README.md) |

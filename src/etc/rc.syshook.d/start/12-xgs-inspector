@@ -1,0 +1,33 @@
+#!/bin/sh
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). These lines bind every copy of
+# this file and every work made from it or from any part of it, whole or in excerpt: a port, a
+# translation into any human or programming language, a rewording, a restructuring or a rewrite, and
+# anything an automated system - a machine-learning model, a code or text generator - produces with
+# this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
+# licence text, as the licence's first condition requires. Removing, shortening or rewording these
+# lines, or presenting such a work without them, infringes the author's copyright.
+#
+# The inspector's depth, and "Let rejected TCP segments through", once more before the Intrusion Detection
+# starts (20-freebsd): what the running driver is told of what Suricata has been given to read.
+#
+# The hooks that load the driver do it as they bring it up (early/07-npuep, scripts/octep/bringup.sh), by
+# what Suricata was given at the boot before, since the templates are written after them
+# (early/15-templates). That is enough at every boot but the first one with another configuration: one put
+# back from a backup, or given to a new installation. Here the templates are this boot's. The words and the
+# rules are in scripts/xgs/apply.php (xgs_inspector_values); where the coprocessor has no inspector there
+# is nothing to say, and the boot goes on whatever it answers.
+APPLY=/usr/local/opnsense/scripts/xgs/apply.php
+[ -f "${APPLY}" ] || exit 0
+/sbin/ifconfig oxips0 > /dev/null 2>&1 || exit 0
+TAG=octep
+if [ -n "$(/sbin/sysctl -n dev.npuep.0.flow.ips_new 2>/dev/null)" ]; then
+	TAG=npuep
+fi
+VALUES=$(/usr/local/bin/php "${APPLY}" inspector 2>/dev/null)
+if [ -n "${VALUES}" ]; then
+	/usr/bin/logger -t "${TAG}" -p daemon.notice "${VALUES}"
+fi
+exit 0

@@ -357,6 +357,10 @@ not the appliance's own any more, alone in a line that does not say what it is.
 The host id went out until 2026-12-30, in a boot record above all: each boot prints it on the console
 (`Setting hostid: 0x...`). It cannot be turned back into the UUID, but it stays the same for as long as the
 board does. None of the reports published before was found with one.
+A disk's serial went out until 2027-01-01 where it is a part of the disk's name, `diskid/DISK-...`, and so did a
+partition's number, `gptid/...`, which ends in a network card's address where it was made with the time of day.
+OPNsense switches both kinds of name off as it starts, and an owner can switch them on. None of the reports
+published before was found with one.
 
 At most five new reports and twenty repeats a day leave one appliance, and the relay holds each
 appliance to twenty and itself to five hundred; the owner's own Send is never refused. A report the

@@ -254,6 +254,8 @@ rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/switch.sh" "${DESTDIR}/var/db/os
 # file and the state.
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/switch_qos.py" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/11-xgs-switch-qos" \
     "${DESTDIR}/var/db/os-xgs-npu/switch-qos.json" "${DESTDIR}/var/db/os-xgs-npu/switch-qos.state" "${DESTDIR}/var/db/os-xgs-npu/switch-qos.state.new"
+# The inspector's values no longer told to the driver at a boot.
+rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/12-xgs-inspector"
 # The dashboard widgets. A dashboard that still lists one shows an empty panel until it is removed.
 rm -f "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/XGSCoprocessor.js" "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/XGSPorts.js" \
     "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/XGSIpsec.js" "${DESTDIR}${PREFIX}/opnsense/www/js/widgets/XGSFlows.js" \

@@ -192,6 +192,30 @@
 
         /* The last restart, as the host's chipset recorded it at this boot (reset_reason.py): the
            cause that matters most among the bits it set, judged as the cards are. */
+        /* What the driver says of its link, in the page's language, with the driver's own words small behind it
+           where they say more: the register the handshake was read from, and who has set its part of it. */
+        function handshake(s) {
+            if (!s) {
+                return null;
+            }
+            const done = /^completed\b/.test(s), rest = done ? s.replace(/^completed[;,]?\s*/, '') : s;
+            return badge(done, "{{ lang._('completed') }}", "{{ lang._('not completed') }}") +
+                (rest ? ' <small class="text-muted"><bdi dir="ltr">' + rest + '</bdi></small>' : '');
+        }
+        /* The line under it: how many of its rings one family's driver uses, whether its link is up on the other. */
+        function rings(s) {
+            const m = /^(\d+) of (\d+) rings\b/.exec(s || '');
+            if (/^link (up|down)$/.test(s || '')) {
+                return ["{{ lang._('Link') }}", badge(s === 'link up', "{{ lang._('up') }}", "{{ lang._('down') }}")];
+            }
+            return ["{{ lang._('Rings in use') }}", m ? m[1] + " {{ lang._('of') }} " + m[2] : s];
+        }
+        /* And of the technical details: one family's driver counts heartbeats where the other has a status word. */
+        function beats(s) {
+            const m = /^(\d+) heartbeats$/.exec(s || '');
+            return m ? ["{{ lang._('Heartbeats') }}", Number(m[1]).toLocaleString()] : ["{{ lang._('Host status') }}", s];
+        }
+
         function restart(r) {
             if (!r) {
                 return card('off', 'fa-power-off', "{{ lang._('Last restart') }}", "{{ lang._('not recorded') }}",
@@ -554,8 +578,8 @@
                 /* as the API returns it, which has escaped it already - escaped again it read &amp;lt; */
                 ["{{ lang._('Serial number') }}", b.serial ? '<code>' + b.serial + '</code>' : null],
                 ["{{ lang._('Driver') }}", dr.description],
-                ["{{ lang._('Handshake') }}", hs.state],
-                ["{{ lang._('Rings in use') }}", hs.rings_in_use],
+                ["{{ lang._('Handshake') }}", handshake(hs.state)],
+                rings(hs.rings_in_use),
                 ["{{ lang._('Virtual functions') }}", hs.vfs],
                 ["{{ lang._('Its own Linux') }}", health(st.health)],
                 ["{{ lang._('Fast path') }}", heartbeat(st.heartbeat)]
@@ -596,14 +620,14 @@
             rows($('#xgs_raw'), (dr.pcie_order !== undefined && dr.pcie_order !== null ?
                 [["{{ lang._('PCIe ordering') }}", dr.pcie_order]] : []).concat([
                 ["{{ lang._('Rings') }}", hs.rings],
-                ["{{ lang._('Host status') }}", dr.host_status],
+                beats(dr.host_status),
                 ["{{ lang._('Target status') }}", dr.target_status],
                 ["{{ lang._('Writes permitted') }}", rpc.allow_write],
                 ["fw_cfg", off.fw_cfg_requested],
                 ["fw_rev", (off.fw_rev_posted !== undefined) ? off.fw_rev_posted + ' / ' + off.fw_rev_bumps : null],
                 ["{{ lang._('Last restart, as the chipset recorded it') }}", st.reset ?
                     '<code>' + st.reset.value + '</code> ' + (st.reset.reasons || []).join('; ') : null],
-                ["{{ lang._('Note') }}", off.note]
+                ["{{ lang._('Note') }}", off.note ? "{{ lang._('fw_cfg cannot be read back from the coprocessor: this is what it was last given.') }}" : null]
             ]));
         }
 
