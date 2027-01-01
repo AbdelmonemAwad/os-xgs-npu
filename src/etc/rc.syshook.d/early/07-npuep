@@ -170,6 +170,14 @@ after_ports() {
         if [ "${INSPECT}" = "1" ]; then
             /sbin/ifconfig oxips0 up
             /sbin/sysctl -q dev.npuep.0.flow.ips_new=1 > /dev/null 2>&1 && log "inspect, then hardware: oxips0 up, new connections inspected"
+            # The inspector's depth, and "Let rejected TCP segments through": the driver starts at its
+            # own 1 MiB and with the second off, whatever the page says (scripts/xgs/apply.php). By what
+            # Suricata was last given to read; start/12-xgs-inspector does it again once this boot has
+            # written that anew.
+            VALUES=$(/usr/local/bin/php /usr/local/opnsense/scripts/xgs/apply.php inspector 2>/dev/null)
+            if [ -n "${VALUES}" ]; then
+                log "${VALUES}"
+            fi
         fi
         # Drop when the inspection stops: the knob as the setting and the Intrusion Detection say,
         # before Suricata starts; cron keeps it after (scripts/xgs/failclose.py).

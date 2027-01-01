@@ -24,6 +24,8 @@
     whatever it answers, never the boot's end; and put on the ARMADA alone (the review's A4).
   - 65-xgs-report: the reset's record moved to the boot's time as it reads now (reset_reason.py
     follow) before the reporter is started.
+  - 12-xgs-inspector: the driver told at every boot, before the Intrusion Detection starts, what the page
+    and the templates this boot wrote say of its inspector (#1601); nothing where there is none.
   - 71-xgs-npu-clock: five minutes of tries that all failed said once, at their end.
   - 74-xgs-defaults: the appliance's own settings set again where their record is missing - the first
     boot after a factory reset - and nothing done where it is there.
@@ -209,6 +211,38 @@ class Hooks(unittest.TestCase):
         calls = self.called()
         self.assertEqual(calls[0], 'reset_reason follow')
         self.assertTrue(calls[1].startswith('daemon -f ') and calls[1].endswith(' boot'), calls)
+
+    def inspector(self, there, npuep, said):
+        apply = os.path.join(self.dir, 'apply.php')
+        open(apply, 'w').close()
+        self.hook('start', '12-xgs-inspector', {
+            '/usr/local/opnsense/scripts/xgs/apply.php': apply,
+            '/sbin/ifconfig': self.stub('ifconfig', 'exit %d' % (0 if there else 1)),
+            '/sbin/sysctl': self.stub('sysctl', 'echo 1' if npuep else 'exit 1'),
+            '/usr/local/bin/php': self.stub('php', 'echo "%s"' % said if said else 'exit 1'),
+            '/usr/bin/logger': self.stub('logger')})
+        calls = self.called()
+        open(self.calls, 'w').close()
+        return ([c for c in calls if c.startswith('php ')] == ['php %s inspector' % apply],
+                [c.split(' -p ')[0] + ' ' + c.split('daemon.notice ')[1] for c in calls if c.startswith('logger ')])
+
+    def test_the_inspector_hook_tells_the_driver_and_says_what(self):
+        self.assertEqual(self.inspector(True, True, 'both'), (True, ['logger -t npuep both']))
+        self.assertEqual(self.inspector(True, False, 'both'), (True, ['logger -t octep both']))
+        self.assertEqual(self.inspector(True, True, ''), (True, []))
+
+    def test_the_inspector_hook_asks_nothing_where_there_is_no_inspector(self):
+        self.assertEqual(self.inspector(False, True, 'both'), (False, []))
+
+    def test_the_inspector_hook_comes_between_the_templates_and_the_intrusion_detection(self):
+        # OPNsense's own: early/15-templates writes what Suricata reads, start/20-freebsd starts it
+        name = [n for n in os.listdir(os.path.join(HOOKS, 'start')) if n.endswith('-xgs-inspector')]
+        self.assertEqual(len(name), 1, name)
+        self.assertLess(name[0], '20-freebsd')
+        for script, line in (('install.sh', 'install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/%s"' % name[0]),
+                             ('uninstall.sh', 'rm -f "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/%s"' % name[0])):
+            with open(os.path.join(ROOT, 'install', script), encoding='utf-8') as f:
+                self.assertIn(line, f.read())
 
     def test_the_clock_hook_says_once_that_five_minutes_of_tries_failed(self):
         self.hook('start', '71-xgs-npu-clock', {

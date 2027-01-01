@@ -286,6 +286,9 @@ install -m 0755 "${SRC}/src/opnsense/scripts/xgs/switch_qos.py" "${DESTDIR}${PRE
 install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start" "${DESTDIR}${PREFIX}/share/os-xgs-npu"
 install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/09-xgs-switch-jumbo" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/09-xgs-switch-jumbo"
 install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/11-xgs-switch-qos" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/11-xgs-switch-qos"
+# The inspector's depth and "Let rejected TCP segments through" told to the running driver at every boot, once
+# the Intrusion Detection's templates are written and before it starts (scripts/xgs/apply.php inspector).
+install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/12-xgs-inspector" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/12-xgs-inspector"
 # The host's hardware watchdog: armed at the end of every boot when the setting says so, and
 # disarmed at shutdown once the kernel follower's rebuild is over (scripts/xgs/watchdog.sh); armed
 # by this install as well, right after these hooks, below. The hook was 05-xgs-watchdog until 2026-11-06, first of
