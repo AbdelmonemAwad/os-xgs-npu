@@ -652,6 +652,11 @@ or `console_log` for the logger's own lines - so the viewer fills its Date and P
 where a line before filled only Line. Severity stays empty: the console carries none, and a line
 without one shows under every severity filter. Lines written before that date keep their old form.
 
+Since 2027-01-01 only what the coprocessor printed by itself is kept of a session in which the plugin
+asked it something over this console: the sign-in, the command and its answer are left out, and so is
+what only a terminal reads (`[?2004h`). In the log of one XGS 3300 those had been 18,205 of 19,123
+lines.
+
 ![XGS: Coprocessor Console on the second XGS 3300: the logger's start, then the coprocessor's lines - its 10G link up and down, its BGX lanes' receive adaptation completed - each with the host's date and its writer, the severity empty](../images/screens/en/09e-xgs-coprocessor-console.png)
 
 <details markdown="1"><summary>The same page in Arabic</summary>

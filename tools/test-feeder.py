@@ -1648,6 +1648,71 @@ class TheConsoleLogger(unittest.TestCase):
         self.assertEqual((len(sessions), sleeps), (2, [60, 60]))
 
 
+class TheConsolePage(unittest.TestCase):
+    """#1626: XGS: Coprocessor Console shows the log console_log.py writes, and it showed every session of
+    npu-run.sh whole - the sign-in, the command as the console echoed it, its answer - with what switches a
+    terminal's bracketed paste between them. What the coprocessor printed by itself is what stays."""
+    HEAD = (b'\r\n\r\nunit login: root\r\nPassword: \r\n\x1b[?2004h~# ')
+    ECHO = (b'echo "---NPU""BEGIN---"; {\r\n\x1b[?2004l\x1b[?2004h> ip link show eth0\r\n'
+            b'\x1b[?2004l\x1b[?2004h> }; echo "---NPU""END---"\r\n\x1b[?2004l')
+    ANSWER = b'---NPUBEGIN---\r\n2: eth0: <BROADCAST> mtu 1500\r\n    byte 0 0x03 SFP\r\n'
+    TAIL = b'---NPUEND---\r\n\x1b[?2004h~# exit\r\n\x1b[?2004llogout\r\n\r\nWelcome to the unit\r\nunit login: '
+
+    def own(self, data):
+        return console_log.own(data).decode().splitlines()
+
+    def test_1626_a_session_leaves_nothing(self):
+        """And so neither a line of its own: keep writes none for a read that had nothing of the coprocessor's."""
+        session = self.HEAD + self.ECHO + self.ANSWER + self.TAIL
+        self.assertEqual(self.own(session), [])
+        self.assertEqual(self.own(session.replace(b'---NPU', b'---SW')), [])
+        # a root shell found open, nothing signed in to
+        self.assertEqual(self.own(b'\r\n\x1b[?2004h~# ' + self.ECHO + self.ANSWER + b'---NPUEND---\r\n~# '), [])
+        with tempfile.TemporaryDirectory() as d:
+            real, console_log.LOG = console_log.LOG, os.path.join(d, 'xgs', 'npu-console.log')
+            self.addCleanup(setattr, console_log, 'LOG', real)
+            read = os.path.join(d, 'read')
+            with open(read, 'wb') as f:
+                f.write(session)
+            console_log.keep(read, 'npu-run.sh')
+            self.assertFalse(os.path.exists(console_log.LOG))
+            # what another caller reads is no session: kept whole, but for what a terminal alone is told
+            console_log.keep(read, 'npu-sysrq.sh w')
+            with open(console_log.LOG, encoding='utf-8') as f:
+                text = f.read()
+            self.assertIn('what npu-sysrq.sh w read while it held the console:', text)
+            self.assertIn('coprocessor:     byte 0 0x03 SFP', text)
+            self.assertNotIn('\x1b', text)
+
+    def test_1626_what_the_coprocessor_prints_meanwhile_stays(self):
+        """Issue #819: the rest of a kernel's oops came while npu-run.sh held the console. It stays wherever it
+        comes, before the session, in an echoed line, in the answer and behind it, and in its order."""
+        session = (b'[   90.000001] before\r\nFast path: no clock\r\n' + self.HEAD + b'echo "---NP[   91.000002] in the echo\r\n'
+                   + self.ECHO + self.ANSWER + b'[   92.000003] Unable to handle kernel NULL pointer\r\n'
+                   + b'[93.123456] error: of the fast path\r\n' + self.TAIL + b'[   94.000005] after\r\n')
+        self.assertEqual(self.own(session),
+                         ['[   90.000001] before', 'Fast path: no clock', '[   91.000002] in the echo',
+                          '[   92.000003] Unable to handle kernel NULL pointer',
+                          '[93.123456] error: of the fast path', '[   94.000005] after'])
+
+    def test_1626_a_command_that_never_answered_is_kept(self):
+        """The coprocessor may have stopped with it, and what came then is all there is."""
+        self.assertEqual(self.own(self.HEAD + self.ECHO + self.ANSWER + b'Kernel panic\r\n###### reset\r\n'),
+                         ['2: eth0: <BROADCAST> mtu 1500', '    byte 0 0x03 SFP', 'Kernel panic', '###### reset'])
+        self.assertEqual(self.own(b'Boot firmware 1.0\r\nHit any key: 3\r\n'), ['Boot firmware 1.0', 'Hit any key: 3'])
+        # its shell prompted again behind a Ctrl-C: nothing stopped, and the answer is the command's again
+        self.assertEqual(self.own(self.HEAD + self.ECHO + self.ANSWER + b'^C\r\n\x1b[?2004h~# exit\r\nlogout\r\n'), [])
+
+    def test_1626_the_logger_leaves_out_what_only_a_terminal_reads(self):
+        """One cut between two reads too; and a NUL, which a port that is opened gives."""
+        lines = console_log.Lines()
+        got = b''.join(lines.feed(part) for part in (b'\x00\x1b[?20', b'04hready\r\n\x1b', b'[1;31mred\x1b[0m\x1b',
+                                                     b'[K end\r\n'))
+        self.assertEqual([line.split(b'coprocessor: ')[1] for line in got.splitlines()], [b'ready', b'red end'])
+        # not one of them after all, and so not held back for ever
+        self.assertIn(b'0123456789;0123456789', console_log.Lines().feed(b'\x1b[0123456789;0123456789'))
+
+
 class ConsoleAsk(unittest.TestCase):
     """The watch's ask of the console alone (#1002): one session that says the coprocessor answers and
     continues its watchdog feeder if it is stopped - npu-run.sh as it answers, faked."""
