@@ -11,9 +11,9 @@
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
 """A next hop on either family, away from any appliance: npuep_nhop_resolve and npuep_nhop_resolve6 in
-contrib/npuep/npunhop.c, and octep_nhop_resolve in contrib/octep/octep_nhop.c.
+contrib/npuep/npunhop.c, and octep_nhop_resolve and octep_nhop_resolve6 in contrib/octep/octep_nhop.c.
 
-Regression tests for: #486, #800, #1631
+Regression tests for: #486, #800, #1631, #1644
 
 #486 (issue 483): with a valid entry, arpresolve and nd6_resolve copy the whole link header they keep
 prepared - destination, source and type, fourteen bytes on Ethernet - and the ARMADA driver handed them
@@ -29,7 +29,7 @@ XGS 126 panicked in m_copydata under ipsec_transmit. Both drivers refuse a route
 that is not Ethernet underneath before the hint is looked at and before a neighbour is asked:
 EPROTONOSUPPORT for a PPP link (IFT_PPP, or mpd5's "ng"), EPFNOSUPPORT for any other.
 
-#1631 (#1505): a route to a machine behind a bridge or a lagg names no port, and the ARMADA driver hands in
+#1631 (#1505): a route to a machine behind a bridge or a lagg names no port, and the drivers hand in
 the one that machine's own frames come in on. Only a port that is in that bridge or that lagg stands in
 for it, or one whose lagg is in the bridge: a machine with two links answers by the other one, and a
 connection sent there reaches nobody.
@@ -62,8 +62,10 @@ NPUEP_FUNCS = ('npuep_port_bridge', 'npuep_nhop_is_lagg', 'npuep_port_lagg', 'np
                'npuep_nhop_ether', 'npuep_nhop_ppp', 'npuep_nhop_not_ether', 'npuep_nhop_resolve', 'npuep_nhop_resolve_via',
                'npuep_nhop_resolve6')
 NPUEP_STRUCTS = ('npuep_bridge_member', 'npuep_lagg_member', 'npuep_lagg_head')
-OCTEP_FUNCS = ('octep_nhop_ether', 'octep_nhop_ppp', 'octep_nhop_not_ether', 'octep_nhop_hint_fits',
-               'octep_nhop_resolve')
+OCTEP_FUNCS = ('octep_port_bridge', 'octep_port_lagg', 'octep_port_into', 'octep_nhop_hint_fits', 'octep_nhop_ether',
+               'octep_nhop_ppp', 'octep_nhop_not_ether', 'octep_nhop_resolve', 'octep_nhop_resolve_via',
+               'octep_nhop_resolve6')
+OCTEP_STRUCTS = ('octep_bridge_member', 'octep_lagg_member', 'octep_lagg_head')
 
 
 def read(path):
@@ -326,6 +328,7 @@ main(int argc, char **argv)
 {
 	static struct octep_softc softc;
 	struct { struct octep_nhop n; uint8_t after[32]; } out;
+	uint32_t dst6[4] = { 0x000db820, 0, 0, 0x01000000 };
 	int rc;
 
 	if (argc != 7)
@@ -335,8 +338,13 @@ main(int argc, char **argv)
 	softc.dp_if[0].lif_iface = 3;
 	softc.dp_if[0].link = 1;
 	memset(&out, 0xee, sizeof(out));
-	rc = octep_nhop_resolve(&softc, 0x010200c0, hint, &out.n);
-	say(rc, out.n.dmac, out.n.smac, out.n.iface, 0x0103, out.n.mtu, out.n.from_flow, 0, out.after[0]);
+	if (family > 10)	/* the gateway of a rule, out of the same interface */
+		rc = octep_nhop_resolve_via(&softc, family == 16 ? AF_INET6 : AF_INET, 7, dst6, hint, &out.n);
+	else if (family == 6)
+		rc = octep_nhop_resolve6(&softc, (const uint8_t *)dst6, hint, &out.n);
+	else
+		rc = octep_nhop_resolve(&softc, 0x010200c0, hint, &out.n);
+	say(rc, out.n.dmac, out.n.smac, out.n.iface, 0x0103, out.n.mtu, out.n.from_flow, out.n.vlan, out.after[0]);
 	return (0);
 }
 '''
@@ -376,7 +384,7 @@ class Nhop(unittest.TestCase):
         cls.octep = compile_harness(
             cls.tmp, 'octep', OCTEP_HARNESS,
             [define(OCTEP_H, 'OCTEP_DP_IF_MAX'), define(OCTEP_H, 'OCTEP_DP_IF_PORT_AUTO')],
-            [struct(OCTEP_H, 'octep_nhop'), struct(OCTEPNHOP_SRC, 'octep_lagg_member')],
+            [struct(OCTEP_H, 'octep_nhop')] + [struct(OCTEPNHOP_SRC, n) for n in OCTEP_STRUCTS],
             [function(OCTEPNHOP_SRC, n) for n in OCTEP_FUNCS])
 
     @classmethod
@@ -401,6 +409,8 @@ class Nhop(unittest.TestCase):
         self.assertIsNotNone(struct(OCTEP_H, 'octep_nhop'))
         for name in NPUEP_STRUCTS:
             self.assertIsNotNone(struct(NPUNHOP_SRC, name), name + ' is not in npunhop.c')
+        for name in OCTEP_STRUCTS:
+            self.assertIsNotNone(struct(OCTEPNHOP_SRC, name), name + ' is not in octep_nhop.c')
 
     # #486 -------------------------------------------------------------------------------------------
 
@@ -458,11 +468,16 @@ class Nhop(unittest.TestCase):
 
     WAYS = (4, 6, 14, 16)		# a route's, on each family, and a rule's gateway on each
 
+    def ways(self):
+        """Each driver by each way."""
+        return [(driver, exe, way) for driver, exe in (('ARMADA', self.npuep), ('OCTEON TX', self.octep))
+                for way in self.WAYS]
+
     def test_1631_a_port_stands_in_for_what_it_is_in(self):
         for route, name, member in ((BRIDGE, 'bridge', 'in'), (ETHER, 'lagg', 'in'), (BRIDGE, 'bridge', 'lagg-in')):
-            for way in self.WAYS:
-                with self.subTest(name=name, member=member, way=way):
-                    r = self.resolve(self.npuep, way, route, name, hint=0, member=member)
+            for driver, exe, way in self.ways():
+                with self.subTest(driver=driver, way=way, name=name, member=member):
+                    r = self.resolve(exe, way, route, name, hint=0, member=member)
                     self.assertEqual((r['rc'], r['asked'], r['from'], r['iface']), ('0', '1', '1', '3'), r)
                     self.assertEqual((r['dmac'], r['smac'], r['mtu']), (NEIGHBOUR, THE_BRIDGE, '1400'), r)
                     self.assertEqual(r['vlan'], '0', r)
@@ -470,9 +485,9 @@ class Nhop(unittest.TestCase):
     def test_1631_but_not_for_a_vlan_on_it(self):
         """The frame would leave without the VLAN's tag: a VLAN on the lagg or on the bridge the port is in."""
         for route, name, member in ((ETHER, 'lagg', 'in'), (BRIDGE, 'bridge', 'in'), (BRIDGE, 'bridge', 'lagg-in')):
-            for way in self.WAYS:
-                with self.subTest(name=name, member=member, way=way):
-                    self.assert_refused(self.resolve(self.npuep, way, route, name, hint=0, member=member, vlan=40),
+            for driver, exe, way in self.ways():
+                with self.subTest(driver=driver, way=way, name=name, member=member):
+                    self.assert_refused(self.resolve(exe, way, route, name, hint=0, member=member, vlan=40),
                                         ENETUNREACH, vlan=True)
 
     def test_1631_and_for_nothing_else(self):
@@ -482,13 +497,14 @@ class Nhop(unittest.TestCase):
                 (BRIDGE, 'bridge', 'out'), (BRIDGE, 'bridge', 'none'), (BRIDGE, 'bridge', 'lagg-none'),
                 (BRIDGE, 'bridge', 'lagg-out'), (ETHER, 'lagg', 'out'), (ETHER, 'lagg', 'none'),
                 (VLAN, 'vlan', 'none'), (ETHER, 'igb', 'none')):
-            for way in self.WAYS:
-                with self.subTest(name=name, member=member, way=way):
-                    self.assert_refused(self.resolve(self.npuep, way, route, name, hint=0, member=member), ENETUNREACH)
+            for driver, exe, way in self.ways():
+                with self.subTest(driver=driver, way=way, name=name, member=member):
+                    self.assert_refused(self.resolve(exe, way, route, name, hint=0, member=member), ENETUNREACH)
 
     def test_1631_with_no_port_handed_in_there_is_none(self):
-        for way in self.WAYS:
-            self.assert_refused(self.resolve(self.npuep, way, BRIDGE, 'bridge'), ENETUNREACH)
+        for driver, exe, way in self.ways():
+            with self.subTest(driver=driver, way=way):
+                self.assert_refused(self.resolve(exe, way, BRIDGE, 'bridge'), ENETUNREACH)
 
 
 if __name__ == '__main__':

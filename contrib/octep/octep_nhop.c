@@ -129,10 +129,31 @@ octep_nhop_not_ether(struct ifnet *ifp)
 }
 
 /*
- * Whether a front port may stand in for the interface a route leaves by. For a bridge, any port with
- * a link, as before. For a lagg, only a member of that lagg: a lagg's route names the lagg, the hint
- * is the port the flow's own frames come in on, and a port outside it would send the connection out
- * of the wrong cable. A lagg is told by its driver's name: the lagg interface is IFT_ETHER, and it is
+ * Which bridge a front port is a member of. Its if_bridge is not its bridge: it is the
+ * port's own entry in its bridge, if_bridge.c's struct bridge_iflist, one for each member - so two
+ * members of one bridge never compare equal by it, and every bridged connection was refused as one
+ * whose two directions were on two bridges (measured 2026-10-24). The bridge is that entry's bif_sc.
+ * The struct is if_bridge.c's own and in no header, so its head is restated here and checked at every
+ * use: its bif_ifp must be the port itself, or the layout is not the one this was written for and the
+ * answer is no - the connection then stays with the host's bridge, which is never wrong. Read in the
+ * net epoch, which is what if_bridge.c frees a member's entry after.
+ */
+struct octep_bridge_member {	/* the head of if_bridge.c's struct bridge_iflist */
+	void		*bif_next[2];	/* CK_LIST_ENTRY */
+	struct ifnet	*bif_ifp;	/* the member */
+	void		*bif_sc;	/* its bridge */
+};
+
+static void *
+octep_port_bridge(struct ifnet *ifp)
+{
+	const struct octep_bridge_member *b = ifp->if_bridge;
+
+	return ((b != NULL && b->bif_ifp == ifp) ? b->bif_sc : NULL);
+}
+
+/*
+ * And which lagg. A lagg is told by its driver's name: the lagg interface is IFT_ETHER, and it is
  * its MEMBERS that if_lagg.c retypes IFT_IEEE8023ADLAG while they are in it. A member's if_lagg is its
  * entry in its lagg, if_lagg.h's struct lagg_port, whose head is restated here and checked at every
  * use - lp_ifp must be the port itself - and whose lp_softc is the lagg's softc, the lagg interface's
@@ -142,19 +163,10 @@ struct octep_lagg_member {	/* the head of if_lagg.h's struct lagg_port */
 	struct ifnet	*lp_ifp;	/* the member */
 	void		*lp_softc;	/* its lagg */
 };
+struct octep_lagg_head {	/* and of its struct lagg_softc */
+	struct ifnet	*sc_ifp;	/* the lagg interface */
+};
 
-static int
-octep_nhop_hint_fits(struct ifnet *route_ifp, struct ifnet *port)
-{
-	const struct octep_lagg_member *lp;
-
-	if (strcmp(if_getdname((if_t)route_ifp), "lagg") != 0)
-		return (1);
-	lp = port->if_lagg;
-	return (lp != NULL && lp->lp_ifp == port && lp->lp_softc == route_ifp->if_softc);
-}
-
-/* A front port's lagg, by the same record. */
 static void *
 octep_port_lagg(struct ifnet *ifp)
 {
@@ -163,9 +175,42 @@ octep_port_lagg(struct ifnet *ifp)
 	return ((lp != NULL && lp->lp_ifp == ifp) ? lp->lp_softc : NULL);
 }
 
-/* Whether two front ports are members of one lagg. */
-int
-octep_ports_one_lagg(struct octep_softc *sc, int a, int b)
+/* The bridge that the frames of a front port come into: its own, or that of the lagg it is in. In the net epoch. */
+static void *
+octep_port_into(struct ifnet *ifp)
+{
+	const struct octep_lagg_head *lagg = octep_port_lagg(ifp);
+
+	if (lagg != NULL) {
+		ifp = lagg->sc_ifp;
+		if (ifp == NULL || ifp->if_softc != lagg)
+			return (NULL);
+	}
+	return (octep_port_bridge(ifp));
+}
+
+/*
+ * Whether a front port may stand in for the interface a route leaves by: a member of it, and no other. The
+ * route names the bridge or the lagg and no port, and the hint is the port that the machine's own frames come
+ * in on. They can come by another cable - a machine with two, which answers by its default route - and behind
+ * that one nobody has the address the frame would carry. Nor does a port stand in for a VLAN on a lagg or on a
+ * bridge, or for a bridge of VLANs, whose frames need a tag: the ARMADA driver's npuep_nhop_hint_fits says what
+ * came of that there. In the net epoch.
+ */
+static int
+octep_nhop_hint_fits(struct ifnet *route_ifp, struct ifnet *port)
+{
+
+	if (port == NULL || route_ifp->if_softc == NULL)
+		return (0);
+	if (strcmp(if_getdname((if_t)route_ifp), "lagg") == 0)
+		return (octep_port_lagg(port) == route_ifp->if_softc);
+	return (if_gettype((if_t)route_ifp) == IFT_BRIDGE && octep_port_into(port) == route_ifp->if_softc);
+}
+
+/* Whether what holds of one front port holds of another: of, which bridge or which lagg it is in. */
+static int
+octep_ports_one(struct octep_softc *sc, int a, int b, void *(*of)(struct ifnet *))
 {
 	struct epoch_tracker et;
 	void *x, *y;
@@ -174,10 +219,42 @@ octep_ports_one_lagg(struct octep_softc *sc, int a, int b)
 	    sc->dp_if[a].ifp == NULL || sc->dp_if[b].ifp == NULL)
 		return (0);
 	NET_EPOCH_ENTER(et);
-	x = octep_port_lagg((struct ifnet *)sc->dp_if[a].ifp);
-	y = octep_port_lagg((struct ifnet *)sc->dp_if[b].ifp);
+	x = of((struct ifnet *)sc->dp_if[a].ifp);
+	y = of((struct ifnet *)sc->dp_if[b].ifp);
 	NET_EPOCH_EXIT(et);
 	return (x != NULL && x == y);
+}
+
+/* Whether two front ports are members of one bridge. */
+int
+octep_ports_one_bridge(struct octep_softc *sc, int a, int b)
+{
+
+	return (octep_ports_one(sc, a, b, octep_port_bridge));
+}
+
+/* Whether two front ports are members of one lagg. */
+int
+octep_ports_one_lagg(struct octep_softc *sc, int a, int b)
+{
+
+	return (octep_ports_one(sc, a, b, octep_port_lagg));
+}
+
+/* Whether a bridge takes in the frames of a front port, by itself or by its lagg. */
+int
+octep_port_bridged(struct octep_softc *sc, int port)
+{
+
+	return (octep_ports_one(sc, port, port, octep_port_into));
+}
+
+/* Whether a machine can have gone from one front port to the other behind one bridge: no two of one lagg. */
+int
+octep_ports_apart(struct octep_softc *sc, int a, int b)
+{
+
+	return (a != b && octep_ports_one(sc, a, b, octep_port_into) && !octep_ports_one_lagg(sc, a, b));
 }
 
 /*
@@ -314,8 +391,8 @@ octep_nhop_resolve(struct octep_softc *sc, uint32_t dst, int hint_dif,
 	 *
 	 * The link is checked because a port with no link cannot be where the machine is, whatever
 	 * was recorded. It costs one load and turns a moved cable from silent misdelivery into an
-	 * ordinary refusal. A lagg's route takes the same hint, from one of its own members only
-	 * (octep_nhop_hint_fits).
+	 * ordinary refusal. It is taken only while it is a member of the bridge that the route names;
+	 * a lagg's route takes the same hint, from one of its members (octep_nhop_hint_fits).
 	 */
 	if (dif == NULL && hint_dif >= 0 && hint_dif < OCTEP_DP_IF_MAX &&
 	    sc->dp_if[hint_dif].ifp != NULL &&
@@ -629,6 +706,7 @@ octep_nhop_get(struct octep_softc *sc, const struct octep_nhop *nh, uint32_t *id
 	if (free_i >= sc->dp_nhop_hi)
 		sc->dp_nhop_hi = free_i + 1;
 	e->iface = nh->iface;
+	e->port = (int8_t)nh->ifname_unit;
 	e->mtu = nh->mtu;
 	e->vlan = nh->vlan;
 	memcpy(e->dmac, nh->dmac, ETHER_ADDR_LEN);
@@ -636,6 +714,7 @@ octep_nhop_get(struct octep_softc *sc, const struct octep_nhop *nh, uint32_t *id
 	sc->dp_nhop_used++;
 	if (nh->mtu < sc->dp_nhop_mtu)
 		sc->dp_nhop_mtu = nh->mtu;
+	octep_station_add(sc, nh);
 	*idx = free_i;
 	return (0);
 }

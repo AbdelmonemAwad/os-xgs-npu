@@ -512,7 +512,8 @@ class Octep(Undo, unittest.TestCase):
 };
 #define NEXT octep_nhop
 #define PUT octep_nhop_put
-#define octep_rpc_nhop_program(sc, i, rev, nh) (0)''',
+#define octep_rpc_nhop_program(sc, i, rev, nh) (0)
+#define octep_station_add(sc, nh) ((void)0)''',
             get='	if (octep_nhop_get(&sc, &nh, &i) != 0)\n		abort();'), SMALLEST)
 
     def test_the_translated_ones_are_counted(self):

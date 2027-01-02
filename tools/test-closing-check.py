@@ -7124,7 +7124,8 @@ OCTEP_STANDS = dict.fromkeys((
     'octep_tcp_segs', 'octep_frame_over', 'octep_ipsec_flow_resolve'), 0)
 OCTEP_STANDS.update(dict.fromkeys((
     'octep_nhop_put', 'octep_ips_mark', 'octep_lu_count', 'octep_ipsec_flow_count', 'octep_ipsec_backoff_put',
-    'octep_dp_lif_count', 'octep_dp_mirror', 'octep_hb_answer', 'octep_flow_held_sweep', 'octep_netmap_sweep')))
+    'octep_dp_lif_count', 'octep_dp_mirror', 'octep_hb_answer', 'octep_flow_held_sweep', 'octep_netmap_sweep',
+    'octep_stations')))
 OCTEP_STANDS.update(dict.fromkeys((
     'octep_pf_present', 'octep_pf_touch', 'octep_lu_listed', 'octep_ipsec_spgen', 'octep_ipsec_flow_same_tunnel'), 1))
 OCTEP_STANDS['octep_conn_netmap'] = 'in_netmap'

@@ -275,7 +275,7 @@ the page their value comes from.
 
 ### `dev.octep.0`, the OCTEON TX driver
 
-626 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
+629 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
 
 | `dev.octep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -585,6 +585,9 @@ the page their value comes from.
 | `dp.sport` | uint | read-write | the UDP source port, which is part of the tuple the far side hashes to pick one of its eight slow-path queues. 0 keeps the fixed 9 every earlier run used - see octep.h |
 | `dp.start` | int | write | allocate the rings and program them |
 | `dp.state` | string | read | the ring's registers, read fresh |
+| `dp.station_full` | u64 | read | next hops behind a bridge whose machine the table of those had no place for: its move is not noticed |
+| `dp.station_moves` | u64 | read | machines behind a bridge that were heard by another of its ports than what goes to them in hardware leaves by (octep_station_heard) |
+| `dp.station_out` | u64 | read | connections taken back to the host because their machine had gone to another port of its bridge; each is made again from there |
 | `dp.stop` | int | write | disable the ring and release the memory |
 | `dp.stop_check` | int | read-write | A TEST: 1 makes every stop poison the receive buffers and count the coprocessor's writes for a second before the rings stop and a second after (dp.stop_check_result) |
 | `dp.stop_check_result` | string | read | what the last stop with dp.stop_check set found |

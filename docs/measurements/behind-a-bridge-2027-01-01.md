@@ -1,4 +1,4 @@
-<!-- reviewed: 2027-01-01 -->
+<!-- reviewed: 2027-01-02 -->
 # What goes to a machine behind a bridge, a LAGG or a VLAN: by which port it leaves in hardware, XGS 136, 2027-01-01
 
 A connection in hardware leaves by the port it was made with. For a machine behind a LAN bridge the route names the
@@ -11,6 +11,10 @@ bridge and no port, so the driver of the XGS 87 to 138 takes the port that the m
   port it had left ([1629](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1629));
 - for a VLAN made on a LAGG or on a bridge, and for a bridge of VLANs, the port was right and the tag was missing
   ([1630](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1630)).
+
+The driver of the XGS 2100 to 3300 sent to the port that a machine had left as well
+([1632](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1632)), and has
+[the same mend now](#on-the-xgs-3300-with-the-change).
 
 ![The runs on the XGS 136, the driver of 1.0.0-beta.1 beside the driver of this change: a machine that goes to the other port of its bridge, five networks, five files](../images/measurements/behind-a-bridge-2027-01-01/01-xgs136-before-and-after.png)
 
@@ -108,8 +112,23 @@ so a call went on in one direction alone. A download came back when its connecti
 ![Runs on the XGS 3300 with the driver of 1.0.0-beta.1, in hardware, by the host and with the machine's network in Never offloaded, and the call on the XGS 136 with both drivers](../images/measurements/behind-a-bridge-2027-01-01/02-xgs3300-and-a-call.png)
 
 **The way out is the same**, set on the page of the XGS 3300: the pause was 1.0 s for the call and for the stream and
-1.3 s for the download, which ran at 660 Mbit/s over all, by the host. Its mend is a change of its own
-([1632](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1632)).
+1.3 s for the download, which ran at 660 Mbit/s over all, by the host.
+
+### On the XGS 3300 with the change
+
+The same machine and the same move on 2027-01-02, with the change in this driver:
+
+| What is sent to the machine | 1.0.0-beta.1, in hardware | now, in hardware | the host alone |
+|---|---|---|---|
+| a download | 5.2 to 5.4 s four times, 21.1 s once | 1.3 s, three times | 1.3 s |
+| a stream of 50 Mbit/s | the 62 s that were left of the run | 1.0 s, three times | 1.0 s |
+| a call | the 8, 8 and 16 s that were left | 1.0 to 1.2 s, eleven times | 1.0 s |
+
+![The same on the XGS 3300 with both drivers: how long nothing reaches the machine](../images/measurements/behind-a-bridge-2027-01-01/03-xgs3300-with-the-change.png)
+
+The downloads ran at 621 to 648 Mbit/s over all, and by the host at 640. Two of the three paused once more, for 0.3 and
+0.8 s, as the one by the host did, for 0.8 s. One of the eleven calls stopped once more as well, for 3.4 s: the cable
+between the two appliances lost its link for that time, which the log of the XGS 136 has.
 
 ## A VLAN on a LAGG or on a bridge, and a bridge of VLANs
 

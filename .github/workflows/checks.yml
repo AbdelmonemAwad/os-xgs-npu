@@ -458,8 +458,8 @@ jobs:
 
       # A machine that something in hardware is sent to, heard by another port of its bridge: its connections
       # go back to the host at once and are made again from there, and one that stays, or is heard by another
-      # port of its LAGG, by a port in no bridge or with a VLAN's tag, is left alone - npuflow.c's own
-      # functions compiled with stand-ins (#1631). tools/test-station-moves.py.
+      # port of its LAGG, by a port in no bridge or with a VLAN's tag, is left alone - npuflow.c's and
+      # octep_dp.c's own functions compiled with stand-ins (#1631, #1632). tools/test-station-moves.py.
       - name: A machine that goes to another port of its bridge
         run: python3 tools/test-station-moves.py
 
