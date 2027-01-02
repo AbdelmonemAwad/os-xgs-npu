@@ -1,4 +1,4 @@
-<!-- reviewed: 2027-01-01 -->
+<!-- reviewed: 2027-01-02 -->
 # XGS: Overview
 
 Open this page first. One look tells you whether the coprocessor behind the front ports is there, how the
@@ -76,6 +76,15 @@ the other side, and so do the first frames of every connection.
 | 1 | **Frames the coprocessor forwarded itself** | The hardware's part, with its bar |
 | 2 | **Frames handed to this firewall** | The rest |
 | 3 | The reasons | One row for each, with how often it came up. The small name in it is the driver's own counter |
+
+After 1.0.0-beta.2 two rows more stand between them while the Intrusion Detection is on in IPS mode:
+
+- **Frames handed to the Intrusion Detection**: what it was given of the connections it inspects on their way through
+  the coprocessor. The row is there while *Inspect, then hardware* is on.
+- **Lost in front of the Intrusion Detection, because it was late**: what came faster than it was read, and where. It
+  belongs at 0. A few after a busy moment do no harm to a download, which asks for them again; a call misses them.
+  Where the number grows day after day, this firewall's processor has too much to inspect: take a port out of the
+  inspection that need not be inspected, or rulesets you have no use for.
 
 A reason that stays at 0 needs no thought. For the others:
 

@@ -358,6 +358,23 @@ class Views(unittest.TestCase):
         self.assertEqual(said[2], '<takes effect after a reboot>')
 
     @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
+    def test_what_was_lost_in_front_of_the_intrusion_detection_is_said(self):
+        view = read(os.path.join(VIEWS, 'status.volt'))
+        path = {'interface': None, 'device': 'oxips0', 'frames': 1401}
+        lan = {'interface': 'LAN', 'device': 'npup2', 'frames': 0}
+        dmz = {'interface': 'DMZ', 'device': 'npup3', 'frames': 3}
+        said = page_says(view, ['inspected_rows'], [
+            ('inspected_rows', {'handed': 9402043, 'lost': [path, lan, dmz]}), ('inspected_rows', {'handed': None, 'lost': [lan]}),
+            ('inspected_rows', {'handed': None, 'lost': []}), ('inspected_rows', None)])
+        plain = [[[re.sub(r'</?(?:small|bdi|code)[^>]*>', '', cell) for cell in row] for row in rows] for rows in said]
+        late = '<Lost in front of the Intrusion Detection, because it was late> Idrop'
+        self.assertEqual(plain, [
+            [['<Frames handed to the Intrusion Detection> oxips0', '9,402,043'],
+             [late, '1,404 oxips0: 1,401 &middot; DMZ (npup3): 3']],
+            [[late, '0']], [], []])
+        self.assertIn('fastpath_rows(st.fastpath, st.intrusion_detection)', view)
+
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
     def test_an_arabic_line_that_begins_with_a_name_is_set_right_to_left(self):
         view = read(os.path.join(VIEWS, 'status.volt'))
         arabic = '\u0627\u0644\u0622\u0646'

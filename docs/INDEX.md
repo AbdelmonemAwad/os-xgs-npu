@@ -79,7 +79,7 @@
 | 59 | [XGS: Offloaded Flows](manual/xgs-flows.md) | | | 2027-01-01 | 2027-03-02 |
 | 60 | [XGS: IPsec](manual/xgs-ipsec.md) | | | 2027-01-01 | 2027-03-02 |
 | 61 | [XGS: the three logs](manual/xgs-logs.md) | | | 2027-01-01 | 2027-03-02 |
-| 62 | [XGS: Overview](manual/xgs-overview.md) | | | 2027-01-01 | 2027-03-02 |
+| 62 | [XGS: Overview](manual/xgs-overview.md) | | | 2027-01-02 | 2027-03-03 |
 | 63 | [XGS: Ports](manual/xgs-ports.md) | | | 2027-01-02 | 2027-03-03 |
 | 64 | [XGS: Problem Reports](manual/xgs-problem-reports.md) | | | 2027-01-02 | 2027-03-03 |
 | 65 | [XGS: Settings](manual/xgs-settings.md) | | | 2027-01-02 | 2027-03-03 |
