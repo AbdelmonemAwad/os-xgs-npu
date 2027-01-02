@@ -41,7 +41,8 @@ port's row opens it.
 | *watch* | A few frames break | Look again tomorrow |
 | *warning*, *failing* | Many break, or the link keeps going down | Change the cable first. If it stays, try another port, then the device |
 | *no traffic* | A link, and too little passes to judge it | Nothing. Or press **Test this port** |
-| *unknown* | A link, and nothing counts the frames that arrive broken there | Look at its speed and at how often the link is lost |
+| *unknown*, *first look at this port* | Not measured yet: the appliance started a moment ago | Wait, ten minutes at the most |
+| *unknown*, *broken frames are not counted* | A link, and nothing counts the frames that arrive broken there | Look at its speed and at how often the link is lost |
 | *down* | No link | No cable, or the other end is off |
 | *disabled* | You switched it off in OPNsense | Nothing |
 
@@ -51,13 +52,15 @@ tenth of its speed.
 The front ports of an XGS are behind its switch and its coprocessor, and these throw a broken frame away before the
 firewall can count it. So the page asks them:
 
-- **On an XGS 2100, 2300, 3100 or 3300** it reads every five minutes what they counted, and judges the port by it. Each
-  kind of error stands on the **Counters** tab of [XGS: Ports](xgs-ports.md#find-a-bad-cable) too.
+- **On an XGS 2100, 2300, 3100 or 3300** it reads every five minutes what they counted, and judges the port by what came
+  between two readings. So it is *unknown* for some minutes after a start. Each kind of error stands on the **Counters**
+  tab of [XGS: Ports](xgs-ports.md#find-a-bad-cable) too.
 - **On an XGS 87 to 138** these frames are not counted yet. A front port with a link is *unknown* there, in grey, unless
   its speed or the losses of its link say that something is wrong.
 
-Before release 1.0.15 of the plugin every front port of an XGS was called *clean*, whatever its cable did, and before
-1.0.16 only a port in a bridge showed who is behind it. Take the update from the **Plugins** tab.
+Before release 1.0.15 of the plugin every front port of an XGS was called *clean*, whatever its cable did, before 1.0.16
+only a port in a bridge showed who is behind it, and before 1.0.17 a port of an XGS 2100 to 3300 was called *not counted*
+in the first minutes after a start. Take the update from the **Plugins** tab.
 
 ## Which socket is it?
 
