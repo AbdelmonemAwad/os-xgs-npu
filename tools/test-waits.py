@@ -363,6 +363,17 @@ class Beside(unittest.TestCase):
         self.beside(('3 the made-up load', 2), ('3 the made-up load', 2), ('', 3), ('9 another', 1))
         self.assertEqual(self.records(), [])
 
+    def test_a_step_whose_file_was_read_while_it_was_empty(self):
+        """The shell empties the file before it writes the step there, and the two can have one time: on some file
+        systems the clock of a file goes on every few milliseconds only. Here they always have one."""
+        self.write('recovery.sh', 'put() { echo "$*" > "%(at)s.new"; touch -t 202701010000 "%(at)s.new"\n'
+                   'mv "%(at)s.new" "%(at)s"; }\nput\n'
+                   '"%(python)s" "%(waits)s" watch octep $$ "%(at)s" < /dev/null > /dev/null 2>&1 &\n'
+                   'sleep 2\nput 1 the made-up reload\nsleep 4\n'
+                   % {'at': self.step, 'python': sys.executable, 'waits': self.path('waits.py')})
+        subprocess.run(['/bin/sh', self.path('recovery.sh')], timeout=60, check=True)
+        self.assertEqual(self.records(), ['the made-up reload has run for 1 s'])
+
     def test_the_watch_ends_with_what_started_it(self):
         self.beside(('1 60 the made-up unload', 0))
         with open(self.path('watch.pid'), encoding='ascii') as f:
