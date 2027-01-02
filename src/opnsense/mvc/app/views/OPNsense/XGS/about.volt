@@ -156,9 +156,9 @@
                 </tr>
                 <tr>
                     <td>{{ lang._('Installed') }}</td>
-                    <td>{% if release != '' %}<b>{{ release|escape }}</b> {% endif %}{% if commit != '' %}<code>{{ commit|escape }}</code> {% endif %}<span class="text-muted">{{ installedDate|escape }}</span>
+                    <td>{% if release != '' %}<b><bdi>{{ release|escape }}</bdi></b> {% endif %}{% if commit != '' %}<bdi><code>{{ commit|escape }}</code></bdi> {% endif %}<span class="text-muted"><bdi>{{ installedDate|escape }}</bdi></span>
                         {% if release == '' and commit == '' %}<span class="text-muted">{{ lang._('not recorded') }}</span>{% endif %}
-                        &middot; <a href="/ui/xgs/updates">{{ lang._('XGS: Updates') }}</a></td>
+                        &middot; <a href="/ui/xgs/updates" style="unicode-bidi: isolate;">{{ lang._('XGS: Updates') }}</a></td>
                 </tr>
                 <tr>
                     <td>{{ lang._('Purpose') }}</td>
