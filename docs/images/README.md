@@ -25,11 +25,11 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 98 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1062 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1093 |
 | [releases/](releases/) | The picture that each release's notes open with, drawn by tools/release-picture.py | 1 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life | 22 |
 
-1373 images in all.
+1404 images in all.
 
 ## The web interface
 
@@ -1949,6 +1949,44 @@ The page: [release-check-2026-12-31.md](../measurements/release-check-2026-12-31
 | [speed-narrow-dark.svg](measurements/release-check-2026-12-31/speed-narrow-dark.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
 | [speed-narrow-light.svg](measurements/release-check-2026-12-31/speed-narrow-light.svg) |  | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
 | [speeds.png](measurements/release-check-2026-12-31/speeds.png) | 0.2.0-alpha.6 and 1.0.0-beta.1 on the same two appliances: in all fourteen rows each median lies within the other release's own scatter | [release-check-2026-12-31.md](../measurements/release-check-2026-12-31.md) |
+
+### measurements/release-check-2027-01-02/ (31)
+
+The page: [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [ends-dark.svg](measurements/release-check-2027-01-02/ends-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [ends-light.svg](measurements/release-check-2027-01-02/ends-light.svg) | 17,354 connections that the server ended in four rounds, thousands at one moment, every client told within 0.28 s; and 2,083,110 ends of connections under full load that the drivers judged, none of them refused | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [ends-narrow-dark.svg](measurements/release-check-2027-01-02/ends-narrow-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [ends-narrow-light.svg](measurements/release-check-2027-01-02/ends-narrow-light.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [half-hour-dark.svg](measurements/release-check-2027-01-02/half-hour-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [half-hour-light.svg](measurements/release-check-2027-01-02/half-hour-light.svg) | Half an hour under full load on the XGS 136 and on the XGS 3300: new connections a second, minute by minute, and the totals: 20,923,068 and 21,621,087 connections, no end of a connection refused wrongly, no front port stopped | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [half-hour-narrow-dark.svg](measurements/release-check-2027-01-02/half-hour-narrow-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [half-hour-narrow-light.svg](measurements/release-check-2027-01-02/half-hour-narrow-light.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [loads-dark.svg](measurements/release-check-2027-01-02/loads-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [loads-light.svg](measurements/release-check-2027-01-02/loads-light.svg) | Three loads at once on both appliances with the Intrusion Detection on: 1.0.0-beta.2 opens, answers and inspects as much as 1.0.0-beta.1 through the XGS 136, and more through the XGS 3300 | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [loads-narrow-dark.svg](measurements/release-check-2027-01-02/loads-narrow-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [loads-narrow-light.svg](measurements/release-check-2027-01-02/loads-narrow-light.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [loads.png](measurements/release-check-2027-01-02/loads.png) | Three loads together with the Intrusion Detection on, four runs of each release on each appliance: connections opened, requests answered, the streams, an echo, the processor, the frames inspected and what the driver lost | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [pages-dark.svg](measurements/release-check-2027-01-02/pages-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [pages-light.svg](measurements/release-check-2027-01-02/pages-light.svg) | 37 pages with their tabs opened on both appliances in English and in Arabic; the only failed requests are those of a plugin that is not installed on that appliance | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [pages-narrow-dark.svg](measurements/release-check-2027-01-02/pages-narrow-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [pages-narrow-light.svg](measurements/release-check-2027-01-02/pages-narrow-light.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [pppoe-dark.svg](measurements/release-check-2027-01-02/pppoe-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [pppoe-light.svg](measurements/release-check-2027-01-02/pppoe-light.svg) | A WAN by PPPoE: 555 and 845 Mbit/s through the XGS 136, 917 and 931 through the XGS 3300; 2,500 connections closed, reset or refused as they should be | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [pppoe-narrow-dark.svg](measurements/release-check-2027-01-02/pppoe-narrow-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [pppoe-narrow-light.svg](measurements/release-check-2027-01-02/pppoe-narrow-light.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [recovery-dark.svg](measurements/release-check-2027-01-02/recovery-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [recovery-light.svg](measurements/release-check-2027-01-02/recovery-light.svg) | A coprocessor stopped on purpose: the XGS 136 took it up again in 86 s and the XGS 3300 in 183 s, neither restarted; a client had no answer for 107 s and 141 s | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [recovery-narrow-dark.svg](measurements/release-check-2027-01-02/recovery-narrow-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [recovery-narrow-light.svg](measurements/release-check-2027-01-02/recovery-narrow-light.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [soaks.png](measurements/release-check-2027-01-02/soaks.png) | Two soaks of 30 minutes, both passed: 20,923,068 connections through the XGS 136 and 21,621,087 through the XGS 3300, no closing refused wrongly and no front port that stopped | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [speed-dark.svg](measurements/release-check-2027-01-02/speed-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [speed-light.svg](measurements/release-check-2027-01-02/speed-light.svg) | Speed of 1.0.0-beta.2 against 1.0.0-beta.1 on both appliances: every median lies inside the spread of the runs | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [speed-narrow-dark.svg](measurements/release-check-2027-01-02/speed-narrow-dark.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [speed-narrow-light.svg](measurements/release-check-2027-01-02/speed-narrow-light.svg) |  | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
+| [speeds.png](measurements/release-check-2027-01-02/speeds.png) | 1.0.0-beta.1 and 1.0.0-beta.2 on the same two appliances: in all fourteen rows each median lies within the other release's own scatter | [release-check-2027-01-02.md](../measurements/release-check-2027-01-02.md) |
 
 ### measurements/release-check-alpha15-1-2026-11-07/ (5)
 

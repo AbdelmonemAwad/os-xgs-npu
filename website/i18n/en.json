@@ -304,28 +304,28 @@
     "link": "docs/guide/the-pages/"
   },
   "check": {
-    "title": "What 1.0.0-beta.1 went through before its release",
+    "title": "What 1.0.0-beta.2 went through",
     "lede": "The very build that an appliance installs, run on an XGS 136 and on an XGS 3300. The traffic was the lab’s own.",
     "chart": "New connections a second, minute by minute",
     "first": "inspected first",
     "then": "not inspected",
     "minute": "minute {n}",
-    "alt": "New connections a second over half an hour under full load. The XGS 136 opened 11,000 to 12,000 while they were inspected first and about 12,600 after that; the XGS 3300 5,400 to 13,300, then about 12,900.",
+    "alt": "New connections a second over half an hour under full load. The XGS 136 opened 10,900 to 11,500 while they were inspected first and about 12,300 after that; the XGS 3300 11,000 to 13,500, then about 13,100.",
     "items": [
       {
-        "value": "38,572,883",
+        "value": "42,544,155",
         "unit": "connections",
         "label": "through the two together, in half an hour under full load each. No front port stopped."
       },
       {
-        "value": "87",
+        "value": "86",
         "unit": "seconds",
-        "label": "and the XGS 136 had its coprocessor back, stopped on purpose, without a restart; 172 on the XGS 3300. With an IPsec tunnel the XGS 136 restarts instead."
+        "label": "and the XGS 136 had its coprocessor back, stopped on purpose, without a restart; 183 on the XGS 3300. With an IPsec tunnel the XGS 136 restarts instead."
       },
       {
-        "value": "919",
+        "value": "931",
         "unit": "Mbit/s",
-        "label": "up over PPPoE through the XGS 3300, 880 down; 856 and 555 through the XGS 136"
+        "label": "up over PPPoE through the XGS 3300, 917 down; 845 and 555 through the XGS 136"
       },
       {
         "value": "37",
@@ -334,7 +334,7 @@
       }
     ],
     "more": "The whole check",
-    "link": "docs/measurements/release-check-2026-12-31/"
+    "link": "docs/measurements/release-check-2027-01-02/"
   },
   "repos": {
     "title": "Project repositories",

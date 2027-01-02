@@ -304,28 +304,28 @@
     "link": "/docs/guide/the-pages/"
   },
   "check": {
-    "title": "Ce que 1.0.0-beta.1 a traversé avant sa publication",
+    "title": "Ce que 1.0.0-beta.2 a traversé",
     "lede": "La compilation même qu’un appareil installe, exécutée sur un XGS 136 et sur un XGS 3300. Le trafic était celui du laboratoire.",
     "chart": "Nouvelles connexions par seconde, minute par minute",
     "first": "inspectées d’abord",
     "then": "sans inspection",
     "minute": "minute {n}",
-    "alt": "Nouvelles connexions par seconde pendant une demi-heure à pleine charge. Le XGS 136 en a ouvert 11 000 à 12 000 tant qu’elles étaient d’abord inspectées, puis environ 12 600 ; le XGS 3300 de 5 400 à 13 300, puis environ 12 900.",
+    "alt": "Nouvelles connexions par seconde pendant une demi-heure à pleine charge. Le XGS 136 en a ouvert 10 900 à 11 500 tant qu’elles étaient d’abord inspectées, puis environ 12 300 ; le XGS 3300 de 11 000 à 13 500, puis environ 13 100.",
     "items": [
       {
-        "value": "38 572 883",
+        "value": "42 544 155",
         "unit": "connexions",
         "label": "sur les deux réunis, en une demi-heure à pleine charge chacun. Aucun port arrêté."
       },
       {
-        "value": "87",
+        "value": "86",
         "unit": "secondes",
-        "label": "et le XGS 136 avait retrouvé son coprocesseur, arrêté exprès, sans redémarrer ; 172 sur le XGS 3300. Avec un tunnel IPsec, le XGS 136 redémarre."
+        "label": "et le XGS 136 avait retrouvé son coprocesseur, arrêté exprès, sans redémarrer ; 183 sur le XGS 3300. Avec un tunnel IPsec, le XGS 136 redémarre."
       },
       {
-        "value": "919",
+        "value": "931",
         "unit": "Mbit/s",
-        "label": "en émission par PPPoE à travers le XGS 3300, 880 en réception ; 856 et 555 à travers le XGS 136"
+        "label": "en émission par PPPoE à travers le XGS 3300, 917 en réception ; 845 et 555 à travers le XGS 136"
       },
       {
         "value": "37",
@@ -334,7 +334,7 @@
       }
     ],
     "more": "Le contrôle complet (en anglais)",
-    "link": "/docs/measurements/release-check-2026-12-31/"
+    "link": "/docs/measurements/release-check-2027-01-02/"
   },
   "repos": {
     "title": "Dépôts du projet",
