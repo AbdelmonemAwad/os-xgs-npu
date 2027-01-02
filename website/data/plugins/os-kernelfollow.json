@@ -5,7 +5,10 @@
   "group": "system",
   "order": 54,
   "menu": {"xgs": "XGS: Kernel Follower", "own": "System: Kernel Follower"},
-  "screenshot": {"en": "docs/images/screens/en/15-kernel-follower.png"},
+  "screenshot": {
+    "en": "docs/images/screens/en/15-kernel-follower.png",
+    "ar": "docs/images/screens/ar/15-kernel-follower.png"
+  },
   "first_release": "2026-10-25",
   "text": {
     "en": {

@@ -8,7 +8,10 @@
     "xgs": "XGS: Quotas",
     "own": "Firewall: Quotas"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/25-quotas.png",
+    "ar": "docs/images/screens/ar/25-quotas.png"
+  },
   "first_release": "2026-11-20",
   "text": {
     "en": {

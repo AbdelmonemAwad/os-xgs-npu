@@ -5,7 +5,10 @@
   "group": "protection",
   "order": 56,
   "menu": {"xgs": "XGS: Port Guard", "own": "Firewall: Port Guard"},
-  "screenshot": {"en": "docs/images/screens/en/17-port-guard.png"},
+  "screenshot": {
+    "en": "docs/images/screens/en/17-port-guard.png",
+    "ar": "docs/images/screens/ar/17-port-guard.png"
+  },
   "first_release": "2026-10-25",
   "text": {
     "en": {

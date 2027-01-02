@@ -5,7 +5,10 @@
   "group": "protection",
   "order": 55,
   "menu": {"xgs": "XGS: Block Lists", "own": "Firewall: Block Lists"},
-  "screenshot": {"en": "docs/images/screens/en/16-block-lists.png"},
+  "screenshot": {
+    "en": "docs/images/screens/en/16-block-lists.png",
+    "ar": "docs/images/screens/ar/16-block-lists.png"
+  },
   "first_release": "2026-10-25",
   "text": {
     "en": {

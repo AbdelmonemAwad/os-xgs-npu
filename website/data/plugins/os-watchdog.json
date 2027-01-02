@@ -5,7 +5,10 @@
   "group": "system",
   "order": 53,
   "menu": {"xgs": "XGS: Hardware Watchdog", "own": "System: Hardware Watchdog"},
-  "screenshot": {"en": "docs/images/screens/en/14-hardware-watchdog.png"},
+  "screenshot": {
+    "en": "docs/images/screens/en/14-hardware-watchdog.png",
+    "ar": "docs/images/screens/ar/14-hardware-watchdog.png"
+  },
   "first_release": "2026-10-25",
   "text": {
     "en": {

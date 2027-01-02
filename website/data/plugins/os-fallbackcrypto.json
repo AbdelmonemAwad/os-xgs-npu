@@ -5,7 +5,10 @@
   "group": "protection",
   "order": 57,
   "menu": {"xgs": "XGS: Fallback Crypto", "own": "VPN: IPsec: Fallback Crypto"},
-  "screenshot": {"en": "docs/images/screens/en/18-fallback-crypto.png"},
+  "screenshot": {
+    "en": "docs/images/screens/en/18-fallback-crypto.png",
+    "ar": "docs/images/screens/ar/18-fallback-crypto.png"
+  },
   "first_release": "2026-10-25",
   "text": {
     "en": {

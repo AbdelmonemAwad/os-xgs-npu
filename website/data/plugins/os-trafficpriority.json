@@ -8,7 +8,10 @@
     "xgs": "XGS: Traffic Priority",
     "own": "Firewall: Traffic Priority"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/22-traffic-priority.png",
+    "ar": "docs/images/screens/ar/22-traffic-priority.png"
+  },
   "first_release": "2026-11-18",
   "text": {
     "en": {

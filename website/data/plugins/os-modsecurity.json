@@ -8,7 +8,10 @@
     "xgs": "XGS: Web Application Firewall",
     "own": "Services: Web Application Firewall"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/30-web-application-firewall.png",
+    "ar": "docs/images/screens/ar/30-web-application-firewall.png"
+  },
   "first_release": "2026-11-20",
   "text": {
     "en": {

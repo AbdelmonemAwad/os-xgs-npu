@@ -8,7 +8,10 @@
     "xgs": "XGS: Configuration Audit",
     "own": "System: Configuration Audit"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/26-configuration-audit.png",
+    "ar": "docs/images/screens/ar/26-configuration-audit.png"
+  },
   "first_release": "2026-12-02",
   "text": {
     "en": {

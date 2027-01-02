@@ -8,7 +8,10 @@
     "xgs": "XGS: Application Control",
     "own": "Firewall: Application Control"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/23-application-control.png",
+    "ar": "docs/images/screens/ar/23-application-control.png"
+  },
   "first_release": "2026-11-20",
   "text": {
     "en": {
