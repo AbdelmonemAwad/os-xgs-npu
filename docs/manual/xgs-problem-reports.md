@@ -23,7 +23,7 @@ you ever see it.
 | --- | --- | --- |
 | 1 | **Waiting** | How many reports have not been sent |
 | 2 | **Problem reports** | What happens to a new one: it waits for you (*Manual*), is sent by itself (*Automatic*), or is never written (*Off*) |
-| 3 | **Status** | *waiting*: not sent. A number: the issue that was opened from it, and *seen again* beside it when it has happened since. *not sent yet*: sending was tried and failed, the reason shows when you rest on it. *dismissed*: kept here only |
+| 3 | **Status** | *waiting*: not sent. A number: the issue that was opened from it, with a lock when it is in a private repository, and *seen again* beside it when it has happened since. *not sent yet*: sending was tried and failed, the reason shows when you rest on it. *dismissed*: kept here only |
 | 4 | **Problem** | What went wrong, in one line. The same again is not a new row: **Times** counts it |
 | 5 | **What is sent** | Opens the whole text, just as it would leave |
 | 6 | **Send now**, **Dismiss** | Send this one, or keep it here and out of the count |
@@ -78,8 +78,8 @@ They stand under *Sending*. None of them holds until you press **Apply**.
 report is written into the list. Read *What is sent*, and see for yourself.
 
 **My appliance runs OPNsense's Business Edition. Where does my report go?** To a private repository of the project,
-not to the public ones. The row then shows the issue's number without a link, since it cannot be opened from outside.
-If you want an answer, give a **Contact address**.
+not to the public ones. The row then shows a lock and the issue's number without a link, since it cannot be opened
+from outside. If you want an answer, give a **Contact address**.
 
 **What does it notice?** An error in the log from the driver or a plugin, a page that failed, an update that did not
 finish, a driver that did not start, a kernel that crashed, a restart nobody asked for.

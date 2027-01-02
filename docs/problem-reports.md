@@ -70,7 +70,8 @@ issue, and a problem that comes back after its fix reopens it. The row on the pa
 and no link, since the issue cannot be opened from outside: an owner who wants an answer gives a contact
 address.
 
-It holds for every release of this plugin. A reporter that does not say the edition is told by OPNsense's
+It holds for every release of this plugin. After 1.0.0-beta.2 the report says the edition itself, the page has
+a lock beside such a number, and **View** says where the report goes. Before it the relay goes by OPNsense's
 version in the report: 26.4 and 26.10 are the Business Edition's, 26.1 and 26.7 the community edition's. An
 appliance that changes its edition starts anew: what it reported before stays where it was filed, and what
 it reports from then on goes to the repository of its new edition. Of the reports filed until that day none

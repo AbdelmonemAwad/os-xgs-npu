@@ -95,7 +95,10 @@
                             const $a = (/^https:\/\//i.test(url) ?
                                 $('<a target="_blank" rel="noopener"/>').attr('href', url) : $('<span/>'))
                                 .text('#' + row.issue);
-                            return '<i class="fa fa-check text-success"></i> ' + $a[0].outerHTML +
+                            const $icon = row.private ? $('<i class="fa fa-lock text-success" data-toggle="tooltip"/>')
+                                .attr('title', "{{ lang._('In a private repository of the project. It cannot be opened from here.') }}")
+                                : $('<i class="fa fa-check text-success"/>');
+                            return $icon[0].outerHTML + ' ' + $a[0].outerHTML +
                                 (row.repeat ? ' <small class="text-muted">' + "{{ lang._('seen again') }}" + '</small>' : '');
                         }
                         if (row.status === 'failed') {
@@ -159,7 +162,8 @@
                 const mode = modes[data.mode] || modes.manual;
                 const counts = data.counts || {};
                 $('#xgs_cards').html(
-                    card(mode[1], 'fa-paper-plane', "{{ lang._('Sending') }}", mode[0], "{{ lang._('to the project on GitHub') }}") +
+                    card(mode[1], 'fa-paper-plane', "{{ lang._('Sending') }}", mode[0], data.edition === 'business' ?
+                        "{{ lang._('to a private repository of the project') }}" : "{{ lang._('to the project on GitHub') }}") +
                     card(counts.waiting ? 'warn' : 'ok', 'fa-clock-o', "{{ lang._('Waiting') }}", String(counts.waiting || 0),
                         "{{ lang._('reports not sent yet') }}") +
                     card('', 'fa-github', "{{ lang._('Sent') }}", String(counts.sent || 0), "{{ lang._('issues opened or noted') }}") +
@@ -204,11 +208,13 @@
                 if (doc === null) {
                     $box.text("{{ lang._('The report could not be read.') }}");
                 } else {
-                    $box.append($('<p class="text-muted"/>').text(
+                    const business = doc.edition === 'business';
+                    $box.append($('<p class="text-muted"/>').text(business ?
+                        "{{ lang._('Sent to the relay as it stands here, and filed in a private repository of the project, not in the public ones: this appliance runs the Business Edition. The contact address goes to the relay only.') }}" :
                         "{{ lang._('Sent to the relay as it stands here, and filed in the repository it names. The contact address goes to the relay only.') }}"));
                     $box.append($('<table class="table table-condensed"/>').append(
                         $('<tbody/>')
-                            .append($('<tr/>').append($('<td style="width: 25%;"/>').text("{{ lang._('Repository') }}")).append(cell(doc.repo)))
+                            .append($('<tr/>').append($('<td style="width: 25%;"/>').text(business ? "{{ lang._('Part') }}" : "{{ lang._('Repository') }}")).append(cell(doc.repo)))
                             .append($('<tr/>').append($('<td/>').text("{{ lang._('Title') }}")).append(cell(doc.title)))
                             .append($('<tr/>').append($('<td/>').text("{{ lang._('Appliance') }}")).append(cell(doc.appliance)))
                             .append($('<tr/>').append($('<td/>').text("{{ lang._('Contact address') }}")).append(cell(doc.contact || '-')))
@@ -345,7 +351,7 @@
                 <th data-column-id="part" data-formatter="part" data-type="string" data-width="9em">{{ lang._('Part') }}</th>
                 <th data-column-id="kind" data-formatter="kind" data-type="string" data-width="11em">{{ lang._('Kind') }}</th>
                 <th data-column-id="title" data-formatter="title" data-type="string">{{ lang._('Problem') }}</th>
-                <th data-column-id="count" data-type="numeric" data-width="5em">{{ lang._('Times') }}</th>
+                <th data-column-id="count" data-type="numeric" data-width="6em">{{ lang._('Times') }}</th>
                 <th data-column-id="id" data-identifier="true" data-type="string" data-visible="false">{{ lang._('Fingerprint') }}</th>
                 <th data-column-id="commands" data-formatter="commands" data-sortable="false" data-width="8em">{{ lang._('Commands') }}</th>
             </tr>

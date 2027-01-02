@@ -909,6 +909,14 @@ def kernel_row(version, build):
     return row or on_disk
 
 
+def edition():
+    """OPNsense's edition, 'business' or 'community', from its product's name: opnsense, opnsense-devel
+    or opnsense-business. The relay files a report from the Business Edition in a private repository
+    (relay/worker.js, place()); in one from a release before this it reads the version instead."""
+    product = run(['/usr/local/sbin/opnsense-version', '-n']).strip()
+    return 'business' if product.endswith('-business') else 'community'
+
+
 def system_block():
     """What every report says about the machine it came from. Names and versions; no serials."""
     board = run(['/bin/sh', '/usr/local/opnsense/scripts/xgs/board.sh']).split()
@@ -984,6 +992,7 @@ def system_block():
         },
         'expansion': expansion,
         'opnsense': run(['/usr/local/sbin/opnsense-version', '-v']).strip(),
+        'edition': edition(),
         'kernel': kernel_row(version, build),
         'module': module_stamp(),
         'os-xgs-npu': installed('os-xgs-npu'),
@@ -1046,7 +1055,7 @@ def system_table(system):
         ('Expansion', ', '.join('bay %s: %s rev %s%s' % (e['bay'], e['part'], e['revision'],
                                                          (', vendor ' + e['vendor']) if e.get('vendor') else '')
                                 for e in system.get('expansion') or []) or 'none'),
-        ('OPNsense', system.get('opnsense', '')),
+        ('OPNsense', system.get('opnsense', '') + (', Business Edition' if system.get('edition') == 'business' else '')),
         ('Kernel', system.get('kernel', '')),
         ('Driver module', ('%s.ko, built for the running kernel: %s' % (
             module['module'], 'yes' if module.get('matches') else 'NO')) if module else 'not installed'),
@@ -3239,6 +3248,7 @@ def payload(entry, mode, system, scrub):
         'body': scrub(body),
         'appliance': appliance_id(),
         'model': system.get('model', ''),
+        'edition': system.get('edition'),
         'count': entry['count'],
         'mode': mode,
         'contact': settings()['email'] or None,
@@ -3294,9 +3304,11 @@ def send(entry, mode, system, scrub, budget):
         # The issue's address is kept only as an https address, which is what the relay gives
         # (relay/worker.js): XGS: Problem Reports makes it a link. Until 2026-11-06 any answer was
         # kept as it came, javascript: as well (the review's G6).
+        # An issue in the private repository has no address, and the relay says why.
         url = answer.get('url')
         entry['issue'] = {'number': answer.get('issue'),
-                          'url': url if isinstance(url, str) and url.startswith('https://') else None}
+                          'url': url if isinstance(url, str) and url.startswith('https://') else None,
+                          'private': answer.get('private') is True}
         entry['sent_at'] = int(time.time())
         entry['sent_count'] = entry['count']
         entry['error'] = ''
@@ -3409,11 +3421,12 @@ def listing():
             'last_seen': iso(entry['last_seen']), 'status': entry['status'],
             'issue': (entry.get('issue') or {}).get('number') or '',
             'url': (entry.get('issue') or {}).get('url') or '', 'error': entry.get('error', ''),
+            'private': bool((entry.get('issue') or {}).get('private')),
             'repeat': entry['status'] == 'sent' and entry['count'] > entry['sent_count'],
             'refused': bool(entry.get('refused')),
         })
     config = settings()
-    return {'status': 'ok', 'mode': config['mode'], 'rows': rows,
+    return {'status': 'ok', 'mode': config['mode'], 'rows': rows, 'edition': edition(),
             'notice_seen': os.path.exists(os.path.join(STATE, 'notice-seen')), 'relay': relay_url()}
 
 

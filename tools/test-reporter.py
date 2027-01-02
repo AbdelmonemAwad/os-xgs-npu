@@ -77,6 +77,8 @@ class Machine:
         self.console = None		# dmesg -a, when it holds more than the kernel's records
         self.next_kernel = KERNEL	# the version /boot/kernel/kernel carries: the running one, until an update
         self.on_disk = '15.1-RELEASE-p4'	# freebsd-version -k: the kernel on disk, the running one until an update
+        self.product = 'opnsense'		# opnsense-version -n
+        self.version = '26.7.7'			# opnsense-version -v
         self.last = 'shutdown time                              Thu Jan  1 2026 06:57\n'
         self.envs = {}			# the kernel's environment as kenv set it, by boot: the loader gives each its own
 
@@ -127,7 +129,7 @@ class Machine:
             return json.dumps({'module': {'slots': {'A': {'assembly.partno': 'AMDA0207-0001',
                                                             'assembly.revision': '02'}}}})
         if name.endswith('opnsense-version'):
-            return '26.7.7\n'
+            return (self.product if argv[-1] == '-n' else self.version) + '\n'
         if name.endswith('freebsd-version'):
             return self.on_disk + '\n'
         if name == '/usr/bin/last':
@@ -159,6 +161,7 @@ class Relay:
         self.down = False
         self.refuse = set()		# the repositories it does not take
         self.address = None		# the issue's address it answers, when a test gives it one
+        self.private = False		# it files in the private repository, and answers so
 
     def post(self, document):
         if self.down:
@@ -172,6 +175,8 @@ class Relay:
         if key not in self.issues:
             self.issues[key] = len(self.issues) + 1
         number = self.issues[key]
+        if self.private:
+            return {'status': 'ok', 'issue': number, 'url': None, 'private': True, 'created': True}
         return {'status': 'ok', 'issue': number,
                 'url': self.address or 'https://github.com/%s/%s/issues/%d' % (document['owner'], document['repo'], number)}
 
@@ -931,6 +936,34 @@ class ReporterTest(unittest.TestCase):
         rows = sorted(self.reporter.listing()['rows'], key=lambda r: r['issue'])
         self.assertEqual([(r['status'], r['issue'], r['url']) for r in rows],
                          [('sent', 1, ''), ('sent', 2, 'https://github.com/AbdelmonemAwad/os-fanctl/issues/2')])
+
+    def test_a_report_says_the_edition_and_a_private_issue_is_kept_as_one(self):
+        # What the Business Edition reports is filed in a private repository (relay/worker.js, place()).
+        # The relay reads the edition from the report; the table names it to whoever reads the issue.
+        for product, version, edition, row in (
+                ('opnsense', '26.7.11p3', 'community', '| OPNsense | 26.7.11p3 |'),
+                ('opnsense-devel', '27.1.b_283', 'community', '| OPNsense | 27.1.b_283 |'),
+                ('opnsense-business', '26.10.1p1', 'business', '| OPNsense | 26.10.1p1, Business Edition |')):
+            self.machine.product, self.machine.version = product, version
+            system = self.reporter.system_block()
+            self.assertEqual((system['edition'], self.reporter.listing()['edition']), (edition, edition))
+            self.assertIn(row, self.reporter.system_table(system).splitlines())
+        self.collect()
+        self.relay.private = True
+        self.write(self.log, self.line(11, 'fanctl', 'restore failed'), 'a')
+        self.collect()
+        self.assertEqual(self.relay.received[-1]['edition'], 'business')
+        row = self.reporter.listing()['rows'][0]
+        self.assertEqual((row['status'], row['issue'], row['url'], row['private']), ('sent', 1, '', True))
+        # the same appliance on the community edition again: a public issue, with its address
+        self.machine.product, self.machine.version = 'opnsense', '26.7.11p3'
+        self.relay.private = False
+        self.write(self.log, self.line(11, 'fanctl', 'the chip did not answer', when='2026-10-17T08:45:00+00:00'), 'a')
+        self.collect()
+        self.assertEqual(self.relay.received[-1]['edition'], 'community')
+        row = next(r for r in self.reporter.listing()['rows'] if r['issue'] == 2)
+        self.assertTrue(row['url'].startswith('https://github.com/'))
+        self.assertFalse(row['private'])
 
     def test_the_relay_files_for_every_part_the_reporter_knows(self):
         # #794 gave the reporter five more parts, and the relay none of them: every report of theirs was
