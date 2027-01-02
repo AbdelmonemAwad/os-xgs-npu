@@ -917,7 +917,7 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-393 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+395 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -1200,8 +1200,10 @@ the page their value comes from.
 | `heartbeats` | u64 | read | HOST_ALIVE writes since attach |
 | `iftable` | string | read | the front ports' interface table on the coprocessor: confirmed, or why not - one line without addresses, which verify.sh prints |
 | `ips` | node |  | the inspector's function and oxips0 (discovery 4) |
-| `ips.back` | u64 | read | frames handed back to the fast path, let through or with nothing reading |
+| `ips.back` | u64 | read | frames handed back to the fast path or waiting for room to be, let through or with nothing reading |
 | `ips.dropped` | u64 | read | frames dropped here |
+| `ips.held` | u64 | read | frames that found the queue back to the fast path full and waited until there was room in it |
+| `ips.held_most` | u64 | read | the most that waited at one time, of 1024; one that comes beyond them is dropped |
 | `ips.long` | u64 | read | frames longer than oxips0's MTU, dropped |
 | `ips.look_found` | u64 | read | of those, with a frame there |
 | `ips.look_taken` | u64 | read | and the frames they took |
@@ -1209,7 +1211,7 @@ the page their value comes from.
 | `ips.looks` | u64 | read | looks at the ring between the poll's ticks (look_us) |
 | `ips.loop` | int | read-write | while nothing reads oxips0: 1 hands every frame straight back, sets its connection to forward and makes new ones so, as without an inspector; 0 drops them, and keeps new connections with the host while flow.ips_new is 1 |
 | `ips.nomd` | u64 | read | frames let through with no metadata kept for their connection, dropped |
-| `ips.passed` | u64 | read | frames the inspector let through oxips0, handed back |
+| `ips.passed` | u64 | read | frames the inspector let through oxips0, handed back or waiting for room to be |
 | `ips.rx` | u64 | read | frames the fast path sent the inspector |
 | `ips.unkeyed` | u64 | read | frames that were not IP, so had no key, dropped |
 | `ips.up` | u64 | read | of those, given to oxips0 for an inspector reading it |

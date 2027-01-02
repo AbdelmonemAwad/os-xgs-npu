@@ -467,6 +467,8 @@ TUNABLE_INT("hw.npuep.netmap_slots", &npugiu_nm_slots);
 #define	NPUGIU_IPS_LOOK_US	50
 #define	NPUGIU_IPS_LOOK_SLOW_US	250
 #define	NPUGIU_IPS_LOOK_MIN_US	10
+/* How many frames wait for room on their way back to the fast path (npugiu_ips_hold): netmap's ring, one batch. */
+#define	NPUGIU_IPS_HOLD		1024
 #define	NPUGIU_RX_BUDGET_MIN	4
 #define	NPUGIU_RX_BUDGET_MAX	4096
 
@@ -475,6 +477,13 @@ struct npugiu_buf {
 	void		*vaddr;
 	bus_addr_t	 paddr;
 	uint8_t		 posted;	/* in a pool, the device's to receive into (#748) */
+};
+
+/* A frame that waits for room on its way back to the fast path: as npugiu_ips_send was given it. */
+struct npugiu_held {
+	struct mbuf	*m;
+	uint8_t		 hdr[NPUGIU_HDR_LEN];
+	uint8_t		 vlan[ETHER_VLAN_ENCAP_LEN];	/* zeros: none */
 };
 
 struct npugiu_ring {
@@ -595,6 +604,9 @@ struct npugiu_softc {
 	int			 said_goodbye;	/* npugiu_goodbye has run: PF_DISABLE asked, the datapath stopped */
 	int			 is_vf;		/* the inspector's function, not this one */
 	int			 vf_id;		/* which of them, from 0 */
+	struct npugiu_held	*held;		/* NPUGIU_IPS_HOLD of them, under txmtx[0]; a function's alone */
+	uint32_t		 held_first;	/* the one that waits longest */
+	uint32_t		 held_n;	/* how many wait */
 	int			 nqs;		/* queues each way: one a CPU up to NPUGIU_NUM_QS, one for a function */
 	int			 ready_wait;	/* giu.ready_wait: DEV_READY's limit, seconds */
 	int			 ready_ms;	/* giu.ready_ms: DEV_READY's time at attach, ms */
@@ -3714,9 +3726,10 @@ npugiu_sysctl_hb_since(SYSCTL_HANDLER_ARGS)
  *
  * While its frames come the poll is npugiu_ips_look_us apart instead, and between two ticks a pass reads the head of
  * the ring in host memory and no more: the cookie there is this driver's stamp until the device has written a
- * frame (npugiu_rx_queue), so an index is read across the bus only when there is one. After a hundredth of a
- * second without a frame the looks are NPUGIU_IPS_LOOK_SLOW_US apart, and after a second the poll is a tick's again.
- * They begin with the next tick after a connection was made inspected (npuflow_ips_mark), or after a frame.
+ * frame (npugiu_rx_queue), so an index is read across the bus only when there is one, or when a frame waits for
+ * room on its way back (npugiu_ips_go: that queue's index). After a hundredth of a second without a frame the
+ * looks are NPUGIU_IPS_LOOK_SLOW_US apart, and after a second the poll is a tick's again. They begin with the next
+ * tick after a connection was made inspected (npuflow_ips_mark), or after a frame.
  *
  * The XGS 3300's are octep_ips_look's, in a callout of their own: there the poll is every other ring's net.
  */
@@ -3741,6 +3754,7 @@ npugiu_head_there(struct npugiu_softc *sc)
 }
 
 static void npugiu_tick(void *arg);
+static void npugiu_ips_go(struct npugiu_softc *);
 
 /* The poll armed again: for its tick, or for the inspector's function's next look. found: this pass took a frame. */
 static void
@@ -3776,6 +3790,8 @@ npugiu_tick(void *arg)
 	mtx_assert(&sc->mtx, MA_OWNED);
 	if (!sc->running)
 		return;
+	if (sc->is_vf)
+		npugiu_ips_go(sc);
 
 	/* A pass of the inspector's function between two ticks: its ring's head, and no more without a frame. */
 	look = sc->is_vf && sc->poll_at == ticks;
@@ -5560,59 +5576,158 @@ static struct npugiu_softc *npugiu_vf_sc;
 static void npugiu_goodbye_sc(struct npugiu_softc *);
 
 /*
+ * THE WAY BACK TO THE FAST PATH, AND WHAT WAITS FOR ROOM ON IT. The inspector lets a whole batch through at once, as
+ * many as netmap's ring holds, and this queue holds a quarter of that. The fast path takes them out meanwhile, but
+ * at times it takes none for as long as 2 ms (the XGS 136, 2027-01-02), and a frame that found the queue full was
+ * dropped, and what was left of its batch with it (#1651). So such a frame is kept, and goes in the order it came
+ * when there is room: ahead of the next one, or with the next pass of the poll, which is npugiu_ips_look_us later
+ * while inspected frames come. Past a whole batch of them the fast path is taking nothing, and a frame is dropped.
+ */
+uint64_t npugiu_ips_held, npugiu_ips_held_most;	/* under that queue's lock */
+
+/* One frame at the end of the queue, where there is room for it; idx_publish tells the fast path, for one or many. */
+static void
+npugiu_ips_put(struct npugiu_softc *sc, const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan, const uint8_t *f,
+    int flen)
+{
+	struct npugiu_ring *r = &sc->tx[0];
+	uint32_t push = r->shadow;
+	uint8_t *d, *b = sc->txbuf[push].vaddr;
+	int total = NPUGIU_HDR_LEN + flen;
+
+	memcpy(b, hdr, NPUGIU_HDR_LEN);
+	b += NPUGIU_HDR_LEN;
+	if (m == NULL)
+		memcpy(b, f, flen);
+	else if (vlan == NULL)
+		m_copydata(m, 0, flen, (caddr_t)b);
+	else {
+		m_copydata(m, 0, 2 * ETHER_ADDR_LEN, (caddr_t)b);
+		memcpy(b + 2 * ETHER_ADDR_LEN, vlan, ETHER_VLAN_ENCAP_LEN);
+		m_copydata(m, 2 * ETHER_ADDR_LEN, flen - 2 * ETHER_ADDR_LEN,
+		    (caddr_t)(b + 2 * ETHER_ADDR_LEN + ETHER_VLAN_ENCAP_LEN));
+		total += ETHER_VLAN_ENCAP_LEN;
+	}
+	d = desc_at(r, push);
+	memset(d, 0, AGNIC_TXD_SIZE);
+	le32enc(d + AGNIC_TXD_FLAGS, AGNIC_TXD_F_MD_MODE | AGNIC_TXD_F_GEN_L4_CSUM_NOT |
+	    AGNIC_TXD_F_GEN_IPV4_CSUM_DIS);
+	d[AGNIC_TXD_PKT_OFFSET] = 0;
+	le16enc(d + AGNIC_TXD_BYTE_CNT, (uint16_t)total);
+	le64enc(d + AGNIC_TXD_BUFFER_ADDR, (uint64_t)sc->txbuf[push].paddr);
+	le64enc(d + AGNIC_TXD_COOKIE, (uint64_t)push);
+	r->shadow = ring_next(r, push);
+}
+
+/* The frames that wait, for as long as there is room. Returns 0 when there is room for one more after them. */
+static int
+npugiu_ips_flush(struct npugiu_softc *sc)
+{
+	struct npugiu_ring *r = &sc->tx[0];
+	struct npugiu_held *h;
+	uint32_t cons, was = r->shadow;
+
+	mtx_assert(&sc->txmtx[0], MA_OWNED);
+	if (!idx_remote(sc, r->cons_slot, r->len, &cons))
+		return (EIO);
+	while (sc->held_n != 0 && ring_next(r, r->shadow) != cons) {
+		h = &sc->held[sc->held_first];
+		npugiu_ips_put(sc, h->hdr, h->m, h->vlan[0] != 0 ? h->vlan : NULL, NULL, h->m->m_pkthdr.len);
+		m_freem(h->m);
+		h->m = NULL;
+		sc->held_first = (sc->held_first + 1) % NPUGIU_IPS_HOLD;
+		sc->held_n--;
+	}
+	if (r->shadow != was)
+		idx_publish(sc, r->prod_slot, r->shadow);
+	return (ring_next(r, r->shadow) != cons ? 0 : ENOBUFS);
+}
+
+/* One more that waits, the mbuf with it. */
+static int
+npugiu_ips_hold(struct npugiu_softc *sc, const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan)
+{
+	struct npugiu_held *h;
+
+	mtx_assert(&sc->txmtx[0], MA_OWNED);
+	if (sc->held_n >= NPUGIU_IPS_HOLD)
+		return (ENOBUFS);
+	h = &sc->held[(sc->held_first + sc->held_n) % NPUGIU_IPS_HOLD];
+	memcpy(h->hdr, hdr, NPUGIU_HDR_LEN);
+	memset(h->vlan, 0, sizeof(h->vlan));
+	if (vlan != NULL)
+		memcpy(h->vlan, vlan, sizeof(h->vlan));
+	h->m = m;
+	sc->held_n++;
+	npugiu_ips_held++;
+	if (sc->held_n > npugiu_ips_held_most)
+		npugiu_ips_held_most = sc->held_n;
+	return (0);
+}
+
+/* The poll's part: what waits goes when there is room, whether or not another frame comes. */
+static void
+npugiu_ips_go(struct npugiu_softc *sc)
+{
+
+	if (atomic_load_32(&sc->held_n) == 0)
+		return;
+	mtx_lock(&sc->txmtx[0]);
+	if (sc->datapath)
+		(void)npugiu_ips_flush(sc);
+	mtx_unlock(&sc->txmtx[0]);
+}
+
+/* With the function: nothing sends or polls any more. */
+static void
+npugiu_ips_unhold(struct npugiu_softc *sc)
+{
+
+	while (sc->held_n != 0) {
+		m_freem(sc->held[sc->held_first].m);
+		sc->held_first = (sc->held_first + 1) % NPUGIU_IPS_HOLD;
+		sc->held_n--;
+	}
+	free(sc->held, M_DEVBUF);
+	sc->held = NULL;
+}
+
+/*
  * Hand one frame back to the fast path on the inspector's function's transmit queue (discovery 4):
  * the sixty-six bytes `hdr` - the tag and usfp_dp_md the frame's connection arrived with - then the
  * frame, out of the mbuf `m` when there is one, the VLAN tag at `vlan` put back into it unless that is
- * NULL, and out of `f` when not. The fast path applies the forwarding block and sends it on. Returns 0,
- * or an errno when there is no function or no room.
+ * NULL, and out of `f` when not. The fast path applies the forwarding block and sends it on. Returns 0
+ * when it went or waits for room, or an errno when there is no function or no room; the mbuf is taken
+ * either way. One of `f`, which nothing inspected, does not wait: it is dropped when there is no room
+ * for it behind those that do.
  */
 int
 npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan, const uint8_t *f, int flen)
 {
 	struct npugiu_softc *sc = npugiu_vf_sc;
 	struct npugiu_ring *r;
-	uint32_t cons, push;
-	uint8_t *d, *b;
-	int err = 0, total = NPUGIU_HDR_LEN + flen;
+	int err, total = NPUGIU_HDR_LEN + flen + (m != NULL && vlan != NULL ? ETHER_VLAN_ENCAP_LEN : 0);
 
 	if (sc == NULL || !sc->datapath)
-		return (ENXIO);
-	if (m != NULL && vlan != NULL)
-		total += ETHER_VLAN_ENCAP_LEN;
-	if (flen < ETHER_HDR_LEN || total > sc->buf_size)
-		return (EMSGSIZE);
-	r = &sc->tx[0];
-	mtx_lock(&sc->txmtx[0]);
-	if (!idx_remote(sc, r->cons_slot, r->len, &cons))
-		err = EIO;
-	else if (ring_next(r, (push = r->shadow)) == cons)
-		err = ENOBUFS;
+		err = ENXIO;
+	else if (flen < ETHER_HDR_LEN || total > sc->buf_size)
+		err = EMSGSIZE;
 	else {
-		b = sc->txbuf[push].vaddr;
-		memcpy(b, hdr, NPUGIU_HDR_LEN);
-		b += NPUGIU_HDR_LEN;
-		if (m == NULL)
-			memcpy(b, f, flen);
-		else if (vlan == NULL)
-			m_copydata(m, 0, flen, (caddr_t)b);
-		else {
-			m_copydata(m, 0, 2 * ETHER_ADDR_LEN, (caddr_t)b);
-			memcpy(b + 2 * ETHER_ADDR_LEN, vlan, ETHER_VLAN_ENCAP_LEN);
-			m_copydata(m, 2 * ETHER_ADDR_LEN, flen - 2 * ETHER_ADDR_LEN,
-			    (caddr_t)(b + 2 * ETHER_ADDR_LEN + ETHER_VLAN_ENCAP_LEN));
+		r = &sc->tx[0];
+		mtx_lock(&sc->txmtx[0]);
+		err = npugiu_ips_flush(sc);
+		if (err == 0) {
+			npugiu_ips_put(sc, hdr, m, vlan, f, flen);
+			idx_publish(sc, r->prod_slot, r->shadow);
+		} else if (err == ENOBUFS && m != NULL) {
+			err = npugiu_ips_hold(sc, hdr, m, vlan);
+			if (err == 0)
+				m = NULL;
 		}
-		d = desc_at(r, push);
-		memset(d, 0, AGNIC_TXD_SIZE);
-		le32enc(d + AGNIC_TXD_FLAGS, AGNIC_TXD_F_MD_MODE | AGNIC_TXD_F_GEN_L4_CSUM_NOT |
-		    AGNIC_TXD_F_GEN_IPV4_CSUM_DIS);
-		d[AGNIC_TXD_PKT_OFFSET] = 0;
-		le16enc(d + AGNIC_TXD_BYTE_CNT, (uint16_t)total);
-		le64enc(d + AGNIC_TXD_BUFFER_ADDR, (uint64_t)sc->txbuf[push].paddr);
-		le64enc(d + AGNIC_TXD_COOKIE, (uint64_t)push);
-		r->shadow = ring_next(r, push);
-		idx_publish(sc, r->prod_slot, r->shadow);
+		mtx_unlock(&sc->txmtx[0]);
 	}
-	mtx_unlock(&sc->txmtx[0]);
+	if (m != NULL)
+		m_freem(m);
 	return (err);
 }
 
@@ -5682,6 +5797,7 @@ npugiu_attach_vf(const struct npuep_facility *pf, int vf)
 	mtx_init(&sc->mtx, "npugiu vf", NULL, MTX_DEF);
 	mtx_init(&sc->txmtx[0], "npugiu vf tx", NULL, MTX_DEF);
 	sc->txq_n = 1;
+	sc->held = malloc(NPUGIU_IPS_HOLD * sizeof(*sc->held), M_DEVBUF, M_WAITOK | M_ZERO);
 	callout_init_mtx(&sc->poll, &sc->mtx, 0);
 	sc->hb_on = 0;
 	sc->poll_ms = imax(NPUGIU_POLL_MS_MIN, imin(NPUGIU_POLL_MS_MAX, npugiu_poll_ms));
@@ -5792,6 +5908,7 @@ fail:
 	npugiu_free_ring(sc, &sc->notif);
 	npugiu_free_ring(sc, &sc->cmd);
 	callout_drain(&sc->poll);
+	npugiu_ips_unhold(sc);
 	mtx_destroy(&sc->txmtx[0]);
 	mtx_destroy(&sc->mtx);
 	free(sc, M_DEVBUF);
@@ -5822,6 +5939,7 @@ npugiu_detach_vf(void)
 	wakeup(&sc->answered);
 	GIU_UNLOCK(sc);
 	callout_drain(&sc->poll);
+	npugiu_ips_unhold(sc);
 	st = cfg_rd(sc, AGNIC_CFG_STATUS);
 	if (st != 0xFFFFFFFFU) {
 		cfg_wr(sc, AGNIC_CFG_STATUS, st & ~AGNIC_CFG_STATUS_HOST_MGMT_READY);

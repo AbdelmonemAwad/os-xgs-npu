@@ -386,7 +386,7 @@ struct npugiu_softc {
 	struct npugiu_ring rx[1];
 	struct npugiu_port port[2];
 	uint8_t d[RING * AGNIC_RXD_SIZE];
-	int polls, drains, beats, passes, taken;
+	int polls, drains, beats, passes, taken, went;
 	int64_t handed_at;
 };
 
@@ -405,6 +405,8 @@ static uint8_t *desc_at(struct npugiu_ring *r, uint32_t i) { return (r->desc + (
 static void npuflow_rx_pass(int which) { begun[which]++; }
 static void npugiu_drain(struct npugiu_softc *sc) { sc->drains++; }
 static void npugiu_hb_tick(struct npugiu_softc *sc) { sc->beats++; }
+/* what waits for room on its way back to the fast path: tools/test-inspector.py */
+static void npugiu_ips_go(struct npugiu_softc *sc) { sc->went++; }
 static int npugiu_nm_take(struct npugiu_softc *sc, uint32_t *kick) { (void)sc; (void)kick; return (0); }
 static void npugiu_nm_kick(struct npugiu_softc *sc, const uint32_t *kick) { (void)sc; (void)kick; }
 static void if_setdrvflagbits(void *ifp, int set, int clear) { (void)ifp; (void)set; (void)clear; }
@@ -553,6 +555,9 @@ main(void)
 	/* and a pass is made between two ticks only for a frame that is there */
 	SAY("busy_passes_off", (int64_t)vf.passes - vf.drains - (int64_t)npugiu_ips_look_found);
 	SAY("busy_by_looks", npugiu_ips_look_taken > 150);
+	/* what waits on its way back is asked for by every one of them, with a frame at the ring's head or none */
+	SAY("waiting_asked_off", vf.went - vf.polls);
+	SAY("waiting_asked_of_the_ports", pf.went);
 
 	/* none for 50 ms: further apart, and still far less than a tick */
 	go(50000);
@@ -755,6 +760,10 @@ class LookOfTheArmadaFamily(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.is_ = run_npuep()
+
+    def test_every_look_and_every_tick_asks_for_what_waits_on_its_way_back(self):
+        self.assertEqual(self.is_['waiting_asked_off'], 0)
+        self.assertEqual(self.is_['waiting_asked_of_the_ports'], 0)
 
     def test_an_inspected_frame_waits_one_look_and_not_a_tick(self):
         self.assertLessEqual(self.is_['busy_worst'], 51)
