@@ -32,6 +32,10 @@ the rest of the driver and the kernel, every warning fatal, and run. For both fa
   or set to forward before it was let through to the depth, a longer frame's request or not;
 - a connection the fast path gave back is revived in place unless such a frame came on it; a tunnel's is
   whatever reads oxips0;
+- on the XGS 87 to 138 a frame that finds the queue back to the fast path full is kept until there is room in
+  it, and goes in the order it came, with all 66 bytes its connection's frames came with and its own tag, ahead
+  of the next one or with the poll; a whole batch of netmap's ring can wait, what comes beyond it is dropped, as
+  is one that nothing inspected, and no mbuf is freed twice or kept;
 - a frame from a VLAN goes to oxips0 without its tag and back to the fast path with it, byte for byte
   as it came; one of the same connection's other direction, without a tag, without one;
 - the lock each function needs is held, and let go before a command that must not have it.
@@ -375,7 +379,10 @@ frame(uint8_t *f, int len, int tags, int v6, int port, int back, int frag)
 	}
 }
 
-/* The frame at IN goes to oxips0, is let through, and goes back: 0 when it is not the same bytes. */
+/*
+ * The frame at IN goes to oxips0, is let through, and goes back: 0 when it is not the same bytes, or when what stands
+ * before it is not what its connection's frames came with.
+ */
 static uint8_t IN[9300];
 static int
 through(uint32_t idx, int len, int vlan)
@@ -391,7 +398,7 @@ through(uint32_t idx, int len, int vlan)
 	sent = sent_len = 0;
 	OWN(&IPSIF, m);
 	return (sent != 0 && sent_len == FRONT + len && memcmp(RING[sent - 1] + FRONT, IN, (size_t)len) == 0 &&
-		le32dec(RING[sent - 1] + 10) == idx);
+		le32dec(RING[sent - 1] + 10) == idx && family_front(RING[sent - 1], idx, len));
 }
 
 static int
@@ -707,9 +714,9 @@ main(void)
 	setup();
 	conn(3, 202, 0, 1, 1);
 	frame(IN, 118, 1, 0, 202, 0, 0);
-	no_room = 1;
+	NO_WAY_BACK(1);
 	CHECK(!through(3, 118, 4) && family_dropped() == 1 && CONN[3].ips_bytes == 0, "is dropped and counted");
-	no_room = 0;
+	NO_WAY_BACK(0);
 	frame(IN, 114, 0, 0, 203, 0, 0);
 	memcpy(MB.d, IN, 114);
 	MB.m_len = MB.m_pkthdr.len = 114;
@@ -874,6 +881,7 @@ main(void)
 """
 
 OCTEP_FAMILY = r"""
+#define NO_WAY_BACK(on) (no_room = (on))
 typedef struct octep_pf_tuple tuple_t;
 typedef struct octep_conn conn_t;
 #define OVER(ip, n) octep_frame_over(ip, n)
@@ -1003,6 +1011,7 @@ family_gate_half(tuple_t o, tuple_t r, int a, int b)
 
 	return (octep_ips_gate(&SC, t, dif, vlan, &SB));
 }
+static int family_front(const uint8_t *r, uint32_t idx, int len) { (void)r; (void)idx; (void)len; return (1); }
 static struct mbuf *
 family_rx_frame(uint32_t idx, const uint8_t *f, int len)
 {
@@ -1081,11 +1090,17 @@ NPUEP = r"""
 static uint8_t DESC[4][AGNIC_TXD_SIZE];
 struct npugiu_ring { uint32_t cons_slot, prod_slot, len, shadow; };
 struct npugiu_buf { uint8_t *vaddr; uint64_t paddr; };
-struct npugiu_softc { int datapath, buf_size; struct npugiu_ring tx[1]; struct mtx txmtx[1];
-	struct npugiu_buf txbuf[4]; };
+struct npugiu_softc { int datapath, buf_size; struct npugiu_held *held; uint32_t held_first, held_n;
+	struct npugiu_ring tx[1]; struct mtx txmtx[1]; struct npugiu_buf txbuf[4]; };
 static struct npugiu_softc GIU, *npugiu_vf_sc = &GIU;
 #define ring_next(r, x) (((x) + 1) & 3)
-#define idx_remote(sc, s, l, c) (*(c) = no_room ? ring_next(r, r->shadow) : r->shadow, 1)
+/* the queue back to the fast path: full, or empty with room for three; or with a window that no longer answers */
+static int no_window;
+#define idx_remote(sc, s, l, c) (*(c) = no_room ? ring_next(r, r->shadow) : r->shadow, !no_window)
+#define atomic_load_32(p) (*(p))
+#define M_DEVBUF 0
+static int held_freed;
+#define free(p, t) ((void)(p), (void)(t), held_freed++)
 #define idx_publish(sc, s, v) (sent = (int)(((v) + 3) & 3) + 1, \
 	sent_len = DESC[sent - 1][AGNIC_TXD_BYTE_CNT] | DESC[sent - 1][AGNIC_TXD_BYTE_CNT + 1] << 8)
 #define desc_at(r, i) (DESC[i])
@@ -1132,7 +1147,8 @@ static uint32_t nm_ports;	/* a bit a port in netmap mode */
 static if_t npuips_ifp;
 static int npuips_loop;
 static uint64_t npuips_n_rx, npuips_n_up, npuips_n_back, npuips_n_dropped, npuips_n_unkeyed, npuips_n_long;
-static uint64_t npuips_n_passed, npuips_n_nomd;
+static uint64_t npuips_n_passed, npuips_n_nomd, npugiu_ips_held, npugiu_ips_held_most;
+static struct npugiu_held HELD[NPUGIU_IPS_HOLD];
 static void npuips_input(if_t ifp, struct mbuf *m);
 static void *npugiu_port_ifp(int port) { return (port >= 0 && port < 4 ? &PORT[port] : NULL); }
 static int npuflow_action(const struct npuflow_softc *sc) { return (sc->mflow_action); }
@@ -1182,6 +1198,7 @@ struct mbuf *npuips_rx(const uint8_t *src, int total);
 """
 
 NPUEP_FAMILY = r"""
+#define NO_WAY_BACK(on) (no_window = (on))	/* a full queue is waited for: family_scenes */
 typedef struct npuep_pf_tuple tuple_t;
 typedef struct npuflow_conn conn_t;
 #define OVER(ip, n) npuips_frame_over(ip, n)
@@ -1247,6 +1264,10 @@ family_setup(void)
 	memset(&GIU, 0, sizeof(GIU));
 	GIU.datapath = 1;
 	GIU.buf_size = sizeof(RING[0]);
+	memset(HELD, 0, sizeof(HELD));
+	GIU.held = HELD;
+	npugiu_ips_held = npugiu_ips_held_most = 0;
+	no_window = held_freed = 0;
 	for (int i = 0; i < 4; i++)
 		GIU.txbuf[i].vaddr = RING[i];
 	vnet_set = 0;
@@ -1316,11 +1337,29 @@ family_gate_half(tuple_t o, tuple_t r, int a, int b)
 
 	return (npuflow_ips_gate(&SC, t, in, v, out, v, NULL));
 }
+/* The 66 bytes before a frame: every one its own, by the frame's length, with the session's number in its place. */
+static void
+front(uint8_t *h, uint32_t idx, int len)
+{
+	int i;
+
+	for (i = 0; i < NPUIPS_HDR; i++)
+		h[i] = (uint8_t)(i * 11 + len * 5 + 1);
+	le32enc(h + 2 + 8, idx);
+}
+static int
+family_front(const uint8_t *r, uint32_t idx, int len)
+{
+	uint8_t h[NPUIPS_HDR];
+
+	front(h, idx, len);
+	return (memcmp(r, h, sizeof(h)) == 0);
+}
 static struct mbuf *
 family_rx_frame(uint32_t idx, const uint8_t *f, int len)
 {
 	memcpy(BUF + NPUIPS_HDR, f, (size_t)len);
-	le32enc(BUF + 2 + 8, idx);
+	front(BUF, idx, len);
 	return (npuips_rx(BUF, len + NPUIPS_HDR));
 }
 static void frame(uint8_t *f, int len, int tags, int v6, int port, int back, int frag);
@@ -1376,9 +1415,39 @@ static void family_scenes(void);
 """
 
 NPUEP_SCENES = r"""
+/* The frame that went n-th, `len` bytes of the connection 3 or 4, its tag put back: the slot n of the ring of four. */
+static struct mbuf WAITS[5];
+static int
+went(int n, int len, int second)
+{
+	static uint8_t f[9300];
+	const uint8_t *r = RING[n & 3], *d = DESC[n & 3] + AGNIC_TXD_BYTE_CNT;
+
+	frame(f, len, second, 0, 192 + second, 0, 0);
+	return ((d[0] | d[1] << 8) == FRONT + len && family_front(r, 3 + (uint32_t)second, len) &&
+		memcmp(r + FRONT, f, (size_t)len) == 0);
+}
+/* `n` frames come and are let through while the queue is full: the first of them `len` long, each next one longer. */
+static struct mbuf WAITING[8];
+static void
+wait_for_room(int n, int len)
+{
+	int i, at;
+
+	for (i = 0; i < n; i++) {
+		at = (int)((GIU.held_first + GIU.held_n) % NPUGIU_IPS_HOLD);
+		frame(IN, len + i, 0, 0, 192, 0, 0);
+		(void)through(3, len + i, 0);
+		WAITING[i] = MB;
+		GIU.held[at].m = &WAITING[i];
+	}
+}
+
 static void
 family_scenes(void)
 {
+	int i;
+
 	scene = "the driver going away";
 	setup();
 	conn(3, 190, 0, 1, 1);
@@ -1396,6 +1465,130 @@ family_scenes(void)
 	conn(3, 191, 0, 1, 1);
 	IPSIF.input = OWN;
 	CHECK(family_rx(3, 4014) == 0 && npuips_n_back == 1 && npuips_n_dropped == 0, "is not lost");
+
+	scene = "a frame that finds the queue back to the fast path full";
+	setup();
+	conn(3, 192, 0, 1, 1);
+	conn(4, 193, 0, 1, 1);
+	no_room = 1;
+	for (i = 0; i < 5; i++) {
+		frame(IN, 118 + i, i & 1, 0, 192 + (i & 1), 0, 0);
+		CHECK(!through(3 + (uint32_t)(i & 1), 118 + i, (i & 1) * 4) && sent == 0, "does not go");
+		WAITS[i] = MB;
+		GIU.held[i].m = &WAITS[i];
+	}
+	CHECK(npuips_n_dropped == 0 && npuips_n_passed == 5 && freed == 0 && GIU.held_n == 5 && npugiu_ips_held == 5 &&
+		npugiu_ips_held_most == 5, "is kept, and the ones after it");
+	npugiu_ips_go(&GIU);
+	CHECK(GIU.held_n == 5 && sent == 0 && freed == 0, "for as long as there is no room");
+	no_room = 0;
+	npugiu_ips_go(&GIU);
+	CHECK(GIU.held_n == 2 && freed == 3 && sent == 3, "the poll sends what there is room for, and says so once");
+	for (i = 0; i < 3; i++)
+		CHECK(went(i, 118 + i, i & 1), "in the order they came, each with its own 66 bytes and tag");
+	frame(IN, 130, 0, 0, 192, 0, 0);
+	CHECK(through(3, 130, 0) && GIU.held_n == 0 && freed == 6, "the next one goes");
+	CHECK(went(3, 121, 1) && went(4, 122, 0) && sent == (5 & 3) + 1, "after the ones that waited");
+	npugiu_ips_go(&GIU);
+	CHECK(freed == 6 && npuips_n_dropped == 0 && npugiu_ips_held == 5, "and none is lost");
+	GIU.held_first = 1;
+	no_room = 1;
+	frame(IN, 140, 0, 0, 192, 0, 0);
+	(void)through(3, 140, 0);
+	no_room = 0;
+	npugiu_ips_go(&GIU);
+	CHECK(went(6, 140, 0), "one without a tag waits where one with a tag did, and goes without");
+
+	scene = "the end of the list of those that wait";
+	setup();
+	conn(3, 192, 0, 1, 1);
+	GIU.held_first = NPUGIU_IPS_HOLD - 2;
+	no_room = 1;
+	wait_for_room(5, 118);
+	CHECK(GIU.held_n == 5 && freed == 0 && npuips_n_dropped == 0, "five wait, two at the end, three at the start");
+	no_room = 0;
+	npugiu_ips_go(&GIU);
+	CHECK(GIU.held_n == 2 && freed == 3 && went(0, 118, 0) && went(1, 119, 0) && went(2, 120, 0), "in order");
+	npugiu_ips_go(&GIU);
+	CHECK(GIU.held_n == 0 && freed == 5 && went(3, 121, 0) && went(4, 122, 0) && GIU.held_first == 3, "the rest");
+	GIU.held_first = NPUGIU_IPS_HOLD - 1;
+	no_room = 1;
+	wait_for_room(3, 130);
+	npugiu_ips_unhold(&GIU);
+	CHECK(freed == 8 && GIU.held_n == 0 && GIU.held_first == 2, "and each is freed once when the function goes");
+
+	scene = "as many waiting as there is room for, and one more frame";
+	setup();
+	conn(3, 192, 0, 1, 1);
+	no_room = 1;
+	wait_for_room(3, 118);
+	no_room = 0;
+	frame(IN, 130, 0, 0, 192, 0, 0);
+	CHECK(!through(3, 130, 0) && GIU.held_n == 1 && freed == 3 && sent == 3, "those go, and it waits");
+	CHECK(went(0, 118, 0) && went(1, 119, 0) && went(2, 120, 0) && npuips_n_dropped == 0, "in the order they came");
+	npugiu_ips_go(&GIU);
+	CHECK(went(3, 130, 0) && GIU.held_n == 0 && freed == 4, "and goes after them");
+
+	scene = "a frame nothing inspected, and no room";
+	setup();
+	conn(3, 192, 0, 1, 1);
+	no_room = 1;
+	wait_for_room(3, 118);
+	IPSIF.input = OWN;
+	CHECK(family_rx(3, 114) == 0 && npuips_n_dropped == 1 && GIU.held_n == 3 && npugiu_ips_held == 3 && freed == 0,
+		"does not wait: it is dropped and counted once");
+	no_room = 0;
+	CHECK(family_rx(3, 114) == 0 && npuips_n_dropped == 2 && GIU.held_n == 0 && freed == 3 && sent == 3,
+		"nor when those that wait take the room there is");
+	CHECK(went(0, 118, 0) && went(1, 119, 0) && went(2, 120, 0), "which go ahead of it");
+	CHECK(family_rx(3, 114) == 0 && npuips_n_dropped == 2 && npuips_n_back == 4, "the next one finds room");
+
+	scene = "more frames waiting than a batch";
+	setup();
+	conn(3, 192, 0, 1, 1);
+	frame(IN, 118, 0, 0, 192, 0, 0);
+	no_room = 1;
+	for (i = 0; i < NPUGIU_IPS_HOLD; i++)
+		(void)through(3, 118, 0);
+	CHECK(npuips_n_dropped == 0 && GIU.held_n == NPUGIU_IPS_HOLD && freed == 0, "a whole batch waits");
+	(void)through(3, 118, 0);
+	CHECK(npuips_n_dropped == 1 && freed == 1 && npugiu_ips_held_most == NPUGIU_IPS_HOLD, "one more is dropped");
+	no_room = 0;
+	for (i = 0; i < NPUGIU_IPS_HOLD && GIU.held_n != 0; i++)
+		npugiu_ips_go(&GIU);
+	CHECK(i == (NPUGIU_IPS_HOLD + 2) / 3 && freed == NPUGIU_IPS_HOLD + 1, "and the batch goes, three at a time");
+
+	scene = "frames that wait when the function goes";
+	setup();
+	conn(3, 192, 0, 1, 1);
+	no_room = 1;
+	for (i = 0; i < 3; i++)
+		(void)through(3, 118, 0);
+	GIU.datapath = 0;
+	no_room = 0;
+	npugiu_ips_go(&GIU);
+	CHECK(GIU.held_n == 3 && sent == 0, "none goes once its datapath is down");
+	CHECK(!through(3, 118, 0) && npuips_n_dropped == 1 && freed == 1 && GIU.held_n == 3, "nor waits");
+	npugiu_ips_unhold(&GIU);
+	CHECK(freed == 4 && held_freed == 1 && GIU.held == NULL, "and each is freed once");
+
+	scene = "the mbuf of a frame that is not handed back";
+	setup();
+	frame(IN, 114, 0, 0, 194, 0, 0);
+	memcpy(MB.d, IN, 114);
+	MB.m_len = MB.m_pkthdr.len = 114;
+	MB.m_nextpkt = NULL;
+	OWN(&IPSIF, &MB);
+	CHECK(npuips_n_nomd == 1 && freed == 1, "is freed when nothing is kept of its connection");
+	memset(MB.d, 0, 114);
+	OWN(&IPSIF, &MB);
+	CHECK(npuips_n_unkeyed == 1 && freed == 2, "and when it is not IP");
+
+	scene = "a window that no longer answers";
+	setup();
+	conn(3, 192, 0, 1, 1);
+	no_window = 1;
+	CHECK(!through(3, 118, 0) && npuips_n_dropped == 1 && freed == 1 && GIU.held_n == 0, "no frame waits for it");
 }
 """
 
@@ -1416,9 +1609,10 @@ def family(name, standins, bindings, scenes, sources, functions, defines, kept):
             if not line:
                 missing.append(n)
             consts.append(line)
-    consts.append(struct(text[kept[0]], kept[1]))
-    if not consts[-1]:
-        missing.append(kept[1])
+    for rel, n in kept:
+        consts.append(struct(text[rel], n))
+        if not consts[-1]:
+            missing.append(n)
     check(f'{name}: every function and constant is found', not missing, ', '.join(missing))
     if missing:
         return
@@ -1470,12 +1664,13 @@ family('octep', OCTEP, OCTEP_FAMILY, OCTEP_SCENES, ('contrib/octep/octep_dp.c', 
         'OCTEP_IPS_PEND', 'OCTEP_IPS_KEY_MAX',
         'OCTEP_CONN_VERDICT_CUT_THRU', 'OCTEP_MFLOW_ACTION_IPS', 'OCTEP_IPS_TAB', 'OCTEP_IPS_WAYS',
         'OCTEP_DP_IQ_DESCS')),
-), ('contrib/octep/octep.h', 'octep_ips_ent'))
+), (('contrib/octep/octep.h', 'octep_ips_ent'),))
 
 family('npuep', NPUEP, NPUEP_FAMILY, NPUEP_SCENES,
        ('contrib/npuep/npuflow.c', 'contrib/npuep/npuflow.h', 'contrib/npuep/npuips.c', 'contrib/npuep/npuep.h',
         'contrib/npuep/npugiu.c', 'contrib/npuep/npugiu.h'), (
-           ('contrib/npuep/npugiu.c', ('npugiu_ips_send',)),
+           ('contrib/npuep/npugiu.c', ('npugiu_ips_put', 'npugiu_ips_flush', 'npugiu_ips_hold', 'npugiu_ips_go',
+                                       'npugiu_ips_unhold', 'npugiu_ips_send')),
            ('contrib/npuep/npuips.c', (
                'npuips_vlan', 'npuips_key', 'npuips_entry', 'npuips_remember', 'npuips_recall', 'npuips_session',
                'npuips_listening', 'npuips_shut', 'npuips_mtu', 'npuips_too_long', 'npuips_frame_over', 'npuips_rx',
@@ -1493,14 +1688,14 @@ family('npuep', NPUEP, NPUEP_FAMILY, NPUEP_SCENES,
            ('contrib/npuep/npuflow.h', ('NPUFLOW_NM_OVER', 'NPUFLOW_NM_UNREAD', 'NPUFLOW_OVER_ANY',
                                         'NPUFLOW_OVER_WHOLE')),
            ('contrib/npuep/npuips.c', ('NPUIPS_HDR', 'NPUIPS_KEY_MAX', 'NPUIPS_TAB', 'NPUIPS_WAYS')),
-           ('contrib/npuep/npugiu.c', ('NPUGIU_TAG_LEN', 'NPUGIU_META_LEN', 'NPUGIU_HDR_LEN')),
+           ('contrib/npuep/npugiu.c', ('NPUGIU_TAG_LEN', 'NPUGIU_META_LEN', 'NPUGIU_HDR_LEN', 'NPUGIU_IPS_HOLD')),
            ('contrib/npuep/npugiu.h', (
                'AGNIC_TXD_FLAGS', 'AGNIC_TXD_PKT_OFFSET', 'AGNIC_TXD_BYTE_CNT', 'AGNIC_TXD_BUFFER_ADDR',
                'AGNIC_TXD_COOKIE', 'AGNIC_TXD_SIZE', 'AGNIC_TXD_F_GEN_L4_CSUM_NOT',
                'AGNIC_TXD_F_GEN_IPV4_CSUM_DIS', 'AGNIC_TXD_F_MD_MODE')),
            ('contrib/npuep/npuep.h', ('NPURPC_MFLOW_ACTION_IPS', 'NPURPC_CONN_VERDICT_CUT_THRU',
                                       'NPURPC_CONN_VERDICT_SEND_TO_IPS')),
-       ), ('contrib/npuep/npuips.c', 'npuips_ent'))
+       ), (('contrib/npuep/npuips.c', 'npuips_ent'), ('contrib/npuep/npugiu.c', 'npugiu_held')))
 
 # What the functions above are asked with: both receive paths say when a longer frame came, a make asks
 # the inspector's gate before the netmap one, a place given to another tuple loses the mark, and a

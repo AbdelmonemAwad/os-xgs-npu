@@ -446,8 +446,9 @@
 /* The looks at the inspector's function's ring (npugiu_again). */
 extern uint32_t	npugiu_ips_look_us;
 extern uint64_t	npugiu_ips_looks, npugiu_ips_look_found, npugiu_ips_look_taken;
+extern uint64_t	npugiu_ips_held, npugiu_ips_held_most;	/* frames that waited on their way back (npugiu_ips_hold) */
 
-/* The inspector's function's transmit queue (discovery 4): a frame handed back, its 66 bytes first. */
+/* The inspector's function's transmit queue (discovery 4): a frame handed back, its 66 bytes first. Takes the mbuf. */
 struct mbuf;
 int	npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan, const uint8_t *f,
 	    int flen);

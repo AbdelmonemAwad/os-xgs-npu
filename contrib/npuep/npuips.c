@@ -365,6 +365,8 @@ npuips_rx(const uint8_t *src, int total)
 /*
  * oxips0's input function: a frame the inspector let through. Handed back with the sixty-six bytes
  * its connection's frames arrived with in this direction, or dropped and counted when none is kept.
+ * One that waits for room (npugiu_ips_hold) is counted with those handed back: its connection can be set
+ * to forward meanwhile, and later frames then pass it in hardware, as they pass one Suricata still has.
  */
 static void
 npuips_input(if_t ifp, struct mbuf *m)
@@ -385,9 +387,11 @@ npuips_input(if_t ifp, struct mbuf *m)
 		if (klen == 0) {
 			atomic_add_64(&npuips_n_unkeyed, 1);
 			atomic_add_64(&npuips_n_dropped, 1);
+			m_freem(m);
 		} else if (!npuips_recall(key, klen, hdr, vlan)) {
 			atomic_add_64(&npuips_n_nomd, 1);
 			atomic_add_64(&npuips_n_dropped, 1);
+			m_freem(m);
 		} else if (npugiu_ips_send(hdr, m, vlan[0] != 0 ? vlan : NULL, NULL, (int)flen) != 0) {
 			atomic_add_64(&npuips_n_dropped, 1);
 		} else {
@@ -395,7 +399,6 @@ npuips_input(if_t ifp, struct mbuf *m)
 			atomic_add_64(&npuips_n_back, 1);
 			npuflow_ips_passed(npuips_session(hdr), flen);
 		}
-		m_freem(m);
 		m = n;
 	}
 }
@@ -514,15 +517,20 @@ npuips_attach(device_t dev)
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "up", CTLFLAG_RD, &npuips_n_up, 0,
 		    "of those, given to oxips0 for an inspector reading it");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "passed", CTLFLAG_RD, &npuips_n_passed, 0,
-		    "frames the inspector let through oxips0, handed back");
+		    "frames the inspector let through oxips0, handed back or waiting for room to be");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "back", CTLFLAG_RD, &npuips_n_back, 0,
-		    "frames handed back to the fast path, let through or with nothing reading");
+		    "frames handed back to the fast path or waiting for room to be, let through or with "
+		    "nothing reading");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "nomd", CTLFLAG_RD, &npuips_n_nomd, 0,
 		    "frames let through with no metadata kept for their connection, dropped");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "unkeyed", CTLFLAG_RD, &npuips_n_unkeyed, 0,
 		    "frames that were not IP, so had no key, dropped");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "long", CTLFLAG_RD, &npuips_n_long, 0,
 		    "frames longer than oxips0's MTU, dropped");
+		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "held", CTLFLAG_RD, &npugiu_ips_held, 0,
+		    "frames that found the queue back to the fast path full and waited until there was room in it");
+		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "held_most", CTLFLAG_RD, &npugiu_ips_held_most, 0,
+		    "the most that waited at one time, of 1024; one that comes beyond them is dropped");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "dropped", CTLFLAG_RD, &npuips_n_dropped, 0,
 		    "frames dropped here");
 	}

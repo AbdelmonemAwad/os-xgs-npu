@@ -212,6 +212,15 @@ after its first data, so what Suricata sees depends on how it runs:
   microseconds while they come: one upload 646 Mbit/s on the XGS 3300 and 565 on the XGS 136, where the same
   driver without that look gave 188 and 278 ([#1643](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1643),
   [measured](../measurements/inspector-ring-2027-01-02.md)).
+  *Added 2027-01-02:* under a load of many new connections a few of the packets that Suricata looks at this way are
+  lost before it reads them. netmap's queue in front of it holds 1,024 and drops what comes while it is full: about 1
+  in 900 on the XGS 136 and 1 in 6,000 on the XGS 3300, with 128 clients that open connections as fast as they can,
+  200 connections with requests and 100 streams each way
+  ([measured](../measurements/release-check-2027-01-02.md#under-load-with-the-intrusion-detection-on)). TCP sends
+  them again; UDP does not. On the XGS 87 to 138 a few more could be lost on the way back from Suricata, up to
+  1.0.0-beta.2, where the coprocessor's queue was full: 46 in one of two such starts
+  ([#1651](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1651)). *After 1.0.0-beta.2* up to
+  1,024 of them wait for room.
 - **In IDS mode**, which only listens, **or in IPS mode with that setting off**: Suricata sees only
   how a connection starts. Nothing after the hand-over reaches it, and an alert that would come
   later does not come. ~~No page says so yet.~~ Since 2026-10-24 XGS: Overview and XGS: Settings say
