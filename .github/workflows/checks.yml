@@ -422,6 +422,15 @@ jobs:
       - name: What the inspector is given, and what stays with the host
         run: python3 tools/test-inspector.py
 
+      # How soon a frame for the inspector is taken, on both families: its ring has no interrupt here, so each
+      # driver looks at its head itself while its frames come. The looks, the OCTEON TX driver's watchdog and
+      # quiesce, and the ARMADA driver's poll cut out, compiled with stand-ins, every warning fatal, and run
+      # by a clock of the test's own: a look and not a tick for each frame, further apart once none comes,
+      # none or the tick alone after a second, nothing across the bus without a frame, the front ports' rings
+      # as they were, and 0 as 1.0.0-beta.1 did. tools/test-ips-look.py.
+      - name: A frame for the inspector waits one look and not a tick
+        run: python3 tools/test-ips-look.py
+
       # The ARMADA driver's poll held up: the receive thread stands aside for the kernel's clock threads
       # once a tick, and a silence of the fast path is counted from what it was asked, so a poll that did
       # not run for a minute takes nothing as stopped or gone - and a fast path that really stops is said
@@ -462,6 +471,12 @@ jobs:
       # octep_dp.c's own functions compiled with stand-ins (#1631, #1632). tools/test-station-moves.py.
       - name: A machine that goes to another port of its bridge
         run: python3 tools/test-station-moves.py
+
+      # A port that has its link and that the LAGG it is in does not send by - taken out of the LACP group by
+      # the other end, or the second one in failover once the first is back - gives its connections back to
+      # the host, in both drivers. tools/test-lagg-member.py.
+      - name: A port that its LAGG does not send by
+        run: python3 tools/test-lagg-member.py
 
       # SA_ADD laid out by the vendor version: sfosnum.h compiled and its table read, and each driver
       # sending the version's length, refusing a version it has no layout for (#760). tools/test-sa-add-layout.py.

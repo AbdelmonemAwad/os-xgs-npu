@@ -59,12 +59,12 @@ OCTEPNHOP = os.environ.get('OCTEP_NHOP_C') or os.path.join(ROOT, 'contrib', 'oct
 CC = shutil.which('cc') or shutil.which('gcc') or shutil.which('clang')
 
 NPUEP_FUNCS = ('npuep_port_bridge', 'npuep_nhop_is_lagg', 'npuep_port_lagg', 'npuep_port_into', 'npuep_nhop_hint_fits',
-               'npuep_nhop_ether', 'npuep_nhop_ppp', 'npuep_nhop_not_ether', 'npuep_nhop_resolve', 'npuep_nhop_resolve_via',
-               'npuep_nhop_resolve6')
+               'npuep_nhop_port_sends', 'npuep_nhop_ether', 'npuep_nhop_ppp', 'npuep_nhop_not_ether', 'npuep_nhop_resolve',
+               'npuep_nhop_resolve_via', 'npuep_nhop_resolve6')
 NPUEP_STRUCTS = ('npuep_bridge_member', 'npuep_lagg_member', 'npuep_lagg_head')
-OCTEP_FUNCS = ('octep_port_bridge', 'octep_port_lagg', 'octep_port_into', 'octep_nhop_hint_fits', 'octep_nhop_ether',
-               'octep_nhop_ppp', 'octep_nhop_not_ether', 'octep_nhop_resolve', 'octep_nhop_resolve_via',
-               'octep_nhop_resolve6')
+OCTEP_FUNCS = ('octep_port_bridge', 'octep_port_lagg', 'octep_port_into', 'octep_nhop_hint_fits',
+               'octep_nhop_port_sends', 'octep_nhop_ether', 'octep_nhop_ppp', 'octep_nhop_not_ether',
+               'octep_nhop_resolve', 'octep_nhop_resolve_via', 'octep_nhop_resolve6')
 OCTEP_STRUCTS = ('octep_bridge_member', 'octep_lagg_member', 'octep_lagg_head')
 
 
@@ -273,6 +273,9 @@ NPUEP_HARNESS = COMMON + r'''
 static int npugiu_port_count(void) { return (1); }
 static void *npugiu_port_ifp(int i) { return (i == 0 ? &port0 : NULL); }
 static int npugiu_port_link(int i) { (void)i; return (1); }
+/* the ports their lagg does not send by, which npuep_lagg_look writes down: tools/test-lagg-member.py */
+static volatile unsigned npuep_lagg_idle;
+static unsigned atomic_load_int(volatile unsigned *p) { return (*p); }
 static uint8_t npugiu_port_iface(int i) { (void)i; return (3); }
 static uint16_t npugiu_port_tag(int i) { (void)i; return (0x0103); }
 /* no VLAN here: the route's interface is the port, or not a VLAN of it */
@@ -295,6 +298,7 @@ main(int argc, char **argv)
 	if (argc != 7)
 		return (2);
 	setup(argv);
+	npuep_lagg_idle = getenv("LAGG_IDLE") != NULL;
 	memset(&out, 0xee, sizeof(out));
 	if (family > 10)	/* the gateway of a rule, out of the same interface */
 		rc = npuep_nhop_resolve_via(family == 16 ? AF_INET6 : AF_INET, 7, dst6, hint, &out.n);
@@ -315,7 +319,8 @@ OCTEP_HARNESS = COMMON + r'''
 @STRUCTS@
 
 struct octep_dp_if { if_t ifp; uint32_t lif_iface; int link; };
-struct octep_softc { int dp_vlan_flows; struct octep_dp_if dp_if[OCTEP_DP_IF_MAX]; };
+struct octep_softc { int dp_vlan_flows; struct octep_dp_if dp_if[OCTEP_DP_IF_MAX]; volatile uint32_t dp_lagg_idle; };
+static uint32_t atomic_load_32(volatile uint32_t *p) { return (*p); }
 
 static int
 octep_nhop_vlan_port(struct octep_softc *sc, struct ifnet *ifp, uint16_t *vlan)
@@ -337,6 +342,7 @@ main(int argc, char **argv)
 	softc.dp_if[0].ifp = &port0;
 	softc.dp_if[0].lif_iface = 3;
 	softc.dp_if[0].link = 1;
+	softc.dp_lagg_idle = getenv("LAGG_IDLE") != NULL;	/* octep_lagg_look */
 	memset(&out, 0xee, sizeof(out));
 	if (family > 10)	/* the gateway of a rule, out of the same interface */
 		rc = octep_nhop_resolve_via(&softc, family == 16 ? AF_INET6 : AF_INET, 7, dst6, hint, &out.n);
@@ -391,11 +397,12 @@ class Nhop(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, True)
 
-    def resolve(self, exe, family, route='port', name='npuep', hint=-1, member='in', vlan='-'):
+    def resolve(self, exe, family, route='port', name='npuep', hint=-1, member='in', vlan='-', idle=False):
         """One lookup: the route out of the port, or out of an interface of type route named name, which the port is a
-        member of or not, or out of a VLAN on that one."""
+        member of or not, or out of a VLAN on that one; idle, the port's lagg does not send by it."""
         ran = subprocess.run([exe, str(family), route if route == 'port' else hex(route), name, str(hint), member,
-                              str(vlan)], capture_output=True, text=True, timeout=30)
+                              str(vlan)], capture_output=True, text=True, timeout=30,
+                             env=dict(os.environ, LAGG_IDLE='1') if idle else None)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         words = ran.stdout.split()
         return dict(zip(words[0::2], words[1::2]))
@@ -481,6 +488,14 @@ class Nhop(unittest.TestCase):
                     self.assertEqual((r['rc'], r['asked'], r['from'], r['iface']), ('0', '1', '1', '3'), r)
                     self.assertEqual((r['dmac'], r['smac'], r['mtu']), (NEIGHBOUR, THE_BRIDGE, '1400'), r)
                     self.assertEqual(r['vlan'], '0', r)
+
+    def test_a_port_that_its_lagg_does_not_send_by_stands_in_for_nothing(self):
+        for route, name, member in ((ETHER, 'lagg', 'in'), (BRIDGE, 'bridge', 'lagg-in')):
+            for way in self.WAYS:
+                for exe in (self.npuep, self.octep):
+                    with self.subTest(exe=os.path.basename(exe), name=name, member=member, way=way):
+                        self.assert_refused(self.resolve(exe, way, route, name, hint=0, member=member, idle=True),
+                                            ENETUNREACH)
 
     def test_1631_but_not_for_a_vlan_on_it(self):
         """The frame would leave without the VLAN's tag: a VLAN on the lagg or on the bridge the port is in."""

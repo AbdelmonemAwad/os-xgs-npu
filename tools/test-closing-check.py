@@ -2501,7 +2501,7 @@ static int drv_find(const tuple_t *t) { return (npuflow_conn_find(drv, t)); }
 static int drv_port(int i, int d) { return (drv_conn(i).in_port[d] - 1); }
 static int drv_vlan(int i, int d) { return (drv_conn(i).in_vlan[d]); }
 static uint32_t drv_fold(const void *a) { return (npuflow_fold6(a)); }
-#define	PASSES	((int)nitems(npuflow_rx_passes))	/* the clock's and the doorbell's */
+#define	PASSES	((int)nitems(npuflow_rx_passes))	/* the clock's, the doorbell's, the inspector's */
 static void drv_rx_pass(int which) { npuflow_rx_pass(which); }
 static void drv_counts(const uint8_t *f, uint32_t len) { npuflow_cmsg_rx(f, len); }
 
@@ -7124,8 +7124,8 @@ OCTEP_STANDS = dict.fromkeys((
     'octep_tcp_segs', 'octep_frame_over', 'octep_ipsec_flow_resolve'), 0)
 OCTEP_STANDS.update(dict.fromkeys((
     'octep_nhop_put', 'octep_ips_mark', 'octep_lu_count', 'octep_ipsec_flow_count', 'octep_ipsec_backoff_put',
-    'octep_dp_lif_count', 'octep_dp_mirror', 'octep_hb_answer', 'octep_flow_held_sweep', 'octep_netmap_sweep',
-    'octep_stations')))
+    'octep_dp_lif_count', 'octep_dp_lif_over', 'octep_dp_mirror', 'octep_hb_answer', 'octep_flow_held_sweep',
+    'octep_netmap_sweep', 'octep_stations')))
 OCTEP_STANDS.update(dict.fromkeys((
     'octep_pf_present', 'octep_pf_touch', 'octep_lu_listed', 'octep_ipsec_spgen', 'octep_ipsec_flow_same_tunnel'), 1))
 OCTEP_STANDS['octep_conn_netmap'] = 'in_netmap'
@@ -7230,7 +7230,7 @@ class TheReceivePasses(unittest.TestCase):
 
     PASSES = (('octep', 'octep_dp.c', 'octep_dp_oq_pass', 'octep_dp_rx_pass(sc, ring);',
                'octep_dp_rx_tuple(', 'if_input('),
-              ('npuep', 'npugiu.c', 'npugiu_tick', 'npuflow_rx_pass(NPUFLOW_RX_TICK);',
+              ('npuep', 'npugiu.c', 'npugiu_tick', 'npuflow_rx_pass(pass);',
                'npugiu_rx(', 'npugiu_deliver('),
               ('npuep', 'npugiu.c', 'npugiu_rx_task', 'npuflow_rx_pass(NPUFLOW_RX_DOORBELL);',
                'npugiu_rx(', 'npugiu_deliver('))

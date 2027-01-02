@@ -513,7 +513,7 @@ struct npuflow_softc {
 	uint64_t		 tuple_mismatch; /* makes refused: a frame as its connection's leave, not arrive */
 	uint64_t		 ppp_refused;	/* candidate passes whose route leaves by a PPP link (PPPoE) */
 	uint64_t		 make_nonhop;	/* makes refused: a direction's next hop did not resolve */
-	uint64_t		 port_down_out;	/* taken out: a port a direction leaves by lost its link */
+	uint64_t		 port_down_out;	/* taken out: a port a direction leaves by lost its link, or its lagg */
 	uint64_t		 ka_touched;	/* keepalive restamps: the coprocessor counted traffic */
 	uint32_t		 pfsync_numbers;	/* flow.pfsync_numbers: TCP numbers to pf for pfsync */
 	uint64_t		 ka_numbers;	/* restamps whose TCP numbers pf's states took */
@@ -772,7 +772,7 @@ static int	npuflow_takeout_all(struct npuflow_softc *);
 static int	npuflow_kept(struct npuflow_softc *, const struct npuep_pf_tuple *, int);
 static int	npuflow_kept_locked(struct npuflow_softc *, const struct npuep_pf_tuple *, int);
 static void	npuflow_held_sweep(struct npuflow_softc *);
-static void	npuflow_ports_down_sweep(struct npuflow_softc *);
+static void	npuflow_ports_down_sweep(struct npuflow_softc *, u_int);
 static void	npuflow_station_add(struct npuflow_softc *, const struct npuep_nhop *);
 static int	npuflow_station_gone(struct npuflow_softc *, const struct npuep_nhop *);
 static void	npuflow_stations(struct npuflow_softc *);
@@ -1450,6 +1450,7 @@ npuflow_sweep(void *arg, int pending __unused)
 	struct npuep_pf_tuple tup[2];
 	struct npuep_nhop nh;
 	sbintime_t t0;
+	u_int idle;
 	int i, settled, have, hint, other, err;
 
 	/*
@@ -1507,6 +1508,7 @@ npuflow_sweep(void *arg, int pending __unused)
 	 * a connection the firewall has finished with. Both run inside curvnet, which the keepalive's
 	 * pf lookups and the make's route lookups need as much as the annotate pass above.
 	 */
+	idle = npuep_lagg_look();	/* before sc->sx: a lagg's own may be held across an ioctl of a port */
 	npuflow_gate_place(sc, sc->closing_gate != 0 && sc->closing_check != 0 && !sc->detaching &&
 	    (sc->autom || sc->conn_nlive != 0));
 	sx_xlock(&sc->sx);
@@ -1516,7 +1518,7 @@ npuflow_sweep(void *arg, int pending __unused)
 		npuflow_tables_alloc(sc);
 	npuflow_vlan_lifs(sc);
 	npuflow_held_sweep(sc);
-	npuflow_ports_down_sweep(sc);	/* before the keepalive: a dead port's connections go first */
+	npuflow_ports_down_sweep(sc, idle);	/* before the keepalive: a dead port's connections go first */
 	npuflow_stations(sc);
 	npuflow_keepalive(sc);
 	npuflow_netmap_sweep(sc);	/* flow.netmap_gate's give-backs and released cuts */
@@ -2989,12 +2991,13 @@ npuflow_l3_off(const uint8_t *f, uint32_t len, uint16_t *et)
 }
 
 /*
- * THE RECEIVE PASSES, the tick's and the doorbell's (npugiu_tick, npugiu_rx_task). Each takes its frames off the
+ * THE RECEIVE PASSES: the tick's, the doorbell's (npugiu_rx_task) and the inspector's function's own, which is a
+ * tick of its own (npugiu_tick) and runs beside the first, each counted by itself. Each takes its frames off the
  * rings first and hands them up when it has them all: counted as it begins and as it ends, so odd while frames
  * it has looked at are not with the stack yet. The fence is for npuflow_piece_known, which looks at pieces_until
  * without the lock: a pass that did not see a first piece written down is seen here by whoever wrote it.
  */
-static volatile u_int npuflow_rx_passes[2];
+static volatile u_int npuflow_rx_passes[NPUFLOW_RX_PASSES];
 
 void
 npuflow_rx_pass(int which)
@@ -3815,6 +3818,7 @@ npuflow_ips_mark(struct npuflow_softc *sc, struct npuflow_conn *c, uint32_t verd
 		if (!c->ips)
 			sc->ips_made++;
 		c->ips = 1;
+		npugiu_ips_soon();	/* its next frame comes by that ring */
 	} else {
 		if (c->ips)
 			c->ips_was = 1;
@@ -6043,22 +6047,44 @@ npuflow_port_down(int port)
 		atomic_set_int(&sc->ports_down, 1u << port);
 }
 
+/* Whether a next hop in use leaves by a logical interface. */
+static int
+npuflow_nhop_leaves(struct npuflow_softc *sc, uint8_t iface)
+{
+	uint32_t k;
+	int yes = 0;
+
+	FLOW_LOCK(sc);
+	for (k = 2; k < sc->nhop_hi && !yes; k++)
+		yes = sc->nhop[k].used && sc->nhop[k].iface == iface;
+	FLOW_UNLOCK(sc);
+	return (yes);
+}
+
+/*
+ * And the ports in idle, which have their link and which the lagg they are in does not send by
+ * (npuep_lagg_look): the other end took the port out of its LACP group, or in failover the first port is
+ * back. What leaves by it is lost there as behind a dead link, or moves this appliance's address to another
+ * port of the switch. Such a port can stay one for good - the second of a failover - so the connections
+ * are looked through only while a next hop names it.
+ */
 static void
-npuflow_ports_down_sweep(struct npuflow_softc *sc)
+npuflow_ports_down_sweep(struct npuflow_softc *sc, u_int idle)
 {
 	u_int down;
 	uint32_t k, nh;
 	uint8_t iface;
-	int i, d, p, out, n;
+	int i, d, p, out, n, dead;
 
 	down = atomic_readandclear_int(&sc->ports_down);
-	if (down == 0 || sc->conn == NULL)
+	if ((down | idle) == 0 || sc->conn == NULL)
 		return;
 	for (p = 0; p < npuep_nfront && p < 32; p++) {
-		/* a link back by now keeps its connections: their next hops are good again */
-		if ((down & (1u << p)) == 0 || npugiu_port_link(p) != 0)
-			continue;
 		iface = npugiu_port_iface(p);
+		/* a link back by now keeps its connections: their next hops are good again */
+		dead = (down & (1u << p)) != 0 && npugiu_port_link(p) == 0;
+		if (!dead && ((idle & (1u << p)) == 0 || !npuflow_nhop_leaves(sc, iface)))
+			continue;
 		n = 0;
 		/* from the end: a takeout moves the last live connection into the place it frees */
 		for (k = sc->conn_nlive; k-- > 0;) {
@@ -6083,8 +6109,9 @@ npuflow_ports_down_sweep(struct npuflow_softc *sc)
 			}
 		}
 		if (n != 0)
-			device_printf(sc->dev, "%s lost its link: %d connection(s) leaving by it taken "
-			    "back to the host\n", npuep_front_ports[p].label, n);
+			device_printf(sc->dev, "%s %s: %d connection(s) leaving by it taken back to the "
+			    "host\n", npuep_front_ports[p].label, dead ? "lost its link" :
+			    "is not sent by in its lagg", n);
 	}
 }
 
@@ -9262,7 +9289,9 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    "no place for: its move is not noticed");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "port_down_out", CTLFLAG_RD,
 		    &sc->port_down_out, 0, "connections taken back to the host because a front port one of "
-		    "their directions leaves by lost its link (npuflow_port_down)");
+		    "their directions leaves by lost its link (npuflow_port_down), or is in a lagg that does not "
+		    "send by it: the other end took it out of its LACP group, or another port of a failover is in "
+		    "use (npuep_lagg_look)");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ka_touched", CTLFLAG_RD,
 		    &sc->ka_touched, 0, "keepalive visits that restamped a connection's pf states, the "
 		    "coprocessor having counted traffic for it - each restamp told to pfsync");

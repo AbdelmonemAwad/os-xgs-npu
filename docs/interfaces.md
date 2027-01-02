@@ -275,7 +275,7 @@ the page their value comes from.
 
 ### `dev.octep.0`, the OCTEON TX driver
 
-629 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
+634 sysctls from [`octep.c`](../contrib/octep/octep.c), [`octep_dp.c`](../contrib/octep/octep_dp.c), [`octep_ipsec.c`](../contrib/octep/octep_ipsec.c), [`octep_nwa.c`](../contrib/octep/octep_nwa.c), [`octep_rpc.c`](../contrib/octep/octep_rpc.c), [`octep_sdp.c`](../contrib/octep/octep_sdp.c); the names below follow `dev.octep.0.`.
 
 | `dev.octep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -375,6 +375,7 @@ the page their value comes from.
 | `dp.flow_bridged` | u64 | read | connections made as bridged flows |
 | `dp.flow_bridged_kept` | u64 | read | times a bridged connection was left to the host's bridge - dp.bridge_flows 0, a group address, a translation or a tunnel, or its two directions not on two ports of one bridge - an attempt each, so one connection's frames count more than once |
 | `dp.flow_closing` | u64 | read | connections found given back after a frame of theirs with FIN or RST had been handed up: ending, and taken out |
+| `dp.flow_divert_kept` | u64 | read | times a connection was left to the host because a rule hands its packets to a program on it (divert-to), as OPNsense's Intrusion Detection in Divert mode - an attempt each, so one connection's frames count more than once |
 | `dp.flow_dropped` | u64 | read | connections dropped on the coprocessor by their verdict (flow_verdict 1) |
 | `dp.flow_dscp` | u64 | read | connections made with pf's DSCP mark in their microflows, for the fast path to write into every frame as pf would |
 | `dp.flow_dscp_kept` | u64 | read | times a connection was not made because of pf's DSCP mark - an IPv6 one, one that leaves encrypted with a mark other than 0, or a mark that sets the ECN bits as well - an attempt each, so one connection's punted frames count more than once |
@@ -386,7 +387,7 @@ the page their value comes from.
 | `dp.flow_nostate` | u64 | read | attempts to make a connection that found no pf state for the frame's tuple |
 | `dp.flow_other_closing` | u64 | read | attempts put off because the other direction had carried a FIN or RST not yet read |
 | `dp.flow_pending` | u64 | read | connections found RECLAIM_PENDING on the far side and taken out for it |
-| `dp.flow_port_down` | u64 | read | connections taken back to the host because a front port one of their directions leaves by lost its link (octep_dp_port_down) |
+| `dp.flow_port_down` | u64 | read | connections taken back to the host because a front port one of their directions leaves by lost its link (octep_dp_port_down), or is in a lagg that does not send by it: the other end took it out of its LACP group, or another port of a failover is in use (octep_lagg_look) |
 | `dp.flow_ppp_refused` | u64 | read | attempts whose route leaves by a PPP link - PPPoE, PPTP or L2TP: the coprocessor is given nothing that can carry a PPP header, so the host keeps the connection. Counted in flow_nonhop as well |
 | `dp.flow_rc_refused` | u64 | read | programming requests the far side answered with a non-zero rc; the entry was freed |
 | `dp.flow_reclaimed` | u64 | read | connections the far side agreed to reclaim when they were taken out |
@@ -439,6 +440,10 @@ the page their value comes from.
 | `dp.ips_given` | u64 | read | inspected connections given back to the host for the same reason after they were made, that frame lost |
 | `dp.ips_kept` | u64 | read | connections kept with the host while new ones are made inspected, because a frame longer than oxips0 takes came on them. Each once, when it was to be made, and not again while that stays so |
 | `dp.ips_long` | u64 | read | frames longer than oxips0 takes, which is one receive buffer, dropped |
+| `dp.ips_look_found` | u64 | read | visits made because a frame was there |
+| `dp.ips_look_taken` | u64 | read | what those visits took |
+| `dp.ips_look_us` | uint | read-write | microseconds between the looks at the inspector's ring while its frames come: the ring is the virtual function's and has no interrupt here. Further apart once none has come for a hundredth of a second, and none after a second. 0: the watchdog's look alone, one or two ticks late for every frame |
+| `dp.ips_looks` | u64 | read | looks at the inspector's ring (ips_look_us) |
 | `dp.ips_loop` | uint | read-write | while nothing reads oxips0: 1 hands every frame the fast path sends the inspector straight back and makes new connections to forward, as without an inspector; 0 drops them, and keeps new connections with the host while dp.ips_new is 1 (discovery 4, with the inspector's function) |
 | `dp.ips_made` | u64 | read | connections made inspected |
 | `dp.ips_new` | uint | read-write | 1 makes new connections inspected - every frame to whatever reads oxips0 until it has let ips_depth bytes through - while something reads it; 0 makes them forward |
@@ -911,7 +916,7 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-389 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+393 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -1029,7 +1034,7 @@ the page their value comes from.
 | `flow.pf_dying` | ulong | read | states pf's lookups passed over, asked under their key's row: pf was removing them or had marked them for purge (npuep_pf_get) |
 | `flow.pf_sloppy` | int | read-write | 1 (the default) tells pf to stop judging the sequence numbers of every connection made in hardware, so its frames are not dropped when they come back to the host; 0 leaves pf judging them, for measuring only |
 | `flow.pfsync_numbers` | uint | read-write | 1 (default): while pfsync0 is up, each keepalive restamp of a TCP connection writes the fast path's numbers into its pf states - they stay sloppy here - so that a pfsync peer's copy follows the connection and a peer taking over passes it; 0 off |
-| `flow.port_down_out` | u64 | read | connections taken back to the host because a front port one of their directions leaves by lost its link (npuflow_port_down) |
+| `flow.port_down_out` | u64 | read | connections taken back to the host because a front port one of their directions leaves by lost its link (npuflow_port_down), or is in a lagg that does not send by it: the other end took it out of its LACP group, or another port of a failover is in use (npuep_lagg_look) |
 | `flow.port_moved` | u64 | read | directions that went on by another front port or VLAN where they had left off: a station that has gone there, its connection made again by that port |
 | `flow.port_quiet` | u64 | read | connections given back since a direction had said nothing by its own port for a second, while frames in its name came by another |
 | `flow.ppp_refused` | u64 | read | candidate passes whose route leaves by a PPP link - PPPoE, PPTP or L2TP: the coprocessor is given nothing that can carry a PPP header, so the host keeps the connection |
@@ -1197,6 +1202,10 @@ the page their value comes from.
 | `ips.back` | u64 | read | frames handed back to the fast path, let through or with nothing reading |
 | `ips.dropped` | u64 | read | frames dropped here |
 | `ips.long` | u64 | read | frames longer than oxips0's MTU, dropped |
+| `ips.look_found` | u64 | read | of those, with a frame there |
+| `ips.look_taken` | u64 | read | and the frames they took |
+| `ips.look_us` | uint | read-write | microseconds between the looks at the inspector's function's ring while its frames come: it has no doorbell. Further apart once none has come for a hundredth of a second, and the poll's tick alone after a second. 0, or a tick and more: the tick alone, up to one late for every frame |
+| `ips.looks` | u64 | read | looks at the ring between the poll's ticks (look_us) |
 | `ips.loop` | int | read-write | while nothing reads oxips0: 1 hands every frame straight back, sets its connection to forward and makes new ones so, as without an inspector; 0 drops them, and keeps new connections with the host while flow.ips_new is 1 |
 | `ips.nomd` | u64 | read | frames let through with no metadata kept for their connection, dropped |
 | `ips.passed` | u64 | read | frames the inspector let through oxips0, handed back |

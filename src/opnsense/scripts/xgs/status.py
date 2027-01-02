@@ -199,7 +199,7 @@ FASTPATH_REASONS = [
     ("excluded", "dp.flow_excluded", "flow.excluded", "attempts"),
     ("netmap", "dp.netmap_refused", "flow.netmap_refused", "connections"),
     ("netmap_cut", "dp.netmap_cut_refused", "flow.netmap_cut_refused", "connections"),
-    ("divert", None, "flow.divert_kept", "attempts"),
+    ("divert", "dp.flow_divert_kept", "flow.divert_kept", "attempts"),
     ("ipv6", "dp.flow_v6_refused", "flow.v6_refused", "connections"),
     ("nat_both", "dp.flow_nat_both", "flow.nat_both", "attempts"),
     ("ppp", "dp.flow_ppp_refused", "flow.ppp_refused", "attempts"),
@@ -730,7 +730,8 @@ def intrusion_detection(path=CONFIG):
         "offloading": text(xgs, "offload", "1") == "1" and text(xgs, "flow_auto", "1") == "1",
         "inspect_then_hardware": capture == "netmap" and text(xgs, "inspect_then_hardware", "1") == "1" and running,
     }
-    kept = capture == "divert" and sysctl_int("%s.flow.divert_kept" % NPUEP) is not None
+    kept = capture == "divert" and any(sysctl_int(node) is not None for node in (
+        "%s.dp.flow_divert_kept" % OCTEP, "%s.flow.divert_kept" % NPUEP))
     out["uninspected"] = out["on"] and out["offloading"] and not out["inspect_then_hardware"] and not kept
     # And the ports inspected in IPS mode at an MTU their netmap adapter cuts (ids_mtu.py).
     try:

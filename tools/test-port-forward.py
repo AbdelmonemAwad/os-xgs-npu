@@ -29,7 +29,7 @@ What is not had here: a coprocessor.
 
     python3 tools/test-port-forward.py
 
-Regression tests for: #1516, #1631, #1634
+Regression tests for: #1516, #1631, #1634, #1645
 """
 import json
 import os
@@ -199,7 +199,7 @@ main(void)
 	while (scanf("%7s", what) == 1) {
 		if (strcmp(what, "state") == 0) {
 			/* direction, protocol; the wire key's family and two ends, the stack key's; tag, gateway, */
-			/* and the port of its rule's divert-to: 0 none, 99999 a state whose rule has gone */
+			/* and the port of its rule's divert-to, 0 none, 99999 a state whose rule has gone */
 			if (nstates == STATES || scanf("%u %u %u %39s %u %39s %u %u %39s %u %39s %u %u %u %u %39s %u",
 				&dir, &proto, &af, a[0][0], &port[0][0], a[0][1], &port[0][1], &naf, a[1][0],
 				&port[1][0], a[1][1], &port[1][1], &tag, &rt, &rtif, g, &id) != 17)
@@ -315,7 +315,7 @@ struct octep_softc {
 	uint16_t dp_flow_tag;
 	char dp_flow_tag_name[64];
 	uint64_t dp_flow_nostate, dp_flow_v6_refused, dp_flow_tagged, dp_flow_tuple_mismatch;
-	uint64_t dp_flow_excluded, dp_flow_nat_both, ipsec_flow_shape;
+	uint64_t dp_flow_excluded, dp_flow_nat_both, dp_flow_divert_kept, ipsec_flow_shape;
 	struct octep_flow_excl dp_excl[OCTEP_FLOW_EXCL_MAX];
 	struct octep_flow_held dp_held[OCTEP_FLOW_HELD_MAX];
 	struct octep_live_user dp_lu[1];
@@ -334,7 +334,7 @@ struct octep_softc {
 #define	COUNT_MISMATCH(sc) (sc)->dp_flow_tuple_mismatch
 #define	COUNT_TAGGED(sc) (sc)->dp_flow_tagged
 #define	COUNT_EXCLUDED(sc) (sc)->dp_flow_excluded
-#define	COUNT_DIVERTED(sc) ((void)(sc), 0)
+#define	COUNT_DIVERTED(sc) (sc)->dp_flow_divert_kept
 /* a mismatch is counted here and printed nowhere; no IPsec policy covers anything */
 #define	ratecheck(last, every)	((void)(last), (void)(every), 0)
 #define	device_get_nameunit(dev)	((void)(dev), "octep0")
@@ -874,6 +874,29 @@ class Driver:
                         self.refused(states, arrived, 'tagged', 'a rule tagged it', 'tag 7')
                         self.assertTrue(self.make(states, arrived, 'tag 8')['made'])
 
+    def test_a_rule_that_hands_its_packets_to_a_program_here(self):
+        """divert-to, on either side's rule and whichever frame it is made of: the host keeps the connection."""
+        for diverted in range(2):
+            ports = [8000 if i == diverted else 0 for i in range(2)]
+            for states, opener, reply in (
+                    ((state(IN, INSIDE, FAR, divert=ports[0]), state(OUT, INSIDE, FAR, divert=ports[1])),
+                     (INSIDE, FAR), (FAR, INSIDE)),
+                    ((state(IN, CLIENT, PUBLIC, to=SERVER, divert=ports[0]),
+                      state(OUT, CLIENT, SERVER, divert=ports[1])), (CLIENT, PUBLIC), (SERVER, CLIENT)),
+                    ((state(IN, INSIDE, FAR, divert=ports[0]), state(OUT, INSIDE, FAR, by=HIDDEN, divert=ports[1])),
+                     (INSIDE, FAR), (FAR, HIDDEN))):
+                for arrived in (opener, reply):
+                    with self.subTest(diverted=('the first state', 'the second')[diverted], arrived=arrived):
+                        self.refused(states, arrived, 'diverted', 'divert-to')
+        a, b = ('2001:db8:1::5', 40000), ('2001:db8:2::9', 443)
+        for arrived in ((a, b), (b, a)):
+            self.refused((state(IN, a, b, divert=8000), state(OUT, a, b)), arrived, 'diverted', 'divert-to')
+
+    def test_a_state_whose_rule_has_gone(self):
+        for arrived in ((INSIDE, FAR), (FAR, INSIDE)):
+            got = self.make((state(IN, INSIDE, FAR, divert=99999), state(OUT, INSIDE, FAR)), arrived)
+            self.assertEqual((got['made'], got['diverted']), (True, 0))
+
     def test_a_gateway_on_either_sides_rule(self):
         """reply-to, which is on the outside port's rule: the replies' alone, whichever frame it is made of."""
         by = (REPLY_TO, 3, GATEWAY)
@@ -907,6 +930,7 @@ class Octep(Driver, unittest.TestCase):
 
     def test_the_count_is_shown(self):
         self.assertIn('OID_AUTO, "flow_nat_both"', read('contrib', 'octep', 'octep_dp.c'))
+        self.assertIn('OID_AUTO, "flow_divert_kept"', read('contrib', 'octep', 'octep_dp.c'))
 
 
 class Npuep(Driver, unittest.TestCase):
@@ -936,29 +960,6 @@ class Npuep(Driver, unittest.TestCase):
     def test_the_count_is_shown(self):
         self.assertIn('OID_AUTO, "nat_both"', read('contrib', 'npuep', 'npuflow.c'))
         self.assertIn('OID_AUTO, "divert_kept"', read('contrib', 'npuep', 'npuflow.c'))
-
-    def test_a_rule_that_hands_its_packets_to_a_program_here(self):
-        """divert-to, on either side's rule and whichever frame it is made of: the host keeps the connection."""
-        for diverted in range(2):
-            ports = [8000 if i == diverted else 0 for i in range(2)]
-            for states, opener, reply in (
-                    ((state(IN, INSIDE, FAR, divert=ports[0]), state(OUT, INSIDE, FAR, divert=ports[1])),
-                     (INSIDE, FAR), (FAR, INSIDE)),
-                    ((state(IN, CLIENT, PUBLIC, to=SERVER, divert=ports[0]),
-                      state(OUT, CLIENT, SERVER, divert=ports[1])), (CLIENT, PUBLIC), (SERVER, CLIENT)),
-                    ((state(IN, INSIDE, FAR, divert=ports[0]), state(OUT, INSIDE, FAR, by=HIDDEN, divert=ports[1])),
-                     (INSIDE, FAR), (FAR, HIDDEN))):
-                for arrived in (opener, reply):
-                    with self.subTest(diverted=('the first state', 'the second')[diverted], arrived=arrived):
-                        self.refused(states, arrived, 'diverted', 'divert-to')
-        a, b = ('2001:db8:1::5', 40000), ('2001:db8:2::9', 443)
-        for arrived in ((a, b), (b, a)):
-            self.refused((state(IN, a, b, divert=8000), state(OUT, a, b)), arrived, 'diverted', 'divert-to')
-
-    def test_a_state_whose_rule_has_gone(self):
-        for arrived in ((INSIDE, FAR), (FAR, INSIDE)):
-            got = self.make((state(IN, INSIDE, FAR, divert=99999), state(OUT, INSIDE, FAR)), arrived)
-            self.assertEqual((got['made'], got['diverted']), (True, 0))
 
     def test_nor_is_one_revived_for_a_state_such_a_rule_made_since(self):
         revive = function(read('contrib', 'npuep', 'npuflow.c'), 'npuflow_revive')

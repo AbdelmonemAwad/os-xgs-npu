@@ -120,6 +120,7 @@ KERNEL = r'''
 #define	_GNU_SOURCE
 #include <errno.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1580,7 +1581,8 @@ def program():
     parts = [KERNEL, '#include "sfosnum.h"\n', defines(), struct(HEADER, 'octep_facility'),
              struct(HEADER, 'octep_dma'), struct(HEADER, 'octep_pf_tuple'),
              struct(HEADER, 'octep_conn_nat'), struct(HEADER, 'octep_conn_mf'), struct(HEADER, 'octep_conn'),
-             struct(HEADER, 'octep_nhop_ent'), struct(HEADER, 'octep_vlan_lif'), 'struct octep_softc;\n',
+             struct(HEADER, 'octep_nhop_ent'), struct(HEADER, 'octep_lif_ips'),
+             struct(HEADER, 'octep_vlan_lif'), 'struct octep_softc;\n',
              struct_of('octep_dp_if', ('ifp', 'sc', 'attached', 'lif_iface', 'mtu_next')),
              struct_of('octep_softc', fields),
              function(HEADER, 'octep_rpc_cmd_is_read'), function(HEADER, 'octep_rpc_cmd_is_allowed_write'),

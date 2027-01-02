@@ -131,6 +131,8 @@ static void octep_dp_rxwd(void *arg);
 static void octep_hb_tick(void *arg);
 static void octep_dp_rxwd_arm(struct octep_softc *sc);
 static void octep_dp_rxpeek(struct octep_softc *sc);
+static void octep_ips_look_kick(struct octep_softc *sc);
+static struct octep_dma *octep_dp_ring_bufs(struct octep_softc *sc, uint32_t ring);
 static void octep_dp_msix_teardown(struct octep_softc *sc);
 static int octep_dp_if_attach(struct octep_softc *sc, uint16_t tag);
 /*
@@ -848,6 +850,11 @@ octep_dp_rx_quiesce(struct octep_softc *sc)
 	(void)atomic_swap_int(&sc->dp_rx_quiesce, 1);
 	if (sc->dp_rxwd_on != 0)
 		callout_drain(&sc->dp_rxwd);
+	/* The inspector's ring's look goes with it, and begins again from the watchdog's. */
+	if (sc->dp_ips_on != 0) {
+		callout_drain(&sc->dp_ips_look);
+		atomic_store_rel_int(&sc->dp_ips_look_on, 0);
+	}
 
 	for (i = 0; i <= OCTEP_DP_SIBLINGS_MAX; i++) {
 		for (spins = 0; spins < OCTEP_DP_QUIESCE_SPINS; spins++) {
@@ -1293,6 +1300,9 @@ octep_dp_start(struct octep_softc *sc)
 		if (sc->dp_ips_pkind == 0)
 			sc->dp_ips_pkind = OCTEP_DP_IPS_PKIND;
 		sc->dp_ips_ring = sc->sdp_srn;
+		callout_init(&sc->dp_ips_look, 1);
+		sc->dp_ips_look_on = 0;
+		sc->dp_ips_look_at = ticks - hz;
 		sc->dp_ips_on = 1;
 		device_printf(sc->dev, "dp: ring %u, the inspector's function's, armed to receive%s\n",
 		    sc->sdp_srn, q->up ? " and to hand back" : "; its input side would not come up");
@@ -1476,6 +1486,7 @@ octep_dp_stop(struct octep_softc *sc)
 	sc->dp_ntxq = 0;
 	if (sc->dp_ips_on) {
 		sc->dp_ips_on = 0;
+		callout_drain(&sc->dp_ips_look);	/* and one armed while the quiesce went by */
 		mtx_lock(&sc->dp_ips_txq.mtx);
 		mtx_unlock(&sc->dp_ips_txq.mtx);
 		octep_dp_txq_down(sc, &sc->dp_ips_txq);
@@ -2199,6 +2210,28 @@ octep_hw_behind(const uint32_t raw[2], uint32_t lo, uint32_t olp)
 }
 
 /*
+ * What came in by a front port ([0]) and left by it ([1]), added to its interface; and to that of a VLAN on it, as the
+ * host counts a tagged frame it forwards on both: there without its tag.
+ */
+static void
+octep_dp_if_add(const struct octep_dp_if *dif, uint32_t vlan, const uint64_t pk[2], const uint64_t by[2])
+{
+	struct epoch_tracker et;
+	if_t ifp = dif->ifp;
+	int i;
+
+	NET_EPOCH_ENTER(et);
+	for (i = 0; i < 2 && ifp != NULL; i++) {
+		if_inc_counter(ifp, IFCOUNTER_IPACKETS, pk[0]);
+		if_inc_counter(ifp, IFCOUNTER_IBYTES, by[0] - MIN(by[0], i * ETHER_VLAN_ENCAP_LEN * pk[0]));
+		if_inc_counter(ifp, IFCOUNTER_OPACKETS, pk[1]);
+		if_inc_counter(ifp, IFCOUNTER_OBYTES, by[1] - MIN(by[1], i * ETHER_VLAN_ENCAP_LEN * pk[1]));
+		ifp = i == 0 && vlan != 0 ? (if_t)VLAN_DEVAT((struct ifnet *)ifp, (uint16_t)vlan) : NULL;
+	}
+	NET_EPOCH_EXIT(et);
+}
+
+/*
  * The coprocessor's count of one port (type 0, LIF_STATS), for each LIF it forwarded on - a port's
  * own LIF is its index shifted left by twelve, VLAN 0, and a VLAN subinterface's the same with its
  * VLAN (octep_dp_vlan_lifs).
@@ -2211,25 +2244,30 @@ octep_hw_behind(const uint32_t raw[2], uint32_t lo, uint32_t olp)
  * FCS, as an interface counts them. And only what the coprocessor forwarded itself: the same stream
  * through the host brought no message at all, while the host counted 2,216,890 packets in. So these
  * are exactly what the interface's own counters miss, and dp.lif_apply adds them there. A VLAN's
- * counts go to its port, which carried its frames, and to the VLAN interface, as the host counts
- * a tagged frame it forwards on both.
+ * counts go to its port, which carried its frames, and to the VLAN interface.
+ *
+ * Of a frame that went to the inspector first, the LIF it came in by gets the bytes and no packet. The packet is
+ * counted when the frame is handed back and sent on, and as what is handed back does not say where it came in, as
+ * come in for LIF 0, with no length. A LIF without a packet either way is not in the message, and the bytes it had are
+ * in no later one. So octep_ips_came counts each of these frames whole, where it came in, and both halves are left
+ * out of what is added here.
  */
 static void
 octep_dp_lif_count(struct octep_softc *sc, uint32_t lif, const uint8_t *p)
 {
 	struct octep_dp_if *dif = NULL;
-	struct epoch_tracker et;
-	struct ifnet *vifp;
-	uint64_t pk[2], by[2];
-	uint32_t i, olp, vlan = lif & 0xfff;
-	int d, in;
+	struct octep_lif_ips *q;
+	uint64_t pk[2], by[2], all, back, came, due;
+	uint32_t i, olp, tag, vlan = lif & 0xfff;
+	int d, none, v;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 	for (i = 0; vlan != 0 && (int)i < sc->dp_vlan_lif_n; i++)
 		if (sc->dp_vlan_lif[i].vlan == vlan &&
 		    sc->dp_if[sc->dp_vlan_lif[i].dif].lif_iface == (lif >> 12))
 			break;
-	if (vlan == 0 || (int)i < sc->dp_vlan_lif_n)
+	v = (int)i;
+	if (vlan == 0 || v < sc->dp_vlan_lif_n)
 		for (i = 0; i < OCTEP_DP_IF_MAX; i++)
 			if (sc->dp_if[i].ifp != NULL && sc->dp_if[i].lif_iface == (lif >> 12)) {
 				dif = &sc->dp_if[i];
@@ -2243,6 +2281,34 @@ octep_dp_lif_count(struct octep_softc *sc, uint32_t lif, const uint8_t *p)
 		olp = le32dec(p + 8 * d + 4);
 		pk[d] = olp >> OCTEP_HW_PKT_SHIFT;
 		by[d] = ((uint64_t)(olp & ((1u << OCTEP_HW_PKT_SHIFT) - 1)) << 32) | le32dec(p + 8 * d);
+	}
+	/*
+	 * LIF 0 is a front port's own too, so as many as were handed back are left out of it. Where a message has
+	 * frames of that port's own as well, it is dp_ips_back that says how many: what is over at a message before
+	 * which nothing more was handed back was lost on the way, and is let go.
+	 */
+	none = pk[0] == 0;
+	if (lif == 0) {
+		all = atomic_load_64(&sc->dp_ips_back);
+		back = all - sc->dp_lif_back;
+		sc->dp_lif_back = all == sc->dp_lif_back_was ? all : sc->dp_lif_back + MIN(pk[0], back);
+		sc->dp_lif_back_was = all;
+		pk[0] -= by[0] == 0 ? pk[0] : MIN(pk[0], back);
+	}
+	/*
+	 * The inspector's go first, as far as they leave each of the other frames the length of the shortest. Where no
+	 * packet came in, all are the inspector's: those too of frames that the message has overtaken, which are still
+	 * to come. Those of the message before have come, or never will.
+	 */
+	tag = vlan == 0 && (dif->tag & 0x8000) != 0 ? 4 : 0;
+	q = vlan != 0 ? &sc->dp_vlan_lif[v].ips : &dif->lif_ips;
+	came = atomic_load_64(&q->came);
+	q->told = MIN(q->told, came);
+	due = none ? by[0] : MIN(came - q->told, by[0] - MIN(by[0], (ETHER_MIN_LEN - ETHER_CRC_LEN + tag) * pk[0]));
+	q->told += due;
+	q->msg = sc->dp_cmsg_rx[OCTEP_CMSG_TYPE_LIF_STATS];
+	by[0] -= due + MIN(by[0] - due, tag * pk[0]);
+	for (d = 0; d < 2; d++) {
 		dif->lif_pkts[d] += pk[d];
 		dif->lif_bytes[d] += by[d];
 	}
@@ -2251,22 +2317,28 @@ octep_dp_lif_count(struct octep_softc *sc, uint32_t lif, const uint8_t *p)
 		sc->dp_lif_vlan++;
 	if (sc->dp_lif_apply != 1)
 		return;
-	for (d = 0; d < 2; d++) {
-		in = (d == 0);
-		if_inc_counter(dif->ifp, in ? IFCOUNTER_IPACKETS : IFCOUNTER_OPACKETS, pk[d]);
-		if_inc_counter(dif->ifp, in ? IFCOUNTER_IBYTES : IFCOUNTER_OBYTES, by[d]);
-	}
-	if (vlan != 0) {
-		NET_EPOCH_ENTER(et);
-		vifp = VLAN_DEVAT((struct ifnet *)dif->ifp, (uint16_t)vlan);
-		for (d = 0; vifp != NULL && d < 2; d++) {
-			in = (d == 0);
-			if_inc_counter((if_t)vifp, in ? IFCOUNTER_IPACKETS : IFCOUNTER_OPACKETS, pk[d]);
-			if_inc_counter((if_t)vifp, in ? IFCOUNTER_IBYTES : IFCOUNTER_OBYTES, by[d]);
-		}
-		NET_EPOCH_EXIT(et);
-	}
+	octep_dp_if_add(dif, vlan, pk, by);
 	sc->dp_lif_applied++;
+}
+
+/*
+ * After a message of the ports' counts. Of the inspector's bytes of a LIF that was not in it none will be told any
+ * more; of one that was, none of those that had come at the message before, which this one had to bring.
+ */
+static void
+octep_dp_lif_over(struct octep_softc *sc)
+{
+	struct octep_lif_ips *q;
+	uint64_t came;
+	int i;
+
+	mtx_assert(&sc->mtx, MA_OWNED);
+	for (i = 0; i < OCTEP_DP_IF_MAX + sc->dp_vlan_lif_n; i++) {
+		q = i < OCTEP_DP_IF_MAX ? &sc->dp_if[i].lif_ips : &sc->dp_vlan_lif[i - OCTEP_DP_IF_MAX].ips;
+		came = atomic_load_64(&q->came);
+		q->told = q->msg == sc->dp_cmsg_rx[OCTEP_CMSG_TYPE_LIF_STATS] ? MAX(q->told, q->was) : came;
+		q->was = came;
+	}
 }
 
 /*
@@ -2722,6 +2794,8 @@ octep_dp_cmsg_rx(struct octep_softc *sc, const uint8_t *f, uint32_t flen)
 			sc->dp_hw_applied++;
 		}
 	}
+	if (type == OCTEP_CMSG_TYPE_LIF_STATS)
+		octep_dp_lif_over(sc);
 	if (seen != ne)
 		sc->dp_hw_bad++;
 	mtx_unlock(&sc->mtx);
@@ -2884,11 +2958,13 @@ octep_sysctl_dp_lif_counted(SYSCTL_HANDLER_ARGS)
 	sbuf_clear_flags(sb, SBUF_INCLUDENUL);
 	for (i = 0; i < OCTEP_DP_IF_MAX; i++) {
 		mtx_lock(&sc->mtx);
-		seen = sc->dp_if[i].ifp != NULL && sc->dp_if[i].lif_seen;
+		seen = sc->dp_if[i].ifp != NULL && (sc->dp_if[i].lif_seen || sc->dp_if[i].lif_came[0] != 0);
 		if (seen) {
 			strlcpy(name, if_name(sc->dp_if[i].ifp), sizeof(name));
 			memcpy(pk, sc->dp_if[i].lif_pkts, sizeof(pk));
 			memcpy(by, sc->dp_if[i].lif_bytes, sizeof(by));
+			pk[0] += atomic_load_64(&sc->dp_if[i].lif_came[0]);
+			by[0] += atomic_load_64(&sc->dp_if[i].lif_came[1]);
 		}
 		mtx_unlock(&sc->mtx);
 		if (seen)
@@ -8731,6 +8807,17 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 		    "host\n", sc->dp_flow_tag_name);
 		return (EPERM);
 	}
+	/*
+	 * One that a rule hands to a program on this host, with divert-to: OPNsense's Intrusion Detection in its
+	 * Divert mode. pf hands it every packet of the connection, and it answers each; in hardware it would see
+	 * how the connection starts, and could drop nothing after that.
+	 */
+	if (st.divert) {
+		sc->dp_flow_divert_kept++;
+		sbuf_cat(sb, "not accelerated: a rule hands its packets to a program on this firewall "
+		    "(divert-to), as to the Intrusion Detection in Divert mode\n");
+		return (EACCES);
+	}
 	if ((sc->dp_accel_dir == 1 && !st.original) || (sc->dp_accel_dir == 2 && st.original)) {
 		sbuf_printf(sb, "not accelerated: dp.accel_dir admits only the %s direction and this "
 		    "frame is the %s\n", sc->dp_accel_dir == 1 ? "original" : "reply",
@@ -11970,7 +12057,8 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_port_down",
 	    CTLFLAG_RD, &sc->dp_flow_port_down, 0,
 	    "connections taken back to the host because a front port one of their directions leaves "
-	    "by lost its link (octep_dp_port_down)");
+	    "by lost its link (octep_dp_port_down), or is in a lagg that does not send by it: the other "
+	    "end took it out of its LACP group, or another port of a failover is in use (octep_lagg_look)");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "station_moves",
 	    CTLFLAG_RD, &sc->dp_station_moves, 0,
 	    "machines behind a bridge that were heard by another of its ports than what goes to them "
@@ -12435,6 +12523,11 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "times a connection a rule sends by a gateway was left to the host - a dup-to, a gateway of "
 	    "the other family or none, two gateways for one direction, or a bridged or tunnelled "
 	    "connection - an attempt each, so one connection's frames count more than once");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_divert_kept",
+	    CTLFLAG_RD, &sc->dp_flow_divert_kept, 0,
+	    "times a connection was left to the host because a rule hands its packets to a program on it "
+	    "(divert-to), as OPNsense's Intrusion Detection in Divert mode - an attempt each, so one "
+	    "connection's frames count more than once");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_dscp",
 	    CTLFLAG_RD, &sc->dp_flow_dscp, 0,
 	    "connections made with pf's DSCP mark in their microflows, for the fast path to write "
@@ -12821,6 +12914,19 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    "back and makes new connections to forward, as without an inspector; 0 drops them, and keeps "
 	    "new connections with the host while dp.ips_new is 1 (discovery 4, with the inspector's "
 	    "function)");
+	sc->dp_ips_look_us = OCTEP_IPS_LOOK_US;
+	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_look_us",
+	    CTLFLAG_RW, &sc->dp_ips_look_us, 0,
+	    "microseconds between the looks at the inspector's ring while its frames come: the ring is "
+	    "the virtual function's and has no interrupt here. Further apart once none has come for a "
+	    "hundredth of a second, and none after a second. 0: the watchdog's look alone, one or two "
+	    "ticks late for every frame");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_looks",
+	    CTLFLAG_RD, &sc->dp_ips_looks, 0, "looks at the inspector's ring (ips_look_us)");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_look_found",
+	    CTLFLAG_RD, &sc->dp_ips_look_found, 0, "visits made because a frame was there");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_look_taken",
+	    CTLFLAG_RD, &sc->dp_ips_look_taken, 0, "what those visits took");
 	SYSCTL_ADD_UINT(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "ips_pkind",
 	    CTLFLAG_RW, &sc->dp_ips_pkind, 0,
 	    "the PKIND a frame handed back from the inspector is posted with");
@@ -13818,6 +13924,7 @@ octep_ips_mark(struct octep_softc *sc, struct octep_conn *c)
 			sc->dp_ips_made++;
 		c->ips = 1;
 		c->ips_req = 0;
+		octep_ips_look_kick(sc);	/* its next frame comes by that ring */
 	}
 }
 
@@ -13901,6 +14008,55 @@ octep_ips_over(struct octep_softc *sc, uint32_t idx)
 	octep_ips_done_req(sc, idx);
 }
 
+static void	octep_closing_tuple(const uint8_t *, uint32_t, struct octep_pf_tuple *);
+
+/*
+ * A frame that goes to the inspector first, as it arrived, of connection `ci`, its metadata's session: counted here
+ * for the port it came in by, and for its VLAN (octep_dp_lif_count). From the receive pass, with nothing held: a
+ * connection that goes meanwhile can have its last frame counted for the port of the one after it.
+ */
+static void
+octep_ips_came(struct octep_softc *sc, uint32_t ci, const uint8_t *f, uint32_t flen)
+{
+	const uint64_t pk[2] = { 1, 0 }, by[2] = { flen, 0 };
+	const struct octep_conn *c;
+	struct octep_lif_ips *q = NULL;
+	struct octep_dp_if *dif;
+	struct octep_pf_tuple t;
+	uint32_t l2 = ETHER_HDR_LEN, vlan = 0;
+	int d, i;
+
+	if (sc->dp_conn == NULL || ci < 2 || ci >= sc->dp_conn_cap || flen < ETHER_HDR_LEN + ETHER_VLAN_ENCAP_LEN)
+		return;
+	if (be16dec(f + 2 * ETHER_ADDR_LEN) == ETHERTYPE_VLAN) {
+		vlan = be16dec(f + ETHER_HDR_LEN) & 0xfff;
+		l2 += ETHER_VLAN_ENCAP_LEN;
+	}
+	if (flen < l2 + 20 || ((f[l2] >> 4) == 6 && flen < l2 + 44))
+		return;
+	bzero(&t, sizeof(t));
+	octep_closing_tuple(f + l2, flen - l2, &t);
+	if (t.af == 0)
+		return;		/* a piece of a packet: no connection in hardware has any */
+	c = &sc->dp_conn[ci];
+	for (d = 0; d < 2 && !octep_tuple_same(&c->tuple[d], &t); d++)
+		;
+	if (d == 2 || c->mf[d].in_dif < 0 || c->mf[d].in_dif >= OCTEP_DP_IF_MAX)
+		return;
+	dif = &sc->dp_if[c->mf[d].in_dif];
+	if (vlan == 0)
+		q = &dif->lif_ips;
+	for (i = 0; vlan != 0 && i < sc->dp_vlan_lif_n; i++)
+		if (&sc->dp_if[sc->dp_vlan_lif[i].dif] == dif && sc->dp_vlan_lif[i].vlan == vlan)
+			q = &sc->dp_vlan_lif[i].ips;
+	if (q != NULL)
+		atomic_add_64(&q->came, flen + (vlan == 0 && (dif->tag & 0x8000) != 0 ? 4 : 0));
+	atomic_add_64(&dif->lif_came[0], 1);
+	atomic_add_64(&dif->lif_came[1], flen);
+	if (sc->dp_lif_apply == 1)
+		octep_dp_if_add(dif, vlan, pk, by);
+}
+
 /*
  * A frame the fast path handed to the inspector, `b` its receive buffer. Returns an mbuf for the
  * caller to give oxips0 with the rest of the pass, or NULL when the frame was handed straight back or
@@ -13918,6 +14074,7 @@ octep_dp_ips_rx(struct octep_softc *sc, const uint8_t *b, uint32_t flen, uint32_
 	int read = octep_ips_read(sc);
 
 	atomic_add_64(&sc->dp_ips_rx, 1);
+	octep_ips_came(sc, le32dec(b + OCTEP_RX_META_OFF + 8), f, flen);
 	if (span > 1 || flen < ETHER_HDR_LEN ||
 	    OCTEP_TOTAL_TAG_LEN + flen > OCTEP_DP_TXBUF_STRIDE) {
 		if (span > 1) {
@@ -16044,6 +16201,121 @@ octep_dp_service(struct octep_softc *sc)
 }
 
 /*
+ * Whether a packet lies at the head of a ring, and where that head is. No register is read: the length
+ * word there is in host memory, poison until the block's DMA has written a packet. It is read without the
+ * ring, so it is a hint, and the visit made on it holds the ring as every visit does.
+ */
+static int
+octep_dp_oq_waits(struct octep_softc *sc, const struct octep_dma *bufs, uint32_t ring, uint32_t *head)
+{
+	const uint8_t *b;
+	uint64_t blen;
+	uint32_t idx;
+
+	if (ring > OCTEP_DP_SIBLINGS_MAX || bufs->vaddr == NULL)
+		return (0);
+	idx = *(volatile uint32_t *)&sc->dp_oq_rd[ring];
+	if (idx >= sc->dp_oq_rsize)
+		return (0);
+	b = (const uint8_t *)bufs->vaddr + ((size_t)idx * OCTEP_DP_BUF_STRIDE);
+	blen = be64toh(*(const volatile uint64_t *)(b + OCTEP_RX_LEN_OFF));
+	*head = idx;
+	return (blen != 0 && blen != OCTEP_DP_BUF_POISON_WORD && blen > OCTEP_RX_PREFIX_LEN - 8);
+}
+
+/*
+ * The inspector's ring's own look.
+ *
+ * WHY. That ring is the virtual function's, and so is the interrupt the block raises for it: the vector
+ * this driver hooks for it has never run - none in 2,850,970 frames on the second XGS 3300, 2027-01-02. So
+ * the watchdog's look below was all that served it, and that one lets a packet lie for a second look, a tick
+ * later, because another ring's interrupt may be on its way. Every frame that was inspected waited one to
+ * two milliseconds, in each direction: a datagram there and back took 3,996 us where the same one by the
+ * host took 541, and a stream's window went round that much more slowly
+ * (docs/measurements/inspector-ring-2027-01-02.md).
+ *
+ * WHAT. While its frames come, its head is read every dp.ips_look_us and the ring is visited when one is
+ * there. After OCTEP_IPS_LOOK_KEEN ticks without one the looks are OCTEP_IPS_LOOK_SLOW_US apart, and after
+ * a second there are none: the ring costs an idle host nothing. They begin again with the next connection
+ * made inspected, before its frames come (octep_ips_mark), or with a frame the watchdog's look finds there.
+ *
+ * On the last CPU, and not on the watchdog's: a visit that hands a burst up the stack is not short, and the
+ * watchdog is what every other ring is recovered by.
+ */
+static void	octep_ips_look(void *arg);
+
+static void
+octep_ips_look_arm(struct octep_softc *sc, uint32_t us)
+{
+	sbintime_t sbt;
+
+	sbt = (sbintime_t)(us < OCTEP_IPS_LOOK_MIN_US ? OCTEP_IPS_LOOK_MIN_US : us) * SBT_1US;
+	callout_reset_sbt_on(&sc->dp_ips_look, sbt, sbt / 4, octep_ips_look, sc, mp_maxid, 0);
+}
+
+/*
+ * Begin the look, or keep it going. One that is under way needs nothing but the time; one that has not run
+ * for two ticks is armed anew, whatever is thought of it.
+ *
+ * It arms and then reads the quiesce's flag, as octep_dp_rxwd_kick does, so that what is armed behind the
+ * quiesce's back is taken back here.
+ */
+static void
+octep_ips_look_kick(struct octep_softc *sc)
+{
+
+	if (sc->dp_ips_on == 0 || sc->dp_ips_look_us == 0)
+		return;
+	atomic_store_rel_int(&sc->dp_ips_look_last, ticks);
+	if (atomic_cmpset_int(&sc->dp_ips_look_on, 0, 1) == 0 && (u_int)(ticks - sc->dp_ips_look_at) < 2)
+		return;
+	octep_ips_look_arm(sc, sc->dp_ips_look_us);
+	if (atomic_load_acq_int(&sc->dp_rx_quiesce) != 0) {
+		(void)callout_stop(&sc->dp_ips_look);
+		atomic_store_rel_int(&sc->dp_ips_look_on, 0);
+	}
+}
+
+/* A visit of the inspector's ring by its look, or by the watchdog's in its place: one ring's worth. */
+static uint32_t
+octep_ips_look_visit(struct octep_softc *sc, struct octep_dma *bufs)
+{
+	uint32_t n;
+
+	sc->dp_ips_look_found++;
+	n = octep_dp_oq_service(sc, bufs, sc->dp_ips_ring, sc->dp_oq_rsize, NULL, 1);
+	sc->dp_ips_look_taken += n;
+	return (n);
+}
+
+static void
+octep_ips_look(void *arg)
+{
+	struct octep_softc *sc = arg;
+	struct octep_dma *bufs;
+	uint32_t us, head;
+	u_int quiet;
+
+	us = sc->dp_ips_look_us;
+	bufs = octep_dp_ring_bufs(sc, sc->dp_ips_ring);
+	quiet = (u_int)ticks - (u_int)atomic_load_acq_int(&sc->dp_ips_look_last);
+	/* Not armed again while a quiesce is set, which is what makes its callout_drain() final. */
+	if (us == 0 || quiet >= (u_int)hz || bufs == NULL || sc->dp_up == 0 || sc->gone ||
+	    atomic_load_acq_int(&sc->dp_rx_quiesce) != 0) {
+		atomic_store_rel_int(&sc->dp_ips_look_on, 0);
+		return;
+	}
+	sc->dp_ips_look_at = ticks;
+	sc->dp_ips_looks++;
+	if (octep_dp_oq_waits(sc, bufs, sc->dp_ips_ring, &head)) {
+		atomic_store_rel_int(&sc->dp_ips_look_last, ticks);
+		sc->dp_rx_done += octep_ips_look_visit(sc, bufs);
+	} else if (quiet > OCTEP_IPS_LOOK_KEEN && us < OCTEP_IPS_LOOK_SLOW_US)
+		us = OCTEP_IPS_LOOK_SLOW_US;
+	octep_ips_look_arm(sc, us);
+}
+
+/*
  * The look at one ring (#361): its head buffer, in host memory, and a visit if the same packet has
  * been at the head since the last look and nobody is inside.
  *
@@ -16073,20 +16345,19 @@ octep_dp_service(struct octep_softc *sc)
 static uint32_t
 octep_dp_rxpeek_ring(struct octep_softc *sc, struct octep_dma *bufs, uint32_t ring)
 {
-	uint64_t blen;
 	uint32_t idx;
-	uint8_t *b;
 
-	if (ring > OCTEP_DP_SIBLINGS_MAX || bufs->vaddr == NULL)
+	if (!octep_dp_oq_waits(sc, bufs, ring, &idx)) {
+		if (ring <= OCTEP_DP_SIBLINGS_MAX)
+			sc->dp_rxpeek_head[ring] = 0;
 		return (0);
-	idx = *(volatile uint32_t *)&sc->dp_oq_rd[ring];
-	if (idx >= sc->dp_oq_rsize)
-		return (0);
-	b = (uint8_t *)bufs->vaddr + ((size_t)idx * OCTEP_DP_BUF_STRIDE);
-	blen = be64toh(*(volatile uint64_t *)(b + OCTEP_RX_LEN_OFF));
-	if (blen == 0 || blen == OCTEP_DP_BUF_POISON_WORD || blen <= OCTEP_RX_PREFIX_LEN - 8) {
-		sc->dp_rxpeek_head[ring] = 0;
-		return (0);
+	}
+	if (sc->dp_ips_on != 0 && ring == sc->dp_ips_ring && sc->dp_ips_look_us != 0) {
+		/* No interrupt is on its way for this one, so no second look: its own goes on from here. */
+		octep_ips_look_kick(sc);
+		if ((u_int)(ticks - sc->dp_ips_look_at) < 2 || atomic_load_acq_int(&sc->dp_oq_busy[ring]) != 0)
+			return (0);
+		return (octep_ips_look_visit(sc, bufs));
 	}
 	if (sc->dp_rxpeek_head[ring] != idx + 1 ||
 	    atomic_load_acq_int(&sc->dp_oq_busy[ring]) != 0) {
@@ -16933,7 +17204,7 @@ octep_dp_vlan_lifs(struct octep_softc *sc)
 		w->mtu_least = w->mtu_most = w->mtu;
 		mtx_lock(&sc->mtx);
 		if (o != NULL)
-			*o = *w;
+			memcpy(o, w, offsetof(struct octep_vlan_lif, ips));
 		else if (sc->dp_vlan_lif_n < OCTEP_VLAN_LIF_MAX)
 			sc->dp_vlan_lif[sc->dp_vlan_lif_n++] = *w;
 		mtx_unlock(&sc->mtx);
@@ -16999,9 +17270,12 @@ octep_sysctl_dp_vlan_lif_table(SYSCTL_HANDLER_ARGS)
  * ends the walk, its connection marked doomed for the audit. Called from the link poll, without
  * sc->mtx, after the stack has been told - so that a lagg has moved off the port before the host
  * starts sending these connections' frames.
+ *
+ * And from the link poll for a port that has its link and that the lagg it is in does not send by
+ * (octep_lagg_look): the other end took it out of its LACP group, or in failover the first port is back.
  */
 static void
-octep_dp_port_down(struct octep_softc *sc, struct octep_dp_if *dif)
+octep_dp_port_down(struct octep_softc *sc, struct octep_dp_if *dif, const char *why)
 {
 	struct octep_conn *c;
 	uint32_t iface, nh;
@@ -17030,8 +17304,8 @@ octep_dp_port_down(struct octep_softc *sc, struct octep_dp_if *dif)
 			if (octep_conn_takeout(sc, c, 1) == ETIMEDOUT) {
 				mtx_unlock(&sc->mtx);
 				octep_dp_handback_run(sc);
-				if_printf(dif->ifp, "link down: the far side stopped answering after %d "
-				    "connection(s) leaving by it were taken back\n", n);
+				if_printf(dif->ifp, "%s: the far side stopped answering after %d "
+				    "connection(s) leaving by it were taken back\n", why, n);
 				return;
 			}
 			sc->dp_flow_port_down++;
@@ -17042,8 +17316,7 @@ octep_dp_port_down(struct octep_softc *sc, struct octep_dp_if *dif)
 			octep_dp_handback_run(sc);
 	}
 	if (n != 0)
-		if_printf(dif->ifp, "link down: %d connection(s) leaving by it taken back to the "
-		    "host\n", n);
+		if_printf(dif->ifp, "%s: %d connection(s) leaving by it taken back to the host\n", why, n);
 }
 
 static uint64_t
@@ -17288,7 +17561,7 @@ octep_dp_link_change(struct octep_softc *sc, struct octep_dp_if *dif, int up)
 	dif->link = up;
 	if_link_state_change(dif->ifp, up ? LINK_STATE_UP : LINK_STATE_DOWN);
 	if (!up)
-		octep_dp_port_down(sc, dif);
+		octep_dp_port_down(sc, dif, "link down");
 }
 
 /*
@@ -17414,7 +17687,7 @@ octep_dp_link_poll(void *arg, int pending __unused)
 {
 	struct octep_softc *sc = arg;
 	struct octep_dp_if *dif;
-	uint32_t carry, done, extra, i, j, n;
+	uint32_t carry, done, extra, i, idle, j, n;
 	int err, k, lerr;
 
 	if (sc->dp_link_running == 0)
@@ -17593,6 +17866,13 @@ octep_dp_link_poll(void *arg, int pending __unused)
 	 * piece of work and not one to pretend at here.
 	 */
 	CURVNET_SET(vnet0);
+	/* a lagg's member that has its link and is not sent by: what is in hardware by it goes back to the host */
+	idle = octep_lagg_look(sc);
+	if (idle != 0)
+		idle &= octep_dp_link_carriers(sc);
+	for (j = 0; idle != 0 && j < sc->dp_nif; j++)
+		if (((idle >> j) & 1) != 0)
+			octep_dp_port_down(sc, &sc->dp_if[j], "not sent by in its lagg");
 	octep_gate_place(sc, sc->dp_closing_gate != 0 && sc->dp_closing_check != 0 &&
 	    (sc->dp_auto != 0 || sc->dp_conn_nlive != 0));
 	octep_rpc_platform_learn(sc);

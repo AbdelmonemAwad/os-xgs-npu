@@ -30,6 +30,7 @@
 #include <sys/bus.h>
 #include <sys/lock.h>
 #include <sys/mutex.h>
+#include <sys/sysctl.h>
 #include <machine/bus.h>
 
 #include <net/if.h>
@@ -52,6 +53,10 @@
 #include <netinet6/nd6.h>
 #include <net/if_llatbl.h>
 #include <net/if_vlan_var.h>
+/* if_lagg.h's own structures hold an ifmedia and an InfiniBand address */
+#include <net/if_media.h>
+#include <net/infiniband.h>
+#include <net/if_lagg.h>
 
 #include "octep.h"
 
@@ -173,6 +178,49 @@ octep_port_lagg(struct ifnet *ifp)
 	const struct octep_lagg_member *lp = ifp->if_lagg;
 
 	return ((lp != NULL && lp->lp_ifp == ifp) ? lp->lp_softc : NULL);
+}
+
+/*
+ * The front ports that have a link and that the lagg they are in does not send by, a bit a port: with LACP one
+ * that is not distributing in the group in use - the other end has taken it out of its group, or never took it
+ * in - and in failover every one but the port in use. Nobody need take in what leaves by such a port, and no
+ * change of a link says that it became one. if_lagg.c answers for a member by the member's own ioctl, under a
+ * lock of its own that may sleep: no lock held, inside curvnet. Only LACP gives a member a port number of its
+ * own; every other protocol calls active the ports it sends by. Once a tick of the link poll.
+ */
+uint32_t
+octep_lagg_look(struct octep_softc *sc)
+{
+	struct lagg_reqport rp;
+	struct ifnet *ifp;
+	uint32_t idle, j;
+	u_int want;
+
+	idle = 0;
+	for (j = 0; j < sc->dp_nif && j < OCTEP_DP_IF_MAX; j++) {
+		ifp = (struct ifnet *)sc->dp_if[j].ifp;
+		if (ifp == NULL || ifp->if_lagg == NULL || sc->dp_if[j].link != 1)
+			continue;
+		bzero(&rp, sizeof(rp));
+		strlcpy(rp.rp_portname, if_name((if_t)ifp), sizeof(rp.rp_portname));
+		if (if_ioctl((if_t)ifp, SIOCGLAGGPORT, &rp) != 0)
+			continue;
+		want = LAGG_PORT_ACTIVE;
+		if (rp.rp_lacpreq.actor_portno != 0)
+			want |= LAGG_PORT_DISTRIBUTING;
+		if ((rp.rp_flags & want) != want)
+			idle |= 1u << j;
+	}
+	atomic_store_32(&sc->dp_lagg_idle, idle);
+	return (idle);
+}
+
+/* Whether what leaves by a front port is taken in at its other end: it has a link, and its lagg sends by it. */
+static int
+octep_nhop_port_sends(struct octep_softc *sc, int dif)
+{
+
+	return (sc->dp_if[dif].link == 1 && (atomic_load_32(&sc->dp_lagg_idle) & (1u << dif)) == 0);
 }
 
 /* The bridge that the frames of a front port come into: its own, or that of the lagg it is in. In the net epoch. */
@@ -391,13 +439,14 @@ octep_nhop_resolve(struct octep_softc *sc, uint32_t dst, int hint_dif,
 	 *
 	 * The link is checked because a port with no link cannot be where the machine is, whatever
 	 * was recorded. It costs one load and turns a moved cable from silent misdelivery into an
-	 * ordinary refusal. It is taken only while it is a member of the bridge that the route names;
-	 * a lagg's route takes the same hint, from one of its members (octep_nhop_hint_fits).
+	 * ordinary refusal; so does a port that its lagg does not send by (octep_nhop_port_sends). It
+	 * is taken only while it is a member of the bridge that the route names; a lagg's route takes
+	 * the same hint, from one of its members (octep_nhop_hint_fits).
 	 */
 	if (dif == NULL && hint_dif >= 0 && hint_dif < OCTEP_DP_IF_MAX &&
 	    sc->dp_if[hint_dif].ifp != NULL &&
 	    sc->dp_if[hint_dif].lif_iface != OCTEP_DP_IF_PORT_AUTO &&
-	    sc->dp_if[hint_dif].link == 1 &&
+	    octep_nhop_port_sends(sc, hint_dif) &&
 	    octep_nhop_hint_fits(ifp, (struct ifnet *)sc->dp_if[hint_dif].ifp)) {
 		dif = &sc->dp_if[hint_dif];
 		i = hint_dif;
@@ -509,7 +558,7 @@ octep_nhop_resolve_via(struct octep_softc *sc, int af, uint16_t ifindex, const u
 	if (dif == NULL && hint_dif >= 0 && hint_dif < OCTEP_DP_IF_MAX &&
 	    sc->dp_if[hint_dif].ifp != NULL &&
 	    sc->dp_if[hint_dif].lif_iface != OCTEP_DP_IF_PORT_AUTO &&
-	    sc->dp_if[hint_dif].link == 1 &&
+	    octep_nhop_port_sends(sc, hint_dif) &&
 	    octep_nhop_hint_fits(ifp, (struct ifnet *)sc->dp_if[hint_dif].ifp)) {
 		dif = &sc->dp_if[hint_dif];
 		i = hint_dif;
@@ -603,7 +652,7 @@ octep_nhop_resolve6(struct octep_softc *sc, const uint8_t *dst6, int hint_dif,
 	if (dif == NULL && hint_dif >= 0 && hint_dif < OCTEP_DP_IF_MAX &&
 	    sc->dp_if[hint_dif].ifp != NULL &&
 	    sc->dp_if[hint_dif].lif_iface != OCTEP_DP_IF_PORT_AUTO &&
-	    sc->dp_if[hint_dif].link == 1 &&
+	    octep_nhop_port_sends(sc, hint_dif) &&
 	    octep_nhop_hint_fits(ifp, (struct ifnet *)sc->dp_if[hint_dif].ifp)) {
 		dif = &sc->dp_if[hint_dif];
 		i = hint_dif;
