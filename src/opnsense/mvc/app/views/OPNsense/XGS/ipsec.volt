@@ -45,12 +45,11 @@
     .xgs-card .v { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 2px 0; }
     .xgs-card .s { font-size: 12px; opacity: 0.7; }
     .xgs-card .fa { opacity: 0.35; float: inline-end; font-size: 18px; margin-top: 2px; }
-    /* As on the Ports page: a grid whose columns fill the width shows a one-pixel sideways bar
-       when no vertical one takes the difference; wide screens never need to scroll it sideways. */
-    @media (min-width: 768px) {
-        #grid-associations .tabulator-tableholder, #grid-counters .tabulator-tableholder,
-        #grid-profile .tabulator-tableholder { overflow-x: hidden; }
-    }
+    /* A theme's line of one pixel beside a grid's rows makes them wider than the grid, and a bar stood under each
+       table: without that line a bar is there when a column is out of view, and it leads to it. */
+    .tabulator .tabulator-tableholder, .tabulator .tabulator-tableholder .tabulator-table { border-left-width: 0; border-right-width: 0; }
+    /* a title of two words takes two lines; a word is never parted */
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title { white-space: normal; word-break: normal; }
 </style>
 
 <script>
@@ -123,6 +122,8 @@
             search: '/api/xgs/ipsec/associations',
             options: {
                 selection: false,
+                /* an association's tunnel, cipher and reason are longer than their columns: they go on in a second line */
+                responsive: true,
                 formatters: {
                     direction: function (column, row) {
                         if (!row.direction) {
@@ -188,6 +189,7 @@
             search: '/api/xgs/ipsec/profile',
             options: {
                 selection: false,
+                responsive: true,
                 formatters: {
                     proposals: function (column, row) {
                         return (row.esp || '').split(',').filter(Boolean).map(function (pair) {
@@ -305,15 +307,15 @@
             <thead>
                 <tr>
                     <th data-column-id="direction" data-formatter="direction" data-type="string" data-width="8em">{{ lang._('Direction') }}</th>
-                    <th data-column-id="spi" data-formatter="mono" data-type="string" data-identifier="true" data-width="10em">SPI</th>
+                    <th data-column-id="spi" data-formatter="mono" data-type="string" data-identifier="true" data-width="8em">SPI</th>
                     <th data-column-id="tunnel" data-type="string">{{ lang._('Tunnel') }}</th>
                     <th data-column-id="port" data-type="string" data-width="7em">{{ lang._('Port') }}</th>
                     <th data-column-id="window" data-type="numeric" data-width="10em">{{ lang._('Replay window') }}</th>
                     <th data-column-id="engine" data-formatter="engine" data-type="string" data-width="9em">{{ lang._('Encrypted by') }}</th>
-                    <th data-column-id="cipher" data-formatter="mono" data-type="string">{{ lang._('Cipher') }}</th>
+                    <th data-column-id="cipher" data-formatter="mono" data-type="string" data-min-width="115">{{ lang._('Cipher') }}</th>
                     <th data-column-id="reason" data-formatter="reason" data-type="string">{{ lang._('Why in the kernel') }}</th>
                     <th data-column-id="counted" data-formatter="counted" data-type="string" data-sortable="false">{{ lang._('Counted') }}</th>
-                    <th data-column-id="handle" data-type="string" data-width="6em">{{ lang._('Handle') }}</th>
+                    <th data-column-id="handle" data-type="string" data-width="6em" data-visible="false">{{ lang._('Handle') }}</th>
                     <th data-column-id="note" data-type="string" data-visible="false">{{ lang._('Note') }}</th>
                 </tr>
             </thead>

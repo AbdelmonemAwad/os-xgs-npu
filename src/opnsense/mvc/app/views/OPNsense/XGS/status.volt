@@ -68,9 +68,11 @@
     .xgs-bar { height: 6px; border-radius: 3px; background-color: rgba(128, 128, 128, 0.20); margin-top: 5px; max-width: 360px; }
     .xgs-bar > span { display: block; height: 6px; border-radius: 3px; min-width: 2px;
                       background-color: var(--xgs-signal, #31708f); }
-    @media (min-width: 768px) {
-        #grid-counters .tabulator-tableholder { overflow-x: hidden; }
-    }
+    /* A theme's line of one pixel beside a grid's rows makes them wider than the grid, and a bar stood under each
+       table: without that line a bar is there when a column is out of view, and it leads to it. */
+    .tabulator .tabulator-tableholder, .tabulator .tabulator-tableholder .tabulator-table { border-left-width: 0; border-right-width: 0; }
+    /* a title of two words takes two lines; a word is never parted */
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title { white-space: normal; word-break: normal; }
     .xgs-fp-index { width: 4em; }
     .xgs-fp-value { width: 14em; }
     /* On a phone the fast path's counters stood outside the screen, for a name was one long word: it breaks
@@ -735,6 +737,8 @@
             search: '/api/xgs/status/counters',
             options: {
                 selection: false,
+                /* a counter's words are longer than their column: they go on in a second line */
+                responsive: true,
                 formatters: {
                     mono: function (column, row) {
                         return '<code>' + row.name + '</code>';
