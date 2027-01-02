@@ -179,3 +179,24 @@ minute, with this change on the XGS 136:
 | front ports that stopped receiving | 0 |
 | connections in the table, at most | 1,105 of 1,195,441 |
 | the coprocessor's free memory, before and after | 50 %, 50 % |
+
+### With all of the day's changes
+
+The same load on 2027-01-02 on both appliances, each with all of the driver's changes since 1.0.0-beta.1 in one build:
+a connection whose device moves behind a bridge (this page), [Divert-to](divert-to-2027-01-01.md),
+[the counts of each port](xgs136-counts-2026-10-19.md), [a port that its LAGG takes out](lag-member-out-2027-01-02.md),
+[the look at the inspector's ring](inspector-ring-2027-01-02.md), and on the XGS 3300 one that was not in 1.0.0-beta.2
+([#1508](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1508)). The Intrusion Detection ran in IPS mode, and each
+new connection was inspected at its start. For the last ten minutes on the XGS 3300, and for four on the XGS 136, that
+was switched off: in IPS mode the driver puts no connection into hardware uninspected, and the new ones stayed with the
+host.
+
+| | XGS 3300 | XGS 136 |
+|---|---|---|
+| time | 30 minutes | 30 minutes |
+| connections opened and closed | 16,199,604 | 9,822,849 |
+| of them made in hardware | 375,634 | 355,666 |
+| closings the driver refused | 0 of 682,061 judged | 0 of 673,245 judged |
+| front ports that stopped receiving | 0 | 0 |
+| connections in the table, at most | 1,125 of 2,000,000 | 4,466 of 1,195,441 |
+| the coprocessor's free memory, before and after | 5 %, 5 % | 50 %, 50 % |

@@ -123,12 +123,12 @@ connections it was inspecting stand still. Change these when it is quiet.
 how they begin.** With version 1.0.0-beta.1 such a connection goes into hardware soon after its start like any
 other, and what comes later is not inspected. Open the rule, and write a word of your own under *Set local tag* in
 its advanced options, such as `inspect`. Write the same word here, on the Acceleration tab, under **Never
-offloaded: a rule's tag**, and apply both. The version after it needs no tag for this; one that is there does no harm.
+offloaded: a rule's tag**, and apply both. 1.0.0-beta.2 needs no tag for this; one that is there does no harm.
 
 **With the Intrusion Detection on, one upload alone is slower than without it.** What is inspected goes through the
 firewall's own processor, and that is slower than the coprocessor. With version 1.0.0-beta.1 it is slower than it has
 to be: what is inspected waits up to two milliseconds each way, and one upload alone runs at about half the speed it
-has with the version after it. There is nothing to set for that, the update is enough.
+has with 1.0.0-beta.2. There is nothing to set for that, the update is enough.
 
 **Are these settings in my backup?** Yes. They are a part of OPNsense's configuration, like every other page's.
 

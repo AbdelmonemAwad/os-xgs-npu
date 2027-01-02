@@ -57,8 +57,8 @@ them as they are.
 Coprocessor Console goes by size: its last one to two megabytes, however old they are.
 
 **What are the lines with `---NPUBEGIN---` and `[?2004h` in the Coprocessor Console?** The plugin's own questions to
-the coprocessor, each with its answer. They are no fault. 1.0.0-beta.1 and older releases write them down; the release
-after it leaves them out.
+the coprocessor, each with its answer. They are no fault. 1.0.0-beta.1 and older releases write them down;
+1.0.0-beta.2 leaves them out.
 
 **I see the same warning every day.** Send it once, with [XGS: Problem Reports](xgs-problem-reports.md). If the
 appliance had thought it a fault, a report is waiting there already.

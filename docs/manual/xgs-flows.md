@@ -84,7 +84,7 @@ connection was handed over is in the firewall's own count.
 **Copies for packet capture** on [XGS: Settings](xgs-settings.md) shows it these frames as well.
 
 **The columns *Protocol* and *Arrives on* are empty.** Your appliance is an XGS 87, 107, 116, 126, 136 or 138 and
-runs 1.0.0-beta.1 or an older release. The release after it fills them, from the restart that follows the update.
+runs 1.0.0-beta.1 or an older release. 1.0.0-beta.2 fills them, from the restart that follows the update.
 The connections are in hardware all the same.
 
 ## More
