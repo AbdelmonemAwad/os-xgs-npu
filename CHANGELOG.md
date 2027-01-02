@@ -13,6 +13,134 @@ release on an appliance you can reach before you trust it with a network you dep
 
 Nothing yet.
 
+## 1.0.0-beta.2 - 2027-01-02
+
+The second beta. A driver that does not work on an appliance gives its place back to the one that last worked there, a
+full disk no longer keeps the front ports away, what the hardware sends to a machine behind a bridge or a LAGG goes out
+by the port that is right now, and the Intrusion Detection inspects a single transfer up to three times as fast and sees
+whole what a firewall rule hands to it. Every page of the web interface has a user guide, in English and in Arabic.
+
+Beta means that the main part of the work is done and holds: connections and IPsec run in the coprocessor's hardware
+beside the firewall's own rules, a coprocessor that stops is taken up again or the appliance restarts for it, and
+updates are signed releases, taken with one button. What the XGS 136 and the XGS 3300, the two measured here, still
+lack is in the [parity page](docs/families/parity.md), what is known not to work on any model in
+[docs/guide/limitations.md](docs/guide/limitations.md). It comes with no warranty: try it on an appliance you can reach
+before you trust it with a network you depend on.
+
+Each change was tried on its own, the XGS 136 and the XGS 3300 each carried half an hour of load with the new
+drivers, and both took this release over 1.0.0-beta.1 with their own updater. The longer check that 1.0.0-beta.1 had
+before it came out follows this release; what it finds is mended in the next one.
+
+- **A driver that does not work here:** an update writes its driver over the one that runs, and the next start loads it.
+  Where that one brought up no front port, the appliance had no WAN left to fetch a mended one through. The driver that
+  was working is now kept until the new one has worked too, which is a front port with its link for ten minutes. Where
+  the kernel does not take the new one, no front port comes up with it, or the appliance stops twice in a row before one
+  has worked, the kept driver takes its place again by itself (#1590). XGS: Updates says which one is in place, and why.
+  The update to this release is covered by it already.
+- **A full disk:** an XGS 87 to 138 that started with a full disk could come up without a front port (#1583), and a
+  coprocessor that stopped while the disk was full was left as it was (#1609). Both are mended. On an XGS 136 with
+  nothing free the front ports have their addresses again 104 seconds after the coprocessor stopped, and with room on
+  the disk after 106. Where the space that ZFS keeps back is used up as well, nothing is done until there is room, and
+  the log says so.
+- **Behind a bridge, in hardware:** a machine that goes to another port of its bridge, as a telephone does between two
+  access points, is sent to by its new port within 1.3 seconds. Until now nothing more came on a connection on which the
+  machine only receives (#1629, #1632). On the XGS 87 to 138 a connection that is not translated and goes to a machine
+  behind a bridge goes into hardware as well (#1505). A machine that two ports of a bridge hear at the same time stays
+  with the host.
+- **Behind a LAGG, in hardware:** a port that its LAGG no longer sends by gives its connections back to the host, also
+  while its link is up. That is a port that the other end took out of its LACP group, and in failover the second port
+  once the first has its link again. What left by it was lost until now, for as long as the connection lasted (#1642). A
+  VLAN made on a LAGG or on a bridge, and a bridge of VLANs, stay with the host on the XGS 87 to 138: their connections
+  had gone into hardware without their tag, and nothing arrived (#1630).
+- **Intrusion Detection, Divert mode:** the connections that a firewall rule with Divert-to hands to it stay with the
+  host, and it sees them from the first packet to the last. They had gone into hardware after their first seconds, and
+  it saw no more of them (#1633). Such a connection costs the processor more now. What no such rule names goes into
+  hardware as before.
+- **Intrusion Detection, IPS mode:** what is inspected no longer waits for the driver's clock, up to two milliseconds
+  in each direction (#1643). One upload, every packet of it inspected, runs at 646 Mbit/s on the XGS 3300 instead of
+  188, and at 565 on the XGS 136 instead of 278; a megabyte costs the processor as much as before. "Let rejected TCP
+  segments through" keeps its effect behind a restart; it had none until the settings were applied again (#1601). What
+  is inspected is counted for the port it came in by. It had been counted for Port1, and a stream that goes one way
+  only was missing at its own port altogether (#1638). What comes in by a VLAN is counted with its tag on the port and
+  without it on the VLAN's own interface.
+- **XGS 116:** in some starts FreeBSD finds the coprocessor's console at another address. It is found there as well now;
+  until now the coprocessor's temperature and the readings of the transceivers were missing in such a start (#1178). No
+  XGS 116 has run this yet.
+- **Expansion modules:** their ports keep the names printed on them. In about one start of four they had come up as Ext3
+  and Ext4, because a part of what the coprocessor's console said had been lost on its way (#1575).
+- **XGS: Overview** shows the system disk's own estimate of its wear where the system is on an eMMC, as on an XGS 87,
+  and which of OPNsense's settings would write less to it (for #1218, which killahop's reading of their card made
+  possible). **XGS: Offloaded Flows** shows each connection's protocol and the port it arrives on, on the XGS 87 to 138
+  too, and counts all that were taken back (#1579). **XGS: Boot Records** calls a start failed after which no front port
+  is up (#1603).
+- **XGS: About** shows the releases as they are written, with a search over all of them (#1577). **XGS: Updates** asks
+  for the plugins' releases again when its last look is more than a day old (#1586). **XGS: Coprocessor Console** shows
+  what the coprocessor printed by itself, without the plugin's own questions (#1624).
+- **In the reader's language:** the IPsec counters, the causes of the last restart, and what the scripts and the driver
+  write are translated (#1605, #1598). On an Arabic or Persian page a number with its unit, a date and a time stay in
+  one piece (#1578). On a phone the pages' values and buttons stand inside the screen (#1576).
+- **A user guide:** every page that the project and its plugins add to the web interface, in plain steps and with
+  pictures, in English and in Arabic: https://npuforge.org/docs/manual/.
+- **Problem reports:** a disk's serial number is also taken out where it is a part of the disk's name. A first install
+  that only waited for its driver is no longer reported two days later (#1628).
+
+npuep and octep both changed, so on every model the new driver takes effect at the next boot: restart the appliance
+after the update.
+
+An appliance on 0.1.0-alpha.14 or earlier takes this release once with the updater from before, which checks no
+signature; the updater it installs takes only signed releases from then on
+([docs/guide/updating.md](docs/guide/updating.md)).
+
+### Fixes
+
+- XGS: Coprocessor Console shows what the coprocessor printed by itself, without the plugin's own questions ([#1626](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1626))
+- Problem reports: a long title is cut between two words, and a first install that waited is not sent ([#1627](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1627))
+- XGS 87 to 138: in hardware, what goes to a machine behind a bridge leaves by the port it is behind now ([#1631](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1631))
+- XGS: Updates on a phone, and its dates in Arabic ([#1572](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1572))
+- XGS: Boot Records shows <, > and & as they are ([#1580](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1580))
+- On a phone: the fast path's counters with their values, and settings read whole ([#1581](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1581))
+- The coprocessor's platform database is taken only whole ([#1582](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1582))
+- A full disk no longer keeps the front ports of an XGS 87 to 138 away ([#1584](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1584))
+- On an Arabic page a value with its unit stays whole ([#1585](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1585))
+- XGS pages: each release as it is written, plugins asked for after a day, an XGS 136's flows counted whole ([#1587](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1587))
+- XGS: Settings: Apply asks for "Cut in hardware" only while it is off ([#1589](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1589))
+- Problem reports: a disk's serial goes where it is a part of the disk's name too ([#1594](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1594))
+- XGS: what the scripts and the driver write is said in the page's language ([#1599](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1599))
+- "Let rejected TCP segments through" keeps its effect after a restart ([#1602](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1602))
+- A start that ends with no front port up is recorded as failed ([#1604](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1604))
+- XGS: what the IPsec counters count and why the host last restarted, in the page's language ([#1606](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1606))
+- A coprocessor that stops while the disk is full is taken up again ([#1610](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1610))
+- XGS: Offloaded Flows on an XGS 87 to 138: the protocol of a connection, and the port it arrives on ([#1617](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1617))
+- XGS 87 to 138: what a firewall rule hands to the Intrusion Detection with Divert-to stays with the host, and is seen whole ([#1634](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1634))
+- XGS 116: the coprocessor's console is found at its other address as well, and the report names the serial ports there are ([#1639](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1639))
+- XGS 87 to 138: what the Intrusion Detection inspects is counted for the port it came in by, and no longer for Port1 ([#1640](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1640))
+- XGS 2100 to 3300: in hardware, what goes to a machine behind a bridge leaves by the port it is behind now ([#1644](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1644))
+- Intrusion Detection faster in IPS mode, whole with Divert-to, counted for its port; a LAGG's unused port gives its connections back ([#1645](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1645))
+
+### Improvements and additions
+
+- Good hardware, a second life: the project's goal in the README and on the site, in motion ([#1566](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1566))
+- The release notice by e-mail: the release's picture, and links that lead to their files ([#1567](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1567))
+- XGS: Overview: the system disk's eMMC, its wear and the settings that write less to it ([#1571](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1571))
+- test-mvsw.py: the test of turns mend no longer goes red by chance ([#1573](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1573))
+- A driver that does not work gives its place back to the one that last worked ([#1591](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1591))
+- README: Beehtrix among the contributors, and the eighth change by jay23606 ([#1600](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1600))
+- The checks' FreeBSD machine: vmactions/freebsd-vm 1.6.2 ([#1595](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1595))
+- The test of the switch tool's turns waits for no chance any more ([#1608](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1608))
+- The project's sponsor, in the README and on the front page ([#1619](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1619))
+
+### Documentation
+
+- The check of 1.0.0-beta.1 on a page of its own, the pages in motion on the site, and the README's picture in the reader's theme ([#1564](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1564))
+- A user guide: every page of the web interface, in English and Arabic ([#1593](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1593))
+- The site in Arabic: seven guide pages brought up to date, dates kept whole, the contact page's width ([#1614](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1614))
+- User guide: pictures of Clientless Access and OpenWISP, and what Link Health says of the front ports ([#1620](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1620))
+- User guide: who is behind a port in Link Health, and the XGS 136's four ports on the quad PHY ([#1621](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1621))
+- User guide: a number pressed on a picture keeps its own row lit ([#1623](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1623))
+- 1.0.0-beta.1 from the releases channel: what came of it on both appliances ([#1565](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1565))
+- The XGS 136 page: the two SFP cages, line by line ([#1568](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1568))
+- Which inspected frames the count of 0.2.0-alpha.6's check leaves out ([#1569](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1569))
+
 ## 1.0.0-beta.1 - 2026-12-31
 
 The first beta. Front ports that stay dark after a start are taken up again by the appliance itself, connections
