@@ -697,6 +697,18 @@ def heartbeat():
     return None
 
 
+def arrival_drops():
+    """{interface: the frames dropped as they arrived on it}, netstat's Idrop; {} where it does not say. Asked
+    without -d, which gives the frames dropped on their way out by the same name."""
+    try:
+        said = subprocess.run(["/usr/bin/netstat", "-i", "-n", "--libxo", "json"], capture_output=True, text=True,
+                              errors="replace", timeout=10)
+        rows = json.loads(said.stdout)["statistics"]["interface"]
+        return {row["name"]: int(row["dropped-packets"]) for row in rows if "dropped-packets" in row}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def intrusion_detection(path=CONFIG):
     """Whether OPNsense's Intrusion Detection sees what the coprocessor carries. Suricata listens on
     this host, and a connection the flow maker hands to the coprocessor after its first data no
@@ -705,7 +717,11 @@ def intrusion_detection(path=CONFIG):
     after it. Until 2026-10-24 no page said so; the Overview and XGS: Settings say it when
     "uninspected" is true. Not in Divert mode, where Suricata is given what a firewall rule hands it and
     nothing else: a driver that counts those connections keeps them with this host, whole. Read from
-    config.xml, as the settings stand; None if it cannot be read."""
+    config.xml, as the settings stand; None if it cannot be read.
+
+    "lost", in IPS mode: what each interface it reads dropped as it arrived, the inspected path (oxips0)
+    first. Suricata was late there and the queue in front of it, netmap's, was full; only the interface
+    counts that. "handed": the frames the driver put on oxips0."""
     try:
         root = ET.parse(path).getroot()
     except (OSError, ET.ParseError):
@@ -718,9 +734,10 @@ def intrusion_detection(path=CONFIG):
         return (value or default).strip()
 
     capture = text(ids, "mode", "pcap")
-    names = []
+    names, devices = [], []
     for key in [k for k in text(ids, "interfaces", "").split(",") if k]:
         names.append((root.findtext("interfaces/%s/descr" % key) or key.upper()).strip())
+        devices.append((root.findtext("interfaces/%s/if" % key) or "").strip())
     running = any(sysctl_int(node) == 1 for node in ("%s.dp.ips_new" % OCTEP, "%s.flow.ips_new" % NPUEP))
     out = {
         "on": text(ids, "enabled", "0") == "1",
@@ -740,6 +757,16 @@ def intrusion_detection(path=CONFIG):
     except Exception:
         out["mtu_over"] = []
     out["exception_policy"] = exception_policy()
+    out["handed"], out["lost"] = None, []
+    if out["on"] and capture == "netmap":
+        read = list(zip(names, devices))
+        if out["inspect_then_hardware"]:
+            read.insert(0, (None, "oxips0"))
+            out["handed"] = next((n for n in (sysctl_int("%s.dp.ips_up" % OCTEP), sysctl_int("%s.ips.up" % NPUEP))
+                                  if n is not None), None)
+        dropped = arrival_drops()
+        out["lost"] = [{"interface": name, "device": device, "frames": dropped[device]}
+                       for name, device in read if device in dropped]
     return out
 
 

@@ -20,6 +20,7 @@ import os
 import re
 import sys
 import tempfile
+import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'src', 'opnsense', 'scripts', 'xgs'))
@@ -106,6 +107,44 @@ with tempfile.TemporaryDirectory() as folder:
             'on' if on else 'off', mode, 'the driver keeps what a rule hands it' if len(driver) > 1 or
             'dev.octep.0.dp.flow_divert_kept' in driver else 'an older driver'),
             status.intrusion_detection(path)['uninspected'], want)
+
+# In IPS mode what was lost in front of Suricata on everything it reads, netstat's Idrop, and what the driver put on
+# the inspected path. netstat names an interface once more for each of its addresses, without that count.
+NETSTAT = ('{"statistics": {"interface": ['
+           '{"name":"npup2","flags":"0x8b43","mtu":1500,"network":"<Link#3>","received-packets":90,"received-errors":0,'
+           '"dropped-packets":3,"sent-packets":80,"send-errors":0,"collisions":0}, '
+           '{"name":"npup2","flags":"0x8b43","network":"192.0.2.0/24","address":"192.0.2.1","received-packets":9,"sent-packets":8}, '
+           '{"name":"npup9","mtu":1500,"network":"<Link#4>","dropped-packets":77}, '
+           '{"name":"oxips0","mtu":1500,"network":"<Link#5>","dropped-packets":1401}]}}')
+CONFIG = ('<opnsense><interfaces><lan><if>npup2</if></lan><opt1><if>npup3</if><descr>DMZ</descr></opt1></interfaces><OPNsense>'
+          '<IDS><general><enabled>%d</enabled><mode>%s</mode><interfaces>lan,opt1</interfaces></general></IDS>'
+          '<XGS><general><inspect_then_hardware>%d</inspect_then_hardware></general></XGS></OPNsense></opnsense>')
+LAN, INSPECTED = ({'interface': 'LAN', 'device': 'npup2', 'frames': 3}, {'interface': None, 'device': 'oxips0', 'frames': 1401})
+said, asked = [NETSTAT], []
+status.subprocess = types.SimpleNamespace(SubprocessError=OSError, run=lambda argv, **kw: asked.append(argv) or types.SimpleNamespace(
+    stdout=said[0], stderr='', returncode=0))
+with tempfile.TemporaryDirectory() as folder:
+    path = os.path.join(folder, 'config.xml')
+    for what, mode, on, then, driver, want in (
+            ('IPS mode, Inspect, then hardware on', 'netmap', 1, 1, {'dev.npuep.0.flow.ips_new': '1', 'dev.npuep.0.ips.up': '9402043'},
+             (9402043, [INSPECTED, LAN])),
+            ('the same on an XGS 3300', 'netmap', 1, 1, {'dev.octep.0.dp.ips_new': '1', 'dev.octep.0.dp.ips_up': '7'}, (7, [INSPECTED, LAN])),
+            ('IPS mode without it', 'netmap', 1, 0, {'dev.npuep.0.flow.ips_new': '0', 'dev.npuep.0.ips.up': '5'}, (None, [LAN])),
+            ('IDS mode', 'pcap', 1, 1, {'dev.npuep.0.flow.ips_new': '1'}, (None, [])),
+            ('off', 'netmap', 0, 1, {'dev.npuep.0.flow.ips_new': '1'}, (None, []))):
+        tree(driver)
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write(CONFIG % (on, mode, then))
+        ids = status.intrusion_detection(path)
+        check('lost in front of it, %s' % what, (ids['handed'], ids['lost']), want)
+    tree({'dev.npuep.0.flow.ips_new': '1'})
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(CONFIG % (1, 'netmap', 1))
+    for what, text in (('nothing', ''), ('something else', '{"statistics": []}')):
+        said[0] = text
+        check('netstat answering %s: no number given' % what, status.intrusion_detection(path)['lost'], [])
+check('netstat asked without -d, which has a second count by that name', sorted(set(map(tuple, asked))),
+      [('/usr/bin/netstat', '-i', '-n', '--libxo', 'json')])
 
 tree({})
 fp = status.fastpath_share('armada')

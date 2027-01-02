@@ -477,12 +477,34 @@
                 s === null ? '&mdash;' : (s * 100).toFixed(s > 0 && s < 0.01 ? 2 : 1) + ' %',
                 s === null ? "{{ lang._('nothing counted yet') }}" : "{{ lang._('of the frames since the driver started') }}");
         }
-        function fastpath_rows(fp) {
-            if (!fp) {
-                return [];
-            }
+        /* While the Intrusion Detection is on in IPS mode: what the driver put on the inspected path, and what was
+           lost in front of Suricata on everything it reads, because it was late and the queue there was full
+           (status.py, intrusion_detection.lost: the interfaces count it, and no other page shows it) */
+        function inspected_rows(ids) {
+            const lost = (ids && ids.lost) || [];
             const n = function (v) { return '<bdi dir="ltr">' + Number(v).toLocaleString() + '</bdi>'; };
             const list = [];
+            if (ids && ids.handed !== null && ids.handed !== undefined) {
+                list.push(["{{ lang._('Frames handed to the Intrusion Detection') }}" + ' <small class="text-muted"><code>oxips0</code></small>',
+                    n(ids.handed)]);
+            }
+            if (lost.length) {
+                const where = lost.filter(function (p) { return Number(p.frames) > 0; }).map(function (p) {
+                    return '<bdi>' + (p.interface ? p.interface + ' (' + p.device + ')' : p.device) + ': ' + n(p.frames) + '</bdi>';
+                });
+                list.push(["{{ lang._('Lost in front of the Intrusion Detection, because it was late') }}" +
+                    ' <small class="text-muted"><code>Idrop</code></small>',
+                    n(lost.reduce(function (sum, p) { return sum + Number(p.frames); }, 0)) +
+                    (where.length ? ' <small class="text-muted">' + where.join(' &middot; ') + '</small>' : '')]);
+            }
+            return list;
+        }
+        function fastpath_rows(fp, ids) {
+            if (!fp) {
+                return inspected_rows(ids);
+            }
+            const n = function (v) { return '<bdi dir="ltr">' + Number(v).toLocaleString() + '</bdi>'; };
+            let list = [];
             if (fp.forwarded_frames !== null && fp.forwarded_frames !== undefined) {
                 list.push(["{{ lang._('Frames the coprocessor forwarded itself') }}", n(fp.forwarded_frames),
                     typeof fp.share === 'number' ? fp.share : undefined]);
@@ -490,6 +512,7 @@
             if (fp.host_frames !== null && fp.host_frames !== undefined) {
                 list.push(["{{ lang._('Frames handed to this firewall') }}", n(fp.host_frames)]);
             }
+            list = list.concat(inspected_rows(ids));
             (fp.reasons || []).forEach(function (r) {
                 list.push([(REASONS[r.key] || val(r.key)) + ' <small class="text-muted"><code>' + r.counter + '</code></small>',
                     n(r.count) + ' ' + (r.unit === 'connections' ? "{{ lang._('connections') }}" : "{{ lang._('attempts') }}")]);
@@ -618,7 +641,7 @@
                     num(lim.made_at_most) + ' ' + (lim.made_per === 'second' ? "{{ lang._('a second') }}" : "{{ lang._('a sweep, one sweep a second') }}")],
                 ["{{ lang._('IPv6 connections left with the host') }}", num(lim.ipv6_refused)]
             ].filter(function (r) { return r[1] !== null && r[1] !== undefined; }));
-            const fp_rows = fastpath_rows(st.fastpath);
+            const fp_rows = fastpath_rows(st.fastpath, st.intrusion_detection);
             rows($('#xgs_fastpath'), fp_rows);
             $('#xgs_fastpath_head').toggle(fp_rows.length > 0);
             rows($('#xgs_rpc'), [
