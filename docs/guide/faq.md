@@ -64,8 +64,8 @@ new connection in hardware until it has let a quarter more than Suricata's own s
 hardware - measured with the service itself on both appliances ([measured](../measurements/inspect-2026-10-23.md#the-setting-and-the-intrusion-detection-service)).
 It does nothing while the Intrusion Detection is off or in IDS mode. Without it, what the IPS must
 see in full goes in **Never offloaded** on XGS: Settings, or acceleration stays off. In the Intrusion
-Detection's Divert mode, what a firewall rule's *Divert-to* hands it must stay with the host as well: an XGS 87
-to 138 keeps it there by itself after 1.0.0-beta.1, and a tag on the rule does it on every model
+Detection's Divert mode, what a firewall rule's *Divert-to* hands it must stay with the host as well: since
+1.0.0-beta.2 the driver keeps it there by itself, and with an older version a tag on the rule does
 ([measured](../measurements/divert-to-2027-01-01.md)). How the two
 work together: the coprocessor's fast path has a verdict that sends a connection's start to an
 inspector and carries the rest itself, found on 2026-10-22 and tried on

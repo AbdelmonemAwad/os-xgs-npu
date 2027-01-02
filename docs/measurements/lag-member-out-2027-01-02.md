@@ -79,6 +79,10 @@ connections that leave by it go back to the host, and no connection is made that
 again. `dev.npuep.0.flow.port_down_out` on the XGS 87 to 138 and `dev.octep.0.dp.flow_port_down` on the XGS 2100 to
 3300 count the connections given back, as they do for a port without a link.
 
+**Half an hour under load**, on the XGS 3300 and on the XGS 136, with this change and the driver's other changes of
+those days: no closing refused, and no front port that stopped receiving
+([both](behind-a-bridge-2027-01-01.md#with-all-of-the-days-changes)).
+
 ## What was not measured
 
 - A LAGG to a switch: the other end was the other appliance, and a LAGG as well. What the driver asks is its own side's.

@@ -107,6 +107,10 @@ So the changes that come with it cost an inspected transfer nothing. Without the
 from one start of the appliance to the next with the same driver. The runs in turn above, with the driver of
 1.0.0-beta.1 and the look switched off, gave 169 to 337 Mbit/s.
 
+**Half an hour under load**, on the XGS 3300 and on the XGS 136, with the look and the driver's other changes of
+those days: no closing refused, and no front port that stopped receiving
+([both](behind-a-bridge-2027-01-01.md#with-all-of-the-days-changes)).
+
 ## What was not measured
 
 - An XGS 2100, 2300 and 3100, and an XGS 87 to 126 and 138: the same two drivers run on them. On the XGS 87 to 126 the

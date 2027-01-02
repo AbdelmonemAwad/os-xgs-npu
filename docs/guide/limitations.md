@@ -92,7 +92,7 @@ worse than one that admits it cannot see.
 **On some starts of an XGS 116 the coprocessor's own readings are missing**: its temperature, and those of the modules
 on XGS: Transceivers. The line to the coprocessor then has another address than on other starts, and up to
 v1.0.0-beta.1 it is looked for at one address only. The front ports carry traffic all the same, and another restart can
-bring the readings back. *Since 2 January 2027* it is looked for at both; no XGS 116 has confirmed that yet
+bring the readings back. *Since 1.0.0-beta.2* it is looked for at both; no XGS 116 has confirmed that yet
 ([#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)).
 
 **On the XGS 136, part of a stream whose data comes from the far side still crosses the host.** The
@@ -140,7 +140,7 @@ coprocessor writes the tag of a VLAN whose parent is a front port itself, and th
 ([measured](../measurements/behind-a-bridge-2027-01-01.md#a-vlan-on-a-lagg-or-on-a-bridge-and-a-bridge-of-vlans)). **On
 the XGS 87 to 138 with v1.0.0-beta.1 such a connection went into hardware without its tag and stopped**
 ([#1630](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1630)): there,
-[switch the VLANs' connections in hardware off](../manual/xgs-ports.md#questions) until the version after it.
+[switch the VLANs' connections in hardware off](../manual/xgs-ports.md#questions) until it has 1.0.0-beta.2.
 
 **A machine that goes to another port of its bridge**, as a telephone does between two access points, keeps its
 connections: what it is sent stands still for a second or two and goes on by the new port. **With v1.0.0-beta.1 nothing
@@ -204,11 +204,11 @@ after its first data, so what Suricata sees depends on how it runs:
   are right while the traffic has answers; a stream that goes one way only, and is inspected to its end, is missing
   there. No traffic is lost, and each connection's own counts are right
   ([#1638](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1638),
-  [measured](../measurements/xgs136-counts-2026-10-19.md#2027-01-02-counted-where-it-came-in)). *Since 2 January 2027*
+  [measured](../measurements/xgs136-counts-2026-10-19.md#2027-01-02-counted-where-it-came-in)). *Since 1.0.0-beta.2*
   each packet is counted at the port it came in by.
   *Added 2027-01-02:* up to 1.0.0-beta.1 each packet that Suricata looks at this way waited for the driver's clock, in
   each direction, 1 to 2 ms on the XGS 2100 to 3300 and up to 1 ms on the XGS 87 to 138. One upload alone ran at about
-  half its speed for as long as it was inspected. *Since 2 January 2027* the driver looks for these packets every 50
+  half its speed for as long as it was inspected. *Since 1.0.0-beta.2* the driver looks for these packets every 50
   microseconds while they come: one upload 646 Mbit/s on the XGS 3300 and 565 on the XGS 136, where the same
   driver without that look gave 188 and 278 ([#1643](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1643),
   [measured](../measurements/inspector-ring-2027-01-02.md)).
@@ -222,7 +222,7 @@ after its first data, so what Suricata sees depends on how it runs:
   rule with *Divert-to* hands it, and no others. **Up to 1.0.0-beta.1 such a connection goes into hardware like
   any other**, and Suricata sees its first seconds alone: words that a rule of its own drops, sent after 20
   seconds, arrived ([#1633](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1633),
-  [measured](../measurements/divert-to-2027-01-01.md)). *Since 2 January 2027* it stays with the host from its first
+  [measured](../measurements/divert-to-2027-01-01.md)). *Since 1.0.0-beta.2* it stays with the host from its first
   frame to its last, both ways, IPv4 and IPv6, so Suricata sees the whole of it and can drop at any moment; every
   other connection goes into hardware as always. It runs at the host's speed: for one connection, 536 Mbit/s up and
   853 down on the XGS 136, 644 to 740 up and 521 to 532 down on the XGS 3300. With 1.0.0-beta.1, give the rule a tag
