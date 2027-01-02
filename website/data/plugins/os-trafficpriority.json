@@ -41,8 +41,7 @@
       ],
       "install": "Since os-xgs-npu 0.2.0-alpha.1, XGS: Updates lists it on its Plugins tab, where it is installed and updated from its signed releases, and an update of the project installs it on an appliance that never had it; nothing is updated on its own. By hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Firewall without it, and keeps the settings when run again; a copy installed this way is updated by its own self-update.py, and sh install/uninstall.sh takes it away. It is not in the OPNsense plugin repository.",
       "not_tested": [
-        "The page in a browser: the plugin ran on the second XGS 3300, the XGS 136 and a plain OPNsense, driven through the calls the page makes.",
-        "A class's mark in hardware on the XGS 136, whose switch is only read; and installing from the release's package.",
+        "A class's mark in hardware on the XGS 136: it was measured on the XGS 3300; and installing from the release's package.",
         "The first call to a server new to an application's table stays unmarked for its whole life.",
         "Connections that a port forward set to Pass lets through keep the DSCP they arrive with.",
         "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
@@ -78,8 +77,7 @@
       ],
       "install": "منذ os-xgs-npu 0.2.0-alpha.1 تظهر الإضافة في تبويب Plugins في XGS: Updates، فتُثبَّت منه وتُحدَّث من إصداراتها الموقّعة، ويثبّتها تحديث المشروع على الجهاز الذي لم تكن عليه قط؛ ولا يُحدَّث شيء من تلقاء نفسه. أمّا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: فمن نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Firewall من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ والنسخة المثبّتة بهذه الطريقة تُحدَّث بسكربتها self-update.py، ويزيلها الأمر sh install/uninstall.sh. والإضافة ليست في مستودع إضافات OPNsense.",
       "not_tested": [
-        "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136 وعلى OPNsense عادي، مُدارةً بالطلبات التي ترسلها الصفحة.",
-        "علامة الفئة في العتاد على XGS 136، الذي يُقرأ مبدّله فقط؛ والتثبيت من حزمة الإصدار.",
+        "علامة الفئة في العتاد على XGS 136: قيست على XGS 3300؛ والتثبيت من حزمة الإصدار.",
         "أول مكالمة إلى خادم جديد على جدول التطبيق تبقى بلا علامة طوال عمرها.",
         "الاتصالات التي يمرّرها توجيه منافذ مضبوط على Pass تحتفظ بقيمة DSCP التي وصلت بها.",
         "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why) في ملف README."
@@ -115,8 +113,7 @@
       ],
       "install": "Seit os-xgs-npu 0.2.0-alpha.1 steht es in XGS: Updates im Reiter Plugins, wo es aus seinen signierten Releases installiert und aktualisiert wird, und ein Update des Projekts installiert es auf einer Appliance, die es nie hatte; nichts wird von selbst aktualisiert. Von Hand, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Firewall einordnet und bei erneutem Lauf die Einstellungen behält; eine so installierte Kopie wird über ihr eigenes self-update.py aktualisiert, und sh install/uninstall.sh entfernt sie. Es ist nicht im Plugin-Repository von OPNsense.",
       "not_tested": [
-        "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300, der XGS 136 und einem einfachen OPNsense, gesteuert über die Aufrufe, die die Seite macht.",
-        "Die Markierung einer Klasse in Hardware auf der XGS 136, deren Switch nur gelesen wird; und die Installation aus dem Paket des Release.",
+        "Die Markierung einer Klasse in Hardware auf der XGS 136: Gemessen wurde sie auf der XGS 3300; und die Installation aus dem Paket des Release.",
         "Der erste Anruf zu einem Server, der neu in der Tabelle einer Anwendung ist, bleibt sein ganzes Leben lang unmarkiert.",
         "Verbindungen, die eine Portweiterleitung mit Pass durchlässt, behalten den DSCP, mit dem sie ankommen.",
         "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
@@ -152,8 +149,7 @@
       ],
       "install": "Desde os-xgs-npu 0.2.0-alpha.1, XGS: Updates lo muestra en su pestaña Plugins, donde se instala y se actualiza desde sus versiones firmadas, y una actualización del proyecto lo instala en un equipo que nunca lo tuvo; nada se actualiza por sí solo. A mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Firewall sin él, y conserva los ajustes si se vuelve a ejecutar; una copia instalada así se actualiza con su propio self-update.py, y sh install/uninstall.sh la quita. No está en el repositorio de plugins de OPNsense.",
       "not_tested": [
-        "La página en un navegador: el plugin funcionó en el segundo XGS 3300, el XGS 136 y un OPNsense normal, dirigido por las llamadas que hace la página.",
-        "La marca de una clase en hardware en el XGS 136, cuyo switch solo se lee; y la instalación desde el paquete de la versión.",
+        "La marca de una clase en hardware en el XGS 136: se midió en el XGS 3300; y la instalación desde el paquete de la versión.",
         "La primera llamada a un servidor nuevo en la tabla de una aplicación queda sin marcar durante toda su vida.",
         "Las conexiones que deja pasar una redirección de puertos con Pass conservan el DSCP con el que llegan.",
         "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
@@ -189,8 +185,7 @@
       ],
       "install": "Depuis os-xgs-npu 0.2.0-alpha.1, XGS: Updates l'affiche dans son onglet Plugins, où il s'installe et se met à jour depuis ses versions signées, et une mise à jour du projet l'installe sur une appliance qui ne l'a jamais eu ; rien ne se met à jour tout seul. À la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Firewall sans lui, et garde les réglages s'il est relancé ; une copie installée ainsi se met à jour par son propre self-update.py, et sh install/uninstall.sh la retire. Il n'est pas dans le dépôt de plugins d'OPNsense.",
       "not_tested": [
-        "La page dans un navigateur : le plugin a tourné sur le second XGS 3300, le XGS 136 et un OPNsense ordinaire, piloté par les appels que fait la page.",
-        "La marque d'une classe en matériel sur le XGS 136, dont le switch est seulement lu ; et l'installation depuis le paquet de la version.",
+        "La marque d'une classe en matériel sur le XGS 136 : elle a été mesurée sur le XGS 3300 ; et l'installation depuis le paquet de la version.",
         "Le premier appel vers un serveur nouveau dans la table d'une application reste non marqué toute sa vie.",
         "Les connexions qu'une redirection de port réglée sur Pass laisse passer gardent le DSCP avec lequel elles arrivent.",
         "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
@@ -226,8 +221,7 @@
       ],
       "install": "os-xgs-npu 0.2.0-alpha.1 からは、XGS: Updates の Plugins タブにこのプラグインが表示され、署名済みのリリースからそこでインストールと更新ができます。プロジェクトの更新は、一度も入っていなかったアプライアンスにもこれをインストールします。何かが勝手に更新されることはありません。手動では、XGS アプライアンスでもほかの OPNsense でも、root で、リポジトリのチェックアウトから sh install/install.sh を実行します。ページは os-xgs-npu があれば XGS の下、なければ Firewall の下に置かれ、再実行しても設定は保たれます。この方法でインストールしたコピーは自身の self-update.py で更新し、sh install/uninstall.sh で削除します。OPNsense のプラグインリポジトリには含まれていません。",
       "not_tested": [
-        "ブラウザーでのページ: プラグインは 2 台目の XGS 3300、XGS 136、通常の OPNsense で、ページが行う呼び出しによって動かしました。",
-        "スイッチを読むだけの XGS 136 での、クラスのマークのハードウェア処理。リリースのパッケージからのインストール。",
+        "XGS 136 での、クラスのマークのハードウェア処理: 測定したのは XGS 3300 です。リリースのパッケージからのインストールも未実施です。",
         "アプリケーションのテーブルにまだない新しいサーバーへの最初の通話は、最後までマークされません。",
         "Pass に設定したポートフォワードが通す接続は、到着時の DSCP のままです。",
         "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why) にあります。"
@@ -263,8 +257,7 @@
       ],
       "install": "Начиная с os-xgs-npu 0.2.0-alpha.1, XGS: Updates показывает его на вкладке Plugins, где он устанавливается и обновляется из своих подписанных релизов, а обновление проекта устанавливает его на устройство, где его никогда не было; ничего не обновляется само. Вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Firewall без него и при повторном запуске сохраняет настройки; установленная так копия обновляется своим self-update.py, а sh install/uninstall.sh удаляет её. Его нет в репозитории плагинов OPNsense.",
       "not_tested": [
-        "Страница в браузере: плагин работал на втором XGS 3300, на XGS 136 и на обычном OPNsense, управляемый теми вызовами, которые делает страница.",
-        "Метка класса в аппаратуре на XGS 136, коммутатор которого только читается; и установка из пакета релиза.",
+        "Метка класса в аппаратуре на XGS 136: она измерена на XGS 3300; и установка из пакета релиза.",
         "Первый звонок к серверу, новому в таблице приложения, остаётся непомеченным всю свою жизнь.",
         "Соединения, которые пропускает проброс порта с Pass, сохраняют DSCP, с которым пришли.",
         "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why)."
@@ -300,8 +293,7 @@
       ],
       "install": "os-xgs-npu 0.2.0-alpha.1'den beri XGS: Updates onu Plugins sekmesinde listeler; orada imzalı sürümlerinden kurulur ve güncellenir, projenin güncellemesi de onu hiç bulunmadığı bir cihaza kurar; hiçbir şey kendi kendine güncellenmez. Elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Firewall altına koyar ve yeniden çalıştırıldığında ayarları korur. Bu yolla kurulan kopya kendi self-update.py'si ile güncellenir, sh install/uninstall.sh de onu kaldırır. OPNsense eklenti deposunda yoktur.",
       "not_tested": [
-        "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de, XGS 136'da ve sade bir OPNsense'te, sayfanın yaptığı çağrılarla sürülerek çalıştı.",
-        "Anahtarı yalnızca okunan XGS 136'da bir sınıfın donanımdaki işareti; ve sürümün paketinden kurulum.",
+        "XGS 136'da bir sınıfın donanımdaki işareti: XGS 3300'de ölçüldü; ve sürümün paketinden kurulum.",
         "Bir uygulamanın tablosunda yeni olan bir sunucuya yapılan ilk arama, ömrü boyunca işaretsiz kalır.",
         "Pass olarak ayarlı bir port yönlendirmesinin geçirdiği bağlantılar geldikleri DSCP'yi korur.",
         "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-trafficpriority#not-yet-and-why) bölümünde."

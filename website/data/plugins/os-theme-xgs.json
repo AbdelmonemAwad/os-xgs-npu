@@ -42,7 +42,7 @@
       ],
       "install": "On a Sophos XGS appliance it comes with the image from xgs-image-builder, and xgs-auto is the GUI's theme; another is a choice in System: Settings: General. It is not on the Plugins tab of XGS: Updates and has no updater of its own. Anywhere else, run install/install.sh from a copy of the repository, then choose it in System: Settings: General: Theme, or run install/enable.sh xgs-auto. The themes live in OPNsense's theme directory, which OPNsense updates do not touch; install/uninstall.sh removes them and puts OPNsense's own theme back first if one of them is in use.",
       "not_tested": [
-        "Checked page by page only on the login page, the dashboard and the coprocessor's Overview and Settings; the GUI's other pages have not been.",
+        "Checked page by page on the login page, the dashboard and the pages of os-xgs-npu and its plugins, light and dark, in English and in Arabic; OPNsense's own other pages have not all been.",
         "An image built with the theme and booted has not been checked yet."
       ]
     },
@@ -77,7 +77,7 @@
       ],
       "install": "على جهاز Sophos XGS تأتي السمة مع صورة xgs-image-builder، وتكون xgs-auto سمة الواجهة؛ واختيار غيرها متاح في System: Settings: General. وهي ليست في تبويب Plugins في XGS: Updates وليس لها محدِّث خاص. وفي أي مكان آخر، شغّل install/install.sh من نسخة من المستودع، ثم اخترها في System: Settings: General: Theme، أو شغّل install/enable.sh xgs-auto. وتقيم السمات في مجلد السمات في OPNsense، الذي لا تمسّه تحديثات OPNsense؛ ويزيلها install/uninstall.sh، ويعيد سمة OPNsense نفسها أولًا إن كانت إحداها مستخدمة.",
       "not_tested": [
-        "لم تُفحص صفحةً صفحةً إلا صفحة الدخول ولوحة المعلومات وصفحتا Overview وSettings للمعالج المساعد؛ أما صفحات الواجهة الأخرى فلم تُفحص.",
+        "فُحصت صفحةً صفحةً على صفحة الدخول ولوحة المعلومات وصفحات os-xgs-npu وإضافاته، بالفاتح والداكن، وبالإنجليزية والعربية؛ أما بقية صفحات OPNsense نفسه فلم تُفحص كلها.",
         "لم تُفحص بعدُ صورة بُنيت والسمة فيها ثم أُقلع منها."
       ]
     },
@@ -112,7 +112,7 @@
       ],
       "install": "Auf einer Sophos XGS Appliance kommt es mit dem Image von xgs-image-builder, und xgs-auto ist das Theme der GUI; ein anderes lässt sich in System: Settings: General wählen. Es steht nicht im Tab Plugins von XGS: Updates und hat keinen eigenen Updater. Anderswo führen Sie install/install.sh aus einer Kopie des Repositorys aus und wählen es dann in System: Settings: General: Theme oder mit install/enable.sh xgs-auto. Die Themes liegen im Theme-Verzeichnis von OPNsense, das OPNsense-Updates nicht anrühren; install/uninstall.sh entfernt sie und setzt zuerst OPNsenses eigenes Theme zurück, wenn eines davon in Gebrauch ist.",
       "not_tested": [
-        "Seite für Seite geprüft sind nur die Anmeldeseite, das Dashboard sowie Overview und Settings des Koprozessors; die übrigen Seiten der GUI nicht.",
+        "Seite für Seite geprüft sind die Anmeldeseite, das Dashboard und die Seiten von os-xgs-npu und seinen Plugins, hell und dunkel, auf Englisch und auf Arabisch; die übrigen Seiten von OPNsense selbst nicht alle.",
         "Ein mit dem Theme gebautes und gebootetes Image ist noch nicht geprüft."
       ]
     },
@@ -147,7 +147,7 @@
       ],
       "install": "En un equipo Sophos XGS viene con la imagen de xgs-image-builder, y xgs-auto es el tema de la interfaz; se puede elegir otro en System: Settings: General. No está en la pestaña Plugins de XGS: Updates ni tiene actualizador propio. En cualquier otro sitio, ejecute install/install.sh desde una copia del repositorio y elíjalo en System: Settings: General: Theme, o ejecute install/enable.sh xgs-auto. Los temas viven en el directorio de temas de OPNsense, que las actualizaciones de OPNsense no tocan; install/uninstall.sh los quita y, si uno está en uso, primero vuelve a poner el tema propio de OPNsense.",
       "not_tested": [
-        "Solo se revisaron página por página la de inicio de sesión, el panel y Overview y Settings del coprocesador; las demás páginas de la interfaz, no.",
+        "Se revisaron página por página la de inicio de sesión, el panel y las páginas de os-xgs-npu y sus plugins, en claro y en oscuro, en inglés y en árabe; las demás páginas del propio OPNsense, no todas.",
         "Aún no se ha revisado una imagen compilada con el tema y arrancada."
       ]
     },
@@ -182,7 +182,7 @@
       ],
       "install": "Sur une appliance Sophos XGS, il est fourni avec l'image de xgs-image-builder, et xgs-auto est le thème de l'interface ; un autre se choisit dans System: Settings: General. Il ne figure pas dans l'onglet Plugins de XGS: Updates et n'a pas d'outil de mise à jour propre. Ailleurs, lancez install/install.sh depuis une copie du dépôt, puis choisissez-le dans System: Settings: General: Theme, ou lancez install/enable.sh xgs-auto. Les thèmes vivent dans le répertoire des thèmes d'OPNsense, auquel les mises à jour d'OPNsense ne touchent pas ; install/uninstall.sh les retire et remet d'abord le thème d'OPNsense si l'un d'eux est utilisé.",
       "not_tested": [
-        "Seules la page de connexion, le tableau de bord et les pages Overview et Settings du coprocesseur ont été vérifiés page par page ; les autres pages de l'interface ne l'ont pas été.",
+        "La page de connexion, le tableau de bord et les pages d'os-xgs-npu et de ses plugins ont été vérifiés page par page, en clair et en sombre, en anglais et en arabe ; les autres pages d'OPNsense lui-même ne l'ont pas toutes été.",
         "Une image construite avec le thème et démarrée n'a pas encore été vérifiée."
       ]
     },
@@ -217,7 +217,7 @@
       ],
       "install": "Sophos XGS アプライアンスでは xgs-image-builder のイメージに含まれ、xgs-auto が GUI のテーマになっています。別のテーマは System: Settings: General で選べます。XGS: Updates の Plugins タブにはなく、専用の更新機能もありません。それ以外の環境では、リポジトリのコピーから install/install.sh を実行し、System: Settings: General: Theme で選ぶか、install/enable.sh xgs-auto を実行します。テーマは OPNsense のテーマディレクトリに置かれ、OPNsense の更新では変更されません。install/uninstall.sh はテーマを削除し、いずれかが使用中なら先に OPNsense 自身のテーマに戻します。",
       "not_tested": [
-        "ページごとに確認したのは、ログインページ、ダッシュボード、コプロセッサの Overview と Settings だけで、GUI のその他のページは確認していません。",
+        "ログインページ、ダッシュボード、os-xgs-npu とそのプラグインのページを、明るい配色と暗い配色、英語とアラビア語でページごとに確認しました。OPNsense 自身のその他のページは、すべては確認していません。",
         "テーマを含めてビルドし起動したイメージは、まだ確認していません。"
       ]
     },
@@ -252,7 +252,7 @@
       ],
       "install": "На устройстве Sophos XGS она входит в образ xgs-image-builder, и xgs-auto — тема интерфейса; другую можно выбрать в System: Settings: General. Её нет на вкладке Plugins в XGS: Updates, и собственного средства обновления у неё нет. В остальных случаях запустите install/install.sh из копии репозитория, затем выберите тему в System: Settings: General: Theme или запустите install/enable.sh xgs-auto. Темы лежат в каталоге тем OPNsense, который обновления OPNsense не трогают; install/uninstall.sh удаляет их и, если одна из них используется, сначала возвращает собственную тему OPNsense.",
       "not_tested": [
-        "Постранично проверены только страница входа, панель мониторинга и страницы Overview и Settings сопроцессора; остальные страницы интерфейса — нет.",
+        "Постранично проверены страница входа, панель мониторинга и страницы os-xgs-npu и его плагинов, в светлом и тёмном виде, на английском и арабском; остальные страницы самого OPNsense — не все.",
         "Образ, собранный с темой и загруженный, ещё не проверен."
       ]
     },
@@ -287,7 +287,7 @@
       ],
       "install": "Bir Sophos XGS cihazında xgs-image-builder imajıyla gelir ve xgs-auto arayüzün temasıdır; başkası System: Settings: General'dan seçilebilir. XGS: Updates'in Plugins sekmesinde yer almaz ve kendi güncelleyicisi yoktur. Başka her yerde, deponun bir kopyasından install/install.sh'yi çalıştırın, ardından System: Settings: General: Theme'den seçin ya da install/enable.sh xgs-auto'yu çalıştırın. Temalar OPNsense'in tema dizininde durur ve OPNsense güncellemeleri onlara dokunmaz; install/uninstall.sh onları kaldırır ve biri kullanımdaysa önce OPNsense'in kendi temasını geri koyar.",
       "not_tested": [
-        "Sayfa sayfa yalnızca giriş sayfası, pano ve yardımcı işlemcinin Overview ve Settings sayfaları denetlendi; arayüzün diğer sayfaları denetlenmedi.",
+        "Giriş sayfası, pano ve os-xgs-npu ile eklentilerinin sayfaları, açık ve koyu, İngilizce ve Arapça olarak sayfa sayfa denetlendi; OPNsense'in kendi diğer sayfalarının hepsi denetlenmedi.",
         "Temayla derlenip açılan bir imaj henüz denetlenmedi."
       ]
     }
