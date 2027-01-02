@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-23 -->
+<!-- reviewed: 2027-01-02 -->
 # The system on an eMMC: its wear, and the settings that write less to it
 
 On an XGS 87 installed onto its internal disk - a 16 GB eMMC, `mmcsd0`, which the plugin's own
@@ -49,25 +49,26 @@ decodes the answer.
 The same read, sent by the script posted in #1218, answered with no error and no hang on killahop's
 XGS 87 on 2026-12-11, with its system on the eMMC: an eMMC 5.1, type A 10 to 20 % used, type B not
 defined, the reserved blocks normal - the same as their reading under Linux on 2026-11-24, before
-OPNsense ran on it ([their readings](../measurements/xgs87-killahop/ext-csd.md)).
+OPNsense ran on it ([their readings](../measurements/xgs87-killahop/ext-csd.md)). On 2027-01-02 the
+rows themselves said the same there, with 1.0.0-beta.2, and the page opened as fast as before.
 
 What is tested, and how: `tools/test-ext-csd.py` decodes killahop's Linux reading as it is, and
 made-up values at every edge; `tools/test-emmc.py` checks what the card would be sent - the device
 opened read-only, the command, its flags, one block, the structure in its 72 bytes - with a stand-in
-that answers with killahop's reading, and the settings below from made-up `config.xml` files. What is
-not: `emmc.py` itself has not run on an XGS 87, and the rows have not been seen on one; nor on an
-appliance whose card reports more wear. The estimate moves in steps of ten points, so it says little
-about a single setting: the way to see what a setting saves is to count the writes, below.
+that answers with killahop's reading, and the settings below from made-up `config.xml` files;
+`tools/test-views.py` runs the page's own code for what the line of each setting says. What is not:
+an appliance whose card reports more wear. The estimate moves in steps of ten points, so it says
+little about a single setting: the way to see what a setting saves is to count the writes, below.
 
 ## The settings that write less to it
 
 XGS: Overview lists, in the last row of **System disk**, those of these that differ on the appliance,
-each with a link to its page, and says when one saved since the boot still waits for a reboot. The
-remote target and the preserved files write nothing less by themselves: they are listed only while
-the `/var/log` RAM disk is on. OPNsense's defaults are the second column's opposite, except where it
-says so.
+each with a link to its page, with what it is now and what is suggested, and says when one saved
+since the boot still waits for a reboot. The remote target and the preserved files write nothing less
+by themselves: they are listed only while the `/var/log` RAM disk is on. OPNsense's defaults are the
+second column's opposite, except where it says so.
 
-| Setting, and its page | Would be | What is written less | What it costs | Takes effect |
+| Setting, and its page | Suggested | What is written less | What it costs | Takes effect |
 |---|---|---|---|---|
 | **/var/log RAM disk**, System: Settings: Miscellaneous | on | every log, OPNsense's and the plugin's under `/var/log/xgs`: written to memory | every log is lost at a reboot, the boot's own lines and the boot hooks' with them; the memory disk can take half the memory by default | at the next boot ([rc.subr.d/var](https://github.com/opnsense/core/blob/26.7.11/src/etc/rc.subr.d/var)) |
 | **/tmp RAM disk**, the same page | on | temporary files: written to memory | memory, up to half by default, as `/tmp` fills; `/tmp` is emptied at each boot either way | at the next boot ([rc.subr.d/tmp](https://github.com/opnsense/core/blob/26.7.11/src/etc/rc.subr.d/tmp)) |

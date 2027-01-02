@@ -130,6 +130,13 @@
             return /[<\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(String(v)) ? v : '<bdi dir="ltr">' + v + '</bdi>';
         }
 
+        /* The direction of a line that begins with a name. dir="auto" goes by the first letter alone: an
+           Arabic line that begins with "NetFlow" or with a port's name was set left to right, its words
+           torn apart. Here one letter of a right-to-left script anywhere in the line is enough. */
+        function line_dir(text) {
+            return /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(String(text)) ? 'rtl' : 'auto';
+        }
+
         function card(cls, icon, key, value, sub) {
             return '<div class="xgs-card ' + cls + '"><i class="fa ' + icon + '"></i>' +
                 '<div class="k">' + key + '</div><div class="v">' + figures(value) + '</div>' +
@@ -406,8 +413,9 @@
                     p.adapter === 'native' ? "{{ lang._('native netmap adapter') }}" : "{{ lang._('emulated netmap adapter') }}",
                     p.carries];
                 let n = 0;
-                return '<li dir="auto">' + "{{ lang._('%s (%s): MTU %s, the largest its %s carries is %s') }}"
-                    .replace(/%s/g, function () { return String(vals[n++]); }) + '</li>';
+                const said = "{{ lang._('%s (%s): MTU %s, the largest its %s carries is %s') }}"
+                    .replace(/%s/g, function () { return String(vals[n++]); });
+                return '<li dir="' + line_dir(said) + '">' + said + '</li>';
             }).join('');
             const text = '<p dir="auto"><b>' + "{{ lang._('Intrusion Detection cuts large frames on these ports') }}" + '</b></p>' +
                 '<ul>' + rows + '</ul><p dir="auto">' +
@@ -840,16 +848,33 @@
            each with its page (docs/guide/writes-to-the-emmc.md). Nothing here changes one, and Apply
            recommended does not either. Worn, it is said at the top of the page as well. Where the system
            disk is no eMMC, nothing is shown. The script answers in codes; the words are this page's. Each
-           setting: its name, its page, what it would be and what that costs. */
+           setting: its name, its page, what it is now and what is suggested, and what that brings and
+           costs. A suggestion alone was read as what is set (killahop on an XGS 87, #1218). */
         const EMMC_WRITES = {
-            var_log_ram: ["{{ lang._('/var/log RAM disk') }}", '/system_advanced_misc.php', "{{ lang._('on: the logs go to memory, and are lost at each reboot') }}"],
-            tmp_ram: ["{{ lang._('/tmp RAM disk') }}", '/system_advanced_misc.php', "{{ lang._('on: temporary files go to memory, and take more of it as they grow') }}"],
-            swap_file: ["{{ lang._('Swap file') }}", '/system_advanced_misc.php', "{{ lang._('off: nothing is paged out to the eMMC, not even when memory runs short') }}"],
-            remote_log: ["{{ lang._('Logging') }}: {{ lang._('Remote') }}", '/ui/syslog', "{{ lang._('a target: the logs are in memory now, and only a copy elsewhere outlives a reboot') }}"],
-            logs_kept: ["{{ lang._('Logging') }}: {{ lang._('Maximum preserved files') }}", '/ui/syslog', "{{ lang._('7 or fewer: the logs are in memory now, and old ones hold less of it') }}"],
-            health_graphs: ["{{ lang._('Reporting') }}: {{ lang._('Health') }}", '/ui/diagnostics/systemhealth', "{{ lang._('off: its graphs are no longer written every minute, nor drawn') }}"],
-            netflow_local: ["{{ lang._('NetFlow') }}: {{ lang._('Capture local') }}", '/ui/diagnostics/netflow', "{{ lang._('off: the flows are no longer written to the eMMC, and Insight shows none') }}"]
+            var_log_ram: ["{{ lang._('/var/log RAM disk') }}", '/system_advanced_misc.php', "{{ lang._('now: off, suggested: on') }}",
+                "{{ lang._('The logs then go to memory, and are lost at each reboot.') }}"],
+            tmp_ram: ["{{ lang._('/tmp RAM disk') }}", '/system_advanced_misc.php', "{{ lang._('now: off, suggested: on') }}",
+                "{{ lang._('Temporary files then go to memory, and take more of it as they grow.') }}"],
+            swap_file: ["{{ lang._('Swap file') }}", '/system_advanced_misc.php', "{{ lang._('now: on, suggested: off') }}",
+                "{{ lang._('Nothing is paged out to the eMMC then, not even when memory runs short.') }}"],
+            remote_log: ["{{ lang._('Logging') }}: {{ lang._('Remote') }}", '/ui/syslog', "{{ lang._('now: no target, suggested: one') }}",
+                "{{ lang._('The logs are in memory now, and only a copy elsewhere outlives a reboot.') }}"],
+            logs_kept: ["{{ lang._('Logging') }}: {{ lang._('Maximum preserved files') }}", '/ui/syslog', "{{ lang._('now: %s, suggested: 7 or fewer') }}",
+                "{{ lang._('The logs are in memory now, and old ones hold less of it.') }}"],
+            health_graphs: ["{{ lang._('Reporting') }}: {{ lang._('Health') }}", '/ui/diagnostics/systemhealth', "{{ lang._('now: on, suggested: off') }}",
+                "{{ lang._('Its graphs are then no longer written every minute, nor drawn.') }}"],
+            netflow_local: ["{{ lang._('NetFlow') }}: {{ lang._('Capture local') }}", '/ui/diagnostics/netflow', "{{ lang._('now: on, suggested: off') }}",
+                "{{ lang._('The flows are then no longer written to the eMMC, and Insight shows none.') }}"]
         };
+        /* The line of a setting after its name. Only the two RAM disks are ever pending: one switched on
+           since the boot needs nothing but the reboot, and one switched off since then is still there. */
+        function emmc_says(s) {
+            if (!s.differs) {
+                return "{{ lang._('takes effect after a reboot') }}";
+            }
+            const w = EMMC_WRITES[s.id];
+            return (s.pending ? "{{ lang._('off from the next reboot, suggested: on') }}" : w[2].replace('%s', s.value)) + '. ' + w[3];
+        }
         const EMMC_STATE = {
             undefined: "{{ lang._('not defined by the card') }}",
             reserved: "{{ lang._('a value the standard reserves') }}",
@@ -893,12 +918,9 @@
                 if (!w) {
                     return;
                 }
-                const $li = $('<li dir="auto"/>').append($('<a/>').attr('href', w[1]).append($('<b/>').text(decode(w[0]))));
-                $li.append(document.createTextNode(' - ' + decode(s.differs ? w[2] : "{{ lang._('takes effect after a reboot') }}")));
-                if (s.differs && s.pending) {
-                    $li.append(document.createTextNode(' - ' + decode("{{ lang._('takes effect after a reboot') }}")));
-                }
-                $ul.append($li);
+                const name = decode(w[0]), says = decode(emmc_says(s));
+                $ul.append($('<li/>').attr('dir', line_dir(name + says)).append(
+                    $('<a/>').attr('href', w[1]).append($('<b/>').text(name)), document.createTextNode(' - ' + says)));
             });
             if (!$ul.children().length) {
                 return null;

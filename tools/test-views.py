@@ -45,6 +45,10 @@ What a script or a driver writes in English is said in the page's language: XGS:
 switch-jumbo.sh and ftw-normal.sh, XGS: Overview the handshake, the rings and what each counter counts. The pages'
 own code is run here, by node, on every line the scripts can write, so a line changed in one place only is seen.
 
+#1218: a setting that would write less to the system disk's eMMC was listed with what is suggested alone, and
+"/var/log RAM disk - on" was read as what is set. The line names both, and what the page makes of each setting
+is run here, by node.
+
 #1661: a table wider than its page needs the bar under it, and each page took that bar away from 768 pixels up
 for a theme's line of one pixel: a column out of view could not be reached. No view hides a table's sideways bar,
 each takes that line away, and each table puts what is longer than its column on a second line.
@@ -334,6 +338,37 @@ class Views(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(one, ['2027-01-01 06:49 UTC', True] + (['normal', False] if now in line else [None, None]))
         self.assertEqual(said[-1], ['2027-01-01 06:49 UTC', False, 'in bypass', True])
+
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
+    def test_a_setting_that_writes_less_to_the_emmc_says_what_it_is_now_and_what_is_suggested(self):
+        view = read(os.path.join(VIEWS, 'status.volt'))
+        switch = ('now: off, suggested: on', 'now: on, suggested: off')
+        for name, on, says in (('var_log_ram', False, switch[0]), ('tmp_ram', False, switch[0]), ('swap_file', True, switch[1]),
+                               ('remote_log', False, 'now: no target, suggested: one'), ('health_graphs', True, switch[1]),
+                               ('netflow_local', True, switch[1])):
+            with self.subTest(setting=name):
+                line = page_says(view, ['EMMC_WRITES', 'emmc_says'], [('emmc_says', {'id': name, 'on': on, 'differs': True})])[0]
+                self.assertRegex(line, r'^<%s>\. <[A-Z][^<>]+\.>$' % re.escape(says))
+        said = page_says(view, ['EMMC_WRITES', 'emmc_says'], [
+            ('emmc_says', {'id': 'logs_kept', 'value': 31, 'most': 7, 'differs': True}),
+            ('emmc_says', {'id': 'var_log_ram', 'on': False, 'now': True, 'differs': True, 'pending': True}),
+            ('emmc_says', {'id': 'var_log_ram', 'on': True, 'now': False, 'differs': False, 'pending': True})])
+        self.assertTrue(said[0].startswith('<now: 31, suggested: 7 or fewer>. <The logs are in memory now'), said[0])
+        self.assertTrue(said[1].startswith('<off from the next reboot, suggested: on>. <The logs then go to memory'), said[1])
+        self.assertEqual(said[2], '<takes effect after a reboot>')
+
+    @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
+    def test_an_arabic_line_that_begins_with_a_name_is_set_right_to_left(self):
+        view = read(os.path.join(VIEWS, 'status.volt'))
+        arabic = '\u0627\u0644\u0622\u0646'
+        self.assertEqual(page_says(view, ['line_dir'], [('line_dir', 'NetFlow: %s, 31' % arabic), ('line_dir', arabic),
+                                                       ('line_dir', 'NetFlow: Capture local - now: on')]), ['rtl', 'rtl', 'auto'])
+        over = {'on': True, 'mtu_over': [{'interface': 'LAN', 'device': 'npup11', 'mtu': 9000, 'adapter': 'emulated', 'carries': 2048}]}
+        for name, want in (('LAN', 'auto'), (arabic, 'rtl')):
+            with self.subTest(port=name):
+                over['mtu_over'][0]['interface'] = name
+                self.assertIn('<li dir="%s">' % want, page_says(view, ['line_dir', 'mtu_note'], [('mtu_note', over)])[0])
+        self.assertIn(".attr('dir', line_dir(name + says))", view)
 
     @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
     def test_what_the_drivers_write_of_their_link_is_said_in_the_page_s_language(self):

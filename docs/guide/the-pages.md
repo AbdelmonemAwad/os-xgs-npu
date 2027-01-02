@@ -145,9 +145,9 @@ beyond the estimated life or urgent in red, and said at the top of the page as w
 the settings of OPNsense's own that would write less to the card and differ on the appliance - the
 `/var/log` and `/tmp` RAM disks, the swap file, Reporting: Health's graphs, NetFlow's local capture,
 and while `/var/log` is in memory a remote logging target and the preserved log files - each with a
-link to its page, and nothing on XGS: Overview changes them
-([the system on an eMMC](writes-to-the-emmc.md)). Not run on an XGS 87 yet; where the system is on a
-USB disk or an SSD, none of this is shown.
+link to its page, what it is now and what is suggested, and nothing on XGS: Overview changes them
+([the system on an eMMC](writes-to-the-emmc.md)). Seen on an XGS 87 on 2027-01-02, by killahop; where
+the system is on a USB disk or an SSD, none of this is shown.
 
 Since 2026-10-25 a **Coprocessor** tab describes the coprocessor itself, read on it by
 `scripts/xgs/coprocessor.py` when the tab's **Read now** is pressed and kept until the next read. At

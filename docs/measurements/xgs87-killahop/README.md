@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-20 -->
+<!-- reviewed: 2027-01-02 -->
 # Work on killahop's XGS 87: its eMMC under FreeBSD, and IPsec in its coprocessor's engine
 
 There is no XGS 87 in the lab. Everything measured on this page was run by
@@ -17,7 +17,7 @@ The readings are killahop's own files, under killahop's copyright and
 | file | what it holds |
 |---|---|
 | [emmc.md](emmc.md) | from #1205: the eMMC under FreeBSD, from the fault to the install onto it and a kernel update with the system on it |
-| [ext-csd.md](ext-csd.md) | from #1218: the eMMC's EXT_CSD, its 512 bytes read by Linux and then by FreeBSD |
+| [ext-csd.md](ext-csd.md) | from #1218: the eMMC's EXT_CSD, its 512 bytes read by Linux and then by FreeBSD, and the rows XGS: Overview makes of them |
 | [appliance.md](appliance.md) | from #1204: the appliance report, the coprocessor's counters, the updates, the Status LED, a bridge found in the configuration and the IPsec test |
 
 ## The eMMC, from a fault to the system disk
@@ -68,6 +68,12 @@ The readings are killahop's own files, under killahop's copyright and
   controller's driver, passes it on to the controller unchanged. No error and no hang, and the same
   life-time bytes after the weeks under OPNsense: still 10 to 20 %. That read had not been run on an
   XGS 87 before; it was the open point of #1218.
+- **2027-01-02.** The rows that 1.0.0-beta.2 shows of it on XGS: Overview, on the same eMMC: `mmcsd0`,
+  eMMC 5.1, 14.68 GB, type A 10 to 20 % used, type B not defined by the card, the reserved blocks
+  normal, as in both readings. Their links opened the right pages, the system log had nothing new about
+  the card, and `verify.sh` passed all 15 of its checks. One row was easy to misread: "/var/log RAM
+  disk - on" was what is suggested, and read like what is set. It names both since
+  ([#1218, 2027-01-02](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1218#issuecomment-8314526766)).
 
 Three of the 512 bytes differ between the two readings. None of them is wear: two are settings Linux
 makes when it brings the card up and FreeBSD does not, and one is a count the card keeps, as the

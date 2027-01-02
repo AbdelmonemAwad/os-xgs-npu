@@ -47,7 +47,7 @@
 | 28 | [The pages, one by one](guide/the-pages.md) | | | 2027-01-02 | 2027-03-03 |
 | 29 | [Updating an appliance, step by step](guide/updating.md) | | | 2026-12-18 | 2027-02-16 |
 | 30 | [What works](guide/what-works.md) | | | 2026-12-20 | 2027-02-18 |
-| 31 | [The system on an eMMC: its wear, and the settings that write less to it](guide/writes-to-the-emmc.md) | | | 2026-12-23 | 2027-02-21 |
+| 31 | [The system on an eMMC: its wear, and the settings that write less to it](guide/writes-to-the-emmc.md) | | | 2027-01-02 | 2027-03-03 |
 | | <a name="kind-manual"></a>**The user guide - every page of the web interface, tab by tab** &nbsp;<sub>`docs/manual/`</sub> | **36** | **60 days** | | |
 | 32 | [User guide](manual/README.md) | | | 2027-01-01 | 2027-03-02 |
 | 33 | [XGS: Application Control](manual/application-control.md) | | | 2027-01-01 | 2027-03-02 |
@@ -297,10 +297,10 @@
 | 271 | [Two hours of TLS through the XGS 136, every byte checked, 2026-10-19](measurements/xgs136-soak-2026-10-19.md) | | | 2026-10-19 | 2027-04-17 |
 | 272 | [A thousand connections at once through the XGS 3300, measured, 2026-10-19](measurements/xgs3300-many-2026-10-19.md) | | | 2026-10-20 | 2027-04-18 |
 | 273 | [XGS 3300 - what has been measured on it](measurements/xgs3300.md) | | | 2026-10-17 | 2027-04-15 |
-| 274 | [Work on killahop's XGS 87: its eMMC under FreeBSD, and IPsec in its coprocessor's engine](measurements/xgs87-killahop/README.md) | | | 2026-12-20 | 2027-06-18 |
+| 274 | [Work on killahop's XGS 87: its eMMC under FreeBSD, and IPsec in its coprocessor's engine](measurements/xgs87-killahop/README.md) | | | 2027-01-02 | 2027-07-01 |
 | 275 | [Readings from killahop's XGS 87: the appliance, its counters, its updates and an IPsec test](measurements/xgs87-killahop/appliance.md) | | | 2026-12-20 | 2027-06-18 |
 | 276 | [Readings from killahop's XGS 87: the eMMC under FreeBSD, from the fault to the install](measurements/xgs87-killahop/emmc.md) | | | 2026-12-20 | 2027-06-18 |
-| 277 | [Readings from killahop's XGS 87: the eMMC's EXT_CSD, by Linux and by FreeBSD](measurements/xgs87-killahop/ext-csd.md) | | | 2026-12-20 | 2027-06-18 |
+| 277 | [Readings from killahop's XGS 87: the eMMC's EXT_CSD, by Linux, by FreeBSD and on XGS: Overview](measurements/xgs87-killahop/ext-csd.md) | | | 2027-01-02 | 2027-07-01 |
 | | <a name="kind-findings"></a>**The findings, dated** &nbsp;<sub>`docs/findings/`</sub> | **75** | **365 days** | | |
 | 278 | [AES-CBC with an HMAC runs at two thirds of GCM's rate](findings/a-block-cipher-at-two-thirds.md) | | | 2026-10-12 | 2027-10-12 |
 | 279 | [AES-CBC with an HMAC on the ARMADA: the four hashes taken, both ways in hardware](findings/a-block-cipher-on-the-armada.md) | | | 2026-10-20 | 2027-10-20 |

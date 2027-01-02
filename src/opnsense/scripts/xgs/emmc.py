@@ -38,9 +38,9 @@ which configd is, and it waits for the bus as the disk's own reads and writes do
 
 The same read, sent by the script posted in #1218, answered with no error on killahop's XGS 87 on
 2026-12-11, with its system on that eMMC (OPNsense 26.7.10p2): their FreeBSD reading in
-docs/measurements/xgs87-killahop/ext-csd.md. This file's own read has run on no XGS 87 yet. The card is
-read at each call and the answer kept nowhere: a file kept for it on the system disk would be one more
-write to the eMMC.
+docs/measurements/xgs87-killahop/ext-csd.md. This file's own read said the same there on 2027-01-02,
+with 1.0.0-beta.2. The card is read at each call and the answer kept nowhere: a file kept for it on the
+system disk would be one more write to the eMMC.
 
 THE SETTINGS that cut writes to the eMMC, as config.xml holds them now, each with what it would be and
 whether it waits for a reboot - and, for the two RAM disks, whether one is mounted now, which tells a
