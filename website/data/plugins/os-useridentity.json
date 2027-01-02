@@ -41,7 +41,6 @@
       ],
       "install": "Since os-xgs-npu 0.2.0-alpha.1, XGS: Updates lists it on its Plugins tab, where it is installed and updated from its signed releases, and an update of the project installs it on an appliance that never had it; nothing is updated on its own. By hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Firewall without it, and keeps the settings when run again; a copy installed this way is updated by its own self-update.py, and sh install/uninstall.sh takes it away. It is not in the OPNsense plugin repository.",
       "not_tested": [
-        "The page in a browser: the plugin ran on the second XGS 3300, the XGS 136 and a plain OPNsense, driven through the calls the page makes.",
         "TLS from the domain controllers, and a domain controller sending over IPv6.",
         "Several domains: users are known by their logon name alone.",
         "The connections a device opens before its logon reaches the firewall are not in its user's table.",
@@ -78,7 +77,6 @@
       ],
       "install": "منذ os-xgs-npu 0.2.0-alpha.1 تظهر الإضافة في تبويب Plugins في XGS: Updates، فتُثبَّت منه وتُحدَّث من إصداراتها الموقّعة، ويثبّتها تحديث المشروع على الجهاز الذي لم تكن عليه قط؛ ولا يُحدَّث شيء من تلقاء نفسه. أمّا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: فمن نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Firewall من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ والنسخة المثبّتة بهذه الطريقة تُحدَّث بسكربتها self-update.py، ويزيلها الأمر sh install/uninstall.sh. والإضافة ليست في مستودع إضافات OPNsense.",
       "not_tested": [
-        "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136 وعلى OPNsense عادي، مُدارةً بالطلبات التي ترسلها الصفحة.",
         "TLS من وحدات التحكم بالمجال، ووحدة تحكم بالمجال ترسل عبر IPv6.",
         "عدة مجالات: لا يُعرف المستخدمون إلا باسم دخولهم.",
         "الاتصالات التي يفتحها الجهاز قبل أن يصل تسجيل دخوله إلى الجدار الناري ليست في جدول مستخدمه.",
@@ -115,7 +113,6 @@
       ],
       "install": "Seit os-xgs-npu 0.2.0-alpha.1 steht es in XGS: Updates im Reiter Plugins, wo es aus seinen signierten Releases installiert und aktualisiert wird, und ein Update des Projekts installiert es auf einer Appliance, die es nie hatte; nichts wird von selbst aktualisiert. Von Hand, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Firewall einordnet und bei erneutem Lauf die Einstellungen behält; eine so installierte Kopie wird über ihr eigenes self-update.py aktualisiert, und sh install/uninstall.sh entfernt sie. Es ist nicht im Plugin-Repository von OPNsense.",
       "not_tested": [
-        "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300, der XGS 136 und einem einfachen OPNsense, gesteuert über die Aufrufe, die die Seite macht.",
         "TLS von den Domänencontrollern und ein Domänencontroller, der über IPv6 sendet.",
         "Mehrere Domänen: Benutzer sind nur unter ihrem Anmeldenamen bekannt.",
         "Die Verbindungen, die ein Gerät öffnet, bevor seine Anmeldung die Firewall erreicht, sind nicht in der Tabelle seines Benutzers.",
@@ -152,7 +149,6 @@
       ],
       "install": "Desde os-xgs-npu 0.2.0-alpha.1, XGS: Updates lo muestra en su pestaña Plugins, donde se instala y se actualiza desde sus versiones firmadas, y una actualización del proyecto lo instala en un equipo que nunca lo tuvo; nada se actualiza por sí solo. A mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Firewall sin él, y conserva los ajustes si se vuelve a ejecutar; una copia instalada así se actualiza con su propio self-update.py, y sh install/uninstall.sh la quita. No está en el repositorio de plugins de OPNsense.",
       "not_tested": [
-        "La página en un navegador: el plugin funcionó en el segundo XGS 3300, el XGS 136 y un OPNsense normal, dirigido por las llamadas que hace la página.",
         "TLS desde los controladores de dominio, y un controlador de dominio que envía por IPv6.",
         "Varios dominios: los usuarios se conocen solo por su nombre de inicio de sesión.",
         "Las conexiones que abre un dispositivo antes de que su inicio de sesión llegue al cortafuegos no están en la tabla de su usuario.",
@@ -189,7 +185,6 @@
       ],
       "install": "Depuis os-xgs-npu 0.2.0-alpha.1, XGS: Updates l'affiche dans son onglet Plugins, où il s'installe et se met à jour depuis ses versions signées, et une mise à jour du projet l'installe sur une appliance qui ne l'a jamais eu ; rien ne se met à jour tout seul. À la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Firewall sans lui, et garde les réglages s'il est relancé ; une copie installée ainsi se met à jour par son propre self-update.py, et sh install/uninstall.sh la retire. Il n'est pas dans le dépôt de plugins d'OPNsense.",
       "not_tested": [
-        "La page dans un navigateur : le plugin a tourné sur le second XGS 3300, le XGS 136 et un OPNsense ordinaire, piloté par les appels que fait la page.",
         "TLS depuis les contrôleurs de domaine, et un contrôleur de domaine qui envoie en IPv6.",
         "Plusieurs domaines : les utilisateurs ne sont connus que par leur nom de connexion.",
         "Les connexions qu'un appareil ouvre avant que son ouverture de session n'atteigne le pare-feu ne sont pas dans la table de son utilisateur.",
@@ -226,7 +221,6 @@
       ],
       "install": "os-xgs-npu 0.2.0-alpha.1 からは、XGS: Updates の Plugins タブにこのプラグインが表示され、署名済みのリリースからそこでインストールと更新ができます。プロジェクトの更新は、一度も入っていなかったアプライアンスにもこれをインストールします。何かが勝手に更新されることはありません。手動では、XGS アプライアンスでもほかの OPNsense でも、root で、リポジトリのチェックアウトから sh install/install.sh を実行します。ページは os-xgs-npu があれば XGS の下、なければ Firewall の下に置かれ、再実行しても設定は保たれます。この方法でインストールしたコピーは自身の self-update.py で更新し、sh install/uninstall.sh で削除します。OPNsense のプラグインリポジトリには含まれていません。",
       "not_tested": [
-        "ブラウザーでのページ: プラグインは 2 台目の XGS 3300、XGS 136、通常の OPNsense で、ページが行う呼び出しによって動かしました。",
         "ドメインコントローラーからの TLS と、IPv6 で送信するドメインコントローラー。",
         "複数のドメイン: ユーザーはログオン名だけで識別されます。",
         "ログオンがファイアウォールに届く前に機器が開いた接続は、そのユーザーのテーブルに入りません。",
@@ -263,7 +257,6 @@
       ],
       "install": "Начиная с os-xgs-npu 0.2.0-alpha.1, XGS: Updates показывает его на вкладке Plugins, где он устанавливается и обновляется из своих подписанных релизов, а обновление проекта устанавливает его на устройство, где его никогда не было; ничего не обновляется само. Вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Firewall без него и при повторном запуске сохраняет настройки; установленная так копия обновляется своим self-update.py, а sh install/uninstall.sh удаляет её. Его нет в репозитории плагинов OPNsense.",
       "not_tested": [
-        "Страница в браузере: плагин работал на втором XGS 3300, на XGS 136 и на обычном OPNsense, управляемый теми вызовами, которые делает страница.",
         "TLS от контроллеров домена и контроллер домена, отправляющий по IPv6.",
         "Несколько доменов: пользователи известны только по имени входа.",
         "Соединения, которые устройство открывает до того, как его вход дойдёт до межсетевого экрана, не попадают в таблицу его пользователя.",
@@ -300,7 +293,6 @@
       ],
       "install": "os-xgs-npu 0.2.0-alpha.1'den beri XGS: Updates onu Plugins sekmesinde listeler; orada imzalı sürümlerinden kurulur ve güncellenir, projenin güncellemesi de onu hiç bulunmadığı bir cihaza kurar; hiçbir şey kendi kendine güncellenmez. Elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Firewall altına koyar ve yeniden çalıştırıldığında ayarları korur. Bu yolla kurulan kopya kendi self-update.py'si ile güncellenir, sh install/uninstall.sh de onu kaldırır. OPNsense eklenti deposunda yoktur.",
       "not_tested": [
-        "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de, XGS 136'da ve sade bir OPNsense'te, sayfanın yaptığı çağrılarla sürülerek çalıştı.",
         "Etki alanı denetleyicilerinden TLS ve IPv6 üzerinden gönderen bir etki alanı denetleyicisi.",
         "Birden çok etki alanı: kullanıcılar yalnızca oturum açma adlarıyla bilinir.",
         "Bir cihazın, oturum açması güvenlik duvarına ulaşmadan önce açtığı bağlantılar kullanıcısının tablosunda değildir.",

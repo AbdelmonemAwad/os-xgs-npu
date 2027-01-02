@@ -35,11 +35,9 @@
           "PIM and IGMP let through on the chosen interfaces by rules the plugin registers."
         ]
       ],
-      "install": "Its first release is v1.0.0, of 2026-12-02. It is also installed by hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; sh install/uninstall.sh takes it away. From its first signed release, XGS: Updates installs and updates it from its Plugins tab, with an os-xgs-npu newer than 0.2.0-alpha.1.3. It is not in the OPNsense plugin repository.",
+      "install": "Since os-xgs-npu 0.2.0-alpha.2, XGS: Updates lists it on its Plugins tab, where it is installed and updated from its signed releases, and an update of the project installs it on an appliance that never had it; nothing is updated on its own. By hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Services without it, and keeps the settings when run again; a copy installed this way is updated by its own self-update.py, and sh install/uninstall.sh takes it away. It is not in the OPNsense plugin repository.",
       "not_tested": [
         "A plain OPNsense: it ran on the second XGS 3300 and the XGS 136.",
-        "The page in a browser: not opened yet, in either theme or language; its photographs are to be taken with the other pages'.",
-        "An update from a release: there is no release yet.",
         "More, each with its reason: the README's [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why)."
       ]
     },
@@ -67,11 +65,9 @@
           "PIM وIGMP يمرّان على الواجهات المختارة بقواعد تسجّلها الإضافة."
         ]
       ],
-      "install": "أول إصدار لها v1.0.0، بتاريخ 2026-12-02. وتُثبَّت أيضًا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: من نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ ويزيلها الأمر sh install/uninstall.sh. ومن أول إصدار موقّع لها يثبّتها XGS: Updates ويحدّثها من تبويب Plugins، مع os-xgs-npu أحدث من 0.2.0-alpha.1.3. والإضافة ليست في مستودع إضافات OPNsense.",
+      "install": "منذ os-xgs-npu 0.2.0-alpha.2 تظهر الإضافة في تبويب Plugins في XGS: Updates، فتُثبَّت منه وتُحدَّث من إصداراتها الموقّعة، ويثبّتها تحديث المشروع على الجهاز الذي لم تكن عليه قط؛ ولا يُحدَّث شيء من تلقاء نفسه. أمّا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: فمن نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Services من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ والنسخة المثبّتة بهذه الطريقة تُحدَّث بسكربتها self-update.py، ويزيلها الأمر sh install/uninstall.sh. والإضافة ليست في مستودع إضافات OPNsense.",
       "not_tested": [
         "OPNsense عادي: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136.",
-        "الصفحة في المتصفح: لم تُفتح بعد، لا في أيّ سمة ولا في أيّ لغة؛ وتُلتقط صورها مع صور الصفحات الأخرى.",
-        "التحديث من إصدار: لا إصدار بعد.",
         "والمزيد، لكلٍّ منه سببه: قسم [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why) في ملف README."
       ]
     },
@@ -99,11 +95,9 @@
           "PIM und IGMP auf den gewählten Schnittstellen durchgelassen, durch Regeln, die das Plugin registriert."
         ]
       ],
-      "install": "Sein erstes Release ist v1.0.0 vom 2026-12-02. Es wird auch von Hand installiert, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; sh install/uninstall.sh entfernt es. Ab seinem ersten signierten Release installiert und aktualisiert XGS: Updates es im Reiter Plugins, mit einem os-xgs-npu neuer als 0.2.0-alpha.1.3. Es ist nicht im Plugin-Repository von OPNsense.",
+      "install": "Seit os-xgs-npu 0.2.0-alpha.2 steht es in XGS: Updates im Reiter Plugins, wo es aus seinen signierten Releases installiert und aktualisiert wird, und ein Update des Projekts installiert es auf einer Appliance, die es nie hatte; nichts wird von selbst aktualisiert. Von Hand, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Services einordnet und bei erneutem Lauf die Einstellungen behält; eine so installierte Kopie wird über ihr eigenes self-update.py aktualisiert, und sh install/uninstall.sh entfernt sie. Es ist nicht im Plugin-Repository von OPNsense.",
       "not_tested": [
         "Ein einfaches OPNsense: Es lief auf der zweiten XGS 3300 und der XGS 136.",
-        "Die Seite im Browser: noch nicht geöffnet, in keinem Theme und keiner Sprache; ihre Fotos werden mit denen der anderen Seiten gemacht.",
-        "Ein Update aus einem Release: Es gibt noch keines.",
         "Mehr, jeweils mit Begründung: im README unter [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why)."
       ]
     },
@@ -131,11 +125,9 @@
           "PIM e IGMP pasan por las interfaces elegidas mediante reglas que registra el plugin."
         ]
       ],
-      "install": "Su primera versión publicada es la v1.0.0, del 2026-12-02. También se instala a mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; sh install/uninstall.sh lo quita. Desde su primera versión firmada, XGS: Updates lo instala y lo actualiza en su pestaña Plugins, con un os-xgs-npu posterior a 0.2.0-alpha.1.3. No está en el repositorio de plugins de OPNsense.",
+      "install": "Desde os-xgs-npu 0.2.0-alpha.2, XGS: Updates lo muestra en su pestaña Plugins, donde se instala y se actualiza desde sus versiones firmadas, y una actualización del proyecto lo instala en un equipo que nunca lo tuvo; nada se actualiza por sí solo. A mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Services sin él, y conserva los ajustes si se vuelve a ejecutar; una copia instalada así se actualiza con su propio self-update.py, y sh install/uninstall.sh la quita. No está en el repositorio de plugins de OPNsense.",
       "not_tested": [
         "Un OPNsense normal: funcionó en el segundo XGS 3300 y el XGS 136.",
-        "La página en un navegador: aún no abierta, en ningún tema ni idioma; sus fotografías se tomarán con las de las demás páginas.",
-        "Una actualización desde una versión: aún no hay ninguna.",
         "Más, cada uno con su motivo: en el README, en [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why)."
       ]
     },
@@ -163,11 +155,9 @@
           "PIM et IGMP passent sur les interfaces choisies par des règles que le plugin enregistre."
         ]
       ],
-      "install": "Sa première version publiée est la v1.0.0, du 2026-12-02. Il s'installe aussi à la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; sh install/uninstall.sh le retire. Dès sa première version signée, XGS: Updates l'installe et le met à jour depuis son onglet Plugins, avec un os-xgs-npu postérieur à 0.2.0-alpha.1.3. Il n'est pas dans le dépôt de plugins d'OPNsense.",
+      "install": "Depuis os-xgs-npu 0.2.0-alpha.2, XGS: Updates l'affiche dans son onglet Plugins, où il s'installe et se met à jour depuis ses versions signées, et une mise à jour du projet l'installe sur une appliance qui ne l'a jamais eu ; rien ne se met à jour tout seul. À la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Services sans lui, et garde les réglages s'il est relancé ; une copie installée ainsi se met à jour par son propre self-update.py, et sh install/uninstall.sh la retire. Il n'est pas dans le dépôt de plugins d'OPNsense.",
       "not_tested": [
         "Un OPNsense ordinaire : il a tourné sur le second XGS 3300 et le XGS 136.",
-        "La page dans un navigateur : pas encore ouverte, dans aucun thème ni aucune langue ; ses photographies seront prises avec celles des autres pages.",
-        "Une mise à jour depuis une version : il n'y en a pas encore.",
         "D'autres, chacun avec sa raison : dans le README, sous [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why)."
       ]
     },
@@ -195,11 +185,9 @@
           "選んだインターフェイスで PIM と IGMP を通すルールを、プラグインが登録します。"
         ]
       ],
-      "install": "最初のリリースは 2026-12-02 の v1.0.0 です。XGS アプライアンスでもほかの OPNsense でも、root で手動でインストールすることもできます。リポジトリのチェックアウトから sh install/install.sh を実行すると、ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。sh install/uninstall.sh で削除します。最初の署名済みリリースからは、0.2.0-alpha.1.3 より新しい os-xgs-npu の XGS: Updates が、Plugins タブでインストールと更新を行います。OPNsense のプラグインリポジトリには含まれていません。",
+      "install": "os-xgs-npu 0.2.0-alpha.2 からは、XGS: Updates の Plugins タブにこのプラグインが表示され、署名済みのリリースからそこでインストールと更新ができます。プロジェクトの更新は、一度も入っていなかったアプライアンスにもこれをインストールします。何かが勝手に更新されることはありません。手動では、XGS アプライアンスでもほかの OPNsense でも、root で、リポジトリのチェックアウトから sh install/install.sh を実行します。ページは os-xgs-npu があれば XGS の下、なければ Services の下に置かれ、再実行しても設定は保たれます。この方法でインストールしたコピーは自身の self-update.py で更新し、sh install/uninstall.sh で削除します。OPNsense のプラグインリポジトリには含まれていません。",
       "not_tested": [
         "通常の OPNsense: 2 台目の XGS 3300 と XGS 136 では動かしました。",
-        "ブラウザーでのページ: まだどのテーマでもどの言語でも開いていません。写真はほかのページの写真と一緒に撮影します。",
-        "リリースからの更新: まだリリースがありません。",
         "ほかの項目とそれぞれの理由: README の [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why) にあります。"
       ]
     },
@@ -227,11 +215,9 @@
           "PIM и IGMP проходят на выбранных интерфейсах по правилам, которые регистрирует плагин."
         ]
       ],
-      "install": "Его первый релиз — v1.0.0 от 2026-12-02. Он устанавливается и вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; sh install/uninstall.sh удаляет его. С первого подписанного релиза XGS: Updates устанавливает и обновляет его на вкладке Plugins, с os-xgs-npu новее 0.2.0-alpha.1.3. Его нет в репозитории плагинов OPNsense.",
+      "install": "Начиная с os-xgs-npu 0.2.0-alpha.2, XGS: Updates показывает его на вкладке Plugins, где он устанавливается и обновляется из своих подписанных релизов, а обновление проекта устанавливает его на устройство, где его никогда не было; ничего не обновляется само. Вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Services без него и при повторном запуске сохраняет настройки; установленная так копия обновляется своим self-update.py, а sh install/uninstall.sh удаляет её. Его нет в репозитории плагинов OPNsense.",
       "not_tested": [
         "Обычный OPNsense: он работал на втором XGS 3300 и на XGS 136.",
-        "Страница в браузере: ещё не открывалась ни в одной теме и ни на одном языке; её снимки будут сделаны вместе со снимками других страниц.",
-        "Обновление из релиза: релиза ещё нет.",
         "Остальное, каждое со своей причиной: в README, раздел [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why)."
       ]
     },
@@ -259,11 +245,9 @@
           "Seçilen arayüzlerde PIM ve IGMP, eklentinin kaydettiği kurallarla geçer."
         ]
       ],
-      "install": "İlk sürümü 2026-12-02 tarihli v1.0.0'dır. Ayrıca elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te kurulur: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur; sh install/uninstall.sh onu kaldırır. İlk imzalı sürümünden itibaren XGS: Updates onu Plugins sekmesinden kurar ve günceller; bunun için 0.2.0-alpha.1.3'ten yeni bir os-xgs-npu gerekir. OPNsense eklenti deposunda yoktur.",
+      "install": "os-xgs-npu 0.2.0-alpha.2'den beri XGS: Updates onu Plugins sekmesinde listeler; orada imzalı sürümlerinden kurulur ve güncellenir, projenin güncellemesi de onu hiç bulunmadığı bir cihaza kurar; hiçbir şey kendi kendine güncellenmez. Elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Services altına koyar ve yeniden çalıştırıldığında ayarları korur. Bu yolla kurulan kopya kendi self-update.py'si ile güncellenir, sh install/uninstall.sh de onu kaldırır. OPNsense eklenti deposunda yoktur.",
       "not_tested": [
         "Sade bir OPNsense: ikinci XGS 3300'de ve XGS 136'da çalıştı.",
-        "Tarayıcıda sayfa: henüz hiçbir temada ve hiçbir dilde açılmadı; fotoğrafları diğer sayfalarınkiyle birlikte çekilecek.",
-        "Bir sürümden güncelleme: henüz sürüm yok.",
         "Fazlası, her biri nedeniyle: README'de [Not yet, and why](https://github.com/AbdelmonemAwad/os-pimd#not-yet-and-why) bölümünde."
       ]
     }

@@ -50,7 +50,7 @@
       ],
       "install": "On a Sophos XGS appliance it comes with the image from xgs-image-builder and starts in its watch-only mode: it writes to no fan chip until a curve is chosen. Its new releases are installed from the Plugins tab of XGS: Updates, and since os-xgs-npu 0.1.0-alpha.8.2 an update of the project brings every installed plugin to its latest release too; nothing is updated on its own. Anywhere else, run install/install.sh from a copy of the repository; running it again keeps the settings and the floor measurements, and its self-update.py installs a newer release. The page is System: Fan Control, or XGS: Fan Control with os-xgs-npu installed.",
       "not_tested": [
-        "Driving fans is permitted only on the Sophos XG 330 rev 2, where it was exercised on the machine. The XGS 136 is read only so far, and other machines are read and reported until their floors are measured (docs/contributing-fans.md).",
+        "Driving a fan was tried on two machines, the Sophos XG 330 rev 2 and the XGS 136; the lowest speed at which their fans still turn has not been measured. Other machines are read and reported (docs/contributing-fans.md).",
         "On the boards built on AMDA0202 (XGS 2100, 2300, 3100 and 3300) a fan's duty cannot be set - the board keeps its own curves; the quieter one has been watched on an XGS 3300 for minutes and across a reboot, not under a long load, and not on a 2100, 2300 or 3100."
       ]
     },
@@ -90,7 +90,7 @@
       ],
       "install": "على جهاز Sophos XGS تأتي الإضافة مع صورة xgs-image-builder وتبدأ في وضع المراقبة فقط: لا تكتب في أي شريحة مراوح حتى يُختار منحنى. وتُثبَّت إصداراتها الجديدة من تبويب Plugins في XGS: Updates، ومنذ os-xgs-npu 0.1.0-alpha.8.2 يُوصل تحديث المشروع أيضًا كل إضافة مثبّتة إلى أحدث إصداراتها؛ ولا يُحدَّث شيء من تلقاء نفسه. وفي أي مكان آخر، شغّل install/install.sh من نسخة من المستودع؛ وتشغيله مرة أخرى يحتفظ بالإعدادات وبقياسات الحدّ الأدنى، ويثبّت self-update.py الخاص بها أي إصدار أحدث. الصفحة هي System: Fan Control، أو XGS: Fan Control حين يكون os-xgs-npu مثبّتًا.",
       "not_tested": [
-        "لا يُسمح بإدارة المراوح إلا على Sophos XG 330 rev 2، حيث جُرّبت على الجهاز نفسه. أما XGS 136 فللقراءة فقط حتى الآن، والأجهزة الأخرى تُقرأ ويُبلَّغ عنها إلى أن يُقاس حدّها الأدنى (docs/contributing-fans.md).",
+        "جُرّبت إدارة مروحة على جهازين، Sophos XG 330 rev 2 وXGS 136؛ ولم تُقَس أقل سرعة تبقى مراوحهما تدور عندها. أما الأجهزة الأخرى فتُقرأ ويُبلَّغ عنها (docs/contributing-fans.md).",
         "على اللوحات المبنية على AMDA0202 (XGS 2100 و2300 و3100 و3300) لا تُضبط نسبة تشغيل المروحة - فاللوحة تحتفظ بمنحنياتها؛ والمنحنى الأهدأ رُوقب على XGS 3300 دقائق وعبر إعادة تشغيل، لا تحت حمل طويل، ولم يُشغَّل على 2100 أو 2300 أو 3100."
       ]
     },
@@ -130,7 +130,7 @@
       ],
       "install": "Auf einer Sophos XGS Appliance kommt es mit dem Image von xgs-image-builder und startet im reinen Beobachtungsmodus: Es schreibt auf keinen Lüfterchip, bis eine Kurve gewählt ist. Neue Releases werden über den Tab Plugins von XGS: Updates installiert, und seit os-xgs-npu 0.1.0-alpha.8.2 bringt ein Update des Projekts auch jedes installierte Plugin auf sein neuestes Release; nichts wird von selbst aktualisiert. Anderswo führen Sie install/install.sh aus einer Kopie des Repositorys aus; ein erneuter Lauf behält die Einstellungen und die Messungen der Untergrenzen, und sein self-update.py installiert ein neueres Release. Die Seite ist System: Fan Control, mit installiertem os-xgs-npu XGS: Fan Control.",
       "not_tested": [
-        "Lüftersteuerung ist nur auf der Sophos XG 330 rev 2 erlaubt, wo sie an der Maschine erprobt wurde. Die XGS 136 wird bisher nur gelesen, und andere Maschinen werden gelesen und gemeldet, bis ihre Untergrenzen gemessen sind (docs/contributing-fans.md).",
+        "Das Steuern eines Lüfters wurde an zwei Maschinen erprobt, der Sophos XG 330 rev 2 und der XGS 136; die niedrigste Drehzahl, bei der ihre Lüfter noch laufen, ist nicht gemessen. Andere Maschinen werden gelesen und gemeldet (docs/contributing-fans.md).",
         "Auf den Boards mit AMDA0202 (XGS 2100, 2300, 3100 und 3300) lässt sich der Tastgrad eines Lüfters nicht setzen – das Board behält seine eigenen Kurven; die leisere wurde auf einer XGS 3300 minutenlang und über einen Neustart beobachtet, nicht unter langer Last und nicht auf einer 2100, 2300 oder 3100."
       ]
     },
@@ -170,7 +170,7 @@
       ],
       "install": "En un equipo Sophos XGS viene con la imagen de xgs-image-builder y arranca en su modo de solo vigilancia: no escribe en ningún chip de ventiladores hasta que se elige una curva. Sus nuevas versiones se instalan desde la pestaña Plugins de XGS: Updates, y desde os-xgs-npu 0.1.0-alpha.8.2 una actualización del proyecto lleva también cada plugin instalado a su última versión; nada se actualiza por sí solo. En cualquier otro sitio, ejecute install/install.sh desde una copia del repositorio; volver a ejecutarlo conserva los ajustes y las mediciones de los mínimos, y su self-update.py instala una versión más reciente. La página es System: Fan Control, o XGS: Fan Control con os-xgs-npu instalado.",
       "not_tested": [
-        "Controlar ventiladores solo está permitido en el Sophos XG 330 rev 2, donde se probó en la máquina. El XGS 136 es de solo lectura por ahora, y las demás máquinas se leen y se informa de ellas hasta que se midan sus mínimos (docs/contributing-fans.md).",
+        "Controlar un ventilador se probó en dos máquinas, el Sophos XG 330 rev 2 y el XGS 136; no se ha medido la velocidad más baja a la que sus ventiladores siguen girando. Las demás máquinas se leen y se informa de ellas (docs/contributing-fans.md).",
         "En las placas AMDA0202 (XGS 2100, 2300, 3100 y 3300) no se puede fijar el ciclo de trabajo de un ventilador: la placa mantiene sus propias curvas; la más silenciosa se ha observado en un XGS 3300 durante minutos y a través de un reinicio, no bajo una carga larga, ni en un 2100, 2300 o 3100."
       ]
     },
@@ -210,7 +210,7 @@
       ],
       "install": "Sur une appliance Sophos XGS, il est fourni avec l'image de xgs-image-builder et démarre en mode surveillance seule : il n'écrit sur aucune puce de ventilateurs tant qu'aucune courbe n'est choisie. Ses nouvelles versions s'installent depuis l'onglet Plugins de XGS: Updates, et depuis os-xgs-npu 0.1.0-alpha.8.2 une mise à jour du projet porte aussi chaque plugin installé à sa dernière version ; rien ne se met à jour tout seul. Ailleurs, lancez install/install.sh depuis une copie du dépôt ; le relancer conserve les réglages et les mesures de plancher, et son self-update.py installe une version plus récente. La page est System: Fan Control, ou XGS: Fan Control quand os-xgs-npu est installé.",
       "not_tested": [
-        "Le pilotage des ventilateurs n'est autorisé que sur la Sophos XG 330 rev 2, où il a été éprouvé sur la machine. La XGS 136 est en lecture seule pour l'instant, et les autres machines sont lues et signalées jusqu'à ce que leurs planchers soient mesurés (docs/contributing-fans.md).",
+        "Le pilotage d'un ventilateur a été essayé sur deux machines, la Sophos XG 330 rev 2 et la XGS 136 ; la vitesse la plus basse à laquelle leurs ventilateurs tournent encore n'est pas mesurée. Les autres machines sont lues et signalées (docs/contributing-fans.md).",
         "Sur les cartes AMDA0202 (XGS 2100, 2300, 3100 et 3300), le rapport cyclique d'un ventilateur ne peut pas être fixé : la carte garde ses propres courbes ; la plus silencieuse a été observée sur une XGS 3300 pendant quelques minutes et à travers un redémarrage, pas sous une longue charge, ni sur une 2100, 2300 ou 3100."
       ]
     },
@@ -250,7 +250,7 @@
       ],
       "install": "Sophos XGS アプライアンスでは xgs-image-builder のイメージに含まれ、監視専用モードで起動します。カーブを選ぶまでファンのチップには何も書き込みません。新しいリリースは XGS: Updates の Plugins タブからインストールします。os-xgs-npu 0.1.0-alpha.8.2 からは、プロジェクトの更新でもインストール済みの各プラグインが最新リリースになります。自動では何も更新されません。それ以外の環境では、リポジトリのコピーから install/install.sh を実行します。再実行しても設定とフロアの測定値は保持され、同梱の self-update.py で新しいリリースをインストールできます。ページは System: Fan Control、os-xgs-npu がインストールされていれば XGS: Fan Control です。",
       "not_tested": [
-        "ファンの駆動が許可されているのは Sophos XG 330 rev 2 のみで、実機で試験済みです。XGS 136 は今のところ読み取り専用で、その他のマシンはフロアが測定されるまで読み取りと報告のみです（docs/contributing-fans.md）。",
+        "ファンの駆動は Sophos XG 330 rev 2 と XGS 136 の 2 台で試しました。ファンが回り続ける最低速度は測定していません。その他のマシンは読み取りと報告のみです（docs/contributing-fans.md）。",
         "AMDA0202 ボード（XGS 2100、2300、3100、3300）ではファンのデューティは設定できません。ボードが独自のカーブを持つためです。静かなカーブは XGS 3300 で数分間と再起動をまたいで確認しましたが、長時間の負荷下や 2100、2300、3100 では未確認です。"
       ]
     },
@@ -290,7 +290,7 @@
       ],
       "install": "На устройстве Sophos XGS он входит в образ xgs-image-builder и запускается в режиме только наблюдения: ничего не пишет в чип вентиляторов, пока не выбрана кривая. Новые выпуски устанавливаются на вкладке Plugins в XGS: Updates, а начиная с os-xgs-npu 0.1.0-alpha.8.2 обновление проекта также доводит каждый установленный плагин до последнего выпуска; ничего не обновляется само. В остальных случаях запустите install/install.sh из копии репозитория; повторный запуск сохраняет настройки и измерения нижних пределов, а его self-update.py устанавливает более новый выпуск. Страница — System: Fan Control, или XGS: Fan Control при установленном os-xgs-npu.",
       "not_tested": [
-        "Управление вентиляторами разрешено только на Sophos XG 330 rev 2, где оно опробовано на самой машине. XGS 136 пока только читается, а другие машины читаются и показываются, пока не измерены их нижние пределы (docs/contributing-fans.md).",
+        "Управление вентилятором опробовано на двух машинах, Sophos XG 330 rev 2 и XGS 136; самая низкая скорость, при которой их вентиляторы ещё вращаются, не измерена. Другие машины читаются и показываются (docs/contributing-fans.md).",
         "На платах AMDA0202 (XGS 2100, 2300, 3100 и 3300) скважность вентилятора задать нельзя: плата держит собственные кривые; более тихая наблюдалась на XGS 3300 минуты и через перезагрузку, но не под долгой нагрузкой и не на 2100, 2300 или 3100."
       ]
     },
@@ -330,7 +330,7 @@
       ],
       "install": "Bir Sophos XGS cihazında xgs-image-builder imajıyla gelir ve yalnızca izleme kipinde başlar: bir eğri seçilene kadar hiçbir fan yongasına yazmaz. Yeni sürümleri XGS: Updates'in Plugins sekmesinden kurulur ve os-xgs-npu 0.1.0-alpha.8.2'den beri projenin güncellemesi de kurulu her eklentiyi en son sürümüne getirir; hiçbir şey kendiliğinden güncellenmez. Başka her yerde, deponun bir kopyasından install/install.sh'yi çalıştırın; yeniden çalıştırmak ayarları ve alt sınır ölçümlerini korur, kendi self-update.py'si de daha yeni bir sürümü kurar. Sayfa System: Fan Control'dür; os-xgs-npu kuruluysa XGS: Fan Control.",
       "not_tested": [
-        "Fan sürmeye yalnızca, makine üzerinde denendiği Sophos XG 330 rev 2'de izin verilir. XGS 136 şimdilik salt okunurdur; diğer makineler alt sınırları ölçülene kadar okunur ve raporlanır (docs/contributing-fans.md).",
+        "Fan sürme iki makinede denendi: Sophos XG 330 rev 2 ve XGS 136; fanlarının hâlâ döndüğü en düşük hız ölçülmedi. Diğer makineler okunur ve raporlanır (docs/contributing-fans.md).",
         "AMDA0202 kartlarında (XGS 2100, 2300, 3100 ve 3300) bir fanın görev döngüsü ayarlanamaz: kart kendi eğrilerini tutar; daha sessiz olanı bir XGS 3300'de dakikalarca ve bir yeniden başlatma boyunca izlendi, uzun yük altında ve bir 2100, 2300 ya da 3100'de değil."
       ]
     }

@@ -41,7 +41,6 @@
       ],
       "install": "Since os-xgs-npu 0.2.0-alpha.1, XGS: Updates lists it on its Plugins tab, where it is installed and updated from its signed releases, and an update of the project installs it on an appliance that never had it; nothing is updated on its own. By hand, as root, on an XGS appliance or on any other OPNsense: from a checkout of the repository with sh install/install.sh, which puts the page under XGS with os-xgs-npu and under Firewall without it, and keeps the settings when run again; a copy installed this way is updated by its own self-update.py, and sh install/uninstall.sh takes it away. It is not in the OPNsense plugin repository.",
       "not_tested": [
-        "The page in a browser: the plugin ran on the second XGS 3300, the XGS 136 and a plain OPNsense, driven through the calls the page makes.",
         "Above 1 Gbit/s: the service reads at most 2,000,000 packets an interface in a window, and the rest are not named.",
         "The first connection to a new server is not blocked: its server joins the table once a connection to it has been named.",
         "A whole category blocked: only applications can be chosen.",
@@ -78,7 +77,6 @@
       ],
       "install": "منذ os-xgs-npu 0.2.0-alpha.1 تظهر الإضافة في تبويب Plugins في XGS: Updates، فتُثبَّت منه وتُحدَّث من إصداراتها الموقّعة، ويثبّتها تحديث المشروع على الجهاز الذي لم تكن عليه قط؛ ولا يُحدَّث شيء من تلقاء نفسه. أمّا يدويًّا، بصلاحيات root، على جهاز XGS أو على أيّ OPNsense آخر: فمن نسخة مستنسخة من المستودع بالأمر sh install/install.sh، الذي يضع الصفحة تحت XGS مع os-xgs-npu وتحت Firewall من دونه، ويحفظ الإعدادات إذا أُعيد تشغيله؛ والنسخة المثبّتة بهذه الطريقة تُحدَّث بسكربتها self-update.py، ويزيلها الأمر sh install/uninstall.sh. والإضافة ليست في مستودع إضافات OPNsense.",
       "not_tested": [
-        "الصفحة في المتصفح: عملت الإضافة على XGS 3300 الثاني وعلى XGS 136 وعلى OPNsense عادي، مُدارةً بالطلبات التي ترسلها الصفحة.",
         "ما فوق 1 Gbit/s: تقرأ الخدمة 2,000,000 حزمة على الأكثر من كل واجهة في النافذة، ولا يُسمّى الباقي.",
         "أول اتصال إلى خادم جديد لا يُحظر: يدخل خادمه الجدول حين يُسمّى اتصال إليه.",
         "حظر فئة كاملة: لا يُختار إلا التطبيقات.",
@@ -115,7 +113,6 @@
       ],
       "install": "Seit os-xgs-npu 0.2.0-alpha.1 steht es in XGS: Updates im Reiter Plugins, wo es aus seinen signierten Releases installiert und aktualisiert wird, und ein Update des Projekts installiert es auf einer Appliance, die es nie hatte; nichts wird von selbst aktualisiert. Von Hand, als root, auf einer XGS-Appliance oder jedem anderen OPNsense: aus einem Checkout des Repositorys mit sh install/install.sh, das die Seite mit os-xgs-npu unter XGS und ohne es unter Firewall einordnet und bei erneutem Lauf die Einstellungen behält; eine so installierte Kopie wird über ihr eigenes self-update.py aktualisiert, und sh install/uninstall.sh entfernt sie. Es ist nicht im Plugin-Repository von OPNsense.",
       "not_tested": [
-        "Die Seite im Browser: Das Plugin lief auf der zweiten XGS 3300, der XGS 136 und einem einfachen OPNsense, gesteuert über die Aufrufe, die die Seite macht.",
         "Über 1 Gbit/s: Der Dienst liest höchstens 2.000.000 Pakete je Schnittstelle in einem Fenster; der Rest wird nicht benannt.",
         "Die erste Verbindung zu einem neuen Server wird nicht gesperrt: Sein Server kommt in die Tabelle, sobald eine Verbindung zu ihm benannt wurde.",
         "Eine ganze Kategorie sperren: Nur Anwendungen können gewählt werden.",
@@ -152,7 +149,6 @@
       ],
       "install": "Desde os-xgs-npu 0.2.0-alpha.1, XGS: Updates lo muestra en su pestaña Plugins, donde se instala y se actualiza desde sus versiones firmadas, y una actualización del proyecto lo instala en un equipo que nunca lo tuvo; nada se actualiza por sí solo. A mano, como root, en un equipo XGS o en cualquier otro OPNsense: desde una copia del repositorio con sh install/install.sh, que coloca la página bajo XGS con os-xgs-npu y bajo Firewall sin él, y conserva los ajustes si se vuelve a ejecutar; una copia instalada así se actualiza con su propio self-update.py, y sh install/uninstall.sh la quita. No está en el repositorio de plugins de OPNsense.",
       "not_tested": [
-        "La página en un navegador: el plugin funcionó en el segundo XGS 3300, el XGS 136 y un OPNsense normal, dirigido por las llamadas que hace la página.",
         "Por encima de 1 Gbit/s: el servicio lee como máximo 2.000.000 de paquetes por interfaz en una ventana, y el resto no se nombra.",
         "La primera conexión a un servidor nuevo no se bloquea: su servidor entra en la tabla cuando se ha nombrado una conexión a él.",
         "Bloquear una categoría entera: solo se pueden elegir aplicaciones.",
@@ -189,7 +185,6 @@
       ],
       "install": "Depuis os-xgs-npu 0.2.0-alpha.1, XGS: Updates l'affiche dans son onglet Plugins, où il s'installe et se met à jour depuis ses versions signées, et une mise à jour du projet l'installe sur une appliance qui ne l'a jamais eu ; rien ne se met à jour tout seul. À la main, en root, sur une appliance XGS ou sur tout autre OPNsense : depuis une copie du dépôt avec sh install/install.sh, qui place la page sous XGS avec os-xgs-npu et sous Firewall sans lui, et garde les réglages s'il est relancé ; une copie installée ainsi se met à jour par son propre self-update.py, et sh install/uninstall.sh la retire. Il n'est pas dans le dépôt de plugins d'OPNsense.",
       "not_tested": [
-        "La page dans un navigateur : le plugin a tourné sur le second XGS 3300, le XGS 136 et un OPNsense ordinaire, piloté par les appels que fait la page.",
         "Au-delà de 1 Gbit/s : le service lit au plus 2 000 000 de paquets par interface dans une fenêtre, et le reste n'est pas nommé.",
         "La première connexion vers un nouveau serveur n'est pas bloquée : son serveur entre dans la table une fois qu'une connexion vers lui a été nommée.",
         "Bloquer une catégorie entière : seules des applications peuvent être choisies.",
@@ -226,7 +221,6 @@
       ],
       "install": "os-xgs-npu 0.2.0-alpha.1 からは、XGS: Updates の Plugins タブにこのプラグインが表示され、署名済みのリリースからそこでインストールと更新ができます。プロジェクトの更新は、一度も入っていなかったアプライアンスにもこれをインストールします。何かが勝手に更新されることはありません。手動では、XGS アプライアンスでもほかの OPNsense でも、root で、リポジトリのチェックアウトから sh install/install.sh を実行します。ページは os-xgs-npu があれば XGS の下、なければ Firewall の下に置かれ、再実行しても設定は保たれます。この方法でインストールしたコピーは自身の self-update.py で更新し、sh install/uninstall.sh で削除します。OPNsense のプラグインリポジトリには含まれていません。",
       "not_tested": [
-        "ブラウザーでのページ: プラグインは 2 台目の XGS 3300、XGS 136、通常の OPNsense で、ページが行う呼び出しによって動かしました。",
         "1 Gbit/s 超: サービスは 1 つのウィンドウでインターフェイスごとに最大 2,000,000 パケットを読み、残りは特定しません。",
         "新しいサーバーへの最初の接続はブロックされません。そのサーバーは、接続が特定された後でテーブルに入ります。",
         "カテゴリー全体のブロック: 選べるのはアプリケーションだけです。",
@@ -263,7 +257,6 @@
       ],
       "install": "Начиная с os-xgs-npu 0.2.0-alpha.1, XGS: Updates показывает его на вкладке Plugins, где он устанавливается и обновляется из своих подписанных релизов, а обновление проекта устанавливает его на устройство, где его никогда не было; ничего не обновляется само. Вручную, от root, на устройстве XGS или на любом другом OPNsense: из копии репозитория командой sh install/install.sh, которая помещает страницу в раздел XGS при os-xgs-npu и в Firewall без него и при повторном запуске сохраняет настройки; установленная так копия обновляется своим self-update.py, а sh install/uninstall.sh удаляет её. Его нет в репозитории плагинов OPNsense.",
       "not_tested": [
-        "Страница в браузере: плагин работал на втором XGS 3300, на XGS 136 и на обычном OPNsense, управляемый теми вызовами, которые делает страница.",
         "Выше 1 Гбит/с: служба читает не больше 2 000 000 пакетов на интерфейс за окно, остальные не определяются.",
         "Первое соединение с новым сервером не блокируется: его сервер попадает в таблицу, когда соединение с ним уже названо.",
         "Блокировка целой категории: выбрать можно только приложения.",
@@ -300,7 +293,6 @@
       ],
       "install": "os-xgs-npu 0.2.0-alpha.1'den beri XGS: Updates onu Plugins sekmesinde listeler; orada imzalı sürümlerinden kurulur ve güncellenir, projenin güncellemesi de onu hiç bulunmadığı bir cihaza kurar; hiçbir şey kendi kendine güncellenmez. Elle, root olarak, bir XGS cihazında ya da başka herhangi bir OPNsense'te: deponun bir kopyasından sh install/install.sh ile; bu komut sayfayı os-xgs-npu varken XGS altına, yokken Firewall altına koyar ve yeniden çalıştırıldığında ayarları korur. Bu yolla kurulan kopya kendi self-update.py'si ile güncellenir, sh install/uninstall.sh de onu kaldırır. OPNsense eklenti deposunda yoktur.",
       "not_tested": [
-        "Tarayıcıda sayfa: eklenti ikinci XGS 3300'de, XGS 136'da ve sade bir OPNsense'te, sayfanın yaptığı çağrılarla sürülerek çalıştı.",
         "1 Gbit/s üzeri: hizmet bir pencerede arayüz başına en çok 2.000.000 paket okur, gerisi adlandırılmaz.",
         "Yeni bir sunucuya ilk bağlantı engellenmez: sunucusu, ona bir bağlantı adlandırıldıktan sonra tabloya girer.",
         "Bütün bir kategoriyi engellemek: yalnızca uygulamalar seçilebilir.",
