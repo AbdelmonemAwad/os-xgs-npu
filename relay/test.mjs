@@ -17,7 +17,7 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, createVerify} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import worker, {validate, appJwt, scrub, REMOVED, KEY_REMOVED, evidenceDigest} from './worker.js';
+import worker, {validate, appJwt, scrub, REMOVED, KEY_REMOVED, evidenceDigest, edition} from './worker.js';
 
 const {privateKey, publicKey} = generateKeyPairSync('rsa', {
     modulusLength: 2048,
@@ -687,6 +687,98 @@ await test('a title and a body as long as a report may be stay within it, marker
     assert.ok(issue.body.length <= 60000 + 40 && !issue.body.includes('10.0.0.1'));
 });
 
+// Reports from OPNsense's Business Edition: one private repository takes them, whatever part they are
+// about. The appliance table's OPNsense row is as the reporter of every release writes it.
+const PRIVATE = 'private-reports';
+const businessRelay = () => ({...environment(), GITHUB_BUSINESS_REPOSITORY: PRIVATE});
+const running = version => `### What happened\n\ntext\n\n### The appliance\n\n| | |\n|---|---|\n| OPNsense | ${version} |\n| Kernel | FreeBSD 15.1 |\n`;
+
+await test('a report from the Business Edition is filed in the private repository, and no answer names it', async () => {
+    const env = businessRelay();
+    const fan = extra => report({repo: 'os-fanctl', fingerprint: '00000000000b0001', ...extra});
+    const open = await post(env, fan());
+    assert.equal(github.issues.get(open.data.issue).repo, 'os-fanctl');
+    assert.match(open.data.url, /\/os-fanctl\/issues\/\d+$/);
+    assert.equal(open.data.private, undefined);
+
+    // the same problem from the other edition: an issue of its own, and the public one takes no note of it
+    const calls = github.calls.length;
+    const notes = github.comments.length;
+    const closed = await post(env, fan({edition: 'business', appliance: '777777777777'}));
+    assert.deepEqual(closed.data, {status: 'ok', issue: closed.data.issue, url: null, private: true, created: true});
+    const issue = github.issues.get(closed.data.issue);
+    assert.equal(issue.repo, PRIVATE);
+    assert.ok(issue.labels.includes('os-fanctl'), 'the part is a label there');
+    assert.ok(issue.body.includes('The report is about `os-fanctl`.'));
+    assert.ok(issue.body.endsWith('\n\n---\nAppliance `777777777777`'));
+    assert.equal(github.comments.length, notes);
+    assert.ok(github.calls.slice(calls).every(c => c.includes(`/${PRIVATE}/`) || c.includes('/access_tokens')));
+    assert.deepEqual(await env.REPORTS.get(`contact:business:os-fanctl:${closed.data.issue}`, 'json'), ['owner@example.org']);
+
+    // seen again in each: each on its own issue, and the private one is reopened in its repository
+    Object.assign(issue, {state: 'closed', state_reason: 'completed'});
+    const again = await post(env, fan({edition: 'business', appliance: '888888888888'}));
+    assert.deepEqual(again.data, {status: 'ok', issue: closed.data.issue, url: null, private: true, created: false, noted: true});
+    assert.equal(issue.state, 'open');
+    assert.ok(github.calls.includes(`PATCH /repos/AbdelmonemAwad/${PRIVATE}/issues/${closed.data.issue}`));
+    assert.equal((await post(env, fan({edition: 'business', appliance: '888888888888'}))).data.url, null);
+    const other = await post(env, fan({appliance: '999999999999'}));
+    assert.equal(other.data.issue, open.data.issue);
+    assert.equal(other.data.noted, true);
+    for (const answered of [open, closed, again, other]) assert.ok(!JSON.stringify(answered.data).includes(PRIVATE));
+});
+
+await test('a release whose reporter does not say its edition is told by its version', async () => {
+    for (const version of ['26.10.1p1', '26.10', '26.4.2', '25.10.3_1', '27.4']) assert.equal(edition({body: running(version)}), 'business', version);
+    for (const version of ['26.7.11p3', '26.1.4', '27.1', '27.1.b_283', '27.7', '26.40', '']) assert.equal(edition({body: running(version)}), 'community', version);
+    assert.equal(edition({body: 'a line that quotes | OPNsense | 26.10 | is no table row'}), 'community');
+    assert.equal(edition({edition: 'business', body: running('26.7.11')}), 'business');
+    assert.equal(edition({edition: 'community', body: running('26.10.1')}), 'community');
+    assert.equal(validate(report({edition: 'business'})), null);
+    assert.equal(validate(report({edition: 'community'})), null);
+    assert.match(validate(report({edition: 'another'})), /edition/);
+
+    const env = businessRelay();
+    const before = await post(env, report({fingerprint: '00000000000b0002', body: running('26.10.1p1')}));
+    assert.equal(github.issues.get(before.data.issue).repo, PRIVATE);
+    assert.equal(before.data.private, true);
+    const community = await post(env, report({fingerprint: '00000000000b0002', body: running('26.7.11p3')}));
+    assert.equal(github.issues.get(community.data.issue).repo, 'os-xgs-npu');
+});
+
+await test('a relay without a private repository files nothing from the Business Edition anywhere', async () => {
+    for (const name of [undefined, '', 'owner/name']) {
+        const env = {...environment(), GITHUB_BUSINESS_REPOSITORY: name};
+        const calls = github.calls.length;
+        const refused = await post(env, report({edition: 'business', fingerprint: '00000000000b0003'}));
+        assert.equal(refused.status, 503);	// not a 400: the appliance sends it again
+        assert.equal(refused.data.status, 'failed');
+        assert.equal(github.calls.length, calls);
+        assert.equal(env.REPORTS.map.size, 0, 'no allowance spent, nothing kept');
+        const community = await post(env, report({edition: 'community', fingerprint: '00000000000b0003'}));
+        assert.equal(github.issues.get(community.data.issue).repo, 'os-xgs-npu');
+    }
+});
+
+await test('what an owner writes by hand, and a port check that agrees, keep to their edition', async () => {
+    const env = businessRelay();
+    const written = (appliance, more = {}) => report({kind: 'manual', mode: 'manual', fingerprint: '00000000000b0004', appliance, ...more});
+    const first = await post(env, written('aaaaaaaaaaaa', {edition: 'business'}));
+    const second = await post(env, written('bbbbbbbbbbbb', {edition: 'business'}));
+    const open = await post(env, written('aaaaaaaaaaaa'));		// the same appliance, before it changed its edition
+    assert.equal(new Set([first, second, open].map(r => r.data.issue)).size, 3);
+    assert.deepEqual([first, second, open].map(r => github.issues.get(r.data.issue).repo), [PRIVATE, PRIVATE, 'os-xgs-npu']);
+    nextDay(env);
+    const noted = await post(env, written('bbbbbbbbbbbb', {edition: 'business'}));
+    assert.deepEqual([noted.data.issue, noted.data.noted], [second.data.issue, true]);
+
+    const agrees = more => ({...portCheck('cccccccccccc', 'they agree'), ...more});
+    const publicly = await post(env, agrees());
+    const privately = await post(env, agrees({edition: 'business'}));
+    assert.notEqual(privately.data.issue, publicly.data.issue);
+    assert.deepEqual(confirmedKeys(env).map(k => k.split(':').slice(1, 3).join(':')).sort(), ['business:os-xgs-npu', 'os-xgs-npu:0000000000000812']);
+});
+
 await test('wrong method, wrong path, too large, not JSON', async () => {
     const env = environment();
     assert.equal((await worker.fetch(new Request('https://r.example/v1/report'), env)).status, 405);
@@ -763,6 +855,16 @@ await test('setup: the deploy config with and without the namespace', async () =
     const withId = setup.deployConfig(toml, '0123456789abcdef0123456789abcdef');
     assert.ok(withId.includes('id = "0123456789abcdef0123456789abcdef"'));
     assert.ok(!withId.includes('put-the-namespace-id-here'));
+});
+
+await test('setup: the private repository\'s name is a secret, and is left out when it is not given', async () => {
+    const app = {id: 12345};
+    const three = {GITHUB_APP_ID: '12345', GITHUB_APP_INSTALLATION_ID: '678', GITHUB_APP_KEY: 'the key'};
+    assert.deepEqual(setup.secretsOf(app, '678', 'the key', {}), three);
+    assert.deepEqual(setup.secretsOf(app, '678', 'the key', {GITHUB_BUSINESS_REPOSITORY: PRIVATE}),
+        {...three, GITHUB_BUSINESS_REPOSITORY: PRIVATE});
+    const toml = readFileSync(new URL('./wrangler.toml', import.meta.url), 'utf8');
+    assert.ok(!/^\s*GITHUB_BUSINESS_REPOSITORY\s*=/m.test(toml), 'no public file gives it');
 });
 
 await test('setup: GitHub\'s PKCS#1 key becomes the PKCS#8 the Worker imports', async () => {

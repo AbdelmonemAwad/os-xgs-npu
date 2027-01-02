@@ -28,6 +28,8 @@
  *     issue (confirms());
  *   - files a report written by hand as its own appliance's: one from another appliance under the
  *     same fingerprint opens its own issue (issueKey(), #975);
+ *   - files what an appliance on OPNsense's Business Edition reports in one private repository,
+ *     whatever part it is about, and keeps it apart from the public issues (place());
  *   - keeps a contact address, when one is given, in its own store and never in the issue;
  *   - takes the addresses out of the title, the body and the model before any of them is written to
  *     GitHub (scrub()): the appliance cleaned the text before it was sent, and this is for a cleaner
@@ -35,7 +37,8 @@
  *
  * Bindings (relay/README.md says how to create them): REPORTS, a KV namespace; GITHUB_OWNER, a
  * variable; GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_KEY (the App's private key as
- * PKCS#8 PEM), secrets.
+ * PKCS#8 PEM), secrets; GITHUB_BUSINESS_REPOSITORY, the name of the private repository for the Business
+ * Edition's reports, a secret as well, so that no public file and no answer names it.
  */
 
 // One for each part the appliance's reporter files for (scripts/xgs/reporter.py, PARTS). Until
@@ -85,7 +88,27 @@ export function validate(doc) {
         || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(doc.contact))) return 'bad contact';
     if (doc.model != null && (typeof doc.model !== 'string' || doc.model.length > 80)) return 'bad model';
     if (doc.count != null && !(Number.isInteger(doc.count) && doc.count > 0)) return 'bad count';
+    if (doc.edition != null && doc.edition !== 'business' && doc.edition !== 'community') return 'bad edition';
     return null;
+}
+
+// The edition of OPNsense the appliance runs: as its reporter says it, or, from a release whose
+// reporter does not, as the version in the report's appliance table tells it. The Business Edition is
+// released in April and October (26.4, 26.10), the community edition in January and July (26.1, 26.7).
+export function edition(doc) {
+    return doc.edition || (/^\| OPNsense \| \d\d\.(?:4|10)(?!\d)/m.test(doc.body || '') ? 'business' : 'community');
+}
+
+// Where a report is filed, and under which name the store keeps what belongs to it. One from the
+// community edition goes to the repository of the part it is about, which everybody can read. One from
+// the Business Edition goes to GITHUB_BUSINESS_REPOSITORY, one private repository for all the parts. The
+// two never meet in the store: one problem seen in both editions has an issue in each, and nothing an
+// appliance on the Business Edition sends is noted on a public one. Without that setting there is no
+// `repo`, and file() takes no such report: it would have to be filed where everybody reads it.
+function place(doc, env) {
+    if (edition(doc) !== 'business') return {repo: doc.repo, space: doc.repo, open: true};
+    const repo = env.GITHUB_BUSINESS_REPOSITORY;
+    return {repo: /^[\w.-]{1,100}$/.test(repo || '') ? repo : null, space: `business:${doc.repo}`, open: false};
 }
 
 // When the appliance last saw the problem, from the line its reporter ends every report with:
@@ -129,8 +152,8 @@ export async function evidenceDigest(body) {
     return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
 }
 
-async function confirmedKey(doc) {
-    return `confirmed:${doc.repo}:${doc.fingerprint}:${doc.appliance}:${await evidenceDigest(doc.body)}`;
+async function confirmedKey(doc, space) {
+    return `confirmed:${space}:${doc.fingerprint}:${doc.appliance}:${await evidenceDigest(doc.body)}`;
 }
 
 // Where the store keeps the issue a report is filed under. A report written by hand - the kind
@@ -144,9 +167,9 @@ async function confirmedKey(doc) {
 // it. The relay filed the second appliance's as "Seen again" on the first owner's issue, which then
 // carried another person's text (#975). Every other report is one problem wherever it is seen, and
 // is kept under its fingerprint alone.
-function issueKey(doc) {
+function issueKey(doc, space) {
     return doc.kind === 'manual'
-        ? `fp:${doc.repo}:${doc.fingerprint}:${doc.appliance}` : `fp:${doc.repo}:${doc.fingerprint}`;
+        ? `fp:${space}:${doc.fingerprint}:${doc.appliance}` : `fp:${space}:${doc.fingerprint}`;
 }
 
 // The appliance an issue was opened from, or null, as the line the relay puts under the report's text
@@ -159,9 +182,11 @@ export function openedFrom(body) {
     return lines.length ? lines[lines.length - 1][1] : null;
 }
 
-function labelsFor(doc) {
+// The part is a label only where one repository takes the reports of every part (place()).
+function labelsFor(doc, where) {
     const labels = ['problem report', doc.mode === 'manual' ? 'sent by hand' : 'sent automatically', doc.kind];
     if (doc.model) labels.push(doc.model.replace(/[^A-Za-z0-9 ._-]/g, '').slice(0, 50));
+    if (!where.open) labels.push(doc.repo);
     return labels.filter(Boolean);
 }
 
@@ -425,14 +450,14 @@ async function installationToken(env) {
 // appliance's only if its issue was opened from it (openedFrom()), and is then kept under the new key
 // too. An issue GitHub does not show for another reason than its being gone stops the filing, and
 // the appliance sends the report again: taken as none, it would open a second issue for its owner.
-async function knownIssue(doc, env, token) {
+async function knownIssue(doc, env, token, where) {
     const kv = env.REPORTS;
-    const key = issueKey(doc);
+    const key = issueKey(doc, where.space);
     const known = await kv.get(key, 'json');
     if (known || doc.kind !== 'manual') return known;
-    const before = await kv.get(`fp:${doc.repo}:${doc.fingerprint}`, 'json');
+    const before = await kv.get(`fp:${where.space}:${doc.fingerprint}`, 'json');
     if (!before || !before.issue) return null;
-    const issue = await github(env, token, 'GET', `/repos/${env.GITHUB_OWNER}/${doc.repo}/issues/${before.issue}`);
+    const issue = await github(env, token, 'GET', `/repos/${env.GITHUB_OWNER}/${where.repo}/issues/${before.issue}`);
     if (!issue.ok && issue.status !== 404 && issue.status !== 410) {
         throw new Error(`GitHub did not show issue ${before.issue}: ${issue.status}`);
     }
@@ -444,6 +469,10 @@ async function knownIssue(doc, env, token) {
 export async function file(doc, env, address) {
     const kv = env.REPORTS;
     const day = today();
+    const where = place(doc, env);
+    if (!where.repo) {	// before any allowance is looked at: the appliance keeps it and sends it again
+        return refuse(503, 'this relay has no repository for the Business Edition\'s reports');
+    }
     if (!await allow(kv, [
         [`rate:addr:${address}:${day}`, PER_ADDRESS],
         [`rate:appliance:${doc.appliance}:${day}`, PER_APPLIANCE],
@@ -452,29 +481,33 @@ export async function file(doc, env, address) {
         return refuse(429, 'the daily allowance is used up; try again tomorrow');
     }
     const token = await installationToken(env);
-    const repo = `/repos/${env.GITHUB_OWNER}/${doc.repo}`;
+    const repo = `/repos/${env.GITHUB_OWNER}/${where.repo}`;
+    // The appliance is told the issue's number, and its address only where its owner can open it: the
+    // address of one in the private repository would name that repository and lead to nothing.
+    const filed = (number, url, more) => answer(200, where.open ? {status: 'ok', issue: number, url, ...more}
+        : {status: 'ok', issue: number, url: null, private: true, ...more});
     // What GitHub is given; every key and decision below is read from doc, the report as it came.
     const issueText = shown(doc);
-    const known = await knownIssue(doc, env, token);
+    const known = await knownIssue(doc, env, token, where);
     const confirmation = confirms(doc);
-    const confirmed = confirmation ? await confirmedKey(doc) : null;
+    const confirmed = confirmation ? await confirmedKey(doc, where.space) : null;
 
     if (known && known.issue) {
         // A repeat: a comment on the issue it belongs to, at most once a day for one appliance - a
         // confirmation once for each appliance and what it confirmed, whatever the day (confirms()).
-        const once = `seen:${doc.repo}:${doc.fingerprint}:${doc.appliance}:${day}`;
+        const once = `seen:${where.space}:${doc.fingerprint}:${doc.appliance}:${day}`;
         const number = known.issue;
-        const url = `https://github.com/${env.GITHUB_OWNER}/${doc.repo}/issues/${number}`;
+        const url = `https://github.com/${env.GITHUB_OWNER}/${where.repo}/issues/${number}`;
         if (await kv.get(confirmation ? confirmed : once)) {
-            return answer(200, {status: 'ok', issue: number, url, created: false, noted: false});
+            return filed(number, url, {created: false, noted: false});
         }
         // The appliance's name and the fingerprint are the sender's word, and a fingerprint can be
         // worked out from an issue's text and this project's code; so whoever sends them, one issue
         // takes at most PER_ISSUE notes a day and is reopened at most once a day. A confirmation left
         // out is refused for today, not answered as taken: the appliance sends it only once.
-        if (!await allow(kv, [[`rate:issue:${doc.repo}:${number}:${day}`, PER_ISSUE]])) {
+        if (!await allow(kv, [[`rate:issue:${where.space}:${number}:${day}`, PER_ISSUE]])) {
             if (confirmation) return refuse(429, 'the issue\'s daily allowance is used up; try again tomorrow');
-            return answer(200, {status: 'ok', issue: number, url, created: false, noted: false});
+            return filed(number, url, {created: false, noted: false});
         }
         const issue = await github(env, token, 'GET', `${repo}/issues/${number}`);
         // Sightings that all came before the issue was closed are the old problem arriving late - a
@@ -484,10 +517,10 @@ export async function file(doc, env, address) {
         const seen = lastSeen(doc.body);
         if (!confirmation && issue.ok && issue.data.state === 'closed' && seen !== null && issue.data.closed_at
             && seen <= Date.parse(issue.data.closed_at)) {
-            return answer(200, {status: 'ok', issue: number, url, created: false, noted: false});
+            return filed(number, url, {created: false, noted: false});
         }
         if (!confirmation && issue.ok && issue.data.state === 'closed' && issue.data.state_reason === 'completed'
-            && await allow(kv, [[`reopened:${doc.repo}:${number}:${day}`, 1]])) {
+            && await allow(kv, [[`reopened:${where.space}:${number}:${day}`, 1]])) {
             await github(env, token, 'PATCH', `${repo}/issues/${number}`, {state: 'open'});
             await github(env, token, 'POST', `${repo}/issues/${number}/labels`, {labels: ['seen again after a fix']});
         }
@@ -500,32 +533,33 @@ export async function file(doc, env, address) {
         if (!comment.ok) return refuse(502, 'GitHub did not take the comment: ' + comment.status);
         await kv.put(once, '1', {expirationTtl: 2 * DAY});
         if (confirmation) await kv.put(confirmed, '1');	// for good: the same binding from it is not news
-        await keepContact(kv, doc, number);
-        return answer(200, {status: 'ok', issue: number, url, created: false, noted: true});
+        await keepContact(kv, doc, number, where.space);
+        return filed(number, url, {created: false, noted: true});
     }
 
     // The appliance's name, so reports from one machine and from many can be told apart. Not the
     // fingerprint: until 2026-10-19 it was printed here, handing whoever read the issue the one value
     // a note on it takes.
-    const body = issueText.body + `\n\n---\nAppliance \`${doc.appliance}\``;
+    const part = where.open ? '' : `\n\nThe report is about \`${doc.repo}\`.`;
+    const body = issueText.body + part + `\n\n---\nAppliance \`${doc.appliance}\``;
     let created = await github(env, token, 'POST', `${repo}/issues`,
-        {title: issueText.title, body, labels: labelsFor(issueText)});
+        {title: issueText.title, body, labels: labelsFor(issueText, where)});
     if (!created.ok && created.status === 422) {
         // A label the repository refuses is not a reason to lose the report.
         created = await github(env, token, 'POST', `${repo}/issues`, {title: issueText.title, body});
     }
     if (!created.ok) return refuse(502, 'GitHub did not open the issue: ' + created.status);
     const number = created.data.number;
-    await kv.put(issueKey(doc), JSON.stringify({issue: number, at: Date.now()}));
-    await kv.put(`seen:${doc.repo}:${doc.fingerprint}:${doc.appliance}:${day}`, '1', {expirationTtl: 2 * DAY});
+    await kv.put(issueKey(doc, where.space), JSON.stringify({issue: number, at: Date.now()}));
+    await kv.put(`seen:${where.space}:${doc.fingerprint}:${doc.appliance}:${day}`, '1', {expirationTtl: 2 * DAY});
     if (confirmation) await kv.put(confirmed, '1');
-    await keepContact(kv, doc, number);
-    return answer(200, {status: 'ok', issue: number, url: created.data.html_url, created: true});
+    await keepContact(kv, doc, number, where.space);
+    return filed(number, created.data.html_url, {created: true});
 }
 
-async function keepContact(kv, doc, number) {
+async function keepContact(kv, doc, number, space) {
     if (!doc.contact) return;
-    const key = `contact:${doc.repo}:${number}`;
+    const key = `contact:${space}:${number}`;
     const list = (await kv.get(key, 'json')) || [];
     if (!list.includes(doc.contact)) {
         list.push(doc.contact);

@@ -21,11 +21,12 @@
  *      nothing else, no webhook) - you press "Create GitHub App" on GitHub;
  *   3. takes the App's id and private key from GitHub's answer (GitHub's manifest flow: the code it
  *      redirects back with is exchanged for them) - nothing is typed or copied;
- *   4. sends you to install the App - you choose the ten repositories and press Install - and takes
+ *   4. sends you to install the App - you choose the repositories it lists and press Install - and takes
  *      the installation's number from where GitHub sends you afterwards;
  *   5. creates the KV namespace (or finds the one made before), deploys the Worker with
  *      wrangler.deploy.toml, a copy of wrangler.toml with the namespace's id in it, and uploads the
- *      three secrets in one go;
+ *      secrets in one go: the App's three, and the name of the private repository for the Business
+ *      Edition's reports when GITHUB_BUSINESS_REPOSITORY gives it in the environment;
  *   6. asks https://reports.npuforge.org/ whether it answers.
  * The private key is held in memory, written only to a file of this run's own that `wrangler secret
  * bulk` reads, and that file is removed at once; it is never printed. GitHub keeps no copy it will
@@ -176,7 +177,8 @@ function waitForGitHub(state) {
                     send(200, page('Step 2 of 2: install it', `
 <p>The App <b>${escapeHtml(app.name)}</b> exists. Now install it on the repositories it files
 issues in: choose <b>Only select repositories</b> and pick
-${REPOS.map((r) => `<code>${r}</code>`).join(', ')}, then press <b>Install</b>.</p>
+${REPOS.map((r) => `<code>${r}</code>`).join(', ')}, and the private repository for the Business
+Edition's reports, then press <b>Install</b>.</p>
 <p><a href="${install}"><button type="button">Install it</button></a></p>`));
                 } else if (url.pathname === '/installed') {
                     const installation = url.searchParams.get('installation_id');
@@ -200,6 +202,18 @@ ${REPOS.map((r) => `<code>${r}</code>`).join(', ')}, then press <b>Install</b>.<
             open(BASE + '/');
         });
     });
+}
+
+// What the Worker is given as its secrets. The name of the private repository for the Business Edition's
+// reports (worker.js, place()) is one of them because no public file names it.
+export function secretsOf(app, installation, key, env = process.env) {
+    const secrets = {
+        GITHUB_APP_ID: String(app.id),
+        GITHUB_APP_INSTALLATION_ID: String(installation),
+        GITHUB_APP_KEY: key,
+    };
+    if (env.GITHUB_BUSINESS_REPOSITORY) secrets.GITHUB_BUSINESS_REPOSITORY = env.GITHUB_BUSINESS_REPOSITORY;
+    return secrets;
 }
 
 async function main() {
@@ -238,18 +252,15 @@ async function main() {
     const dir = mkdtempSync(join(tmpdir(), 'relay-secrets-'));
     const secrets = join(dir, 'secrets.json');
     try {
-        writeFileSync(secrets, JSON.stringify({
-            GITHUB_APP_ID: String(app.id),
-            GITHUB_APP_INSTALLATION_ID: String(installation),
-            GITHUB_APP_KEY: key,
-        }), {mode: 0o600});
+        writeFileSync(secrets, JSON.stringify(secretsOf(app, installation, key)), {mode: 0o600});
         const put = wrangler(['secret', 'bulk', secrets, '-c', 'wrangler.deploy.toml']);
         if (!put.ok) throw new Error('the secrets were not uploaded:\n' + put.out.replace(/-----BEGIN[\s\S]*?-----END[^-]*-----/g, '<key>'));
     } finally {
         if (existsSync(secrets)) unlinkSync(secrets);
         rmdirSync(dir);
     }
-    say('   deployed, and its three secrets uploaded');
+    say('   deployed, and its secrets uploaded');
+    if (!process.env.GITHUB_BUSINESS_REPOSITORY) say('   GITHUB_BUSINESS_REPOSITORY is not set: no report from the Business Edition is taken');
 
     say('6. Asking the relay whether it answers');
     for (let attempt = 0; attempt < 12; attempt++) {

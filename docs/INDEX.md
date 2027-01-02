@@ -24,7 +24,7 @@
 | 6 | [The boot screen and its records](boot-screen.md) | | | 2027-01-01 | 2027-03-02 |
 | 7 | [Dependencies: what reads them, and what a finding waits for](dependency-policy.md) | | | 2026-12-21 | 2027-02-19 |
 | 8 | [Every interface, as the code has it](interfaces.md) | | | 2026-12-10 | 2027-02-08 |
-| 9 | [Problem reports](problem-reports.md) | | | 2026-12-18 | 2027-02-16 |
+| 9 | [Problem reports](problem-reports.md) | | | 2027-01-02 | 2027-03-03 |
 | 10 | [Where the knowledge in this tree came from](provenance.md) | | | 2026-12-18 | 2027-02-16 |
 | 11 | [Regression tests for the fixes of the last six months](regression-tests.md) | | | 2026-12-11 | 2027-02-09 |
 | 12 | [Making a published build again](reproducible-build.md) | | | 2026-12-11 | 2027-02-09 |
@@ -81,7 +81,7 @@
 | 61 | [XGS: the three logs](manual/xgs-logs.md) | | | 2027-01-01 | 2027-03-02 |
 | 62 | [XGS: Overview](manual/xgs-overview.md) | | | 2027-01-01 | 2027-03-02 |
 | 63 | [XGS: Ports](manual/xgs-ports.md) | | | 2027-01-02 | 2027-03-03 |
-| 64 | [XGS: Problem Reports](manual/xgs-problem-reports.md) | | | 2027-01-01 | 2027-03-02 |
+| 64 | [XGS: Problem Reports](manual/xgs-problem-reports.md) | | | 2027-01-02 | 2027-03-03 |
 | 65 | [XGS: Settings](manual/xgs-settings.md) | | | 2027-01-02 | 2027-03-03 |
 | 66 | [XGS: Transceivers](manual/xgs-transceivers.md) | | | 2027-01-01 | 2027-03-02 |
 | 67 | [XGS: Updates](manual/xgs-updates.md) | | | 2026-12-31 | 2027-03-01 |

@@ -10,7 +10,8 @@
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
 # The problem-report relay, as Cloudflare deploys it: relay/README.md. No secret is written here -
-# the App's id, installation and key are set with `wrangler secret put`.
+# the App's id, installation and key, and the name of the private repository for the Business Edition's
+# reports (GITHUB_BUSINESS_REPOSITORY), are set with `wrangler secret put`.
 
 name = "os-xgs-npu-report-relay"
 main = "worker.js"

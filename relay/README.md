@@ -32,6 +32,16 @@ the project's repositories that the reporter files in. The owner of an appliance
   day on one issue in all - and reopens it, labelled `seen again after a fix`, if it had been closed
   as completed, at most once a day. The appliance's name and the fingerprint are the sender's word,
   so the limits per issue hold whoever sends them.
+- Files what an appliance on OPNsense's Business Edition reports in one private repository, whatever
+  part it is about: `GITHUB_BUSINESS_REPOSITORY`, a secret, so that no public file names it. The same
+  rules hold there, the part is one of the issue's labels and stands in its text, and the store keeps
+  these issues apart from the public ones: one problem seen in both editions has an issue in each. A
+  report says its edition (`edition`: `business` or `community`), and one from a release whose reporter
+  does not is told by the OPNsense version in its appliance table: the Business Edition is released in
+  April and October (26.4, 26.10), the community edition in January and July. The appliance is answered
+  with the issue's number and `private`, without an address, which would name the repository and open
+  for nobody. Without the setting such a report is filed nowhere and answered 503, before any allowance
+  is spent of the relay's, and the appliance sends it again.
 - Files a report written by hand - the kind `manual`, which the reporter gives only the reports an
   owner writes; the mode `manual` is how a report was sent - as its own appliance's, whatever its
   title: it is kept under its appliance as well as its fingerprint, so one from another appliance
@@ -82,12 +92,14 @@ node setup.mjs
 
 `setup.mjs` does every step below in order and asks for three clicks: **Create GitHub App** on
 the page it opens (the App is filled in already: Issues read and write, nothing else, no webhook,
-private), **Install** on the ten repositories, and Cloudflare's own consent if wrangler is not
-logged in yet. It takes the App's id and key from GitHub's answer (GitHub's manifest flow, through a
+private), **Install** on the repositories it lists and on the private one for the Business Edition's
+reports, and Cloudflare's own consent if wrangler is not logged in yet. The private repository's name is
+given to it in the environment, as `GITHUB_BUSINESS_REPOSITORY`; without it the relay takes no report
+from that edition. It takes the App's id and key from GitHub's answer (GitHub's manifest flow, through a
 page it serves on `127.0.0.1:8765`) and the installation's number from where GitHub sends you after
 installing; creates the KV namespace or finds the one an earlier run made; deploys with
 `wrangler.deploy.toml`, a copy of `wrangler.toml` with the namespace's id in it (not tracked); uploads
-the three secrets in one go; and asks the relay whether it answers. The key is held in memory and
+the secrets in one go; and asks the relay whether it answers. The key is held in memory and
 written only to a file of the run's own that `wrangler secret bulk` reads and that is removed at once;
 it is never printed. `node relay/test.mjs` tests its pieces; the run itself cannot be tested without
 the accounts, and has not been yet.
@@ -100,7 +112,8 @@ Done once, by hand; nothing here is done by the plugin.
    it any homepage, turn the webhook off. Repository permissions: **Issues: Read and write** (Metadata:
    Read is added by itself). Nothing else. Create it, note its **App ID**, and generate a **private key**.
 2. **Install it** on those repositories only (Install App, Only select repositories), the ones
-   `REPOS` lists in `setup.mjs` as in `worker.js`. The installation's number is the last part of the
+   `REPOS` lists in `setup.mjs` as in `worker.js`, and on the private one that takes the Business
+   Edition's reports. The installation's number is the last part of the
    address of its settings page: `.../settings/installations/<number>`. A repository added to the
    list later is added to the installation on that page, under Repository access, **before** a Worker
    that takes it is deployed. Until it is, GitHub refuses its issues and the relay answers 502, after
@@ -120,6 +133,7 @@ Done once, by hand; nothing here is done by the plugin.
    npx wrangler secret put GITHUB_APP_ID
    npx wrangler secret put GITHUB_APP_INSTALLATION_ID
    npx wrangler secret put GITHUB_APP_KEY < app.pkcs8.pem
+   npx wrangler secret put GITHUB_BUSINESS_REPOSITORY   # its name alone, without the owner
    npx wrangler deploy
    ```
 

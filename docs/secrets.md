@@ -83,6 +83,7 @@ design.
 | `GITHUB_TOKEN` | a secret of the site's Worker | `SITE_GITHUB_TOKEN`, written there by `website.yml` at every deploy | with it |
 | `GITHUB_APP_KEY` | a secret of the relay's Worker, `os-xgs-npu-report-relay` | the private key of the project's GitHub App, the relay's one credential: the App can read and write issues on the repositories it is installed on, and read their metadata, which GitHub adds, and nothing else | not read here |
 | `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` | secrets of the relay's Worker | which App, and which installation of it: not credentials, kept beside the key | not read here |
+| `GITHUB_BUSINESS_REPOSITORY` | a secret of the relay's Worker | the name of the private repository that takes the problem reports from OPNsense's Business Edition: not a credential, kept as a secret so that no public file names it | not read here |
 | the developer's commit-signing key | the developer's own machine, outside any repository | signs his commits ([GOVERNANCE.md](../GOVERNANCE.md)) | - |
 
 "Not read here" means the date is on the Worker's own settings page, which this page cannot read.
@@ -99,7 +100,7 @@ design.
 | `GITHUB_APP_KEY` | once a year | a second key generated on the App's page, made PKCS#8 and set as [relay/README.md](../relay/README.md) says; the next report the relay files read; then the old key deleted from the App, and both key files from the machine |
 | `TURNSTILE_SECRET` | once a year | the widget's secret key rotated in Cloudflare and set in the Worker; the contact form tried once |
 | `SIGNING_KEY`, `SIGNING_KEY_PASSPHRASE` | not by the calendar | a new release key reaches an appliance only in a release signed with a key it already holds ([RELEASING.md](../RELEASING.md#how)), so the key is replaced for one of the reasons below, and its passphrase with it |
-| `CONTACT_TO`, `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` | when what they name changes | set again; they give no access |
+| `CONTACT_TO`, `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_BUSINESS_REPOSITORY` | when what they name changes | set again; they give no access |
 
 **At once, whatever the schedule**, when:
 
