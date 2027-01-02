@@ -1,5 +1,5 @@
-<!-- reviewed: 2026-12-20 -->
-# Readings from killahop's XGS 87: the eMMC's EXT_CSD, by Linux and by FreeBSD
+<!-- reviewed: 2027-01-02 -->
+# Readings from killahop's XGS 87: the eMMC's EXT_CSD, by Linux, by FreeBSD and on XGS: Overview
 
 Copyright (c) 2026 killahop ([github.com/killahop](https://github.com/killahop)). Licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): anyone may use it, naming killahop as its
@@ -9,7 +9,8 @@ What killahop read on their own XGS 87 and posted in
 [#1218](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1218), kept here as killahop agreed in
 [#1218 on 2026-12-20](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1218#issuecomment-7886156271).
 Each block is one of killahop's posts, whole and as posted; the line above it names the post and the
-time it was posted, in UTC. Nothing in them was masked or changed.
+time it was posted, in UTC. Nothing in them was masked or changed; the picture at the end of the last one
+is not kept here.
 
 ## Read by Linux, before OPNsense ran on the eMMC
 
@@ -41,7 +42,25 @@ Compared with the Linux reading, 3 bytes out of 512 differ: byte 34 (0x01 on Lin
 I will go on to step 2 when I can.
 ````
 
+## Shown on XGS: Overview, with 1.0.0-beta.2
+
+[#1218, 2027-01-02 19:10:15 UTC](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1218#issuecomment-8314526766):
+
+````text
+Tried 1.0.0-beta.2 on my XGS 87 (from 1.0.0-beta.1, Releases channel, then a reboot). verify.sh: 15 passed, 0 failed, 0 worth a look.
+
+XGS: Overview, System disk (screenshot attached):
+1. eMMC: mmcsd0, eMMC 5.1, 14.68 GB - matches my earlier readings.
+2. Estimated life used: type A 10-20 %, type B not defined by the card - same as my last reading.
+3. Reserved blocks: normal.
+4. Settings that write less: the three links open the right pages (System > Settings > Miscellaneous for the two RAM disks, Reporting: Health). One thing: I read "/var/log RAM disk - on" as the current state, and it is not: df shows /var/log and /tmp on zroot, so the RAM disks are off here. I understand now that the line is the suggested value, but it reads like the current state. Something like "Suggested: on" might avoid the confusion.
+5. Nothing odd in the system log for mmcsd0: only the usual lines when the card is found at boot, no errors. The page opened as fast as before.
+
+Thank you!
+````
+
 Not kept here, as they carry no reading: killahop's question about a first contribution
-([#1218, 2026-12-11 11:40:44 UTC](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1218#issuecomment-7619214216))
-and the agreement to these files
-([#1218, 2026-12-20 11:49:58 UTC](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1218#issuecomment-7886156271)).
+([#1218, 2026-12-11 11:40:44 UTC](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1218#issuecomment-7619214216)),
+the agreement to these files
+([#1218, 2026-12-20 11:49:58 UTC](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1218#issuecomment-7886156271))
+and two short answers of 2026-12-31.
