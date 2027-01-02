@@ -215,13 +215,18 @@ def write(tag, lines):
 
 
 def step(name):
-    """The step that runs now: when it was written, its seconds and what it is; none in an empty file."""
+    """The step that runs now: what tells it from the one before, its seconds and what it is; none in an empty file.
+
+    Its time does not tell it alone. recover.sh's shell empties the file and then writes the step, and a look in
+    between reads nothing: where both have one time - the clock of a file goes on every few milliseconds on some
+    file systems - the step was never noticed, and nothing was written of it however late it was."""
     try:
         with open(name, encoding='utf-8', errors='replace') as handle:
-            words = handle.read(400).split()
-            begun = os.fstat(handle.fileno()).st_mtime_ns
+            there = handle.read(400)
+            begun = os.fstat(handle.fileno()).st_mtime_ns, there
     except OSError:
-        return 0, [], ''
+        return None, [], ''
+    words = there.split()
     seconds = []
     while words and words[0].isdigit():
         seconds.append(int(words.pop(0)))
