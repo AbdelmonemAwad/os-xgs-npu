@@ -199,6 +199,7 @@ FASTPATH_REASONS = [
     ("excluded", "dp.flow_excluded", "flow.excluded", "attempts"),
     ("netmap", "dp.netmap_refused", "flow.netmap_refused", "connections"),
     ("netmap_cut", "dp.netmap_cut_refused", "flow.netmap_cut_refused", "connections"),
+    ("divert", None, "flow.divert_kept", "attempts"),
     ("ipv6", "dp.flow_v6_refused", "flow.v6_refused", "connections"),
     ("nat_both", "dp.flow_nat_both", "flow.nat_both", "attempts"),
     ("ppp", "dp.flow_ppp_refused", "flow.ppp_refused", "attempts"),
@@ -702,7 +703,9 @@ def intrusion_detection(path=CONFIG):
     longer crosses it: in IDS mode (pcap), or in IPS mode without "Inspect, then hardware" running -
     which reads oxips0 in Netmap mode only - Suricata sees how each connection starts and nothing
     after it. Until 2026-10-24 no page said so; the Overview and XGS: Settings say it when
-    "uninspected" is true. Read from config.xml, as the settings stand; None if it cannot be read."""
+    "uninspected" is true. Not in Divert mode, where Suricata is given what a firewall rule hands it and
+    nothing else: a driver that counts those connections keeps them with this host, whole. Read from
+    config.xml, as the settings stand; None if it cannot be read."""
     try:
         root = ET.parse(path).getroot()
     except (OSError, ET.ParseError):
@@ -727,7 +730,8 @@ def intrusion_detection(path=CONFIG):
         "offloading": text(xgs, "offload", "1") == "1" and text(xgs, "flow_auto", "1") == "1",
         "inspect_then_hardware": capture == "netmap" and text(xgs, "inspect_then_hardware", "1") == "1" and running,
     }
-    out["uninspected"] = out["on"] and out["offloading"] and not out["inspect_then_hardware"]
+    kept = capture == "divert" and sysctl_int("%s.flow.divert_kept" % NPUEP) is not None
+    out["uninspected"] = out["on"] and out["offloading"] and not out["inspect_then_hardware"] and not kept
     # And the ports inspected in IPS mode at an MTU their netmap adapter cuts (ids_mtu.py).
     try:
         import ids_mtu

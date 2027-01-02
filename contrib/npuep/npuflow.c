@@ -547,6 +547,7 @@ struct npuflow_softc {
 	uint64_t		 streak_out;
 	uint64_t		 flow_bridged, flow_bridged_kept;
 	uint64_t		 flow_rt, flow_rt_kept;	/* a rule's gateway followed (#1182), and not */
+	uint64_t		 flow_divert_kept;	/* a rule hands them to a program on this host */
 	/* VLAN subinterfaces' connections, and their logical interfaces (discovery 10) */
 	int			 vlan_flows;	/* flow.vlan_flows: octep.h's dp_vlan_flows */
 	uint64_t		 flow_vlan, flow_vlan_kept;
@@ -4565,6 +4566,18 @@ npuflow_make(struct npuflow_softc *sc, uint32_t id, int slot, struct sbuf *sb)
 		return (EPERM);
 	}
 	/*
+	 * One that a rule hands to a program on this host, with divert-to: OPNsense's Intrusion Detection in its
+	 * Divert mode. pf hands it every packet of the connection, and it answers each; in hardware it would see
+	 * how the connection starts, and could drop nothing after that.
+	 */
+	if (st.divert) {
+		sc->flow_divert_kept++;
+		if (sb != NULL)
+			sbuf_cat(sb, "not accelerated: a rule hands its packets to a program on this "
+			    "firewall (divert-to), as to the Intrusion Detection in Divert mode\n");
+		return (EACCES);
+	}
+	/*
 	 * An IPv6 connection that pf translates is left with the host: the connection block carries
 	 * IPv4 addresses for the translation, and NPTv6 or NAT66 has not been measured on this
 	 * coprocessor. An untranslated one - every IPv6 connection of a routed network - is made.
@@ -6466,6 +6479,11 @@ npuflow_revive(struct npuflow_softc *sc, int ci)
 	if (sc->flow_tag != 0 && (st.tags[0] == sc->flow_tag || st.tags[1] == sc->flow_tag)) {
 		sc->tagged++;
 		return (EPERM);
+	}
+	/* nor for a state that a rule with divert-to has made since */
+	if (st.divert) {
+		sc->flow_divert_kept++;
+		return (EACCES);
 	}
 	if (tcp_able && sc->tcp_revive == 2) {
 		char why[96];
@@ -9025,6 +9043,10 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 		    &sc->flow_rt_kept, 0, "times a connection a rule sends by a gateway was left to the "
 		    "host - a dup-to, a gateway of the other family or none, two gateways for one "
 		    "direction, or a tunnelled connection - an attempt each");
+		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "divert_kept", CTLFLAG_RD,
+		    &sc->flow_divert_kept, 0, "times a connection was left to the host because a rule "
+		    "hands its packets to a program on it (divert-to), as OPNsense's Intrusion Detection "
+		    "in Divert mode - an attempt each");
 		SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "dscp", CTLFLAG_RD,
 		    &sc->flow_dscp, 0, "connections made with pf's DSCP mark in their microflows, for "
 		    "the fast path to write into every frame as pf would");

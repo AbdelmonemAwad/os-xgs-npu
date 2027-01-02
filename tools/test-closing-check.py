@@ -502,7 +502,7 @@ struct pf_state_peer {
 	uint16_t max_win;
 	uint8_t state, wscale;
 };
-struct pf_krule { uint32_t rule_flag; };
+struct pf_krule { uint32_t rule_flag; struct { uint16_t port; } divert; };
 struct pfi_kkif { char pfik_name[16]; void *pfik_ifp; };
 struct pf_kstate {
 	uint64_t id, creation, expire;

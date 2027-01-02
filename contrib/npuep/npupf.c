@@ -540,6 +540,8 @@ npuep_pf_copy(struct npuep_pf_state *out, struct pf_kstate *s)
 			out->rt_one.ifindex = (uint16_t)if_getindex((if_t)s->act.rt_kif->pfik_ifp);
 		memcpy(out->rt_one.addr6, &s->act.rt_addr, sizeof(out->rt_one.addr6));
 	}
+	/* pf_test hands every packet of the state to divert(4) when its rule says so */
+	out->divert = (s->rule != NULL && s->rule->divert.port != 0);
 	bzero(out->wire_addr, sizeof(out->wire_addr));
 	bzero(out->stack_addr, sizeof(out->stack_addr));
 	bzero(out->wire_port, sizeof(out->wire_port));
@@ -668,7 +670,7 @@ npuep_pf_state_read(const struct npuep_pf_tuple *t, struct npuep_pf_state *out)
 	const u_int dirs[2] = { PF_IN, PF_OUT };
 	const char *rt_keep = NULL;
 	uint16_t tags[2] = { 0, 0 };
-	int d, order, have_plain = 0, have_nat = 0;
+	int d, order, have_plain = 0, have_nat = 0, divert = 0;
 
 	bzero(rt, sizeof(rt));
 
@@ -693,6 +695,7 @@ npuep_pf_state_read(const struct npuep_pf_tuple *t, struct npuep_pf_state *out)
 			if (out->tag != 0 && out->tag != tags[0] && out->tag != tags[1])
 				tags[tags[0] == 0 ? 0 : 1] = out->tag;
 			npuep_pf_rt_merge(rt, &rt_keep, out);
+			divert |= out->divert;
 			if (out->nat_valid && !have_nat) {
 				nat = *out;
 				have_nat = 1;
@@ -710,6 +713,7 @@ npuep_pf_state_read(const struct npuep_pf_tuple *t, struct npuep_pf_state *out)
 	out->rt[0] = rt[0];
 	out->rt[1] = rt[1];
 	out->rt_keep = rt_keep;
+	out->divert = divert;
 	return (1);
 }
 
@@ -744,6 +748,7 @@ npuep_pf_state_more(const struct npuep_pf_tuple *t, struct npuep_pf_state *st)
 			if (one.tag != 0 && one.tag != st->tags[0] && one.tag != st->tags[1])
 				st->tags[st->tags[0] == 0 ? 0 : 1] = one.tag;
 			npuep_pf_rt_merge(st->rt, &st->rt_keep, &one);
+			st->divert |= one.divert;
 			if (one.nat_valid && npuep_pf_nat_differs(st, &one))
 				st->nat_both = 1;
 		}

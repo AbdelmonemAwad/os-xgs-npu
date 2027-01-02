@@ -908,7 +908,7 @@ the page their value comes from.
 
 ### `dev.npuep.0`, the ARMADA driver
 
-388 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
+389 sysctls from [`npuep.c`](../contrib/npuep/npuep.c), [`npuflow.c`](../contrib/npuep/npuflow.c), [`npugiu.c`](../contrib/npuep/npugiu.c), [`npuips.c`](../contrib/npuep/npuips.c), [`npuipsec.c`](../contrib/npuep/npuipsec.c), [`npunwa.c`](../contrib/npuep/npunwa.c), [`npurpc.c`](../contrib/npuep/npurpc.c); the names below follow `dev.npuep.0.`.
 
 | `dev.npuep.0.` ... | type | access | what it is |
 |:---|:---|:---|:---|
@@ -944,6 +944,7 @@ the page their value comes from.
 | `flow.conn_luid` | string | read-write | an instrument (discovery 5): write "&lt;index&gt; &lt;user&gt;" to set a connection's live user in place; reading shows the last result |
 | `flow.conn_max` | u32 | read | connections this host will hand to the fast path at most |
 | `flow.conns` | u32 | read | connections the fast path forwards now |
+| `flow.divert_kept` | u64 | read | times a connection was left to the host because a rule hands its packets to a program on it (divert-to), as OPNsense's Intrusion Detection in Divert mode - an attempt each |
 | `flow.drop_held` | u64 | read | keepalive visits that kept a dropped connection pf no longer holds, its counts still moving |
 | `flow.dropped` | u64 | read | connections dropped on the coprocessor by their verdict |
 | `flow.dscp` | u64 | read | connections made with pf's DSCP mark in their microflows, for the fast path to write into every frame as pf would |

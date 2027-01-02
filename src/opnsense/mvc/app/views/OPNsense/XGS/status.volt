@@ -448,6 +448,7 @@
             excluded: "{{ lang._('Never offloaded, as set on XGS: Settings') }}",
             netmap: "{{ lang._('On a port in netmap mode: the Intrusion Detection in IPS mode, or Zenarmor') }}",
             netmap_cut: "{{ lang._('Inspected, on a port in netmap mode: the Intrusion Detection in IPS mode, or Zenarmor') }}",
+            divert: "{{ lang._('Handed to the Intrusion Detection by a firewall rule (Divert-to)') }}",
             ipv6: "{{ lang._('IPv6 that pf translates') }}",
             nat_both: "{{ lang._('Source and destination both translated by pf, as with NAT reflection') }}",
             ppp: "{{ lang._('Out of a PPP link, such as PPPoE') }}",

@@ -29,7 +29,7 @@ What is not had here: a coprocessor.
 
     python3 tools/test-port-forward.py
 
-Regression tests for: #1516, #1631
+Regression tests for: #1516, #1631, #1634
 """
 import json
 import os
@@ -100,11 +100,13 @@ struct pf_state_peer {
 	uint8_t state, wscale;
 };
 struct pfi_kkif { char pfik_name[16]; void *pfik_ifp; };
+struct pf_krule { struct { struct pf_addr addr; uint16_t port; } divert; };
 struct pf_kstate {
 	struct pf_state_key *key[2];
 	struct pf_state_peer src, dst;
 	struct { struct pf_addr rt_addr; struct pfi_kkif *rt_kif; uint8_t rt, rt_af; } act;
 	struct pfi_kkif *kif;
+	struct pf_krule *rule;
 	uint16_t state_flags, tag;
 	uint8_t direction, timeout;
 };
@@ -115,6 +117,7 @@ static u_int if_getindex(if_t ifp) { return (*(u_int *)ifp); }
 #define	STATES	8
 static struct pf_kstate states[STATES];
 static struct pf_state_key keys[STATES][2];
+static struct pf_krule rules[STATES];
 static struct pfi_kkif kifs[STATES];
 static u_int ifindexes[STATES];
 static int nstates, state_held;
@@ -195,11 +198,14 @@ main(void)
 
 	while (scanf("%7s", what) == 1) {
 		if (strcmp(what, "state") == 0) {
-			/* direction, protocol; the wire key's family and two ends, the stack key's; tag, gateway */
-			if (nstates == STATES || scanf("%u %u %u %39s %u %39s %u %u %39s %u %39s %u %u %u %u %39s",
+			/* direction, protocol; the wire key's family and two ends, the stack key's; tag, gateway, */
+			/* and the port of its rule's divert-to: 0 none, 99999 a state whose rule has gone */
+			if (nstates == STATES || scanf("%u %u %u %39s %u %39s %u %u %39s %u %39s %u %u %u %u %39s %u",
 				&dir, &proto, &af, a[0][0], &port[0][0], a[0][1], &port[0][1], &naf, a[1][0],
-				&port[1][0], a[1][1], &port[1][1], &tag, &rt, &rtif, g) != 16)
+				&port[1][0], a[1][1], &port[1][1], &tag, &rt, &rtif, g, &id) != 17)
 				return (2);
+			rules[nstates].divert.port = htons((uint16_t)id);
+			states[nstates].rule = id == 99999 ? NULL : &rules[nstates];
 			for (k = 0; k < 2; k++) {
 				keys[nstates][k].af = (uint8_t)((k == 0 ? af : naf) == 6 ? AF_INET6 : AF_INET);
 				keys[nstates][k].proto = (uint8_t)proto;
@@ -265,9 +271,9 @@ main(void)
 		return (3);
 	sb.text[strcspn(sb.text, "\n")] = '\0';
 	printf("{\"made\": %s, \"said\": \"%s\", \"both\": %ju, \"family\": %ju, \"mismatch\": %ju, "
-		"\"tagged\": %ju, \"excluded\": %ju", err == 0 ? "true" : "false", sb.text,
+		"\"tagged\": %ju, \"excluded\": %ju, \"diverted\": %ju", err == 0 ? "true" : "false", sb.text,
 		(uintmax_t)COUNT_BOTH(&sc), (uintmax_t)COUNT_FAMILY(&sc), (uintmax_t)COUNT_MISMATCH(&sc),
-		(uintmax_t)COUNT_TAGGED(&sc), (uintmax_t)COUNT_EXCLUDED(&sc));
+		(uintmax_t)COUNT_TAGGED(&sc), (uintmax_t)COUNT_EXCLUDED(&sc), (uintmax_t)COUNT_DIVERTED(&sc));
 	if (err == 0) {
 		printf(", \"direction\": %d, \"snat\": %d, \"dnat\": %d, \"user\": %u, \"user_side\": %u, "
 			"\"hints\": [%d, %d], \"swept\": [%d, %d], \"gateways\": [%u, %u]", m.d, m.snat, m.dnat,
@@ -328,6 +334,7 @@ struct octep_softc {
 #define	COUNT_MISMATCH(sc) (sc)->dp_flow_tuple_mismatch
 #define	COUNT_TAGGED(sc) (sc)->dp_flow_tagged
 #define	COUNT_EXCLUDED(sc) (sc)->dp_flow_excluded
+#define	COUNT_DIVERTED(sc) ((void)(sc), 0)
 /* a mismatch is counted here and printed nowhere; no IPsec policy covers anything */
 #define	ratecheck(last, every)	((void)(last), (void)(every), 0)
 #define	device_get_nameunit(dev)	((void)(dev), "octep0")
@@ -401,6 +408,7 @@ struct npuflow_softc {
 	uint16_t flow_tag;
 	char flow_tag_name[64];
 	uint64_t v6_refused, tagged, excluded, nat_both, tuple_mismatch, make_nonhop, flow_vlan_kept;
+	uint64_t flow_divert_kept;
 	struct npuflow_excl excl[NPUFLOW_EXCL_MAX];
 	struct npuflow_held held[NPUFLOW_HELD_MAX];
 	struct npuflow_live_user lu[1];
@@ -418,6 +426,7 @@ struct npuflow_softc {
 #define	COUNT_MISMATCH(sc) (sc)->tuple_mismatch
 #define	COUNT_TAGGED(sc) (sc)->tagged
 #define	COUNT_EXCLUDED(sc) (sc)->excluded
+#define	COUNT_DIVERTED(sc) (sc)->flow_divert_kept
 struct npuep_nhop { uint32_t to[4]; int hint; };
 #define	npuep_pf_settled(t)	((void)(t), 1)
 #define	npuflow_nhop_why(err)	((void)(err), "")
@@ -624,7 +633,7 @@ def family(address):
     return 6 if ':' in address else 4
 
 
-def state(way, source, destination, *, by=None, to=None, proto=TCP, tag=0, gateway=None):
+def state(way, source, destination, *, by=None, to=None, proto=TCP, tag=0, gateway=None, divert=0):
     """One of pf's states, as it makes it of a connection's first packet on its way in or out: from source to
     destination, each an address and a port, and sent on from by, or to to, where it translates that end.
 
@@ -644,7 +653,7 @@ def state(way, source, destination, *, by=None, to=None, proto=TCP, tag=0, gatew
     words = ['state', way, proto]
     for key in (wire, stack):
         words += [family(key[0][0])] + [w for a, p in key for w in (packed(a).hex(), p)]
-    return ' '.join(str(w) for w in words + [tag, kind, interface, packed(address).hex()])
+    return ' '.join(str(w) for w in words + [tag, kind, interface, packed(address).hex(), divert])
 
 
 def frame(source, destination, proto=TCP):
@@ -926,6 +935,35 @@ class Npuep(Driver, unittest.TestCase):
 
     def test_the_count_is_shown(self):
         self.assertIn('OID_AUTO, "nat_both"', read('contrib', 'npuep', 'npuflow.c'))
+        self.assertIn('OID_AUTO, "divert_kept"', read('contrib', 'npuep', 'npuflow.c'))
+
+    def test_a_rule_that_hands_its_packets_to_a_program_here(self):
+        """divert-to, on either side's rule and whichever frame it is made of: the host keeps the connection."""
+        for diverted in range(2):
+            ports = [8000 if i == diverted else 0 for i in range(2)]
+            for states, opener, reply in (
+                    ((state(IN, INSIDE, FAR, divert=ports[0]), state(OUT, INSIDE, FAR, divert=ports[1])),
+                     (INSIDE, FAR), (FAR, INSIDE)),
+                    ((state(IN, CLIENT, PUBLIC, to=SERVER, divert=ports[0]),
+                      state(OUT, CLIENT, SERVER, divert=ports[1])), (CLIENT, PUBLIC), (SERVER, CLIENT)),
+                    ((state(IN, INSIDE, FAR, divert=ports[0]), state(OUT, INSIDE, FAR, by=HIDDEN, divert=ports[1])),
+                     (INSIDE, FAR), (FAR, HIDDEN))):
+                for arrived in (opener, reply):
+                    with self.subTest(diverted=('the first state', 'the second')[diverted], arrived=arrived):
+                        self.refused(states, arrived, 'diverted', 'divert-to')
+        a, b = ('2001:db8:1::5', 40000), ('2001:db8:2::9', 443)
+        for arrived in ((a, b), (b, a)):
+            self.refused((state(IN, a, b, divert=8000), state(OUT, a, b)), arrived, 'diverted', 'divert-to')
+
+    def test_a_state_whose_rule_has_gone(self):
+        for arrived in ((INSIDE, FAR), (FAR, INSIDE)):
+            got = self.make((state(IN, INSIDE, FAR, divert=99999), state(OUT, INSIDE, FAR)), arrived)
+            self.assertEqual((got['made'], got['diverted']), (True, 0))
+
+    def test_nor_is_one_revived_for_a_state_such_a_rule_made_since(self):
+        revive = function(read('contrib', 'npuep', 'npuflow.c'), 'npuflow_revive')
+        self.assertRegex(revive, r'(?s)npuep_pf_state_more\(&tup\[1\], &st\);.*if \(st\.divert\) \{\n\t\t'
+                                 r'sc->flow_divert_kept\+\+;\n\t\treturn \(EACCES\);')
 
 
 if __name__ == '__main__':

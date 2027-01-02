@@ -106,6 +106,7 @@ struct npuep_pf_state {
 		uint32_t addr6[4];	/* the gateway (act.rt_addr); an IPv4 one in addr6[0], network order */
 	} rt_one, rt[2];
 	const char *rt_keep;		/* NULL, or why the host keeps the connection */
+	int	 divert;		/* a rule hands its packets to a program on this host (divert-to) */
 };
 
 /* What all of pf's states for a connection say about its window: octep.h's struct octep_pf_tcp. */

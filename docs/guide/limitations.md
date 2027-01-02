@@ -191,6 +191,16 @@ after its first data, so what Suricata sees depends on how it runs:
   so while it is the case - measured on both appliances: of a 10-second stream, Suricata captured 63
   packets on the XGS 3300 and 92,123 - the first second - on the XGS 136, against 2,148,522 and
   1,613,702 with the flow maker off ([the measurement](../measurements/ids-note-2026-10-24.md)).
+- **In Divert mode** (*Divert (IPS)*, in OPNsense 26.7): Suricata is given the connections that a firewall
+  rule with *Divert-to* hands it, and no others. **Up to 1.0.0-beta.1 such a connection goes into hardware like
+  any other**, and Suricata sees its first seconds alone: words that a rule of its own drops, sent after 20
+  seconds, arrived ([#1633](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1633),
+  [measured](../measurements/divert-to-2027-01-01.md)). *Since 2 January 2027*, on the XGS 87 to 138, it stays with the
+  host from its first frame to its last, both ways, IPv4 and IPv6, so Suricata sees the whole of it and can drop
+  at any moment; every other connection goes into hardware as always. It runs at the host's speed: on the XGS 136
+  536 Mbit/s up and 853 Mbit/s down for one connection. On the XGS 2100 to 3300 this is still to come. There,
+  and with 1.0.0-beta.1 on every model, give the rule a tag (*Set local tag*) and name it on XGS: Settings under
+  **Never offloaded: a rule's tag**.
 
 For Suricata to see every frame of every connection, turn XGS: Settings "Accelerate connections
 automatically" off: the host then carries everything, at the host's speed.
