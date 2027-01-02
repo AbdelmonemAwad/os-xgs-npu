@@ -304,28 +304,28 @@
     "link": "/docs/guide/the-pages/"
   },
   "check": {
-    "title": "Por lo que pasó 1.0.0-beta.1 antes de publicarse",
+    "title": "Por lo que pasó 1.0.0-beta.2",
     "lede": "La misma compilación que instala un equipo, ejecutada en un XGS 136 y en un XGS 3300. El tráfico era el del propio laboratorio.",
     "chart": "Conexiones nuevas por segundo, minuto a minuto",
     "first": "inspeccionadas primero",
     "then": "sin inspección",
     "minute": "minuto {n}",
-    "alt": "Conexiones nuevas por segundo durante media hora a plena carga. El XGS 136 abrió de 11.000 a 12.000 mientras se inspeccionaban primero y unas 12.600 después; el XGS 3300 de 5.400 a 13.300, y luego unas 12.900.",
+    "alt": "Conexiones nuevas por segundo durante media hora a plena carga. El XGS 136 abrió de 10.900 a 11.500 mientras se inspeccionaban primero y unas 12.300 después; el XGS 3300 de 11.000 a 13.500, y luego unas 13.100.",
     "items": [
       {
-        "value": "38.572.883",
+        "value": "42.544.155",
         "unit": "conexiones",
         "label": "en los dos juntos, en media hora a plena carga cada uno. Ningún puerto se detuvo."
       },
       {
-        "value": "87",
+        "value": "86",
         "unit": "segundos",
-        "label": "y el XGS 136 recuperó su coprocesador, detenido a propósito, sin reiniciarse; 172 en el XGS 3300. Con un túnel IPsec, el XGS 136 se reinicia en su lugar."
+        "label": "y el XGS 136 recuperó su coprocesador, detenido a propósito, sin reiniciarse; 183 en el XGS 3300. Con un túnel IPsec, el XGS 136 se reinicia en su lugar."
       },
       {
-        "value": "919",
+        "value": "931",
         "unit": "Mbit/s",
-        "label": "de subida por PPPoE a través del XGS 3300, 880 de bajada; 856 y 555 a través del XGS 136"
+        "label": "de subida por PPPoE a través del XGS 3300, 917 de bajada; 845 y 555 a través del XGS 136"
       },
       {
         "value": "37",
@@ -334,7 +334,7 @@
       }
     ],
     "more": "La prueba completa (en inglés)",
-    "link": "/docs/measurements/release-check-2026-12-31/"
+    "link": "/docs/measurements/release-check-2027-01-02/"
   },
   "repos": {
     "title": "Repositorios del proyecto",

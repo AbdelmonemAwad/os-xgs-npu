@@ -304,28 +304,28 @@
     "link": "/docs/guide/the-pages/"
   },
   "check": {
-    "title": "Was 1.0.0-beta.1 vor der Veröffentlichung durchlief",
+    "title": "Was 1.0.0-beta.2 durchlief",
     "lede": "Genau der Build, den eine Appliance installiert, auf einer XGS 136 und einer XGS 3300. Der Verkehr stammt aus dem Labor.",
     "chart": "Neue Verbindungen pro Sekunde, Minute für Minute",
     "first": "zuerst geprüft",
     "then": "nicht geprüft",
     "minute": "Minute {n}",
-    "alt": "Neue Verbindungen pro Sekunde während einer halben Stunde unter Volllast. Die XGS 136 öffnete 11.000 bis 12.000, solange sie zuerst geprüft wurden, danach etwa 12.600; die XGS 3300 5.400 bis 13.300, danach etwa 12.900.",
+    "alt": "Neue Verbindungen pro Sekunde während einer halben Stunde unter Volllast. Die XGS 136 öffnete 10.900 bis 11.500, solange sie zuerst geprüft wurden, danach etwa 12.300; die XGS 3300 11.000 bis 13.500, danach etwa 13.100.",
     "items": [
       {
-        "value": "38.572.883",
+        "value": "42.544.155",
         "unit": "Verbindungen",
         "label": "durch beide zusammen, in je einer halben Stunde unter Volllast. Kein Port blieb stehen."
       },
       {
-        "value": "87",
+        "value": "86",
         "unit": "Sekunden",
-        "label": "und die XGS 136 hatte ihren absichtlich angehaltenen Koprozessor ohne Neustart zurück; 172 bei der XGS 3300. Mit einem IPsec-Tunnel startet die XGS 136 stattdessen neu."
+        "label": "und die XGS 136 hatte ihren absichtlich angehaltenen Koprozessor ohne Neustart zurück; 183 bei der XGS 3300. Mit einem IPsec-Tunnel startet die XGS 136 stattdessen neu."
       },
       {
-        "value": "919",
+        "value": "931",
         "unit": "Mbit/s",
-        "label": "im Upload über PPPoE durch die XGS 3300, 880 im Download; 856 und 555 durch die XGS 136"
+        "label": "im Upload über PPPoE durch die XGS 3300, 917 im Download; 845 und 555 durch die XGS 136"
       },
       {
         "value": "37",
@@ -334,7 +334,7 @@
       }
     ],
     "more": "Die ganze Prüfung (Englisch)",
-    "link": "/docs/measurements/release-check-2026-12-31/"
+    "link": "/docs/measurements/release-check-2027-01-02/"
   },
   "repos": {
     "title": "Repositories des Projekts",

@@ -304,28 +304,28 @@
     "link": "/docs/guide/the-pages/"
   },
   "check": {
-    "title": "1.0.0-beta.1 yayımlanmadan önce nelerden geçti",
+    "title": "1.0.0-beta.2 nelerden geçti",
     "lede": "Bir cihazın kurduğu derlemenin ta kendisi, bir XGS 136 ve bir XGS 3300 üzerinde çalıştırıldı. Trafik laboratuvarın kendisinindi.",
     "chart": "Saniyedeki yeni bağlantılar, dakika dakika",
     "first": "önce incelenir",
     "then": "incelenmez",
     "minute": "{n}. dakika",
-    "alt": "Tam yük altında yarım saat boyunca saniyedeki yeni bağlantılar. XGS 136, bağlantılar önce incelenirken 11.000 ile 12.000 arasında, sonra yaklaşık 12.600 açtı; XGS 3300 ise 5.400 ile 13.300 arasında, sonra yaklaşık 12.900.",
+    "alt": "Tam yük altında yarım saat boyunca saniyedeki yeni bağlantılar. XGS 136, bağlantılar önce incelenirken 10.900 ile 11.500 arasında, sonra yaklaşık 12.300 açtı; XGS 3300 ise 11.000 ile 13.500 arasında, sonra yaklaşık 13.100.",
     "items": [
       {
-        "value": "38.572.883",
+        "value": "42.544.155",
         "unit": "bağlantı",
         "label": "ikisinden toplam, her birinde yarım saat tam yük altında. Hiçbir ön port durmadı."
       },
       {
-        "value": "87",
+        "value": "86",
         "unit": "saniye",
-        "label": "sonra XGS 136, bilerek durdurulan yardımcı işlemcisini yeniden başlamadan geri aldı; XGS 3300’de 172. IPsec tüneli varken XGS 136 bunun yerine yeniden başlar."
+        "label": "sonra XGS 136, bilerek durdurulan yardımcı işlemcisini yeniden başlamadan geri aldı; XGS 3300’de 183. IPsec tüneli varken XGS 136 bunun yerine yeniden başlar."
       },
       {
-        "value": "919",
+        "value": "931",
         "unit": "Mbit/s",
-        "label": "XGS 3300 üzerinden PPPoE ile yükleme, 880 indirme; XGS 136 üzerinden 856 ve 555"
+        "label": "XGS 3300 üzerinden PPPoE ile yükleme, 917 indirme; XGS 136 üzerinden 845 ve 555"
       },
       {
         "value": "37",
@@ -334,7 +334,7 @@
       }
     ],
     "more": "Kontrolün tamamı (İngilizce)",
-    "link": "/docs/measurements/release-check-2026-12-31/"
+    "link": "/docs/measurements/release-check-2027-01-02/"
   },
   "repos": {
     "title": "Projenin depoları",
