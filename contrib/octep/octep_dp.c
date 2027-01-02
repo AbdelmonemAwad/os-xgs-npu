@@ -963,6 +963,9 @@ static int	octep_cand_keep(struct octep_softc *sc, const struct octep_pf_tuple *
 static int	octep_netmap_out(struct octep_softc *sc, const struct octep_conn *c,
 		    struct octep_nm_seen *seen);
 static void	octep_netmap_sweep(struct octep_softc *sc);
+static void	octep_station_heard(struct octep_softc *sc, int port, const uint8_t *f);
+static int	octep_station_gone(struct octep_softc *sc, const struct octep_nhop *nh);
+static void	octep_stations(struct octep_softc *sc);
 static int	octep_netmap_cut_held(struct octep_softc *sc, const struct octep_conn *c,
 		    struct octep_nm_seen *seen);
 static int	octep_sysctl_dp_vlan_lif_table(SYSCTL_HANDLER_ARGS);
@@ -7814,46 +7817,6 @@ octep_dp_frame_bridged(struct octep_softc *sc, int in_dif, const uint8_t *mac)
 }
 
 /*
- * Whether two front ports are members of one bridge. A port's if_bridge is not its bridge: it is the
- * port's own entry in its bridge, if_bridge.c's struct bridge_iflist, one for each member - so two
- * members of one bridge never compare equal by it, and every bridged connection was refused as one
- * whose two directions were on two bridges (measured 2026-10-24). The bridge is that entry's bif_sc.
- * The struct is if_bridge.c's own and in no header, so its head is restated here and checked at every
- * use: its bif_ifp must be the port itself, or the layout is not the one this was written for and the
- * answer is no - the connection then stays with the host's bridge, which is never wrong. Read in the
- * net epoch, which is what if_bridge.c frees a member's entry after.
- */
-struct octep_bridge_member {	/* the head of if_bridge.c's struct bridge_iflist */
-	void		*bif_next[2];	/* CK_LIST_ENTRY */
-	struct ifnet	*bif_ifp;	/* the member */
-	void		*bif_sc;	/* its bridge */
-};
-
-static void *
-octep_port_bridge(struct ifnet *ifp)
-{
-	const struct octep_bridge_member *b = ifp->if_bridge;
-
-	return ((b != NULL && b->bif_ifp == ifp) ? b->bif_sc : NULL);
-}
-
-static int
-octep_ports_one_bridge(struct octep_softc *sc, int a, int b)
-{
-	struct epoch_tracker et;
-	void *x, *y;
-
-	if (a < 0 || b < 0 || a >= OCTEP_DP_IF_MAX || b >= OCTEP_DP_IF_MAX ||
-	    sc->dp_if[a].ifp == NULL || sc->dp_if[b].ifp == NULL)
-		return (0);
-	NET_EPOCH_ENTER(et);
-	x = octep_port_bridge((struct ifnet *)sc->dp_if[a].ifp);
-	y = octep_port_bridge((struct ifnet *)sc->dp_if[b].ifp);
-	NET_EPOCH_EXIT(et);
-	return (x != NULL && x == y);
-}
-
-/*
  * A bridged connection's next hop: out of the port the other direction's frames come in on, which is
  * where the bridge has learned the far end is, and named with the frame's own two MACs - which the
  * microflow's bridge control then leaves as they are, as it leaves the TTL (OCTEP_BRCTL_BRIDGED). The
@@ -9302,8 +9265,8 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 		    "does not own, and the other direction of this connection has not been punted "
 		    "from a front port, so there is nothing to say which port the destination is on" :
 		    "the route leaves by an interface this driver does not own, and the port the "
-		    "other direction arrives on has no link, or is not a member of the lagg the "
-		    "route leaves by") : tunmiss ? "a tunnelled connection's "
+		    "other direction arrives on has no link, or is not a member of the bridge or the "
+		    "lagg the route leaves by") : tunmiss ? "a tunnelled connection's "
 		    "encrypted direction must leave by the interface its association is on, and its "
 		    "decrypted direction by another" : "no route");
 		return (err);
@@ -9327,6 +9290,11 @@ octep_dp_flow_make(struct octep_softc *sc, const struct octep_pf_tuple *tin, uin
 			sbuf_printf(sb, "  the other direction's next hop did not resolve (%d)\n", err);
 			have_rev = 0;
 		}
+	}
+	if (octep_station_gone(sc, &nh[d]) || (have_rev && octep_station_gone(sc, &nh[rd]))) {
+		sbuf_cat(sb, "not yet: one of the two machines has just gone to another port of its bridge, "
+		    "which its frames of this connection have to come by first\n");
+		return (EAGAIN);
 	}
 	/*
 	 * A tunnelled connection that arrives tagged or leaves by a VLAN stays with the host: a VLAN on
@@ -10582,6 +10550,7 @@ octep_dp_fast_task(void *arg, int pending __unused)
 		return;
 	sc->dp_fast_runs++;
 	CURVNET_SET(vnet0);
+	octep_stations(sc);
 	silent = octep_dp_flow_drain(sc, 1);
 	CURVNET_RESTORE();
 	sc->dp_fast_hold = ticks + (silent ? hz : OCTEP_FAST_HOLD);
@@ -12002,6 +11971,18 @@ octep_dp_add_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    CTLFLAG_RD, &sc->dp_flow_port_down, 0,
 	    "connections taken back to the host because a front port one of their directions leaves "
 	    "by lost its link (octep_dp_port_down)");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "station_moves",
+	    CTLFLAG_RD, &sc->dp_station_moves, 0,
+	    "machines behind a bridge that were heard by another of its ports than what goes to them "
+	    "in hardware leaves by (octep_station_heard)");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "station_out",
+	    CTLFLAG_RD, &sc->dp_station_out, 0,
+	    "connections taken back to the host because their machine had gone to another port of its "
+	    "bridge; each is made again from there");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "station_full",
+	    CTLFLAG_RD, &sc->dp_station_full, 0,
+	    "next hops behind a bridge whose machine the table of those had no place for: its move is "
+	    "not noticed");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "flow_other_closing",
 	    CTLFLAG_RD, &sc->dp_flow_other_closing, 0,
 	    "attempts put off because the other direction had carried a FIN or RST not yet read");
@@ -15405,6 +15386,8 @@ octep_dp_oq_pass(struct octep_softc *sc, struct octep_dma *bufs, uint32_t ring, 
 			octep_ipsec_rx(sc, dif, m, saw, ident);
 			goto repoison;
 		}
+		/* where its sender is now: a machine behind a bridge can have gone to another port */
+		octep_station_heard(sc, (int)(dif - sc->dp_if), mtod(m, const uint8_t *));
 		if (closing && octep_dp_closing_hold(sc, m, &ct, closing, 0, (int)(dif - sc->dp_if), cvlan)) {
 			/*
 			 * A FIN or a RST of a connection in hardware whose window the fast path checks:
@@ -17063,6 +17046,189 @@ octep_dp_port_down(struct octep_softc *sc, struct octep_dp_if *dif)
 		    "host\n", n);
 }
 
+static uint64_t
+octep_station_mac(const uint8_t *m)
+{
+
+	return ((uint64_t)be32dec(m) << 16 | be16dec(m + 4));
+}
+
+/* The first of the places a machine can have in the table. */
+static int
+octep_station_set(uint64_t mac)
+{
+
+	return ((int)(mac * 0x9e3779b97f4a7c15ULL >> (64 - OCTEP_STATION_BITS)) * OCTEP_STATION_WAYS);
+}
+
+/* Its place there, or -1. Nothing need be held. */
+static int
+octep_station_find(struct octep_softc *sc, uint64_t mac)
+{
+	int i, set = octep_station_set(mac);
+
+	for (i = set; mac != 0 && i < set + OCTEP_STATION_WAYS; i++)
+		if (OCTEP_STATION_MAC(atomic_load_64(&sc->dp_station[i])) == mac)
+			return (i);
+	return (-1);
+}
+
+/*
+ * From the receive path, on any of the rings, for every frame f that comes to the host by a front port: who sent it,
+ * of one with no tag. For a machine in the table that came by another port of the bridge this writes the port down
+ * and asks the fast task for a run, or leaves it to the poll; for every other sender it costs a load. Frames of a
+ * machine with the same MAC on another network, and those a switch sends by another port of one lagg, say nothing.
+ */
+static void
+octep_station_heard(struct octep_softc *sc, int port, const uint8_t *f)
+{
+	uint64_t v, mac = octep_station_mac(f + ETHER_ADDR_LEN);
+	uint16_t etype = be16dec(f + 2 * ETHER_ADDR_LEN);
+	int i, was;
+
+	if (etype == ETHERTYPE_VLAN || etype == ETHERTYPE_QINQ || (i = octep_station_find(sc, mac)) < 0)
+		return;
+	v = atomic_load_64(&sc->dp_station[i]);
+	was = OCTEP_STATION_PORT(v);
+	if (OCTEP_STATION_MAC(v) != mac)
+		return;
+	if (was == port) {
+		if (OCTEP_STATION_SINCE(v) >= 0)	/* back again, and nobody has looked */
+			(void)atomic_cmpset_64(&sc->dp_station[i], v, OCTEP_STATION(mac, port));
+		return;
+	}
+	if (OCTEP_STATION_SINCE(v) != port) {
+		if (!octep_ports_apart(sc, was, port) || !atomic_cmpset_64(&sc->dp_station[i], v,
+		    OCTEP_STATION(mac, was) | (uint64_t)(port + 1) << 8))
+			return;
+		sc->dp_station_when[i] = ticks;
+	}
+	atomic_store_rel_int(&sc->dp_stations_due, 1);
+	if (sc->dp_fast_kick == 0 && sc->dp_fast != 0 && sc->dp_auto != 0 && sc->dp_fast_tq != NULL &&
+	    atomic_cmpset_int(&sc->dp_fast_kick, 0, 1)) {
+		sc->dp_fast_kicks++;
+		taskqueue_enqueue(sc->dp_fast_tq, &sc->dp_fast_task);
+	}
+}
+
+/* Whether a next hop in use sends to this machine by a port it has gone from: now is where it is. sc->mtx held. */
+static int
+octep_station_astray(struct octep_softc *sc, uint32_t nh, uint64_t mac, int now)
+{
+	const struct octep_nhop_ent *e;
+
+	if (nh < 2 || nh >= sc->dp_nhop_hi || nh >= OCTEP_NHOP_MAX)
+		return (0);
+	e = &sc->dp_nhop[nh];
+	return (e->used && octep_station_mac(e->dmac) == mac && e->port != now &&
+	    octep_ports_apart(sc, e->port, now));
+}
+
+/*
+ * The connections of the machines that have gone to another port of their bridge, taken back to the host, and the
+ * port they are at now written down. Each is made again by the frames of its own that come from there. One connection
+ * at a time under the lock, as octep_dp_port_down. A far side that stops answering ends the walk, and the move is
+ * written back as not looked at yet. From the poll and the fast task.
+ */
+static void
+octep_stations(struct octep_softc *sc)
+{
+	struct octep_conn *c;
+	uint64_t v, mac;
+	uint32_t k, left;
+	int d, i, now, out, err;
+
+	if (atomic_readandclear_int(&sc->dp_stations_due) == 0)
+		return;
+	for (i = 0; i < OCTEP_STATIONS; i++) {
+		v = atomic_load_64(&sc->dp_station[i]);
+		now = OCTEP_STATION_SINCE(v);
+		if (now < 0)
+			continue;
+		mac = OCTEP_STATION_MAC(v);
+		if (!atomic_cmpset_64(&sc->dp_station[i], v, OCTEP_STATION(mac, now))) {
+			atomic_store_rel_int(&sc->dp_stations_due, 1);	/* heard elsewhere just now: the next run's */
+			continue;
+		}
+		sc->dp_station_moves++;
+		mtx_lock(&sc->mtx);
+		for (left = 0, k = 2; k < sc->dp_nhop_hi && k < OCTEP_NHOP_MAX; k++)
+			if (octep_station_astray(sc, k, mac, now))
+				left += sc->dp_nhop[k].refcnt;
+		mtx_unlock(&sc->mtx);
+		/* from the end: a takeout moves the last live connection into the place it frees */
+		for (k = sc->dp_conn_nlive; left != 0 && k-- > 0;) {
+			mtx_lock(&sc->mtx);
+			c = k < sc->dp_conn_nlive ? &sc->dp_conn[sc->dp_conn_live[k]] : NULL;
+			for (out = d = 0; d < 2 && c != NULL && c->used && !c->doomed; d++)
+				if (c->mf[d].state == OCTEP_MF_PROGRAMMED)
+					out += octep_station_astray(sc, c->mf[d].nhop, mac, now);
+			err = out != 0 ? octep_conn_takeout(sc, c, 1) : 0;
+			if (out != 0 && err != ETIMEDOUT)
+				sc->dp_station_out++;
+			mtx_unlock(&sc->mtx);
+			if (out == 0)
+				continue;
+			octep_dp_handback_run(sc);
+			if (err == ETIMEDOUT) {
+				(void)atomic_cmpset_64(&sc->dp_station[i], OCTEP_STATION(mac, now), v);
+				atomic_store_rel_int(&sc->dp_stations_due, 1);
+				return;
+			}
+			left -= MIN(left, (uint32_t)out);
+		}
+	}
+}
+
+/* A next hop is written that leaves by a bridge's port: its machine is listened for from here on. sc->mtx held. */
+void
+octep_station_add(struct octep_softc *sc, const struct octep_nhop *nh)
+{
+	uint64_t v, mac = octep_station_mac(nh->dmac);
+	uint32_t k;
+	int i, set = octep_station_set(mac), to = -1;
+
+	if (mac == 0 || nh->vlan != 0 || !octep_port_bridged(sc, nh->ifname_unit) || octep_station_find(sc, mac) >= 0)
+		return;
+	for (i = set; i < set + OCTEP_STATION_WAYS && to < 0; i++)
+		if (atomic_load_64(&sc->dp_station[i]) == 0)
+			to = i;
+	/* no place free: that of one to which nothing goes in hardware any more */
+	for (i = set; i < set + OCTEP_STATION_WAYS && to < 0; i++) {
+		v = OCTEP_STATION_MAC(atomic_load_64(&sc->dp_station[i]));
+		for (k = 2; k < sc->dp_nhop_hi; k++)
+			if (sc->dp_nhop[k].used && octep_station_mac(sc->dp_nhop[k].dmac) == v)
+				break;
+		if (k == sc->dp_nhop_hi)
+			to = i;
+	}
+	if (to < 0) {
+		sc->dp_station_full++;
+		return;
+	}
+	sc->dp_station_when[to] = ticks - OCTEP_STATION_REST;
+	atomic_store_64(&sc->dp_station[to], OCTEP_STATION(mac, nh->ifname_unit));
+}
+
+/*
+ * Whether the machine of a next hop has come by another port of the bridge than the one it would be sent to by, as
+ * where that port is from a frame of before it went; or has moved so lately that what it is sent stays with the
+ * host, which one that goes to and fro does all the time.
+ */
+static int
+octep_station_gone(struct octep_softc *sc, const struct octep_nhop *nh)
+{
+	uint64_t v;
+	int i = octep_station_find(sc, octep_station_mac(nh->dmac)), at;
+
+	if (i < 0 || nh->vlan != 0)
+		return (0);
+	v = atomic_load_64(&sc->dp_station[i]);
+	at = OCTEP_STATION_SINCE(v) >= 0 ? OCTEP_STATION_SINCE(v) : OCTEP_STATION_PORT(v);
+	return (octep_ports_apart(sc, at, nh->ifname_unit) ||
+	    (at == nh->ifname_unit && (u_int)(ticks - sc->dp_station_when[i]) < (u_int)OCTEP_STATION_REST));
+}
+
 /*
  * A link change, told to the stack with the speed already in place.
  *
@@ -17440,6 +17606,7 @@ octep_dp_link_poll(void *arg, int pending __unused)
 	sc->dp_fast_make_left = sc->dp_fast_make_per_sec;
 	for (int w = 0; w < OCTEP_FLOW_CAND_SLOTS / 64; w++)
 		atomic_store_64(&sc->dp_fast_make_held[w], 0);
+	octep_stations(sc);
 	if (sc->dp_auto != 0)
 		(void)octep_dp_flow_drain(sc, 0);
 	octep_ipsec_stats_poll(sc);

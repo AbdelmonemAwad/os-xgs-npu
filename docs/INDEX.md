@@ -134,7 +134,7 @@
 | 108 | [Measurements, by appliance](measurements/README.md) | | | 2026-10-24 | 2027-04-22 |
 | 109 | [A network agent that answers nothing, on the XGS 136, 2026-12-29](measurements/agent-silent-2026-12-29.md) | | | 2026-12-29 | 2027-06-27 |
 | 110 | [Unusual traffic, reported, measured, 2026-10-19](measurements/anomaly-2026-10-19.md) | | | 2026-10-19 | 2027-04-17 |
-| 111 | [What goes to a machine behind a bridge, a LAGG or a VLAN: by which port it leaves in hardware, XGS 136, 2027-01-01](measurements/behind-a-bridge-2027-01-01.md) | | | 2027-01-01 | 2027-06-30 |
+| 111 | [What goes to a machine behind a bridge, a LAGG or a VLAN: by which port it leaves in hardware, XGS 136, 2027-01-01](measurements/behind-a-bridge-2027-01-01.md) | | | 2027-01-02 | 2027-07-01 |
 | 112 | [Three appliances on one bench, 2026-10-17](measurements/bench-2026-10-17.md) | | | 2026-10-17 | 2027-04-15 |
 | 113 | [The boot screen of 0.2.0-alpha.4 on the XGS 136 and the second XGS 3300, 2026-12-18](measurements/boot-screen-2026-12-18.md) | | | 2026-12-18 | 2027-06-16 |
 | 114 | [Thirty boots of the XGS 136, Port1 receiving after every one, 2026-10-25](measurements/boot-series-676-2026-10-25.md) | | | 2026-10-25 | 2027-04-23 |

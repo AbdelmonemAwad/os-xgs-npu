@@ -219,6 +219,7 @@ static void octep_rpc_platform_learn(struct octep_softc *sc) { unlocked(sc, "the
 static void octep_dp_vlan_lifs(struct octep_softc *sc) { (void)sc; }
 static void octep_flow_keepalive(struct octep_softc *sc) { (void)sc; }
 static void octep_flow_sweep(struct octep_softc *sc) { (void)sc; }
+static void octep_stations(struct octep_softc *sc) { unlocked(sc, "the machines that moved looked at locked"); }
 static void octep_dp_flows_ipsec_audit(struct octep_softc *sc) { (void)sc; }
 static void octep_conn_rest_run(struct octep_softc *sc) { unlocked(sc, "the slots at rest looked at locked"); }
 static void octep_dp_handback_run(struct octep_softc *sc) { (void)sc; }

@@ -25,10 +25,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 98 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1057 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1058 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life | 22 |
 
-1367 images in all.
+1368 images in all.
 
 ## The web interface
 
@@ -481,7 +481,7 @@ The page: [anomaly-2026-10-19.md](../measurements/anomaly-2026-10-19.md).
 | [02-xgs3300-readings-every-ten-seconds.png](measurements/anomaly-2026-10-19/02-xgs3300-readings-every-ten-seconds.png) | Run 2: readings every ten seconds - the port scan, the sweep and the volume, all reported | [anomaly-2026-10-19.md](../measurements/anomaly-2026-10-19.md) |
 | [03-xgs3300-log-page.png](measurements/anomaly-2026-10-19/03-xgs3300-log-page.png) | XGS: Log File filtered on xgs-anomaly: the scans, the sweep and the volumes of both runs | [anomaly-2026-10-19.md](../measurements/anomaly-2026-10-19.md) |
 
-### measurements/behind-a-bridge-2027-01-01/ (2)
+### measurements/behind-a-bridge-2027-01-01/ (3)
 
 The page: [behind-a-bridge-2027-01-01.md](../measurements/behind-a-bridge-2027-01-01.md).
 
@@ -489,6 +489,7 @@ The page: [behind-a-bridge-2027-01-01.md](../measurements/behind-a-bridge-2027-0
 |---|---|---|
 | [01-xgs136-before-and-after.png](measurements/behind-a-bridge-2027-01-01/01-xgs136-before-and-after.png) | The runs on the XGS 136, the driver of 1.0.0-beta.1 beside the driver of this change: a machine that goes to the other port of its bridge, five networks, five files | [behind-a-bridge-2027-01-01.md](../measurements/behind-a-bridge-2027-01-01.md) |
 | [02-xgs3300-and-a-call.png](measurements/behind-a-bridge-2027-01-01/02-xgs3300-and-a-call.png) | Runs on the XGS 3300 with the driver of 1.0.0-beta.1, in hardware, by the host and with the machine's network in Never offloaded, and the call on the XGS 136 with both drivers | [behind-a-bridge-2027-01-01.md](../measurements/behind-a-bridge-2027-01-01.md) |
+| [03-xgs3300-with-the-change.png](measurements/behind-a-bridge-2027-01-01/03-xgs3300-with-the-change.png) | The same on the XGS 3300 with both drivers: how long nothing reaches the machine | [behind-a-bridge-2027-01-01.md](../measurements/behind-a-bridge-2027-01-01.md) |
 
 ### measurements/bench-2026-10-17/ (16)
 

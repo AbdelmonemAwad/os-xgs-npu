@@ -2422,11 +2422,31 @@ struct octep_nhop_ent {
 	uint32_t		 refcnt;
 	uint8_t			 rev;
 	uint32_t		 iface;
+	int8_t			 port;		/* the front port iface is, an index into dp_if */
 	uint8_t			 dmac[6];
 	uint8_t			 smac[6];
 	uint16_t		 mtu;
 	uint16_t		 vlan;		/* 0 untagged */
 };
+
+/*
+ * The machines that connections in hardware are sent to by a port of a bridge: the port each was behind when its
+ * next hop was made, and another of that bridge that a frame of it has come by since. The host's bridge learns from
+ * any frame where a machine is now, and its next one goes there; a direction in hardware leaves by the port it was
+ * made with, and nothing told it. What was sent to a telephone that had gone to another access point went on to the
+ * port it had left. So the receive path looks at the sender of every frame it hands the host (octep_station_heard),
+ * and what goes in hardware to one that came by another port of the bridge is taken back (octep_stations). One word a
+ * machine, read with nothing held: its MAC, the port heard since plus one or 0, the port plus one. The ARMADA
+ * driver's npuflow_station_heard, where it was measured first.
+ */
+#define	OCTEP_STATION_BITS	10
+#define	OCTEP_STATION_WAYS	4
+#define	OCTEP_STATIONS		(OCTEP_STATION_WAYS << OCTEP_STATION_BITS)
+#define	OCTEP_STATION(mac, port)	((mac) << 16 | (uint64_t)((port) + 1))
+#define	OCTEP_STATION_MAC(w)	((w) >> 16)
+#define	OCTEP_STATION_PORT(w)	((int)((w) & 0xff) - 1)
+#define	OCTEP_STATION_SINCE(w)	((int)((w) >> 8 & 0xff) - 1)
+#define	OCTEP_STATION_REST	hz	/* how long the connections of one that has moved stay with the host */
 
 /*
  * A security association mirrored to the coprocessor, one per index of its table. The index is the
@@ -2625,7 +2645,11 @@ int	octep_nhop_resolve(struct octep_softc *, uint32_t, int, struct octep_nhop *)
 int	octep_nhop_resolve6(struct octep_softc *, const uint8_t *, int, struct octep_nhop *);
 int	octep_nhop_resolve_via(struct octep_softc *, int, uint16_t, const uint32_t *, int,
 	    struct octep_nhop *);
+int	octep_ports_one_bridge(struct octep_softc *, int, int);
 int	octep_ports_one_lagg(struct octep_softc *, int, int);
+int	octep_port_bridged(struct octep_softc *, int);
+int	octep_ports_apart(struct octep_softc *, int, int);
+void	octep_station_add(struct octep_softc *, const struct octep_nhop *);
 int	octep_lif_of(struct octep_softc *, void *, uint16_t *);
 int	octep_nhop_get(struct octep_softc *, const struct octep_nhop *, uint32_t *);
 void	octep_nhop_put(struct octep_softc *, uint32_t);
@@ -3976,6 +4000,12 @@ struct octep_softc {
 	uint32_t		 dp_nhop_used;
 	uint32_t		 dp_nhop_max;		/* OCTEP_NHOP_MAX, capped by the board */
 	uint32_t		 dp_nhop_hi;		/* one past the highest index ever handed out */
+	volatile uint64_t	 dp_station[OCTEP_STATIONS] __aligned(CACHE_LINE_SIZE);	/* octep_station_heard */
+	int			 dp_station_when[OCTEP_STATIONS];	/* ticks when each last moved */
+	volatile u_int		 dp_stations_due;	/* one has moved: octep_stations */
+	uint64_t		 dp_station_moves;
+	uint64_t		 dp_station_out;
+	uint64_t		 dp_station_full;
 	uint64_t		 dp_flow_attached;	/* second directions attached to a live connection */
 	uint64_t		 dp_flow_reclaimed;	/* connections the far side agreed to reclaim */
 	uint64_t		 dp_flow_pending;	/* connections found RECLAIM_PENDING and taken out */

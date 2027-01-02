@@ -143,19 +143,19 @@ the XGS 87 to 138 with v1.0.0-beta.1 such a connection went into hardware withou
 [switch the VLANs' connections in hardware off](../manual/xgs-ports.md#questions) until the version after it.
 
 **A machine that goes to another port of its bridge**, as a telephone does between two access points, keeps its
-connections on the XGS 87 to 138: what it is sent stands still for a second or two and goes on by the new port. **With
-v1.0.0-beta.1 nothing more arrived on a connection in hardware until the machine was back at its first port, or sent
-something on it itself**, as it does in a call ([#1629](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1629),
-[measured](../measurements/behind-a-bridge-2027-01-01.md#a-machine-that-goes-to-another-port-of-the-bridge)). **On the
-XGS 2100 to 3300 it is a call as well**: the machine is heard, and nothing more of the other side arrives
+connections: what it is sent stands still for a second or two and goes on by the new port. **With v1.0.0-beta.1 nothing
+more arrived on a connection in hardware until the machine was back at its first port.** On the XGS 87 to 138 that was
+what the machine only receives; a call, in which it sends as well, went on ([#1629](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1629),
+[measured](../measurements/behind-a-bridge-2027-01-01.md#a-machine-that-goes-to-another-port-of-the-bridge)). On the
+XGS 2100 to 3300 it was a call as well: the machine was heard, and nothing more of the other side arrived
 ([#1632](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1632),
-[measured](../measurements/behind-a-bridge-2027-01-01.md#on-an-xgs-3300-with-100-beta1)). For both,
-[keep such devices out of hardware](../manual/xgs-ports.md#questions) until the release that mends it for your model.
+[measured](../measurements/behind-a-bridge-2027-01-01.md#on-an-xgs-3300-with-100-beta1)). With that version,
+[keep such devices out of hardware](../manual/xgs-ports.md#questions).
 
-**A machine that two ports of a bridge hear at once stays with the host on the XGS 87 to 138.** That is one with two
-cables into the same bridge and no LAGG between them, such as a server whose network teaming asks nothing of the
-switch, or a loop. Each time the other port hears it, its connections go back to the host, so that what it is sent
-goes where the bridge has seen it last. Make the two ports a LAGG, and they are carried in hardware.
+**A machine that two ports of a bridge hear at once stays with the host.** That is one with two cables into the same
+bridge and no LAGG between them, such as a server whose network teaming asks nothing of the switch, or a loop. Each
+time the other port hears it, its connections go back to the host, so that what it is sent goes where the bridge has
+seen it last. Make the two ports a LAGG, and they are carried in hardware.
 
 ## Suricata sees how a connection starts, not all of it
 

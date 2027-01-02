@@ -125,7 +125,7 @@ sent to the port that the telephone has left. On an XGS 87 to 138 it is what the
 download or a video, and a call goes on. On an XGS 2100 to 3300 it is a call as well: the telephone is heard, and hears
 nothing more. A new connection works. Put the addresses of such devices, or their network, into **Never offloaded** in
 [XGS: Settings](xgs-settings.md), and press **Apply**. The firewall's own processor then carries them, and they can go
-from port to port. Take them out again when the notes of a later release say that this is mended for your model.
+from port to port. Take them out again when you have the version after it, which mends this on every model.
 
 **Port1 counts packets, and nothing comes in by it.** With version 1.0.0-beta.1 this happens while the Intrusion
 Detection inspects, with *Netmap (IPS)* as its capture mode: OPNsense's interface statistics give Port1 the packets
