@@ -1121,3 +1121,15 @@ a:hover > .nf-hw-model { fill: var(--xgs-copper); }
 .nf-guide__full img { display: block; margin: auto; max-width: none; border-radius: var(--nf-radius); }
 .nf-guide__full::backdrop { background: none; }
 @media (prefers-reduced-motion: reduce) { .nf-mark.is-lit::after { animation: none; opacity: 1; } }
+/* What the lab needs (pages/lab.md): on a phone each row is a block, what it makes possible under its name, and
+   then its price beside its status. */
+@media (max-width: 640px) {
+  .md-typeset .nf-needs .md-typeset__table, .md-typeset .nf-needs table:not([class]), .nf-needs tbody { display: block; width: 100%; }
+  .nf-needs thead { display: none; }
+  .md-typeset .nf-needs table:not([class]) tr { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; padding: .6rem .8rem; border-top: 1px solid var(--xgs-line); }
+  .md-typeset .nf-needs table:not([class]) tr:first-child { border-top: 0; }
+  .md-typeset .nf-needs table:not([class]) td { min-width: 0; padding: 0; border: 0; color: var(--xgs-muted); }
+  .md-typeset .nf-needs table:not([class]) td:nth-child(-n+2) { grid-column: 1 / -1; color: inherit; }
+  .md-typeset .nf-needs table:not([class]) td:first-child { font-weight: 600; }
+  .md-typeset .nf-needs table:not([class]) td:nth-child(2) { padding: .1rem 0 .3rem; }
+}

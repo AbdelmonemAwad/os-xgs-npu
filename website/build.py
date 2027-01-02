@@ -780,6 +780,7 @@ class Site:
             nav.append('    - %s:' % json.dumps(cat['plugins']['title'], ensure_ascii=False))
             nav += ['      - ' + sp for sp in made['plugins']]
         nav += ['    - ' + sp for sp in made['project']]
+        nav.append(page('lab.md', 'lab', '/lab/'))
         nav.append('    - %s: /news/' % n['news'])
         nav.append('  - %s: %s' % (n['forms'], 'forms.md' if (src / 'forms.md').exists() else '/forms/'))
         nav.append('  - %s: %s' % (n['contact'], 'contact.md' if (src / 'contact.md').exists() else '/contact/'))
@@ -985,6 +986,7 @@ class Site:
         nav.append('    - project/index.md')
         group(self.plugins_title, self.plugin_pages)
         nav.append('    - Where it stands: status.md')
+        nav.append('    - lab.md')
         nav.append('    - Releases: releases.md')
         nav.append('    - News:')
         nav.append('      - news/index.md')
