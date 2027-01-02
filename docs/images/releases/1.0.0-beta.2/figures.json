@@ -1,0 +1,109 @@
+{
+ "version": "1.0.0-beta.2",
+ "measured": "measured on 1 and 2 January 2027",
+ "line": "What it brings and how it held, on the two appliances of the lab before the release: an XGS 136 and an XGS 3300.",
+ "where": "How each figure was taken, and what was not tried, is in docs/measurements: the pages of 1 and 2 January 2027.",
+ "figures": [
+  {
+   "kind": "minutes",
+   "figure": "26,022,453",
+   "says": "connections in two half hours with the Intrusion Detection on; new ones a second:",
+   "alt": "26,022,453 connections in two half hours with the Intrusion Detection in IPS mode, and no front port stopped",
+   "top": 12000,
+   "XGS 136": [2735, 2508, 2635, 2415, 3254, 3627, 4735, 5999, 6952, 6309, 6870, 6562, 7057, 6450, 6978, 6464, 6718, 6515, 5592, 8969, 3994, 3419, 3640, 4229, 6990, 6316, 6999, 6514, 6886, 6501],
+   "XGS 3300": [9353, 10439, 10072, 10408, 9955, 10254, 10297, 10237, 10152, 10227, 9781, 10235, 10126, 10080, 9734, 10121, 9805, 9903, 9789, 9987, 8547, 8420, 8490, 8600, 7358, 5620, 5317, 5280, 5163, 6055]
+  },
+  {
+   "kind": "bars",
+   "figure": "646 Mbit/s",
+   "says": "one upload with every packet inspected, on the XGS 3300; grey, 1.0.0-beta.1:",
+   "alt": "one upload with every packet inspected at 646 Mbit/s on the XGS 3300 instead of 188, and at 565 on the XGS 136 instead of 278",
+   "rows": [
+    [
+     "XGS 136",
+     [
+      ["before", 278, "278"],
+      ["XGS 136", 565, "565"]
+     ]
+    ],
+    [
+     "XGS 3300",
+     [
+      ["before", 188, "188"],
+      ["XGS 3300", 646, "646"]
+     ]
+    ]
+   ]
+  },
+  {
+   "kind": "seconds",
+   "figure": "30 of 30 s",
+   "says": "of a UDP stream that a Divert-to rule hands to the Intrusion Detection, seen by it:",
+   "alt": "the Intrusion Detection sees all 30 seconds of a UDP stream that a rule with Divert-to hands to it, where it had seen 4",
+   "of": 30,
+   "rows": [
+    ["1.0.0-beta.1", "before", 4],
+    ["XGS 136", "XGS 136", 30],
+    ["XGS 3300", "XGS 3300", 30]
+   ]
+  },
+  {
+   "kind": "bars",
+   "figure": "1.1 s",
+   "says": "until a stream follows a machine to another port of its bridge; grey, 1.0.0-beta.1:",
+   "alt": "a stream follows a machine to another port of its bridge within 1.1 s on the XGS 136 and 1.0 s on the XGS 3300, where it had not followed at all",
+   "rows": [
+    [
+     "XGS 136",
+     [
+      ["before", 92, "92 s, to the run’s end"],
+      ["XGS 136", 1.1, "1.1 s"]
+     ]
+    ],
+    [
+     "XGS 3300",
+     [
+      ["before", 62, "62 s, to the run’s end"],
+      ["XGS 3300", 1.0, "1.0 s"]
+     ]
+    ]
+   ]
+  },
+  {
+   "kind": "bars",
+   "figure": "6 of 6",
+   "says": "drivers broken on purpose: the appliance put the last good one back; ports up after:",
+   "alt": "six drivers broken on purpose, three on each appliance: each time the appliance itself put the last good one back, and the front ports were up after 1 to 22 minutes",
+   "rows": [
+    [
+     "brings no port up",
+     [
+      ["XGS 136", 472, "7 min 52 s"],
+      ["XGS 3300", 505, "8 min 25 s"]
+     ]
+    ],
+    [
+     "does not load",
+     [
+      ["XGS 136", 64, "1 min 4 s"],
+      ["XGS 3300", 111, "1 min 51 s"]
+     ]
+    ],
+    [
+     "stops the kernel",
+     [
+      ["XGS 136", 1104, "18 min 24 s"],
+      ["XGS 3300", 1349, "22 min 29 s"]
+     ]
+    ]
+   ]
+  },
+  {
+   "kind": "sheets",
+   "figure": "35 pages",
+   "says": "of user guide, one for each page added to the web interface, in English and in Arabic",
+   "alt": "35 pages of user guide, one for every page that the project and its plugins add to the web interface, each in English and in Arabic",
+   "count": 35
+  }
+ ]
+}

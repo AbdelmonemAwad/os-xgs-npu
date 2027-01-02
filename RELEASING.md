@@ -63,14 +63,15 @@ is done, and the number stays beta until those three say it can move on.
    ([#1112](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1112)) was handed on by the updater of a
    build of 2026-11-06 with [#1056](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1056) and
    without [#1102](https://github.com/AbdelmonemAwad/os-xgs-npu/pull/1102), which no release carries.
-3. Open a pull request titled `Release 0.1.0-alpha.1.1` with `CHANGELOG.md` and nothing else.
-4. Merge it once its checks pass - `dependencies` among them, which on this pull request reads the
+3. On the same branch: the release's picture, drawn from its figures ([below](#the-releases-picture)).
+4. Open a pull request titled `Release 0.1.0-alpha.1.1` with `CHANGELOG.md`, the picture and nothing else.
+5. Merge it once its checks pass - `dependencies` among them, which on this pull request reads the
    repository's Dependabot alerts and fails while one holds the release back. On that push the
    release workflow (`.github/workflows/release.yml`) finds a version in `CHANGELOG.md` that has no
    tag yet, makes the release's software bill of materials and checks it
    ([below](#the-bill-of-materials)), tags the merge commit `v0.1.0-alpha.1.1` and makes the release a
-   draft, with that version's section as its notes and the bill as its first file.
-5. It is signed and published. The release workflow starts the project's private signing repository,
+   draft, with the picture and that version's section as its notes and the bill as its first file.
+6. It is signed and published. The release workflow starts the project's private signing repository,
    `AbdelmonemAwad/os-xgs-npu-release-signing`, as soon as the draft is made - given
    `SIGNING_DISPATCH_TOKEN` here, a fine-grained token with Actions read and write on that repository
    alone; without it, that repository's own look every six hours finds the draft. A start that fails
@@ -122,6 +123,25 @@ Each issue a pull request in the release says it fixes is told so, once, with a 
 in a line of its own, `Fix for #N` - several as `Fix for #N, #M` - which GitHub does not take as an
 order to close, so the issue stays open until its reporter says the fix works; GitHub's `Fixes #N` is
 heard too, and closes it on merge. An issue only mentioned in passing is not told.
+
+## The release's picture
+
+The notes of every release open with a moving picture: what the release brings and how it held before it went out, in
+six figures, or in three where the release is small. 1.0.0-beta.2's is
+[docs/images/releases/1.0.0-beta.2/](docs/images/releases/1.0.0-beta.2/).
+
+1. Take the figures from the pages in [docs/measurements](docs/measurements/README.md) that the changes of the release
+   brought: nothing that was not measured, and the release before beside it, in grey, where the change is one of speed
+   or of time.
+2. Write them into `docs/images/releases/<version>/figures.json`. What each kind of figure holds is at the head of
+   [tools/release-picture.py](tools/release-picture.py), and the release before's file is one to start from.
+3. `python3 tools/release-picture.py <version>` draws it in five forms: light and dark, wide and narrow for a phone, as
+   SVG, and `light.png` for a mail program. It needs Pillow, and Chrome, Chromium or Edge. Look at each of them.
+4. `python3 tools/images-index.py` puts it into [the index of the images](docs/images/README.md).
+
+The release workflow puts it on top of the notes, and the ready-made images' release of the same version shows it too.
+`python3 tools/release-picture.py --check`, one of the checks of every pull request, names a version of `CHANGELOG.md`
+without a picture, and a picture that is not drawn from its figures as they stand.
 
 ## The bill of materials
 

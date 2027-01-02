@@ -1487,6 +1487,11 @@ jobs:
       - name: Every image carries its owner and licence
         run: python3 tools/mark-images.py --check
 
+      # A release's notes open with its picture: what it brings and how it held, in figures. A request that
+      # adds a version to CHANGELOG.md without one, or changes a figure and not the picture, shows up here.
+      - name: Every release has its picture, drawn from its figures
+        run: python3 tools/release-picture.py --check
+
       # mark-images.py's own notice and a photograph's taker's (#1178): what --check takes for marked,
       # what marks nothing, whose notice and of which year, and, with Pillow, a taker's PNG and JPEG
       # marked, one given away under CC0 1.0 too, and a phone's JPEG with a second picture in it.
@@ -1495,6 +1500,12 @@ jobs:
         run: |
           python3 -m pip install --quiet pillow
           python3 tools/test-mark-images.py
+
+      # How that picture is drawn, what its check refuses, and that the notes carry it on top while an
+      # appliance's XGS: Updates lists the same changes as without it: tools/test-release-picture.py, with
+      # the Pillow of the step before.
+      - name: A release's picture and its notes
+        run: python3 tools/test-release-picture.py
 
   soak:
     name: soak record
