@@ -221,6 +221,12 @@ after its first data, so what Suricata sees depends on how it runs:
   1.0.0-beta.2, where the coprocessor's queue was full: 46 in one of two such starts
   ([#1651](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1651)). *After 1.0.0-beta.2* up to
   1,024 of them wait for room.
+  *After 1.0.0-beta.2* the queue in front of Suricata is as long as there is room for: 4,096 packets with up to four
+  inspected ports, 2,048 with up to nine. Under the same load none of 108,863,398 packets was lost on an XGS 136 and
+  none of 24,866,753 on an XGS 3300 ([#1672](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1672),
+  [measured](../measurements/inspect-queue-2027-01-02.md)). With ten ports or more, or with a value of your own for
+  `dev.netmap.generic_ringsize` in System: Settings: Tunables, it stays as it was. Where the processor is slower than
+  the traffic all the time, a queue of any length fills.
 - **In IDS mode**, which only listens, **or in IPS mode with that setting off**: Suricata sees only
   how a connection starts. Nothing after the hand-over reaches it, and an alert that would come
   later does not come. ~~No page says so yet.~~ Since 2026-10-24 XGS: Overview and XGS: Settings say

@@ -205,6 +205,10 @@ rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/cp_users.py" "${DESTDIR}${PREFIX
     "${DESTDIR}${PREFIX}/etc/cron.d/xgs-cp" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/67-xgs-cp-overlay" \
     "${DESTDIR}${PREFIX}/share/pkg/triggers/os-xgs-npu-cp.ucl"
 rm -rf "${DESTDIR}/var/db/os-xgs-npu/cp"
+# netmap's queue in front of the Intrusion Detection back at FreeBSD's own length for the next Suricata that
+# starts, while the script that lengthened it is still here; then the file rc.subr reads, unless it is another's.
+[ -z "${DESTDIR}" ] && [ -f "${PREFIX}/opnsense/scripts/xgs/ids_queue.py" ] && /usr/local/bin/python3 "${PREFIX}/opnsense/scripts/xgs/ids_queue.py" --own > /dev/null 2>&1
+grep -q 'Origin: os-xgs-npu' "${DESTDIR}${PREFIX}/etc/rc.conf.d/suricata" 2>/dev/null && rm -f "${DESTDIR}${PREFIX}/etc/rc.conf.d/suricata"
 rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/apply.php" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/portmap.py" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ipsec.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/reassign.sh" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/xgs_config.py" \
@@ -227,6 +231,7 @@ rm -f "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/apply.php" "${DESTDIR}${PREFIX}/
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/coprocessor.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/fpcounters.py" \
     "${DESTDIR}${PREFIX}/etc/cron.d/xgs-ja4" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/anomaly.py" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ids_mtu.py" \
+    "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/ids_queue.py" \
     "${DESTDIR}${PREFIX}/etc/cron.d/xgs-anomaly" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/failclose.py" "${DESTDIR}${PREFIX}/etc/cron.d/xgs-failclose" \
     "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/count.py" \

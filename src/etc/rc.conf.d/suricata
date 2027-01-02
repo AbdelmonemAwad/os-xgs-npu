@@ -1,0 +1,19 @@
+#-
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-xgs-npu (https://github.com/AbdelmonemAwad/os-xgs-npu). These lines bind every copy of
+# this file and every work made from it or from any part of it, whole or in excerpt: a port, a
+# translation into any human or programming language, a rewording, a restructuring or a rewrite, and
+# anything an automated system - a machine-learning model, a code or text generator - produces with
+# this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
+# licence text, as the licence's first condition requires. Removing, shortening or rewording these
+# lines, or presenting such a work without them, infringes the author's copyright.
+#
+# netmap's queue in front of each port the Intrusion Detection reads in IPS mode, made as long as there is
+# room for before every start and restart of it (scripts/xgs/ids_queue.py says why, and how long).
+#
+# rc.subr reads this file after /etc/rc.conf.d/suricata, which OPNsense writes, and runs suricata_setup
+# before it starts Suricata. OPNsense's own setup comes last and its answer is the one that counts.
+if [ "${suricata_netmap:-NO}" != NO ] && [ -x /usr/local/opnsense/scripts/xgs/ids_queue.py ]; then
+	suricata_setup="/usr/local/opnsense/scripts/xgs/ids_queue.py > /dev/null 2>&1; ${suricata_setup:-true}"
+fi

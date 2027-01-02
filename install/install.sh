@@ -265,7 +265,7 @@ install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/whole.py" "${DESTDIR}${PREFI
 # OPNsense's own pages, the runner other plugins use to reach the coprocessor (npu-run.sh) and the
 # coprocessor's console it finds by its address (console-dev.sh), and the driver's settings put where
 # it reads them before the early hooks load it (tunables-kenv.sh).
-for f in apply.php portmap.py ipsec.py reassign.sh defaults.php npu-run.sh console-dev.sh tunables-kenv.sh temperatures.sh watchdog.sh transceivers.py bundle.py flows.py flow_exclude.php lists_cut.py ja4_cut.py hwdrop.py anomaly.py poe.py plugins.py health.py portstats.py models.py portcheck.py fastpath.py recover.sh fastpath-monit.sh ids-ports.sh cp_users.py cp_overlay.py coprocessor.py fpcounters.py console_log.py feeder.py npu-sysrq.sh subnets.py npu-clock.sh npu-log.sh ftw-status.sh ftw-normal.sh ids_mtu.py failclose.py service_aliases.php pppoe_reconnect.php gw_probe.py ext_csd.py emmc.py stop_record.py; do
+for f in apply.php portmap.py ipsec.py reassign.sh defaults.php npu-run.sh console-dev.sh tunables-kenv.sh temperatures.sh watchdog.sh transceivers.py bundle.py flows.py flow_exclude.php lists_cut.py ja4_cut.py hwdrop.py anomaly.py poe.py plugins.py health.py portstats.py models.py portcheck.py fastpath.py recover.sh fastpath-monit.sh ids-ports.sh cp_users.py cp_overlay.py coprocessor.py fpcounters.py console_log.py feeder.py npu-sysrq.sh subnets.py npu-clock.sh npu-log.sh ftw-status.sh ftw-normal.sh ids_mtu.py ids_queue.py failclose.py service_aliases.php pppoe_reconnect.php gw_probe.py ext_csd.py emmc.py stop_record.py; do
     install -S -m 0755 "${SRC}/src/opnsense/scripts/xgs/${f}" "${DESTDIR}${PREFIX}/opnsense/scripts/xgs/${f}"
 done
 # What a recovery in place waits in, written to the log for recover.sh and fastpath.py while it waits.
@@ -350,6 +350,15 @@ install -m 0644 "${SRC}/src/etc/cron.d/xgs-cp" "${DESTDIR}${PREFIX}/etc/cron.d/x
 # Drop when the inspection stops (scripts/xgs/failclose.py): the inspector's knob kept in step with
 # the setting and the Intrusion Detection, every two seconds.
 install -m 0644 "${SRC}/src/etc/cron.d/xgs-failclose" "${DESTDIR}${PREFIX}/etc/cron.d/xgs-failclose"
+# netmap's queue in front of the Intrusion Detection, before every start of Suricata (scripts/xgs/ids_queue.py):
+# rc.subr reads this file with suricata's own settings. One of that name which this plugin did not put there
+# stays as it is, and the queue with it.
+install -d -m 0755 "${DESTDIR}${PREFIX}/etc/rc.conf.d"
+if [ -e "${DESTDIR}${PREFIX}/etc/rc.conf.d/suricata" ] && ! grep -q 'Origin: os-xgs-npu' "${DESTDIR}${PREFIX}/etc/rc.conf.d/suricata"; then
+    echo "   ${PREFIX}/etc/rc.conf.d/suricata is not this plugin's: left as it is, and netmap's queue in front of the Intrusion Detection at FreeBSD's length"
+else
+    install -m 0644 "${SRC}/src/etc/rc.conf.d/suricata" "${DESTDIR}${PREFIX}/etc/rc.conf.d/suricata"
+fi
 install -m 0755 "${SRC}/src/etc/rc.syshook.d/start/67-xgs-cp-overlay" "${DESTDIR}${PREFIX}/etc/rc.syshook.d/start/67-xgs-cp-overlay"
 install -d -m 0755 "${DESTDIR}${PREFIX}/share/pkg/triggers"
 install -m 0644 "${SRC}/src/share/pkg/triggers/os-xgs-npu-cp.ucl" "${DESTDIR}${PREFIX}/share/pkg/triggers/os-xgs-npu-cp.ucl"
