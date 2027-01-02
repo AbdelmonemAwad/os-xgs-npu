@@ -214,6 +214,7 @@ void	npuep_ifnets_quiet(void);
  */
 void	npuep_dma_free(bus_dma_tag_t tag, bus_dmamap_t map, void *vaddr);
 void	npuep_dma_tag_destroy(bus_dma_tag_t tag);
+void	npuep_dma_hold(int on);
 
 /*
  * ---------------------------------------------------------------------------------------
@@ -426,6 +427,7 @@ struct ifnet *npumgmt_ifnet(void);
 int	npugiu_attach(struct npuep_facility *fac);
 void	npugiu_goodbye(void);
 void	npugiu_detach(void);
+void	npugiu_vfs_quiet(device_t dev);
 void	npugiu_doorbell(int index);
 
 int	npunwa_attach(struct npuep_facility *fac);

@@ -269,6 +269,17 @@ struct npuep_late {
 static STAILQ_HEAD(, npuep_late) npuep_late_q = STAILQ_HEAD_INITIALIZER(npuep_late_q);
 static int npuep_late_on;	/* npuep_detach is running, bus mastering still on */
 
+/*
+ * For a facility that puts away what it has already shown the coprocessor while the driver stays: between 1 and 0
+ * what is given back is held as it is while npuep_detach runs, until then.
+ */
+void
+npuep_dma_hold(int on)
+{
+
+	npuep_late_on = on;
+}
+
 /* Held while npuep_detach runs; at once otherwise, or when even the note cannot be had. */
 static int
 npuep_late_hold(bus_dma_tag_t tag, bus_dmamap_t map, void *vaddr)
@@ -1808,6 +1819,7 @@ npuep_detach(device_t dev)
 	 * (npuep_gone) - and nothing of it is held to go: a facility that read all ones kept its rings.
 	 */
 	if (sc->busmaster) {
+		npugiu_vfs_quiet(dev);
 		pci_disable_busmaster(dev);
 		sc->busmaster = 0;
 	}
@@ -1892,6 +1904,7 @@ npuep_shutdown(device_t dev)
 	}
 
 	if (sc->busmaster) {
+		npugiu_vfs_quiet(dev);
 		pci_disable_busmaster(dev);
 		sc->busmaster = 0;
 	}

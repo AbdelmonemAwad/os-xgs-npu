@@ -147,7 +147,9 @@ static inline void le32enc(void *p, uint32_t v)
 struct mtx { int held; };
 #define MA_OWNED 1
 #define mtx_assert(m, w) CHECK((m)->held, "called without its lock")
-#define mtx_lock(m) do { CHECK(!(m)->held, "a lock taken twice"); (m)->held = 1; } while (0)
+static int *stops;	/* what the one who held the lock until now puts to zero */
+#define mtx_lock(m) do { CHECK(!(m)->held, "a lock taken twice"); (m)->held = 1; if (stops != NULL) *stops = 0; } \
+    while (0)
 #define mtx_unlock(m) do { CHECK((m)->held, "a lock let go unheld"); (m)->held = 0; } while (0)
 static struct ifnet PORT[4], VLANIF, IPSIF;
 static struct mbuf MB;
@@ -1571,6 +1573,23 @@ family_scenes(void)
 	CHECK(!through(3, 118, 0) && npuips_n_dropped == 1 && freed == 1 && GIU.held_n == 3, "nor waits");
 	npugiu_ips_unhold(&GIU);
 	CHECK(freed == 4 && held_freed == 1 && GIU.held == NULL, "and each is freed once");
+
+	scene = "the function stops while its lock is waited for";
+	setup();
+	conn(3, 192, 0, 1, 1);
+	stops = &GIU.datapath;
+	CHECK(!through(3, 118, 0) && sent == 0 && GIU.held_n == 0, "a frame neither goes nor waits");
+	CHECK(npuips_n_dropped == 1 && freed == 1, "it is dropped, and freed once");
+	stops = NULL;
+	GIU.datapath = 1;
+	no_room = 1;
+	for (i = 0; i < 3; i++)
+		(void)through(3, 118, 0);
+	no_room = 0;
+	stops = &GIU.datapath;
+	npugiu_ips_go(&GIU);
+	CHECK(GIU.held_n == 3 && sent == 0, "those that wait stay where they are");
+	stops = NULL;
 
 	scene = "the mbuf of a frame that is not handed back";
 	setup();
