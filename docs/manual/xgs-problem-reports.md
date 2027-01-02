@@ -1,4 +1,4 @@
-<!-- reviewed: 2027-01-01 -->
+<!-- reviewed: 2027-01-02 -->
 # XGS: Problem Reports
 
 When something goes wrong in the drivers, in an update or in one of the plugins, the appliance writes down what
@@ -38,7 +38,8 @@ place, and so does a serial number.
 ### 2. Send it, or do not
 
 **Send now** opens an issue in the repository of the part it belongs to, in the project's name. You need no GitHub
-account, and yours is not named. The row then has a link to the issue: there you can read the answer.
+account, and yours is not named. The row then has a link to the issue: there you can read the answer. On OPNsense's
+Business Edition it goes elsewhere: see [Questions](#questions).
 
 **Dismiss** sends nothing. The row stays, in case you think of it again.
 
@@ -75,6 +76,10 @@ They stand under *Sending*. None of them holds until you press **Apply**.
 
 **Are my addresses in it?** No. Addresses, MACs, serial numbers and names of computers are replaced before the
 report is written into the list. Read *What is sent*, and see for yourself.
+
+**My appliance runs OPNsense's Business Edition. Where does my report go?** To a private repository of the project,
+not to the public ones. The row then shows the issue's number without a link, since it cannot be opened from outside.
+If you want an answer, give a **Contact address**.
 
 **What does it notice?** An error in the log from the driver or a plugin, a page that failed, an update that did not
 finish, a driver that did not start, a kernel that crashed, a restart nobody asked for.

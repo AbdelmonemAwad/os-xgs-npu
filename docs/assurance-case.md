@@ -358,8 +358,9 @@ every privilege is trusted completely, as in OPNsense.
 ### [6] The problem reporter
 
 **What crosses.** A report of a fault, written on the appliance, sent to the project's relay, which
-files it as a public GitHub issue ([problem-reports.md](problem-reports.md)); and, with the owner's
-consent, a daily count of the appliance.
+files it as a public GitHub issue, or in a private repository when it comes from OPNsense's Business
+Edition ([problem-reports.md](problem-reports.md)); and, with the owner's consent, a daily count of the
+appliance.
 
 **What holds it:**
 

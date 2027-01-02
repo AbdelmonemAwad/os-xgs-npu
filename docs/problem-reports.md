@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-18 -->
+<!-- reviewed: 2027-01-02 -->
 # Problem reports
 
 Written 2026-10-17, when the plugin gained a problem reporter, and the day the XGS 3300 restarted
@@ -7,7 +7,7 @@ twice with nothing in its logs to say why.
 An appliance in somebody else's rack fails where nobody from the project can see it. The problem
 reporter writes down what went wrong, takes out of it everything that identifies the machine or its
 networks, and files it as a GitHub issue in the repository of the part it belongs to, so that it can be
-fixed. It works like OPNsense's own crash reporter (System: Firmware: Reporter), and beside it: that one
+fixed ([from the Business Edition](#from-opnsenses-business-edition), in a private one). It works like OPNsense's own crash reporter (System: Firmware: Reporter), and beside it: that one
 sends OPNsense's crashes to OPNsense, this one sends the coprocessor's and the appliance plugins'
 problems to this project.
 
@@ -60,6 +60,21 @@ gives every such report with one title the same fingerprint ([relay/README.md](.
 Nobody needs a GitHub account. The relay files the issue as the project's GitHub App; an optional
 contact address goes to the relay with the report and is kept beside the issue's number, never written
 into the issue.
+
+## From OPNsense's Business Edition
+
+Since 2027-01-02 what an appliance on OPNsense's Business Edition reports is not filed in the public
+repositories. The relay files it in a private repository of the project, one for all the parts. Everything
+else is the same: the owner decides, **View** shows what is sent, the same problem again is noted on its
+issue, and a problem that comes back after its fix reopens it. The row on the page has the issue's number
+and no link, since the issue cannot be opened from outside: an owner who wants an answer gives a contact
+address.
+
+It holds for every release of this plugin. A reporter that does not say the edition is told by OPNsense's
+version in the report: 26.4 and 26.10 are the Business Edition's, 26.1 and 26.7 the community edition's. An
+appliance that changes its edition starts anew: what it reported before stays where it was filed, and what
+it reports from then on goes to the repository of its new edition. Of the reports filed until that day none
+came from the Business Edition.
 
 ## What is looked at
 
