@@ -154,7 +154,9 @@ fi
 # chipset's own UARTs are numbered first (an XGS 107, the XGS 136 r2 of #601). BY says how: 0 at that
 # address; 1 nothing known of this host's UARTs, or console-dev.sh's knob at 0, and /dev/cuau2 as
 # before; 2 no UART at that address, and /dev/cuau2 all the same - which is then not the console's
-# port, and is refused before anything opens it (NOT THE CONSOLE'S PORT, below).
+# port, and is refused before anything opens it (NOT THE CONSOLE'S PORT, below). Exit 0 is also for the
+# same port at 0x2f8, an XGS 116's in some of its starts, known by its ACPI name: AT names it then, and a
+# session that finds no prompt there says where it looked, and says nothing of the coprocessor.
 FOUND=$(/bin/sh ${LIB}/xgs/console-dev.sh -v 2>/dev/null)
 BY=$?
 DEV=$(printf '%s\n' "${FOUND}" | sed -n 1p)
@@ -162,6 +164,7 @@ case ${BY} in
 0|1|2) [ -n "${DEV}" ] || { DEV=/dev/cuau2; BY=1; } ;;
 *) DEV=/dev/cuau2; BY=1 ;;
 esac
+AT=$(printf '%s\n' "${FOUND}" | sed -n '2s/, the port that is at 0x3e8 in other starts.*//p')
 # NOT THE CONSOLE'S PORT. No UART is at I/O port 0x3e8, and DEV is /dev/cuau2 only for want of one:
 # whatever that unit is on this board - an XGS 136 r2's uart2 is the chipset's own UART, memory-mapped
 # at 0xfedc9000 (#601) - the carriage return, root and the command typed into it would go to a port
@@ -284,7 +287,8 @@ if ! prompt && [ -n "${NPU_RUN_TWICE:-}" ]; then
 fi
 if ! prompt; then
 	kill ${rd} 2> /dev/null; wait
-	echo "the coprocessor's console shows no Linux prompt; nothing was sent" >&2
+	echo "the coprocessor's console shows no Linux prompt; nothing was sent${AT:+ (${AT})}" >&2
+	[ -z "${AT}" ] || exit 1
 	exit 69
 fi
 in=0

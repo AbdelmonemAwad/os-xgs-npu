@@ -142,6 +142,30 @@ class ShortLine(unittest.TestCase):
         found = portcheck.check_armada('201')
         self.assertEqual((found['verdict'], found['why']), ('unread', 'no_answer'))
 
+    def test_the_serial_ports_there_are_stand_on_lines_of_their_own(self):
+        """An XGS 116 in a start without the console's port where it was looked for (#1178): what npu-run.sh says then
+        names every serial port of the host. The report cuts a line at 400 characters, so each list has its own."""
+        self.said, self.rc = '', 1
+        self.reason = ("the coprocessor's console is not used, nothing was opened: no UART at I/O port 0x3e8 (devinfo "
+                       "-rv), and no uart2: /dev/cuau2 is not the console's port; the serial ports there are: uart1 at "
+                       r"0x2f8-0x2ff irq 3, uart0 at 0x3f8-0x3ff irq 4 (\_SB_.PCI0.SBRG.UAR1); without a driver: "
+                       r"\_SB_.PCI0.SBRG.UAR2 (disabled), \_SB_.PCI0.UAR1 (disabled), \_SB_.PCI0.UAR2 (disabled), "
+                       r"\_SB_.PCI0.UAR3 (disabled), \_SB_.PCI0.UAR4 (disabled)")
+        self.assertGreater(len(self.reason), 400)
+        found = portcheck.check_armada('208')
+        self.assertEqual((found['verdict'], found['why']), ('unread', 'no_answer'))
+        self.assertEqual(found['lines'], [
+            "the coprocessor did not answer: the coprocessor's console is not used, nothing was opened: no UART at I/O "
+            "port 0x3e8 (devinfo -rv), and no uart2: /dev/cuau2 is not the console's port",
+            r'the serial ports there are: uart1 at 0x2f8-0x2ff irq 3, uart0 at 0x3f8-0x3ff irq 4 '
+            r'(\_SB_.PCI0.SBRG.UAR1)',
+            r'without a driver: \_SB_.PCI0.SBRG.UAR2 (disabled), \_SB_.PCI0.UAR1 (disabled), \_SB_.PCI0.UAR2 '
+            r'(disabled), \_SB_.PCI0.UAR3 (disabled), \_SB_.PCI0.UAR4 (disabled)'])
+        # a reason without them stays one line, its own semicolon in it
+        self.reason = "the coprocessor's console shows no Linux prompt; nothing was sent"
+        self.assertEqual(portcheck.check_armada('208')['lines'],
+                         ['the coprocessor did not answer: ' + self.reason])
+
     def test_which_models_have_every_front_port_behind_the_switch(self):
         """From the table itself: the boards AMDA0200 and AMDA0208 put every front port behind the switch;
         every other ARMADA board has some on the coprocessor's own MACs."""

@@ -41,7 +41,7 @@
 | 22 | [The words these pages use](guide/glossary.md) | | | 2026-12-18 | 2027-02-16 |
 | 23 | [How it works, briefly](guide/how-it-works.md) | | | 2026-12-18 | 2027-02-16 |
 | 24 | [Installing, the pages, updating](guide/installing.md) | | | 2026-12-10 | 2027-02-08 |
-| 25 | [What it cannot do](guide/limitations.md) | | | 2027-01-01 | 2027-03-02 |
+| 25 | [What it cannot do](guide/limitations.md) | | | 2027-01-02 | 2027-03-03 |
 | 26 | [Every badge, as the README carried them until 2026-10-18](guide/measured.md) | | | 2026-12-18 | 2027-02-16 |
 | 27 | [Installing, step by step](guide/step-by-step.md) | | | 2027-01-01 | 2027-03-02 |
 | 28 | [The pages, one by one](guide/the-pages.md) | | | 2026-11-08 | 2027-01-07 |
@@ -87,7 +87,7 @@
 | 67 | [XGS: Updates](manual/xgs-updates.md) | | | 2026-12-31 | 2027-03-01 |
 | | <a name="kind-families"></a>**The coprocessor families** &nbsp;<sub>`docs/families/`</sub> | **15** | **90 days** | | |
 | 68 | [Families](families/README.md) | | | 2026-12-18 | 2027-03-18 |
-| 69 | [ARMADA - Marvell CN913x](families/armada.md) | | | 2026-10-20 | 2027-01-18 |
+| 69 | [ARMADA - Marvell CN913x](families/armada.md) | | | 2027-01-02 | 2027-04-02 |
 | 70 | [Each board's own limits](families/board-limits.md) | | | 2026-10-18 | 2027-01-16 |
 | 71 | [Every model's front ports, by the number on its board](families/front-ports-by-model.md) | | | 2026-12-02 | 2027-03-02 |
 | 72 | [GR](families/gr.md) | | | 2026-12-02 | 2027-03-02 |
@@ -110,7 +110,7 @@
 | 87 | [The management link gets its place in OPNsense](npuep/mvmgmt-in-opnsense.md) | | | 2026-10-21 | 2027-01-19 |
 | 88 | [mvmgmt0, the management interface](npuep/mvmgmt.md) | | | 2026-10-11 | 2027-01-09 |
 | 89 | [The NetAgent mailbox, and per-port control](npuep/netagent.md) | | | 2026-10-11 | 2027-01-09 |
-| 90 | [Bringing the NPU out of reset](npuep/npu-bring-up.md) | | | 2026-12-30 | 2027-03-30 |
+| 90 | [Bringing the NPU out of reset](npuep/npu-bring-up.md) | | | 2027-01-02 | 2027-04-02 |
 | 91 | [Offload on the ARMADA family: the plan](npuep/offload-plan.md) | | | 2026-10-20 | 2027-01-18 |
 | 92 | [Porting notes](npuep/porting-notes.md) | | | 2026-10-11 | 2027-01-09 |
 | 93 | [The control channel's payloads on the ARMADA, beside the OCTEON TX's](npuep/rpc-payloads.md) | | | 2026-10-14 | 2027-01-12 |
