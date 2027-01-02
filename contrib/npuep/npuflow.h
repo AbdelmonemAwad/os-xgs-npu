@@ -368,5 +368,6 @@ uint64_t npuflow_ipsec_sa_gone(uint32_t handle, uint8_t rev);
 void	npuflow_ips_passed(uint32_t ci, uint32_t len);
 void	npuflow_ips_unwatched(uint32_t ci);
 void	npuflow_ips_over(uint32_t ci);
+void	npuflow_ips_came(uint32_t ci, const uint8_t *f, uint32_t flen);
 
 #endif /* _NPUFLOW_H_ */

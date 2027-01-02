@@ -191,6 +191,13 @@ after its first data, so what Suricata sees depends on how it runs:
   [measured](../measurements/inspect-2026-10-23.md#while-nothing-reads-oxips0)).
   On the XGS 2100 to 3300 the connections that leave the hardware for a packet capture, above, are
   inspected meanwhile only where the Intrusion Detection listens on one of their own ports.
+  *Added 2027-01-02:* up to 1.0.0-beta.1, OPNsense's interface statistics count what Suricata looks at this way for
+  Port1, as packets without bytes, and not for the port they came in by. That port's bytes, and the traffic graphs,
+  are right while the traffic has answers; a stream that goes one way only, and is inspected to its end, is missing
+  there. No traffic is lost, and each connection's own counts are right
+  ([#1638](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1638),
+  [measured](../measurements/xgs136-counts-2026-10-19.md#2027-01-02-counted-where-it-came-in)). *Since 2 January 2027*,
+  on the XGS 87 to 138, each packet is counted at the port it came in by. On the XGS 2100 to 3300 this is still to come.
 - **In IDS mode**, which only listens, **or in IPS mode with that setting off**: Suricata sees only
   how a connection starts. Nothing after the hand-over reaches it, and an alert that would come
   later does not come. ~~No page says so yet.~~ Since 2026-10-24 XGS: Overview and XGS: Settings say

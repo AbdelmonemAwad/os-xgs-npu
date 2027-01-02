@@ -80,7 +80,7 @@
 | 60 | [XGS: IPsec](manual/xgs-ipsec.md) | | | 2027-01-01 | 2027-03-02 |
 | 61 | [XGS: the three logs](manual/xgs-logs.md) | | | 2027-01-01 | 2027-03-02 |
 | 62 | [XGS: Overview](manual/xgs-overview.md) | | | 2027-01-01 | 2027-03-02 |
-| 63 | [XGS: Ports](manual/xgs-ports.md) | | | 2027-01-01 | 2027-03-02 |
+| 63 | [XGS: Ports](manual/xgs-ports.md) | | | 2027-01-02 | 2027-03-03 |
 | 64 | [XGS: Problem Reports](manual/xgs-problem-reports.md) | | | 2027-01-01 | 2027-03-02 |
 | 65 | [XGS: Settings](manual/xgs-settings.md) | | | 2027-01-01 | 2027-03-02 |
 | 66 | [XGS: Transceivers](manual/xgs-transceivers.md) | | | 2027-01-01 | 2027-03-02 |
@@ -286,7 +286,7 @@
 | 260 | [The hardware watchdog armed by install.sh. Tried, 2026-11-17](measurements/watchdog-install-2026-11-17.md) | | | 2026-11-17 | 2027-05-16 |
 | 261 | [WireGuard on XGS 136 and XGS 3300: 855 to 901 Mbit/s on host CPUs, and UDP to its port carried in hardware across, 2026-11-11](measurements/wireguard-2026-11-11.md) | | | 2026-11-11 | 2027-05-10 |
 | 262 | [Slow minutes on the XGS 136, looked for, 2026-10-19](measurements/xgs136-after-boot-2026-10-19.md) | | | 2026-10-20 | 2027-04-18 |
-| 263 | [What the XGS 136's coprocessor says about the traffic it forwards, measured, 2026-10-19](measurements/xgs136-counts-2026-10-19.md) | | | 2026-10-19 | 2027-04-17 |
+| 263 | [What the XGS 136's coprocessor says about the traffic it forwards, measured, 2026-10-19](measurements/xgs136-counts-2026-10-19.md) | | | 2027-01-02 | 2027-07-01 |
 | 264 | [A connection given back by the XGS 136's fast path, and made again at once, measured, 2026-10-19](measurements/xgs136-giveback-2026-10-19.md) | | | 2026-10-19 | 2027-04-17 |
 | 265 | [The XGS 136 forwarding by its coprocessor, measured, 2026-10-18](measurements/xgs136-hardware-2026-10-18.md) | | | 2026-10-18 | 2027-04-16 |
 | 266 | [XGS 136 host with every coprocessor access timed: HTTP thirty times, six recoveries in place, 2026-11-04](measurements/xgs136-host-stops-2026-11-04.md) | | | 2026-11-04 | 2027-05-03 |

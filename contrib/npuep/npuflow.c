@@ -105,6 +105,17 @@ struct npuflow_nhop_ent {
 #define	NPUFLOW_STATION_REST	hz	/* how long the connections of one that has moved stay with the host */
 
 /*
+ * The bytes of the frames that came in by one logical interface and went to the inspector first, as the coprocessor
+ * counts them: what has come (npuflow_ips_came, with nothing held), what of it need not be looked for in its messages
+ * any more, and what had come at the message before; and the last message that had this interface (npuflow_lif_count,
+ * under mtx).
+ */
+struct npuflow_lif_ips {
+	volatile uint64_t	 came;
+	uint64_t		 told, was, msg;
+};
+
+/*
  * A VLAN subinterface's logical interface on the fast path (discovery 10), octep.h's struct
  * octep_vlan_lif: the front port, the VLAN, and what the entry was written with.
  */
@@ -116,6 +127,7 @@ struct npuflow_vlan_lif {
 	uint16_t	mtu;
 	uint16_t	flags;		/* RPC_LIF_FLAGS as written: L2, and shut or open */
 	uint8_t		mac[6];
+	struct npuflow_lif_ips ips;	/* the last, which npuflow_vlan_lifs leaves as it is */
 };
 
 /* One flow this driver has handed to the fast path: a connection and its two microflows. */
@@ -709,6 +721,14 @@ struct npuflow_softc {
 	uint64_t		 lif_applied, lif_unknown;
 	uint64_t		 lif_pkts[NPUEP_NFRONT][2], lif_bytes[NPUEP_NFRONT][2];
 	uint8_t			 lif_seen[NPUEP_NFRONT];
+	/*
+	 * Of the frames that went to the inspector first: each port's own (npuflow_lif_ips), and how many came in
+	 * by it and their bytes, its VLANs' too; and of those handed back from there, how many logical interface
+	 * 0's count has been freed of, and how many there were at its message before (npuflow_lif_count).
+	 */
+	struct npuflow_lif_ips	 lif_ips[NPUEP_NFRONT];
+	volatile uint64_t	 lif_came[NPUEP_NFRONT][2];
+	uint64_t		 lif_back, lif_back_was;
 };
 
 static struct npuflow_softc *npuflow_sc;
@@ -5548,6 +5568,28 @@ npuflow_tail(struct npuflow_softc *sc, int ci, const struct npuep_pf_tuple *tup,
 }
 
 /*
+ * What came in by front port `n` ([0]) and left by it ([1]), added to its interface; and to that of a VLAN on it, as
+ * the host counts a tagged frame it forwards on both: there without its tag.
+ */
+static void
+npuflow_if_add(int n, uint32_t vlan, const uint64_t pk[2], const uint64_t by[2])
+{
+	struct epoch_tracker et;
+	if_t ifp = npugiu_port_ifp(n);
+	int i;
+
+	NET_EPOCH_ENTER(et);
+	for (i = 0; i < 2 && ifp != NULL; i++) {
+		if_inc_counter(ifp, IFCOUNTER_IPACKETS, pk[0]);
+		if_inc_counter(ifp, IFCOUNTER_IBYTES, by[0] - MIN(by[0], i * ETHER_VLAN_ENCAP_LEN * pk[0]));
+		if_inc_counter(ifp, IFCOUNTER_OPACKETS, pk[1]);
+		if_inc_counter(ifp, IFCOUNTER_OBYTES, by[1] - MIN(by[1], i * ETHER_VLAN_ENCAP_LEN * pk[1]));
+		ifp = i == 0 && vlan != 0 ? (if_t)VLAN_DEVAT((struct ifnet *)ifp, (uint16_t)vlan) : NULL;
+	}
+	NET_EPOCH_EXIT(et);
+}
+
+/*
  * The coprocessor's count of one port (type 0, LIF_STATS). A front port's own LIF is its iface_id
  * shifted left by twelve, VLAN 0 (npuep.h, RPC_LIF_IFACE_SHIFT): measured, a stream in on Port3 and
  * out of Port8 was counted for 8192 and 28672, the iface_ids 2 and 7 of npuep_front_ports. Not a
@@ -5555,18 +5597,22 @@ npuflow_tail(struct npuflow_softc *sc, int ci, const struct npuep_pf_tuple *tup,
  * first direction is what came in on the port, the second what left by it; and only what the
  * coprocessor forwarded itself, which the interface's own counters never see - so flow.lif_apply
  * adds it there. A VLAN subinterface's LIF is the same with its VLAN (npuflow_vlan_lifs): its
- * counts go to its port, which carried its frames, and to the VLAN interface, as the host counts a
- * tagged frame it forwards on both. Caller holds FLOW_LOCK; the port lookups take no lock.
+ * counts go to its port, which carried its frames, and to the VLAN interface. Caller holds FLOW_LOCK;
+ * the port lookups take no lock.
+ *
+ * Of a frame that went to the inspector first, the LIF it came in by gets the bytes and no packet. The packet is
+ * counted when the frame is handed back and sent on, and as what is handed back does not say where it came in, as
+ * come in for LIF 0, with no length. A LIF without a packet either way is not in the message, and the bytes it had are
+ * in no later one. So npuflow_ips_came counts each of these frames whole, where it came in, and both halves are left
+ * out of what is added here.
  */
 static void
 npuflow_lif_count(struct npuflow_softc *sc, uint32_t lif, const uint8_t *p)
 {
-	struct epoch_tracker et;
-	struct ifnet *vifp;
-	uint64_t pk[2], by[2];
-	uint32_t olp, vlan = lif & 0xfff;
-	if_t ifp;
-	int d, i, n = -1, port;
+	struct npuflow_lif_ips *q;
+	uint64_t pk[2], by[2], all, back, came, due;
+	uint32_t olp, tag, vlan = lif & 0xfff;
+	int d, i, n = -1, none, port;
 
 	for (i = 0; vlan != 0 && i < sc->vlan_lif_n; i++)
 		if (sc->vlan_lif[i].vlan == vlan &&
@@ -5589,14 +5635,40 @@ npuflow_lif_count(struct npuflow_softc *sc, uint32_t lif, const uint8_t *p)
 		    le32dec(p + 8 * d);
 	}
 	/*
+	 * LIF 0 is a front port's own too, so as many as were handed back are left out of it. Where a message has
+	 * frames of that port's own as well, it is npuips_back that says how many: what is over at a message before
+	 * which nothing more was handed back was lost on the way, and is let go.
+	 */
+	none = pk[0] == 0;
+	if (lif == 0) {
+		all = npuips_back();
+		back = all - sc->lif_back;
+		sc->lif_back = all == sc->lif_back_was ? all : sc->lif_back + MIN(pk[0], back);
+		sc->lif_back_was = all;
+		pk[0] -= by[0] == 0 ? pk[0] : MIN(pk[0], back);
+	}
+	/*
 	 * What came in by a port behind the switch is counted with four bytes a frame more than an interface
 	 * counts, most likely the tag the switch puts into each; what came in by one of the coprocessor's own
 	 * MACs, and what went out, as an interface counts it. Measured: on 2026-10-19 F1 1,517.97 bytes for each
 	 * frame of 1,514 and Port8 64 for each of 60, on 2026-12-30 Port7 and Port8 1,446 for each of 1,442, and
 	 * Port11 1,442 and 142 for each of 1,442 and 142. The XGS 3300's coprocessor counts both ways without.
+	 * A VLAN's frame is counted with the four bytes of its own tag and no more, in and out, on either kind of
+	 * port: on 2027-01-01, Port7 and Port11.
 	 */
-	if ((npuep_front_ports[n].tag & 0x8000) != 0 && by[0] >= 4 * pk[0])
-		by[0] -= 4 * pk[0];
+	tag = vlan == 0 && (npuep_front_ports[n].tag & 0x8000) != 0 ? 4 : 0;
+	/*
+	 * The inspector's go first, as far as they leave each of the other frames the length of the shortest. Where no
+	 * packet came in, all are the inspector's: those too of frames that the message has overtaken, which are still
+	 * to come. Those of the message before have come, or never will.
+	 */
+	q = vlan != 0 ? &sc->vlan_lif[i].ips : &sc->lif_ips[n];
+	came = atomic_load_64(&q->came);
+	q->told = MIN(q->told, came);
+	due = none ? by[0] : MIN(came - q->told, by[0] - MIN(by[0], (ETHER_MIN_LEN - ETHER_CRC_LEN + tag) * pk[0]));
+	q->told += due;
+	q->msg = sc->cmsg_rx[NPUFLOW_CMSG_LIF_STATS];
+	by[0] -= due + MIN(by[0] - due, tag * pk[0]);
 	for (d = 0; d < 2; d++) {
 		sc->lif_pkts[n][d] += pk[d];
 		sc->lif_bytes[n][d] += by[d];
@@ -5604,25 +5676,73 @@ npuflow_lif_count(struct npuflow_softc *sc, uint32_t lif, const uint8_t *p)
 	sc->lif_seen[n] = 1;
 	if (vlan != 0)
 		sc->lif_vlan++;
-	ifp = npugiu_port_ifp(n);
-	if (sc->lif_apply != 1 || ifp == NULL)
+	if (sc->lif_apply != 1 || npugiu_port_ifp(n) == NULL)
 		return;
-	if_inc_counter(ifp, IFCOUNTER_IPACKETS, pk[0]);
-	if_inc_counter(ifp, IFCOUNTER_IBYTES, by[0]);
-	if_inc_counter(ifp, IFCOUNTER_OPACKETS, pk[1]);
-	if_inc_counter(ifp, IFCOUNTER_OBYTES, by[1]);
-	if (vlan != 0) {
-		NET_EPOCH_ENTER(et);
-		vifp = VLAN_DEVAT((struct ifnet *)ifp, (uint16_t)vlan);
-		if (vifp != NULL) {
-			if_inc_counter((if_t)vifp, IFCOUNTER_IPACKETS, pk[0]);
-			if_inc_counter((if_t)vifp, IFCOUNTER_IBYTES, by[0]);
-			if_inc_counter((if_t)vifp, IFCOUNTER_OPACKETS, pk[1]);
-			if_inc_counter((if_t)vifp, IFCOUNTER_OBYTES, by[1]);
-		}
-		NET_EPOCH_EXIT(et);
-	}
+	npuflow_if_add(n, vlan, pk, by);
 	sc->lif_applied++;
+}
+
+/*
+ * After a message of the ports' counts. Of the inspector's bytes of a LIF that was not in it none will be told any
+ * more; of one that was, none of those that had come at the message before, which this one had to bring. Caller holds
+ * FLOW_LOCK.
+ */
+static void
+npuflow_lif_over(struct npuflow_softc *sc)
+{
+	struct npuflow_lif_ips *q;
+	uint64_t came;
+	int i;
+
+	for (i = 0; i < npuep_nfront + sc->vlan_lif_n; i++) {
+		q = i < npuep_nfront ? &sc->lif_ips[i] : &sc->vlan_lif[i - npuep_nfront].ips;
+		came = atomic_load_64(&q->came);
+		q->told = q->msg == sc->cmsg_rx[NPUFLOW_CMSG_LIF_STATS] ? MAX(q->told, q->was) : came;
+		q->was = came;
+	}
+}
+
+/*
+ * A frame that goes to the inspector first, as it arrived, of connection `ci`, its metadata's session: counted here
+ * for the port it came in by, and for its VLAN (npuflow_lif_count). From npuips_rx, with nothing held: a connection
+ * that goes meanwhile can have its last frame counted for the port of the one after it.
+ */
+void
+npuflow_ips_came(uint32_t ci, const uint8_t *f, uint32_t flen)
+{
+	struct npuflow_softc *sc = npuflow_sc;
+	const struct npuflow_conn *c;
+	struct npuflow_lif_ips *q = NULL;
+	struct npuep_pf_tuple t;
+	const uint64_t pk[2] = { 1, 0 }, by[2] = { flen, 0 };
+	uint32_t l2 = ETHER_HDR_LEN, vlan = 0;
+	int d, i, n;
+
+	if (sc == NULL || sc->detaching || sc->conn == NULL || ci < 2 || ci >= sc->conn_cap)
+		return;
+	if (flen >= ETHER_HDR_LEN + ETHER_VLAN_ENCAP_LEN && be16dec(f + 2 * ETHER_ADDR_LEN) == ETHERTYPE_VLAN) {
+		vlan = be16dec(f + ETHER_HDR_LEN) & 0xfff;
+		l2 += ETHER_VLAN_ENCAP_LEN;
+	}
+	if (!npuflow_tuple_from_ip(f + l2, flen - l2, &t) && !npuflow_tuple_from_ip6(f + l2, flen - l2, &t))
+		return;
+	c = &sc->conn[ci];
+	for (d = 0; d < 2 && !npuflow_tuple_same(&c->tuple[d], &t); d++)
+		;
+	n = d < 2 ? c->in_port[d] - 1 : -1;
+	if (n < 0 || n >= npuep_nfront)
+		return;
+	if (vlan == 0)
+		q = &sc->lif_ips[n];
+	for (i = 0; vlan != 0 && i < sc->vlan_lif_n; i++)
+		if (sc->vlan_lif[i].port == n && sc->vlan_lif[i].vlan == vlan)
+			q = &sc->vlan_lif[i].ips;
+	if (q != NULL)
+		atomic_add_64(&q->came, flen + (vlan == 0 && (npuep_front_ports[n].tag & 0x8000) != 0 ? 4 : 0));
+	atomic_add_64(&sc->lif_came[n][0], 1);
+	atomic_add_64(&sc->lif_came[n][1], flen);
+	if (sc->lif_apply == 1)
+		npuflow_if_add(n, vlan, pk, by);
 }
 
 /*
@@ -5728,6 +5848,8 @@ npuflow_cmsg_rx(const uint8_t *f, uint32_t flen)
 			sc->hw_applied++;
 		}
 	}
+	if (type == NPUFLOW_CMSG_LIF_STATS)
+		npuflow_lif_over(sc);
 	if (seen != ne)
 		sc->hw_bad++;
 	FLOW_UNLOCK(sc);
@@ -5787,8 +5909,10 @@ npuflow_sysctl_lif_counted(SYSCTL_HANDLER_ARGS)
 		memcpy(pk, sc->lif_pkts[n], sizeof(pk));
 		memcpy(by, sc->lif_bytes[n], sizeof(by));
 		FLOW_UNLOCK(sc);
+		pk[0] += atomic_load_64(&sc->lif_came[n][0]);
+		by[0] += atomic_load_64(&sc->lif_came[n][1]);
 		ifp = npugiu_port_ifp(n);
-		if (seen)
+		if (seen || pk[0] != 0)
 			sbuf_printf(sb, "%s (%s)  in %ju packets %ju bytes  out %ju packets %ju bytes\n",
 			    ifp != NULL ? if_name(ifp) : "-", npuep_front_ports[n].label,
 			    (uintmax_t)pk[0], (uintmax_t)by[0], (uintmax_t)pk[1], (uintmax_t)by[1]);
@@ -8195,7 +8319,7 @@ npuflow_vlan_lifs(struct npuflow_softc *sc)
 		}
 		FLOW_LOCK(sc);
 		if (o != NULL)
-			*o = *w;
+			memcpy(o, w, offsetof(struct npuflow_vlan_lif, ips));
 		else if (sc->vlan_lif_n < NPUFLOW_VLAN_LIF_MAX)
 			sc->vlan_lif[sc->vlan_lif_n++] = *w;
 		FLOW_UNLOCK(sc);
@@ -8633,6 +8757,7 @@ npuflow_attach(device_t dev, struct sysctl_ctx_list *ctx, struct sysctl_oid *par
 	}
 	sc->hw_to_pf = 1;
 	sc->lif_apply = 1;
+	sc->lif_back = sc->lif_back_was = npuips_back();
 	sc->attached_at = ticks;
 	strlcpy(sc->accel_result, "nothing accelerated yet\n", sizeof(sc->accel_result));
 	npuflow_sc = sc;

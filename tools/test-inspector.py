@@ -1168,6 +1168,8 @@ static void npuflow_gate_give(struct npuflow_softc *sc, int i, int longer);
 void npuflow_ips_over(uint32_t ci);
 void npuflow_ips_unwatched(uint32_t ci);
 void npuflow_ips_passed(uint32_t ci, uint32_t len);
+/* counts a frame on its port: tools/test-port-count.py */
+static void npuflow_ips_came(uint32_t ci, const uint8_t *f, uint32_t flen) { (void)ci; (void)f; (void)flen; }
 int npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan, const uint8_t *f, int flen);
 int npuips_listening(void);
 int npuips_shut(void);
