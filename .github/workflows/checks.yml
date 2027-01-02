@@ -596,6 +596,13 @@ jobs:
       - name: The GIU's DEV_READY
         run: python3 tools/test-giu-ready.py
 
+      # A function of the coprocessor that does not come up: nothing written for a ring that never had a
+      # slot, the rings it was shown taken back and their memory kept until bus mastering is off; memory
+      # asked for with no lock held, none enabled where there are none, and each one's own bus mastering
+      # ended with the driver's (#1669). tools/test-giu-put-away.py.
+      - name: A function of the coprocessor that does not come up
+        run: python3 tools/test-giu-put-away.py
+
       # The ARMADA driver with a coprocessor that comes up late (#1432): the heartbeat from the
       # handshake on, HOST_INIT given again in the bring-up window, the network agent and the command
       # channel waited for past their limits while it is still coming up. tools/test-coprocessor-late.py.

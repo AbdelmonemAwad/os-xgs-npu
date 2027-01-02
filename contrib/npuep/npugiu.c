@@ -604,6 +604,7 @@ struct npugiu_softc {
 	int			 said_goodbye;	/* npugiu_goodbye has run: PF_DISABLE asked, the datapath stopped */
 	int			 is_vf;		/* the inspector's function, not this one */
 	int			 vf_id;		/* which of them, from 0 */
+	int			 shown;		/* the device knows where the command rings are: npugiu_put_away */
 	struct npugiu_held	*held;		/* NPUGIU_IPS_HOLD of them, under txmtx[0]; a function's alone */
 	uint32_t		 held_first;	/* the one that waits longest */
 	uint32_t		 held_n;	/* how many wait */
@@ -1004,10 +1005,30 @@ npugiu_claim_slot(struct npugiu_softc *sc, uint32_t *slot_off)
 	return (-1);
 }
 
+/* No ring has a slot yet. A new softc is all zeros, and 0 is the first slot's number. */
+static void
+npugiu_no_slots(struct npugiu_softc *sc)
+{
+	int q;
+
+	sc->cmd.prod_idx = sc->cmd.cons_idx = -1;
+	sc->notif.prod_idx = sc->notif.cons_idx = -1;
+	for (q = 0; q < NPUGIU_NUM_QS; q++) {
+		sc->tx[q].prod_idx = sc->tx[q].cons_idx = -1;
+		sc->rx[q].prod_idx = sc->rx[q].cons_idx = -1;
+		sc->bp[q].prod_idx = sc->bp[q].cons_idx = -1;
+	}
+}
+
+/*
+ * Nothing is written for a ring without a slot, nor before the device has said where the slots are. Until then
+ * idx_base is 0, and the word meant for a slot would land on this function's own status - and, for the inspector's,
+ * 4 GiB past the start of the BAR it is in.
+ */
 static void
 npugiu_release_slot(struct npugiu_softc *sc, int which)
 {
-	if (which < 0)
+	if (which < 0 || sc->idx_base == 0)
 		return;
 	idx_wr(sc, (uint32_t)(sc->idx_base - sc->fac.off) + (uint32_t)which * 4,
 	    AGNIC_RING_INDEX_SLOT_FREE);
@@ -5628,6 +5649,8 @@ npugiu_ips_flush(struct npugiu_softc *sc)
 	uint32_t cons, was = r->shadow;
 
 	mtx_assert(&sc->txmtx[0], MA_OWNED);
+	if (!sc->datapath)	/* stopped meanwhile (npugiu_goodbye_sc) */
+		return (ENXIO);
 	if (!idx_remote(sc, r->cons_slot, r->len, &cons))
 		return (EIO);
 	while (sc->held_n != 0 && ring_next(r, r->shadow) != cons) {
@@ -5673,8 +5696,7 @@ npugiu_ips_go(struct npugiu_softc *sc)
 	if (atomic_load_32(&sc->held_n) == 0)
 		return;
 	mtx_lock(&sc->txmtx[0]);
-	if (sc->datapath)
-		(void)npugiu_ips_flush(sc);
+	(void)npugiu_ips_flush(sc);
 	mtx_unlock(&sc->txmtx[0]);
 }
 
@@ -5731,6 +5753,88 @@ npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan, const u
 	return (err);
 }
 
+/*
+ * The handshake taken back, and the command rings' addresses with it. 0 when the window no longer answers: then
+ * nothing can be said to the other side.
+ */
+static int
+npugiu_withdraw(struct npugiu_softc *sc)
+{
+	uint32_t st = cfg_rd(sc, AGNIC_CFG_STATUS);
+
+	if (st == 0xFFFFFFFFU)
+		return (0);
+	cfg_wr(sc, AGNIC_CFG_STATUS, st & ~AGNIC_CFG_STATUS_HOST_MGMT_READY);
+	bus_barrier(sc->fac.res, sc->fac.off, AGNIC_CFG_SIZE, BUS_SPACE_BARRIER_WRITE);
+	cfg_wr(sc, AGNIC_CFG_CMD_Q + AGNIC_QI_ADDR, 0);
+	cfg_wr(sc, AGNIC_CFG_CMD_Q + AGNIC_QI_ADDR + 4, 0);
+	cfg_wr(sc, AGNIC_CFG_CMD_Q + AGNIC_QI_LEN, 0);
+	cfg_wr(sc, AGNIC_CFG_NOTIF_Q + AGNIC_QI_ADDR, 0);
+	cfg_wr(sc, AGNIC_CFG_NOTIF_Q + AGNIC_QI_ADDR + 4, 0);
+	cfg_wr(sc, AGNIC_CFG_NOTIF_Q + AGNIC_QI_LEN, 0);
+	bus_barrier(sc->fac.res, sc->fac.off, AGNIC_CFG_SIZE, BUS_SPACE_BARRIER_WRITE);
+	return (1);
+}
+
+/*
+ * The command rings of a function that did not come up, while the driver stays. Once the device has been shown
+ * where they are it may still come to them, however late: they are taken back from it, and their memory is kept
+ * until bus mastering is off (npuep_dma_hold), as it is when the driver goes (#962).
+ */
+static void
+npugiu_put_away(struct npugiu_softc *sc)
+{
+
+	if (sc->shown) {
+		(void)npugiu_withdraw(sc);
+		npuep_dma_hold(1);
+	}
+	npugiu_free_ring(sc, &sc->notif);
+	npugiu_free_ring(sc, &sc->cmd);
+	npuep_dma_hold(0);
+}
+
+/* Bus mastering of the first nvfs of the coprocessor's other functions, in each one's own command register. */
+static void
+npugiu_vfs_master(device_t dev, uint32_t cap, u_int nvfs, int on)
+{
+	uint32_t dom, bus, devfn, vf, cmd;
+	uint16_t off, stride;
+	u_int i;
+
+	off = pci_read_config(dev, cap + PCIR_SRIOV_VF_OFF, 2);
+	stride = pci_read_config(dev, cap + PCIR_SRIOV_VF_STRIDE, 2);
+	dom = pci_get_domain(dev);
+	bus = pci_get_bus(dev);
+	devfn = (pci_get_slot(dev) << 3) | pci_get_function(dev);
+	for (i = 0; i < nvfs; i++) {
+		vf = (bus << 8) + devfn + off + i * stride;
+		cmd = pci_cfgregread(dom, vf >> 8, (vf >> 3) & 0x1f, vf & 7, PCIR_COMMAND, 2);
+		if (cmd == 0xFFFF)
+			continue;	/* not on the bus */
+		pci_cfgregwrite(dom, vf >> 8, (vf >> 3) & 0x1f, vf & 7, PCIR_COMMAND,
+		    on ? cmd | PCIM_CMD_BUSMASTEREN : cmd & ~PCIM_CMD_BUSMASTEREN, 2);
+	}
+}
+
+/*
+ * The end of it, with this function's own (npuep_detach, npuep_shutdown): each of them masters the bus by its own
+ * bit, and until 2027-01-02 theirs stayed on when the driver had gone and its memory was given back.
+ */
+void
+npugiu_vfs_quiet(device_t dev)
+{
+	uint32_t cap;
+	uint16_t ctl, n;
+
+	if (pci_find_extcap(dev, PCIZ_SRIOV, &cap) != 0)
+		return;
+	ctl = pci_read_config(dev, cap + PCIR_SRIOV_CTL, 2);
+	n = pci_read_config(dev, cap + PCIR_SRIOV_NUM_VFS, 2);
+	if (ctl == 0xFFFF || (ctl & PCIM_SRIOV_VF_EN) == 0)
+		return;		/* gone from the bus, or never enabled */
+	npugiu_vfs_master(dev, cap, n < NPUGIU_IPS_VF_MAX ? n : NPUGIU_IPS_VF_MAX, 0);
+}
 
 /*
  * Make the coprocessor's other functions exist on the PCI bus, without memory windows: NumVFs and
@@ -5743,15 +5847,16 @@ npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan, const u
 static int
 npugiu_enable_vfs(device_t dev, uint16_t nvfs)
 {
-	uint32_t cap, dom, bus, devfn, vf, cmd;
-	uint16_t total, ctl, off, stride;
-	u_int i;
+	uint32_t cap;
+	uint16_t total, ctl;
 
 	if (pci_find_extcap(dev, PCIZ_SRIOV, &cap) != 0)
 		return (ENXIO);
 	total = pci_read_config(dev, cap + PCIR_SRIOV_TOTAL_VFS, 2);
 	if (nvfs > total)
 		nvfs = total;
+	if (nvfs == 0)
+		return (ENXIO);
 	ctl = pci_read_config(dev, cap + PCIR_SRIOV_CTL, 2);
 	if ((ctl & PCIM_SRIOV_VF_EN) == 0) {
 		pci_write_config(dev, cap + PCIR_SRIOV_NUM_VFS, nvfs, 2);
@@ -5759,17 +5864,7 @@ npugiu_enable_vfs(device_t dev, uint16_t nvfs)
 		pause("npuvf", hz / 10);	/* the specification's 100 ms before a function is used */
 	}
 	ctl = pci_read_config(dev, cap + PCIR_SRIOV_CTL, 2);
-	off = pci_read_config(dev, cap + PCIR_SRIOV_VF_OFF, 2);
-	stride = pci_read_config(dev, cap + PCIR_SRIOV_VF_STRIDE, 2);
-	dom = pci_get_domain(dev);
-	bus = pci_get_bus(dev);
-	devfn = (pci_get_slot(dev) << 3) | pci_get_function(dev);
-	for (i = 0; i < nvfs; i++) {
-		vf = (bus << 8) + devfn + off + i * stride;
-		cmd = pci_cfgregread(dom, vf >> 8, (vf >> 3) & 0x1f, vf & 7, PCIR_COMMAND, 2);
-		pci_cfgregwrite(dom, vf >> 8, (vf >> 3) & 0x1f, vf & 7, PCIR_COMMAND,
-		    cmd | PCIM_CMD_BUSMASTEREN, 2);
-	}
+	npugiu_vfs_master(dev, cap, nvfs, 1);
 	device_printf(dev, "giu: %u of %u functions enabled, SR-IOV control %#06x, each allowed to "
 	    "master the bus\n", (unsigned)pci_read_config(dev, cap + PCIR_SRIOV_NUM_VFS, 2), total, ctl);
 	return ((ctl & PCIM_SRIOV_VF_EN) != 0 ? 0 : EIO);
@@ -5794,6 +5889,7 @@ npugiu_attach_vf(const struct npuep_facility *pf, int vf)
 	sc->is_vf = 1;
 	sc->vf_id = vf;
 	sc->nqs = 1;
+	npugiu_no_slots(sc);
 	mtx_init(&sc->mtx, "npugiu vf", NULL, MTX_DEF);
 	mtx_init(&sc->txmtx[0], "npugiu vf tx", NULL, MTX_DEF);
 	sc->txq_n = 1;
@@ -5843,6 +5939,7 @@ npugiu_attach_vf(const struct npuep_facility *pf, int vf)
 		    "vf notification");
 	if (err != 0)
 		goto fail;
+	sc->shown = 1;
 	npugiu_publish_ring(sc, AGNIC_CFG_CMD_Q, &sc->cmd);
 	npugiu_publish_ring(sc, AGNIC_CFG_NOTIF_Q, &sc->notif);
 	atomic_thread_fence_rel();
@@ -5867,13 +5964,15 @@ npugiu_attach_vf(const struct npuep_facility *pf, int vf)
 	/*
 	 * Its datapath: one queue each way and a pool, its buffers, and the same bring-up as this
 	 * function's - the steps a function does not take (the MTU, the MAC, promiscuous mode) are
-	 * already the ones the bring-up carries on past.
+	 * already the ones the bring-up carries on past. Its memory is asked for with no lock held, as this
+	 * function's is.
 	 */
 	if (err == 0) {
 		int i;
 
 		GIU_LOCK(sc);
 		npugiu_capabilities(sc);
+		GIU_UNLOCK(sc);
 		err = npugiu_alloc_ring(sc, &sc->tx[0], NPUGIU_DATA_Q_LEN, AGNIC_TXD_SIZE, "vf transmit");
 		if (err == 0)
 			err = npugiu_alloc_ring(sc, &sc->rx[0], NPUGIU_DATA_Q_LEN, AGNIC_RXD_SIZE,
@@ -5891,9 +5990,10 @@ npugiu_attach_vf(const struct npuep_facility *pf, int vf)
 			for (i = 0; i < sc->rx[0].len; i++)
 				le64enc(desc_at(&sc->rx[0], (uint32_t)i) + AGNIC_RXD_COOKIE,
 				    AGNIC_COOKIE_DRIVER_WATERMARK);
+			GIU_LOCK(sc);
 			err = npugiu_bringup(sc);
+			GIU_UNLOCK(sc);
 		}
-		GIU_UNLOCK(sc);
 		device_printf(pf->dev, "giu: function %d's datapath %s (%d), %d byte buffers\n", vf + 1,
 		    err == 0 ? "enabled" : "did not come up", err, sc->buf_size);
 
@@ -5905,8 +6005,7 @@ npugiu_attach_vf(const struct npuep_facility *pf, int vf)
 fail:
 	device_printf(pf->dev, "giu: function %d did not come up (%d), status %#010x\n", vf + 1, err,
 	    cfg_rd(sc, AGNIC_CFG_STATUS));
-	npugiu_free_ring(sc, &sc->notif);
-	npugiu_free_ring(sc, &sc->cmd);
+	npugiu_put_away(sc);
 	callout_drain(&sc->poll);
 	npugiu_ips_unhold(sc);
 	mtx_destroy(&sc->txmtx[0]);
@@ -5927,7 +6026,6 @@ static void
 npugiu_detach_vf(void)
 {
 	struct npugiu_softc *sc = npugiu_vf_sc;
-	uint32_t st;
 
 	if (sc == NULL)
 		return;
@@ -5940,17 +6038,7 @@ npugiu_detach_vf(void)
 	GIU_UNLOCK(sc);
 	callout_drain(&sc->poll);
 	npugiu_ips_unhold(sc);
-	st = cfg_rd(sc, AGNIC_CFG_STATUS);
-	if (st != 0xFFFFFFFFU) {
-		cfg_wr(sc, AGNIC_CFG_STATUS, st & ~AGNIC_CFG_STATUS_HOST_MGMT_READY);
-		bus_barrier(sc->fac.res, sc->fac.off, AGNIC_CFG_SIZE, BUS_SPACE_BARRIER_WRITE);
-		cfg_wr(sc, AGNIC_CFG_CMD_Q + AGNIC_QI_ADDR, 0);
-		cfg_wr(sc, AGNIC_CFG_CMD_Q + AGNIC_QI_ADDR + 4, 0);
-		cfg_wr(sc, AGNIC_CFG_CMD_Q + AGNIC_QI_LEN, 0);
-		cfg_wr(sc, AGNIC_CFG_NOTIF_Q + AGNIC_QI_ADDR, 0);
-		cfg_wr(sc, AGNIC_CFG_NOTIF_Q + AGNIC_QI_ADDR + 4, 0);
-		cfg_wr(sc, AGNIC_CFG_NOTIF_Q + AGNIC_QI_LEN, 0);
-		bus_barrier(sc->fac.res, sc->fac.off, AGNIC_CFG_SIZE, BUS_SPACE_BARRIER_WRITE);
+	if (npugiu_withdraw(sc)) {
 		npugiu_free_buffers(sc);
 		npugiu_free_ring(sc, &sc->bp[0]);
 		npugiu_free_ring(sc, &sc->rx[0]);
@@ -5981,6 +6069,7 @@ npugiu_attach(struct npuep_facility *fac)
 
 	sc = malloc(sizeof(*sc), M_DEVBUF, M_WAITOK | M_ZERO);
 	sc->fac = *fac;
+	npugiu_no_slots(sc);
 	/*
 	 * Before anything can poll. M_ZERO leaves these zero, and zero is a valid port index, so
 	 * a frame arriving before the interfaces exist would be delivered to whichever one index
@@ -6115,6 +6204,7 @@ npugiu_attach(struct npuep_facility *fac)
 	 * That last write is the device's signal; anything still stale in those fields when it
 	 * lands is what it will follow.
 	 */
+	sc->shown = 1;
 	npugiu_publish_ring(sc, AGNIC_CFG_CMD_Q, &sc->cmd);
 	npugiu_publish_ring(sc, AGNIC_CFG_NOTIF_Q, &sc->notif);
 	atomic_thread_fence_rel();
@@ -6193,7 +6283,9 @@ npugiu_attach(struct npuep_facility *fac)
 
 	if (err != 0) {
 		device_printf(fac->dev, "giu: MGMT_ECHO did not come back (%d)\n", err);
+		npuep_dma_hold(1);	/* it has the rings' addresses: npugiu_put_away */
 		npugiu_detach();
+		npuep_dma_hold(0);
 		return (err);
 	}
 
@@ -6214,8 +6306,11 @@ npugiu_attach(struct npuep_facility *fac)
 	 * With the channel proved, hand over the datapath. Its failure leaves the command channel
 	 * running, which is worth keeping: it is what a later attempt would need anyway, and a
 	 * machine that keeps it is easier to work on than one that tears everything down.
+	 *
+	 * The memory is asked for with no lock held: it may have to wait for some, and the poll, armed above, would
+	 * find the lock in the hands of a thread that sleeps, which the kernel answers with a panic. The poll looks
+	 * at none of what is made here while datapath is 0, and the bring-up sets that under the lock.
 	 */
-	GIU_LOCK(sc);
 	err = 0;
 	for (i = 0; i < NPUGIU_NUM_QS && err == 0; i++) {
 		char what[24];
@@ -6257,9 +6352,10 @@ npugiu_attach(struct npuep_facility *fac)
 			for (i = 0; i < sc->rx[q].len; i++)
 				le64enc(desc_at(&sc->rx[q], (uint32_t)i) + AGNIC_RXD_COOKIE,
 				    AGNIC_COOKIE_DRIVER_WATERMARK);
+		GIU_LOCK(sc);
 		err = npugiu_bringup(sc);
+		GIU_UNLOCK(sc);
 	}
-	GIU_UNLOCK(sc);
 
 	if (err == 0)
 		err = npugiu_attach_ifnet(sc);
@@ -6304,8 +6400,7 @@ fail:
 		npugiu_free_ring(sc, &sc->rx[q]);
 		npugiu_free_ring(sc, &sc->tx[q]);
 	}
-	npugiu_free_ring(sc, &sc->notif);
-	npugiu_free_ring(sc, &sc->cmd);
+	npugiu_put_away(sc);
 	callout_drain(&sc->poll);
 	if (sc->rx_tq != NULL)
 		taskqueue_free(sc->rx_tq);
@@ -6475,7 +6570,6 @@ void
 npugiu_detach(void)
 {
 	struct npugiu_softc *sc = npugiu_sc;
-	uint32_t st;
 	int q;
 
 	npugiu_detach_vf();
@@ -6559,18 +6653,7 @@ npugiu_detach(void)
 	 * the addresses, and only then free. If the endpoint has stopped decoding we cannot say
 	 * any of that, so we keep the memory rather than hand a live DMA target to the allocator.
 	 */
-	st = cfg_rd(sc, AGNIC_CFG_STATUS);
-	if (st != 0xFFFFFFFFU) {
-		cfg_wr(sc, AGNIC_CFG_STATUS, st & ~AGNIC_CFG_STATUS_HOST_MGMT_READY);
-		bus_barrier(sc->fac.res, sc->fac.off, AGNIC_CFG_SIZE, BUS_SPACE_BARRIER_WRITE);
-		cfg_wr(sc, AGNIC_CFG_CMD_Q + AGNIC_QI_ADDR, 0);
-		cfg_wr(sc, AGNIC_CFG_CMD_Q + AGNIC_QI_ADDR + 4, 0);
-		cfg_wr(sc, AGNIC_CFG_CMD_Q + AGNIC_QI_LEN, 0);
-		cfg_wr(sc, AGNIC_CFG_NOTIF_Q + AGNIC_QI_ADDR, 0);
-		cfg_wr(sc, AGNIC_CFG_NOTIF_Q + AGNIC_QI_ADDR + 4, 0);
-		cfg_wr(sc, AGNIC_CFG_NOTIF_Q + AGNIC_QI_LEN, 0);
-		bus_barrier(sc->fac.res, sc->fac.off, AGNIC_CFG_SIZE, BUS_SPACE_BARRIER_WRITE);
-
+	if (npugiu_withdraw(sc)) {
 		npugiu_free_buffers(sc);
 		for (q = 0; q < NPUGIU_NUM_QS; q++) {
 			npugiu_free_ring(sc, &sc->bp[q]);
@@ -6592,6 +6675,8 @@ npugiu_detach(void)
 	    (uintmax_t)sc->late, (uintmax_t)sc->overruns,
 	    (uintmax_t)sc->notifications, (uintmax_t)sc->keepalives, (uintmax_t)sc->drops);
 
+	for (q = 0; q < NPUGIU_NUM_QS; q++)
+		mtx_destroy(&sc->txmtx[q]);
 	mtx_destroy(&sc->mtx);
 	free(sc, M_DEVBUF);
 	npugiu_sc = NULL;
