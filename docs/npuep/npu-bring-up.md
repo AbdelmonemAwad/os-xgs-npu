@@ -1,4 +1,4 @@
-<!-- reviewed: 2026-12-30 -->
+<!-- reviewed: 2027-01-02 -->
 # Bringing the NPU out of reset
 
 On a desktop XGS the coprocessor (the NPU) is held in reset when the power comes on, and the host has to
@@ -179,19 +179,16 @@ The last line means that the coprocessor is up and waits for the host's driver.
 
 ### Reading that console without breaking it
 
-On the XGS 136 FreeBSD does not look for `uart2` by default. In its `/boot/loader.conf.local`:
+FreeBSD finds that port by itself, through ACPI. It needs no line in the loader's files, on no model. Its number is
+not the same everywhere: `uart2` on the XGS 136 r1, `uart4` on an XGS 107, where it has IRQ 5. On an XGS 116 it is at
+`0x3E8` on some starts, and on others the port is at `0x2F8`
+([#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)). This prints the device, and where it was found:
 
+```sh
+sh /usr/local/opnsense/scripts/xgs/console-dev.sh -v
 ```
-hint.uart.2.at="isa"
-hint.uart.2.port="0x3E8"
-hint.uart.2.flags="0x0"
-hint.uart.2.irq="3"
-```
 
-These lines are that appliance's: do not copy them to another model. On an XGS 107 FreeBSD found the console by itself,
-at IRQ 5, and what an XGS 116 needs is not known yet ([#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)).
-
-Then **turn the echo off before you read it**:
+Then **turn the echo off before you read it**, here on the XGS 136 r1:
 
 ```sh
 stty -f /dev/cuau2.init 115200 cs8 -parenb -cstopb clocal -crtscts -ixon -ixoff \
@@ -223,3 +220,5 @@ hangs the machine, and only a power cycle helps. Read it in the background, with
 - **2026-12-30:** this page said that only AMDA0201 had been driven on hardware. AMDA0208 has been too, on an
   owner's XGS 116.
 - **2026-12-31:** this page gave the UART lines without saying that they are the XGS 136's.
+- **2027-01-02:** this page said that FreeBSD does not look for `uart2` on the XGS 136 by default, and gave four
+  `hint.uart.2` lines for the loader. FreeBSD 15.1 finds the port there without them, and the lines are out.

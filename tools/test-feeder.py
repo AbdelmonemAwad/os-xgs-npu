@@ -1882,10 +1882,13 @@ class TheConsoleSession(unittest.TestCase):
              1: 'nothing read from devinfo -rv: /dev/cuau2, as before',
              2: "no UART at I/O port 0x3e8 (devinfo -rv), and uart2 at I/O memory 0xfedc9000-0xfedc9fff: "
                 "/dev/cuau2 is not the console's port"}
+    # ... and of the console's port at its other address, exit 0 too (#1178)
+    MOVED = (r'uart1 at 0x2f8-0x2ff irq 3 (\_SB_.PCI0.SBRG.UAR2), the port that is at 0x3e8 in other starts '
+             '(devinfo -rv)')
 
     def run_script(self, first='', again='', interrupted='', ssh=1, mark=None, queued=False, gone=False,
                    reloaded=False, busy=False, seconds='4', answer=None, reader=60, by=0, irq=True,
-                   command='echo alive', cut='', login='', **env):
+                   command='echo alive', cut='', login='', found=None, **env):
         """npu-run.sh <seconds> 'echo alive', the console printing first at its first read, and at a later
         one interrupted after a Ctrl-C and a carriage return, or again after a carriage return alone; the
         link's ssh exiting ssh; the watch's mark made mark seconds before (None: no mark), or while this
@@ -1896,7 +1899,7 @@ class TheConsoleSession(unittest.TestCase):
         and login after "root". What it prints once the seconds slept since its reader was started are more than
         that reader has is read by nobody.
         console-dev.sh exits by for the console's
-        device; with irq False the UART's interrupts do not move; command in place of 'echo alive'. What it
+        device, and says found of it, or FOUND's line; with irq False the UART's interrupts do not move; command in place of 'echo alive'. What it
         did, and the keys it typed."""
         for name in ('reads', 'irq', 'kept', 'urgent', 'gone', 'reloaded', 'sleeps', 'limit', 'since'):
             if os.path.exists(self.path(name)):
@@ -1957,8 +1960,8 @@ class TheConsoleSession(unittest.TestCase):
                    .format(reads=self.path('reads'), dev=self.dev, limit=self.path('limit'), since=self.path('since')))
         self.write(self.path('lib', 'xgs', 'board.sh'), 'echo "XGS3300 octeontx"\n', 0o644)
         self.write(self.path('lib', 'xgs', 'console-dev.sh'),
-                   '#!/bin/sh\necho "%s"\n[ "$1" = -v ] && echo "%s"\nexit %d\n'
-                   % (self.dev, self.FOUND[by], by), 0o644)
+                   "#!/bin/sh\necho '%s'\n[ \"$1\" = -v ] && printf '%%s\\n' \"%s\"\nexit %d\n"
+                   % (self.dev, (found or self.FOUND[by]).replace('\\', '\\\\'), by), 0o644)
         self.write(self.path('lib', 'npuctl', 'mgmt-link.sh'),
                    '#!/bin/sh\n[ "$2" = true ] && exit %d\necho "over ssh: $2"\n' % ssh)
         with open(self.SCRIPT, encoding='utf-8') as f:
@@ -2248,6 +2251,23 @@ class TheConsoleSession(unittest.TestCase):
         self.assertEqual(len(logged), 1, logged)
         self.assertIn('uart2 at I/O memory 0xfedc9000-0xfedc9fff', logged[0])
         self.assertIn(self.path('refused'), logged[0])
+
+    def test_the_console_s_port_at_its_other_address_is_used_and_says_nothing_of_the_coprocessor(self):
+        """An XGS 116's console at 0x2f8 in some of its starts (#1178), taken by its name: a session there is one
+        like any other. Without a prompt it may be another port after all: its name is in the reason, which the
+        problem reporter sends, and the exit is 1, not 69, which feeder.py takes for a Linux that has stopped."""
+        done, keys = self.run_script(first='\r\nroot@marvell:~# ', found=self.MOVED)
+        self.assertIn(b'echo "---NPU""BEGIN---"; {\recho alive\r};', keys)
+        self.assertNotIn('no Linux prompt', done.stderr)
+        for found, want, name in ((self.MOVED, 1, r' (uart1 at 0x2f8-0x2ff irq 3 (\_SB_.PCI0.SBRG.UAR2))'),
+                                  (None, 69, '')):
+            done, keys = self.run_script(found=found)
+            self.assertEqual((done.returncode, done.stderr.splitlines()[-1]),
+                             (want, "the coprocessor's console shows no Linux prompt; nothing was sent" + name))
+            self.assertNotIn(b'echo', keys)
+            self.assertFalse(os.path.exists(self.pause))
+        self.assertEqual(self.devctl(), [])
+        self.assertFalse(os.path.exists(self.path('refused')))
 
     def test_the_console_s_port_that_lost_its_interrupt_is_attached_again_as_before(self):
         """The UART at 0x3e8 (exit 0), or nothing known of the host's UARTs (exit 1, /dev/cuau2 as before):

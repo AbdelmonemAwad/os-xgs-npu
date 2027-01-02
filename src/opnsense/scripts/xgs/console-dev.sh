@@ -24,10 +24,13 @@
 # 1, 2 and 3 in that order: below, /dev/cuau2 stands for the fallback of the address asked for, and
 # 0x3e8 for that address.
 #
-# Exit 0 for the UART at 0x3e8. Otherwise /dev/cuau2, as every script here took it before: exit 1
-# when nothing could be said of this host's UARTs, and 2 when the kernel's devices were read and no
-# UART is at 0x3e8 - /dev/cuau2 is then not the console's port, and npu-run.sh does not detach it and
-# attach it again for an interrupt that does not come.
+# Exit 0 for the UART at 0x3e8, or for the same port at its other address (below). Otherwise
+# /dev/cuau2, as every script here took it before: exit 1 when nothing could be said of this host's
+# UARTs, and 2 when the kernel's devices were read and the console's port is not among them -
+# /dev/cuau2 is then not the console's port, and npu-run.sh does not detach it and attach it again for
+# an interrupt that does not come. -v's second line then names every serial port there is, each with
+# its addresses, its interrupt and its ACPI name, and those that have no driver: npu-run.sh says it in
+# the log and the problem reporter in its report.
 #
 # WHY BY ADDRESS. The console is the host's legacy COM port at 0x3e8 on both families - the vendor's
 # Linux names it ttyS2 by that address - but FreeBSD numbers its UARTs in the order it finds them, so
@@ -37,6 +40,14 @@
 # uart2 is the chipset's UART at 0xfedc9000. #601's log from that board has uart2 detached and
 # attached again 9 times, 11 to 25 s apart - as npu-run.sh does it to a UART that a byte written
 # brings no interrupt from.
+#
+# THE SAME PORT AT ANOTHER ADDRESS. On the XGS 136 r1 the appliance's own console, at 0x3f8 with
+# interrupt 4, and the port at 0x3e8 with interrupt 3 are the two serial ports of its Super I/O chip, a
+# Nuvoton NCT6779D, and ACPI calls them \_SB_.PCI0.SBRG.UAR1 and UAR2. An XGS 116 r1 has that chip too,
+# and starts in which no UART is at 0x3e8 and one is at 0x2f8 with interrupt 3 (#1178): its
+# coprocessor's console was then not used until the next start (#1172, #1635). So where nothing is at
+# 0x3e8 and \_SB_.PCI0.SBRG.UAR2 is at 0x2f8, it is taken there. A port at 0x2f8 with any other name is
+# not: on the XGS 3300 that is the front panel's. No XGS 116 has confirmed it yet (2027-01-02).
 #
 # FROM THE KERNEL, AT EVERY CALL. devinfo -rv: each device, and under it each kind of resource it holds
 # with their ranges - a UART's line, then "I/O ports:" and "0x3e8-0x3ef". Without devinfo, this boot's
@@ -70,9 +81,30 @@ FBU=uart${FALLBACK##*/cuau}
 
 # The console's device on one line and how it was found on the next, from a list of the kernel's
 # devices on stdin - devinfo -rv's, or boot messages - named <what> in the second line. Its exit is
-# this script's.
+# this script's. (ENVIRON, not -v, for the ACPI name: -v takes its backslashes for escapes.)
 pick() { # <what>
-	/usr/bin/awk -v what="$1" -v fallback="${FALLBACK}" -v addr="${ADDR}" -v fbu="${FBU}" '
+	MOVED='\_SB_.PCI0.SBRG.UAR2' /usr/bin/awk -v what="$1" -v fallback="${FALLBACK}" -v addr="${ADDR}" \
+	    -v fbu="${FBU}" '
+	# A UART of the list: its addresses, its interrupt and the name ACPI has for it, as far as they are known.
+	function port(name,	said) {
+		said = name " at " at[name] (irq[name] != "" ? " irq " irq[name] : "")
+		return said (acpi[name] != "" ? " (" acpi[name] ")" : "")
+	}
+	function seen(name, where) {
+		if (at[name] == "")
+			order[++n] = name
+		at[name] = at[name] (at[name] != "" ? "," : "") where
+	}
+	# 0x0 to 0xff as devinfo prints an interrupt, in tens.
+	function tens(hex,	d, i, v) {
+		if (hex !~ /^0x/)
+			return hex
+		for (i = 3; i <= length(hex); i++) {
+			d = index("0123456789abcdef", substr(hex, i, 1)) - 1
+			v = v * 16 + d
+		}
+		return v + 0
+	}
 	{
 		t = $0
 		sub(/\r$/, "", t)
@@ -80,7 +112,8 @@ pick() { # <what>
 	}
 	# Boot messages: each boot begins with this line, and only the last one counts.
 	index(t, "---<<BOOT>>---") == 1 {
-		unit = ""; range = ""; u2 = ""; dev = ""; kind = ""
+		unit = ""; range = ""; u2 = ""; dev = ""; kind = ""; n = 0
+		split("", at); split("", irq); split("", acpi)
 		next
 	}
 	{
@@ -91,6 +124,16 @@ pick() { # <what>
 	t ~ /^uart[0-9]+: / {
 		name = substr(t, 1, index(t, ":") - 1)
 		low = tolower(t)
+		if (match(low, / (port|iomem) 0x[0-9a-f]+[-0-9a-fx,]*/)) {
+			at[name] = ""		# attached again: what it has now
+			for (i = 1; i <= n && order[i] != name; i++)
+				;
+			if (i > n)
+				order[++n] = name
+			at[name] = substr(low, RSTART + 1, RLENGTH - 1)
+			sub(/^(port|iomem) /, "", at[name])
+			irq[name] = match(low, / irq [0-9]+/) ? substr(low, RSTART + 5, RLENGTH - 5) : ""
+		}
 		if (match(low, " port " addr "(-0x[0-9a-f]+)?")) {
 			c = substr(low, RSTART + RLENGTH, 1)
 			if (c == "" || c == " " || c == ",") {
@@ -109,6 +152,12 @@ pick() { # <what>
 	t ~ /^(0x[0-9a-fA-F]+|[0-9]+)(-(0x[0-9a-fA-F]+|[0-9]+))?$/ {
 		if (dev ~ /^uart[0-9]+$/) {
 			low = tolower(t)
+			if (kind == "I/O ports" || kind == "I/O memory addresses")
+				seen(dev, low)
+			else if (kind == "Interrupt request lines")
+				irq[dev] = tens(low)
+			if (kind == "I/O ports" && index(low, "0x2f8-") == 1 && acpi[dev] == ENVIRON["MOVED"])
+				moved = dev
 			if (kind == "I/O ports" && (low == addr || index(low, addr "-") == 1)) {
 				unit = dev
 				range = low
@@ -131,6 +180,13 @@ pick() { # <what>
 		split(t, w, " ")
 		dev = w[1]
 		kind = ""
+		name = ""
+		if (match(t, / at handle=[^ ]+/))
+			name = substr(t, RSTART + 11, RLENGTH - 11)
+		if (dev ~ /^uart[0-9]+$/)
+			acpi[dev] = name
+		else if (name != "" && index(t, "_HID=PNP0501 ") != 0)
+			none = none (none != "" ? ", " : "") name (t ~ /\(disabled\)$/ ? " (disabled)" : "")
 		if (dev == "nexus0")
 			tree = 1
 	}
@@ -140,10 +196,19 @@ pick() { # <what>
 			print unit " at I/O port " range " (" what ")"
 			exit 0
 		}
+		if (addr == "0x3e8" && moved != "") {
+			print "/dev/cuau" substr(moved, 5)
+			print port(moved) ", the port that is at " addr " in other starts (" what ")"
+			exit 0
+		}
+		for (i = 1; i <= n; i++)
+			list = list (i > 1 ? ", " : "") port(order[i])
+		list = (list != "" ? "; the serial ports there are: " list : "") \
+		    (none != "" ? "; without a driver: " none : "")
 		print fallback
 		if (tree || u2 != "") {
 			print "no UART at I/O port " addr " (" what "), and " (u2 != "" ? fbu " at " u2 : "no " fbu) \
-			    ": " fallback " is not the console'\''s port"
+			    ": " fallback " is not the console'\''s port" list
 			exit 2
 		}
 		if (NR == 0)

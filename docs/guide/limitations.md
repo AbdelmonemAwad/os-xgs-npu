@@ -1,4 +1,4 @@
-<!-- reviewed: 2027-01-01 -->
+<!-- reviewed: 2027-01-02 -->
 # What it cannot do
 
 *Moved here from the [README](../../README.md) on 2026-10-18, word for word, when the README was
@@ -88,6 +88,12 @@ packet processor's counters, and a function with no physical port has none. `GET
 is the GIU port's own, is not implemented by this firmware at all. The driver reports its own
 counts and says so plainly, because an instrument that prints a zero reading like a measurement is
 worse than one that admits it cannot see.
+
+**On some starts of an XGS 116 the coprocessor's own readings are missing**: its temperature, and those of the modules
+on XGS: Transceivers. The line to the coprocessor then has another address than on other starts, and up to
+v1.0.0-beta.1 it is looked for at one address only. The front ports carry traffic all the same, and another restart can
+bring the readings back. *Since 2 January 2027* it is looked for at both; no XGS 116 has confirmed that yet
+([#1178](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1178)).
 
 **On the XGS 136, part of a stream whose data comes from the far side still crosses the host.** The
 fast path hands a connection back at the twelfth packet in a row with the same acknowledgement, end and

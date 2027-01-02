@@ -208,6 +208,10 @@ def check_armada(assembly):
         count = next((l.split()[1] for l in said if l.startswith('count ') and len(l.split()) > 1), '?')
         if 'answered' not in said:
             why, line = 'no_answer', 'the coprocessor did not answer: %s' % (reason or 'it printed nothing')
+            # the host's serial ports, where npu-run.sh names them, on lines of their own: the report cuts a
+            # line at 400 characters, and which ports there were is what it is read for (#1178)
+            line = line.replace('; the serial ports there are: ', '\nthe serial ports there are: '
+                                ).replace('; without a driver: ', '\nwithout a driver: ')
         elif missing is not None:
             there = missing[len('no-table'):].strip()
             why, line = 'no_table', ('the coprocessor answered, but has no %s - its network agent\'s list of '
@@ -215,7 +219,7 @@ def check_armada(assembly):
         else:
             why, line = 'empty_table', ('the coprocessor answered, and its network agent\'s list of its ports '
                                         'gave none (num_of_ports %s)' % count)
-        return {'verdict': 'unread', 'why': why, 'lines': [line], 'ports': [],
+        return {'verdict': 'unread', 'why': why, 'lines': line.split('\n'), 'ports': [],
                 'board_labels': len(addrs)}
     if not [w for w in soc if len(w) > 2 and w[2] != '2']:
         # The switch link alone - an XGS 87's agent listed nothing else (its support bundle, 2026-11-21):

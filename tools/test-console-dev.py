@@ -16,14 +16,17 @@ from boot messages, in the forms FreeBSD 15.1 prints them. uart2 on the XGS 136 
 uart4 on an XGS 107, whose chipset's own two UARTs are numbered first (#748's support bundle, its uart
 lines as they are there); another unit on an XGS 136 r2, whose uart2 is the chipset's UART at
 0xfedc9000 (#601) - the r2's tree here is made up from what #601 says of it, uart3 for the port at
-0x3e8. And /dev/cuau2 where nothing better is known (exit 1) or no UART is at that address (exit 2),
-and as before whatever the kernel says with the knob kenv xgs.console.by_address=0. The kernel is a
+0x3e8. The same port at 0x2f8, where an XGS 116 has it in some of its starts (#1178, #1635), by the name
+that ACPI gives it on the XGS 136 r1. And /dev/cuau2 where nothing better is known (exit 1) or the port
+is not there (exit 2), with every serial port that is, and as before whatever the kernel says with the
+knob kenv xgs.console.by_address=0. The kernel is a
 stand-in devinfo, kenv a stand-in, and the saved texts reach the script through XGS_CONSOLE_DEVINFO,
 as a support bundle's dmesg.txt can be given to it by hand. /bin/sh, so on Linux or FreeBSD.
 
     python3 tools/test-console-dev.py
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -72,6 +75,11 @@ def legacy(unit, irq, start, uid, handle):
             '        I/O ports:\n            %#x-%#x\n' % (unit, uid, handle, irq, start, start + 7))
 
 
+def idle(handle, uid):
+    """A serial port that ACPI has, and the appliance does not use, as acpi0's child."""
+    return '    unknown pnpinfo _HID=PNP0501 _UID=%d _CID=none at handle=%s (disabled)\n' % (uid, handle)
+
+
 def chipset(unit, irq, *ranges):
     """The chipset's own UART, memory-mapped (AMDI0020), as acpi0's child."""
     return ('    uart%d <16x50 with 256 byte FIFO> pnpinfo _HID=AMDI0020 _UID=%d _CID=none'
@@ -86,10 +94,23 @@ TAIL = '''    acpi_sysresource0 <System Resource> pnpinfo _HID=PNP0C02 _UID=0 _C
             0x2e-0x2f
 '''
 
-COM1, COM3 = r'\_SB_.PCI0.SBRG.UAR1', r'\_SB_.PCI0.SBRG.UAR3'
-R1 = HEAD + legacy(0, 4, 0x3f8, 1, COM1) + legacy(2, 3, 0x3e8, 3, COM3) + TAIL
-X3300 = (HEAD + legacy(0, 4, 0x3f8, 1, r'\_SB_.PCI0.UAR1') + legacy(1, 4, 0x2f8, 2, r'\_SB_.PCI0.UAR2')
-         + legacy(2, 5, 0x3e8, 3, r'\_SB_.PCI0.UAR3') + TAIL)
+# The XGS 136 r1's and the XGS 3300's serial ports as they stand on both (2027-01-02). COM3 is a made-up name: what
+# ACPI calls the port at 0x3e8 on an XGS 107 and on an XGS 136 r2 is not known.
+COM1, COM2, COM3 = r'\_SB_.PCI0.SBRG.UAR1', r'\_SB_.PCI0.SBRG.UAR2', r'\_SB_.PCI0.SBRG.UAR3'
+IDLE = ''.join(idle(r'\_SB_.PCI0.UAR%d' % n, uid) for n, uid in ((1, 4), (2, 2), (3, 3), (4, 1)))
+R1 = HEAD + legacy(0, 4, 0x3f8, 0, COM1) + legacy(2, 3, 0x3e8, 1, COM2) + IDLE + TAIL
+X3300 = (HEAD + idle(r'\_SB_.PCI0.UAR1', 4) + legacy(1, 4, 0x2f8, 2, r'\_SB_.PCI0.UAR2')
+         + legacy(2, 5, 0x3e8, 3, r'\_SB_.PCI0.UAR3') + legacy(0, 3, 0x3f8, 1, r'\_SB_.PCI0.UAR4') + TAIL)
+# An XGS 116 r1 in a start without a UART at 0x3e8: two, at 0x3f8 and 0x2f8, interrupts 4 and 3 (#1178). That the
+# second is COM2 is taken from the XGS 136 r1; ISA is the same with that port found by FreeBSD's own hints instead.
+X116 = HEAD + legacy(0, 4, 0x3f8, 0, COM1) + legacy(1, 3, 0x2f8, 1, COM2) + IDLE + TAIL
+ISA = (HEAD + '''        isa0 <ISA bus>
+          uart1 <16550 or compatible>
+              Interrupt request lines:
+                  0x3
+              I/O ports:
+                  0x2f8-0x2ff
+''' + legacy(0, 4, 0x3f8, 0, COM1) + idle(COM2, 1) + IDLE + TAIL)
 X107 = (HEAD + chipset(2, 10, 0xfedc6000) + chipset(3, 11, 0xfedc8000) + legacy(0, 4, 0x3f8, 1, COM1)
         + legacy(4, 5, 0x3e8, 3, COM3) + TAIL)
 R2 = (HEAD + chipset(2, 3, 0xfedc9000, 0xfedc7000) + legacy(0, 4, 0x3f8, 1, COM1)
@@ -196,6 +217,50 @@ class ConsoleDev(unittest.TestCase):
         lines, rc = self.run_script(saved=HEAD + TAIL)
         self.assertEqual((lines[0], rc), ('/dev/cuau2', 2), lines)
         self.assertIn('no uart2', lines[1])
+
+    def test_the_console_s_port_at_its_other_address(self):
+        """#1178, #1635: nothing at 0x3e8 in some starts of an XGS 116, and ACPI's name for the console's port at
+        0x2f8. It is taken there; the same address asked for the front panel is that UART too, as it always was."""
+        for tree in (X116, X116.replace('0x2f8-0x2ff', '0x2F8-0x2FF')):
+            lines, rc = self.run_script(saved=tree)
+            self.assertEqual((lines, rc), (['/dev/cuau1', 'uart1 at 0x2f8-0x2ff irq 3 (%s), the port that is at '
+                                            '0x3e8 in other starts (%s)'
+                                            % (COM2, os.path.join(self.dir, 'saved.txt'))], 0))
+        # with both, the one at 0x3e8 is the console
+        lines, rc = self.run_script(saved=X116.replace(TAIL, legacy(4, 5, 0x3e8, 3, COM3) + TAIL))
+        self.assertEqual((lines[0], rc), ('/dev/cuau4', 0), lines)
+        # the knob is what it was
+        self.assertEqual(self.run_script(devinfo=X116, knob='0')[1], 1)
+        # and another address is not stood in for: none at 0x2e8 is none
+        lines, rc = self.run_script(saved=X116, args=['0x2e8'])
+        self.assertEqual((lines[0], rc), ('/dev/cuau3', 2), lines)
+
+    def test_another_port_at_0x2f8_is_not_taken_for_the_console_s(self):
+        """Only by its name: the XGS 3300's front panel has its port there, and one that FreeBSD's own hints found has
+        no name. Nothing is opened then, and every serial port there is is named, for the log and the report."""
+        panel = ''.join(part for part in re.split(r'(?m)^(?=    \S)', X3300) if not part.startswith('    uart2 '))
+        lines, rc = self.run_script(saved=panel)
+        self.assertEqual((lines[0], rc), ('/dev/cuau2', 2), lines)
+        self.assertTrue(lines[1].endswith(
+            r"/dev/cuau2 is not the console's port; the serial ports there are: uart1 at 0x2f8-0x2ff irq 4 "
+            r"(\_SB_.PCI0.UAR2), uart0 at 0x3f8-0x3ff irq 3 (\_SB_.PCI0.UAR4); without a driver: \_SB_.PCI0.UAR1 "
+            r"(disabled)"), lines[1])
+        lines, rc = self.run_script(saved=ISA)
+        self.assertEqual((lines[0], rc), ('/dev/cuau2', 2), lines)
+        self.assertIn(r'the serial ports there are: uart1 at 0x2f8-0x2ff irq 3, uart0 at 0x3f8-0x3ff irq 4 '
+                      r'(\_SB_.PCI0.SBRG.UAR1); without a driver: \_SB_.PCI0.SBRG.UAR2 (disabled), ', lines[1])
+        # the chipset's own, with both its ranges and an interrupt above 9; and from boot messages, without a name
+        lines, rc = self.run_script(saved=HEAD + chipset(2, 11, 0xfedc9000, 0xfedc7000) + TAIL)
+        self.assertIn(r'uart2 at 0xfedc9000-0xfedc9fff,0xfedc7000-0xfedc7fff irq 11 (\_SB_.FUR2)', lines[1])
+        boot = '\n'.join(line for line in DMESG_R2.splitlines() if 'uart3' not in line) + '\n'
+        lines, rc = self.run_script(saved=boot)
+        self.assertEqual(rc, 2)
+        self.assertTrue(lines[1].endswith('; the serial ports there are: uart2 at 0xfedc9000-0xfedc9fff,0xfedc7000-'
+                                          '0xfedc7fff irq 3, uart0 at 0x3f8-0x3ff irq 4'), lines[1])
+        # the last boot's alone
+        lines, rc = self.run_script(saved=DMESG_107 + boot)
+        self.assertNotIn('uart4', lines[1])
+        self.assertEqual(lines[1].count('uart0'), 1)
 
     def test_nothing_known_is_cuau2_as_before(self):
         """Nothing read, or a part of a list that names neither a UART at 0x3e8 nor uart2: exit 1, which
