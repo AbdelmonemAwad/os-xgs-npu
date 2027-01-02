@@ -135,7 +135,11 @@ jobs:
         run: |
           set -eu
           target=$(python3 tools/changelog.py --commit "${VERSION}")
-          python3 tools/changelog.py --notes "${VERSION}" > notes.md
+          # The release's picture on top, its section under it. The request that added the section did not pass
+          # without the picture (checks.yml); one that is missing all the same holds no release back here.
+          python3 tools/release-picture.py --notes "${VERSION}" > notes.md ||
+            echo "::warning::the notes of ${VERSION} go out without their picture: RELEASING.md, the release's picture"
+          python3 tools/changelog.py --notes "${VERSION}" >> notes.md
           git tag "v${VERSION}" "${target}"
           git push origin "refs/tags/v${VERSION}"
           gh release create "v${VERSION}" --verify-tag --draft --title "${VERSION}" --notes-file notes.md \

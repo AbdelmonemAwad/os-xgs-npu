@@ -26,9 +26,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 98 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
 | [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1062 |
+| [releases/](releases/) | The picture that each release's notes open with, drawn by tools/release-picture.py | 1 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life | 22 |
 
-1372 images in all.
+1373 images in all.
 
 ## The web interface
 
@@ -2662,6 +2663,15 @@ The page: [xgs3300-many-2026-10-19.md](../measurements/xgs3300-many-2026-10-19.m
 | [16-revive-hold-on-0957-utc.png](measurements/xgs3300-many-2026-10-19/16-revive-hold-on-0957-utc.png) | 1,024 connections, plain, dp.revive_hold on, 09:57 UTC: revived 1,281, the CPUs 1.0 % | [xgs3300-many-2026-10-19.md](../measurements/xgs3300-many-2026-10-19.md) |
 | [17-revive-hold-off-0959-utc.png](measurements/xgs3300-many-2026-10-19/17-revive-hold-off-0959-utc.png) | 1,024 connections, plain, dp.revive_hold off, 09:59 UTC: revived 10,807, the CPUs 8.7 % | [xgs3300-many-2026-10-19.md](../measurements/xgs3300-many-2026-10-19.md) |
 | [18-revive-hold-on-1000-utc.png](measurements/xgs3300-many-2026-10-19/18-revive-hold-on-1000-utc.png) | 1,024 connections, plain, dp.revive_hold on, 10:00 UTC: revived 8,346, the CPUs 16.0 % | [xgs3300-many-2026-10-19.md](../measurements/xgs3300-many-2026-10-19.md) |
+
+## Releases
+
+The picture that each release's notes open with: what the release brings and how it held, in figures.
+`tools/release-picture.py` draws it from the `figures.json` beside it, light and dark, wide and narrow.
+
+| release | what its picture says |
+|---|---|
+| [1.0.0-beta.2](https://github.com/AbdelmonemAwad/os-xgs-npu/releases/tag/v1.0.0-beta.2) | 26,022,453 connections in two half hours with the Intrusion Detection in IPS mode, and no front port stopped; one upload with every packet inspected at 646 Mbit/s on the XGS 3300 instead of 188, and at 565 on the XGS 136 instead of 278; the Intrusion Detection sees all 30 seconds of a UDP stream that a rule with Divert-to hands to it, where it had seen 4; a stream follows a machine to another port of its bridge within 1.1 s on the XGS 136 and 1.0 s on the XGS 3300, where it had not followed at all; six drivers broken on purpose, three on each appliance: each time the appliance itself put the last good one back, and the front ports were up after 1 to 22 minutes; 35 pages of user guide, one for every page that the project and its plugins add to the web interface, each in English and in Arabic |
 
 ## The README's drawings
 

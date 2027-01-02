@@ -10,7 +10,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Write docs/images/README.md: every image in docs/images, by folder, with what it shows and the
 pages that use it. The user guide's come in several forms - dark, as a phone shows the page, Arabic -
-and are listed once, by the one the page names.
+and are listed once, by the one the page names; so is the picture of each release, which stands on
+GitHub's page of it and says here what its figures.json says.
 
     python3 tools/images-index.py           write it
     python3 tools/images-index.py --check   exit 1 if the file is not what this would write
@@ -22,6 +23,7 @@ measurements' photographs as a list beside the page they belong to. The page kee
 it already has, so a check in CI does not depend on the day it runs.
 """
 import datetime
+import json
 import os
 import posixpath
 import re
@@ -45,6 +47,7 @@ FOLDERS = {
     'measurements': "Each measurement's photographs, in a folder named after its page",
     'screens': 'The web interface, page by page, in English and in Arabic',
     'manual': "The [user guide](../manual/README.md)'s, a folder for each of its pages",
+    'releases': "The picture that each release's notes open with, drawn by tools/release-picture.py",
     'readme': "The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life",
 }
 
@@ -105,10 +108,13 @@ def images():
 FORM = re.compile(r'(images/manual/[\w-]+/)(?:[a-z]{2}/)?([\w-]+?)(?:-phone|-narrow)?(?:-dark|-light)?(\.\w+)$')
 
 
+RELEASE = re.compile(r'(images/releases/[^/]+)/[\w-]+\.(?:svg|png)$')
+
+
 def named(path):
     """The image a page names for this one: itself, but for the user guide's, whose dark, phone and
-    Arabic forms lie beside the one its page names."""
-    return FORM.sub(r'\1\2\3', path)
+    Arabic forms lie beside the one its page names, and a release's, which is one picture in five forms."""
+    return RELEASE.sub(r'\1/light.png', FORM.sub(r'\1\2\3', path))
 
 
 def rel(path):
@@ -175,7 +181,7 @@ def render(old):
          'the taker\'s name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The sponsor\'s logo in',
          '[readme/](readme/) is Holistec Systems\' own, shown with its leave and under none of these licences.', '',
          '| folder | what it holds | images |', '|---|---|---|']
-    for top in ('screens', 'manual', 'hardware', 'measurements', 'readme'):
+    for top in ('screens', 'manual', 'hardware', 'measurements', 'releases', 'readme'):
         n = len({named(p) for p in imgs if rel(p).startswith(top + '/')})
         L.append(f'| [{top}/]({top}/) | {FOLDERS[top]} | {n} |')
     L += ['', f'{len({named(p) for p in imgs})} images in all.', '']
@@ -236,13 +242,26 @@ def render(old):
             L.append(f'| [{posixpath.basename(p)}]({rel(p)}) | {caption(p, refs)} | {used_on(p, refs)} |')
         L.append('')
 
+    # The releases, newest first as CHANGELOG.md has them: the page that shows such a picture is GitHub's.
+    L += ['## Releases', '',
+          "The picture that each release's notes open with: what the release brings and how it held, in figures.",
+          '`tools/release-picture.py` draws it from the `figures.json` beside it, light and dark, wide and narrow.', '',
+          '| release | what its picture says |', '|---|---|']
+    order = re.findall(r'^## (\d\S*) - ', open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf-8').read(), re.M)
+    versions = {d.split('/')[1] for d in by_dir if re.fullmatch(r'releases/\d[^/]*', d)}
+    for v in sorted(versions, key=lambda v: (order.index(v) if v in order else -1, v)):
+        with open(os.path.join(ROOT, IMAGES, 'releases', v, 'figures.json'), encoding='utf-8') as f:
+            says = '; '.join(one['alt'] for one in json.load(f)['figures']).replace('|', '&#124;')
+        L.append(f'| [{v}](https://github.com/AbdelmonemAwad/os-xgs-npu/releases/tag/v{v}) | {says} |')
+    L.append('')
+
     L += ["## The README's drawings", '', '| image | used on |', '|---|---|']
     for p in by_dir.get('readme', []):
         L.append(f'| [{posixpath.basename(p)}]({rel(p)}) | {used_on(p, refs)} |')
     L.append('')
 
     shown = {named(p) for p in refs}
-    unused = [p for p in imgs if named(p) not in shown]
+    unused = [p for p in imgs if named(p) not in shown and not rel(p).startswith('releases/')]
     L += ['## Not on any page yet', '']
     if unused:
         L += ['Kept for a page that will use them - or for the wiki, which links here:', '']
