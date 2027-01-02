@@ -30,5 +30,6 @@ int		 npuips_mtu(void);
 int		 npuips_too_long(uint32_t flen);
 int		 npuips_frame_over(const uint8_t *ip, uint32_t flen);
 struct mbuf	*npuips_rx(const uint8_t *src, int total);
+uint64_t	 npuips_back(void);
 
 #endif /* _NPUIPS_H_ */

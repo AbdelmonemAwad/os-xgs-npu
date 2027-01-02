@@ -25,10 +25,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 98 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1056 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1057 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life | 22 |
 
-1366 images in all.
+1367 images in all.
 
 ## The web interface
 
@@ -2467,7 +2467,7 @@ The page: [xgs136-after-boot-2026-10-19.md](../measurements/xgs136-after-boot-20
 | [07-cold-after-an-hour-the-pc-slow.png](measurements/xgs136-after-boot-2026-10-19/07-cold-after-an-hour-the-pc-slow.png) | After an idle hour: the 136 at the link's rate with the PC out of the path, the PC slow on both of its cards | [xgs136-after-boot-2026-10-19.md](../measurements/xgs136-after-boot-2026-10-19.md) |
 | [08-cold-thirteen-minutes-later.png](measurements/xgs136-after-boot-2026-10-19/08-cold-thirteen-minutes-later.png) | Thirteen minutes later: every path fast again | [xgs136-after-boot-2026-10-19.md](../measurements/xgs136-after-boot-2026-10-19.md) |
 
-### measurements/xgs136-counts-2026-10-19/ (8)
+### measurements/xgs136-counts-2026-10-19/ (9)
 
 The page: [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19.md).
 
@@ -2481,6 +2481,7 @@ The page: [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19
 | [06-xgs136-counted-the-other-way-fcs-off.png](measurements/xgs136-counts-2026-10-19/06-xgs136-counted-the-other-way-fcs-off.png) | Before the fix: 73 remakes, and pf 117,531 packets short | [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19.md) |
 | [07-xgs136-counted-the-other-way-given-before-remake.png](measurements/xgs136-counts-2026-10-19/07-xgs136-counted-the-other-way-given-before-remake.png) | XGS 3300 to PC through the 136 in hardware: pf's state equal to what the XGS 3300 sent, to the byte, through 18 remakes | [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19.md) |
 | [08-xgs136-counted-against-the-wire-final.png](measurements/xgs136-counts-2026-10-19/08-xgs136-counted-against-the-wire-final.png) | PC to XGS 3300 through the 136 in hardware: pf's state 0 packets and 6 bytes from what the XGS 3300 received; every interface to the frame | [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19.md) |
+| [09-xgs136-counted-where-it-came-in.png](measurements/xgs136-counts-2026-10-19/09-xgs136-counted-where-it-came-in.png) | What each port was given before and after: a stream that goes one way was missing on the port it came in by | [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19.md) |
 
 ### measurements/xgs136-giveback-2026-10-19/ (10)
 

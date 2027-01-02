@@ -221,6 +221,14 @@ npuips_recall(const uint8_t *key, uint32_t klen, uint8_t *hdr, uint8_t *vlan)
 	return (e != NULL);
 }
 
+/* How many frames have been handed back to the coprocessor: npuflow_lif_count leaves them out of a port's count. */
+uint64_t
+npuips_back(void)
+{
+
+	return (atomic_load_64(&npuips_n_back));
+}
+
 /* The session in a frame's usfp_dp_md, which is its connection's index. */
 static __inline uint32_t
 npuips_session(const uint8_t *hdr)
@@ -306,6 +314,7 @@ npuips_rx(const uint8_t *src, int total)
 		return (NULL);
 	}
 	flen = (uint32_t)total - NPUIPS_HDR;
+	npuflow_ips_came(npuips_session(src), f, flen);
 
 	if (npuips_listening()) {
 		klen = npuips_key(f, flen, key);

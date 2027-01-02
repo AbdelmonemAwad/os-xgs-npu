@@ -7134,7 +7134,7 @@ NPUEP_STANDS = dict.fromkeys((
     'npuflow_netmap_still', 'npuflow_tcp_from_cands'), 0)
 NPUEP_STANDS.update(dict.fromkeys((
     'npuep_pf_retry', 'npuflow_nhop_put', 'npuflow_ips_mark', 'npuflow_lu_add', 'npuflow_lu_count', 'npuflow_undo_nat',
-    'npuflow_fast_make', 'npuflow_lif_count', 'npuflow_station_heard', 'npuflow_stations')))
+    'npuflow_fast_make', 'npuflow_lif_count', 'npuflow_lif_over', 'npuflow_station_heard', 'npuflow_stations')))
 NPUEP_STANDS.update(dict.fromkeys(('npuep_pf_present', 'npuep_pf_touch', 'npuflow_lu_listed'), 1))
 NPUEP_STANDS['npuflow_conn_netmap'] = 'in_netmap'
 NPUEP_STANDS['npurpc_sfos'] = 'vendor'

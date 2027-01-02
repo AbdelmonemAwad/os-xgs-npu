@@ -1,4 +1,4 @@
-<!-- reviewed: 2027-01-01 -->
+<!-- reviewed: 2027-01-02 -->
 # XGS: Ports
 
 Every front port by the name printed on the chassis: whether it has a link, what OPNsense uses it for, and how
@@ -126,6 +126,13 @@ download or a video, and a call goes on. On an XGS 2100 to 3300 it is a call as 
 nothing more. A new connection works. Put the addresses of such devices, or their network, into **Never offloaded** in
 [XGS: Settings](xgs-settings.md), and press **Apply**. The firewall's own processor then carries them, and they can go
 from port to port. Take them out again when the notes of a later release say that this is mended for your model.
+
+**Port1 counts packets, and nothing comes in by it.** With version 1.0.0-beta.1 this happens while the Intrusion
+Detection inspects, with *Netmap (IPS)* as its capture mode: OPNsense's interface statistics give Port1 the packets
+that were inspected, and too few to the port they came in by. A stream that goes one way only can be missing there
+altogether, in the traffic graphs too. No traffic is lost, and each connection's own counts are right, under
+**Firewall: Diagnostics: States** and on [XGS: Offloaded Flows](xgs-flows.md). There is nothing to set. On an XGS 87 to
+138 the version after it counts each packet at the port it came in by.
 
 ## More
 
