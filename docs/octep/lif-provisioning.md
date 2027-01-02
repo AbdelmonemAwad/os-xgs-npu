@@ -50,13 +50,13 @@ bring-up had been installing twelve for two days.
 
 The LIF table is addressed `(iface_id << 12) | vlan`, which the driver writes at
 `le32enc(p + 0, ((uint32_t)(sc->rpc_lif_iface & 0x7f) << 12) |`
-(`contrib/octep/octep_rpc.c:939`), and which
+(`contrib/octep/octep_rpc.c:945`), and which
 `docs/families/octeon-tx-rpc.md:303` confirms four independent ways.
 
 Interface units were handed out in `dp.if_add` order, at `if_initname(ifp, "oxp", sc->dp_nif)`,
 until 2026-11-06. Since then the bring-up gives each port its unit, `dp.if_unit` before its
 `dp.if_add` - its place on the model's panel, which is the same order - at
-`if_initname(ifp, "oxp", (int)unit)` - `contrib/octep/octep_dp.c:18133` - so that a port whose
+`if_initname(ifp, "oxp", (int)unit)` - `contrib/octep/octep_dp.c:18141` - so that a port whose
 interface is not made leaves its unit empty rather than renaming the ports after it (the review's
 O3). The bring-up script adds the two cages first and then the ten switch ports, so:
 
@@ -100,7 +100,7 @@ range that contains all twelve.** They have to be probed at the twelve computed 
 each, or in twelve small ranges.
 
 `rpc.s_index` and `rpc.num_entries` are plain sysctls - `"first index wanted"`
-(`contrib/octep/octep_rpc.c:3612`) and `"how many entries"` (`:3616`) - so the range is whatever the
+(`contrib/octep/octep_rpc.c:3633`) and `"how many entries"` (`:3616`) - so the range is whatever the
 reader types, and nothing in the driver or the request computes an index from an interface number.
 
 ### This project has already made this exact mistake once, on the other family
@@ -230,7 +230,7 @@ out: nothing in this repository establishes that the fast path clears the table 
 clears it *as part of its startup*, and the fast path can restart. A loop that re-reads and
 re-installs costs two reads per interface per period when nothing is wrong, which is the same trade
 the receive-filter reconcile already makes in this driver
-(`contrib/octep/octep_dp.c:16881`).
+(`contrib/octep/octep_dp.c:16889`).
 
 ### Where it should run
 
@@ -367,7 +367,7 @@ done
 ```
 
 Twelve reads, each one entry. `LO_LIF_READ` is a read command, so `rpc.allow_write` is not needed
-(`contrib/octep/octep_rpc.c:3215`).
+(`contrib/octep/octep_rpc.c:3236`).
 
 Three outcomes were possible, and the first is the one that happened.
 

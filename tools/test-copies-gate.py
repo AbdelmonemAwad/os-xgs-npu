@@ -443,15 +443,18 @@ far_give(const struct far_cmd *q)
 	return (ETIMEDOUT);
 }
 
-static void octep_rpc_hi_drain(struct octep_softc *sc);
+static int octep_rpc_hi_drain(struct octep_softc *sc);
 
-/* A command on the low ring, as octep_rpc_post sends one: what is on the high ring is waited for first. */
+/*
+ * A command on the low ring, as octep_rpc_post sends one: what is on the high ring is waited for first, and
+ * a stop whose wait ran out is refused and not sent (#1506).
+ */
 static int
 far_send(struct octep_softc *sc, const struct far_cmd *q)
 {
 
-	if (sc->rpc_hi_posted != sc->rpc_hi_done)
-		octep_rpc_hi_drain(sc);
+	if (sc->rpc_hi_posted != sc->rpc_hi_done && octep_rpc_hi_drain(sc) != 0 && q->what == FAR_STOP)
+		return (EAGAIN);
 	return (far_give(q));
 }
 
@@ -610,7 +613,7 @@ static int
 octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 {
 	struct far_cmd q = { .conn = (int)c->idx };
-	int d;
+	int d, err;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 	CHECK(reclaim == 1, "a take-out without its reclaim");
@@ -619,7 +622,10 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 			continue;
 		q.what = FAR_STOP;
 		q.mask = 1 << d;
-		if (far_send(sc, &q) == ETIMEDOUT)
+		err = far_send(sc, &q);
+		if (err == EAGAIN)
+			goto refused;
+		if (err == ETIMEDOUT)
 			goto silent;
 		c->mf[d].state = OCTEP_MF_NONE;
 	}
@@ -635,6 +641,7 @@ octep_conn_takeout(struct octep_softc *sc, struct octep_conn *c, int reclaim)
 	return (0);
 silent:
 	now += 2000000;
+refused:			/* said of it as of one without an answer */
 	timeouts++;
 	c->doomed = 1;
 	return (ETIMEDOUT);

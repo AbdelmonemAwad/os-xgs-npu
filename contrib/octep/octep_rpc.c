@@ -425,8 +425,11 @@ octep_rpc_post_hi(struct octep_softc *sc, const uint8_t *buf, uint16_t reqlen)
  * goes after it, so the far side applies the two rings' writes in the order this host made them:
  * a microflow taken out on the low ring must not be overtaken by its own creation still queued on
  * the high one. Bounded by the vendor's high-priority timeout, fifteen milliseconds.
+ *
+ * 0: the high ring is empty. EAGAIN: the time ran out first, and the far side may still take the
+ * high ring's commands after the low one's - the caller must not post a write that depends on them.
  */
-static void
+static int
 octep_rpc_hi_drain(struct octep_softc *sc)
 {
 	uint32_t us;
@@ -436,15 +439,18 @@ octep_rpc_hi_drain(struct octep_softc *sc)
 	for (us = 0; us < 15000; us += 10) {
 		sc->rpc_hi_done = octep_rpc_rd8(sc, OCTEP_RPC_STATE_RINGS + OCTEP_RPC_RING_DONE);
 		if (sc->rpc_hi_done >= sc->rpc_hi_posted)
-			return;
+			return (0);
 		DELAY(10);
 	}
+	sc->rpc_hi_timeouts++;
+	return (EAGAIN);
 }
 
 /*
  * Whether the far side has taken everything posted on the high ring, once it has had the time a write
- * on the low ring gives it. That write goes on afterwards whatever came of the wait; this is for a
- * caller whose take-outs have to find there what was made just before. Under sc->mtx.
+ * on the low ring gives it. That write goes on afterwards whatever came of the wait, but for a
+ * microflow taken out, which is refused (octep_rpc_post, #1506); this is for a caller whose take-outs
+ * have to find there what was made just before. Under sc->mtx.
  */
 int
 octep_rpc_hi_taken(struct octep_softc *sc)
@@ -452,7 +458,7 @@ octep_rpc_hi_taken(struct octep_softc *sc)
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 	if (sc->rpc_hi_posted != sc->rpc_hi_done)
-		octep_rpc_hi_drain(sc);
+		(void)octep_rpc_hi_drain(sc);
 	return (sc->rpc_hi_done >= sc->rpc_hi_posted);
 }
 
@@ -1145,8 +1151,20 @@ posted_payload:
 		sc->rpc_commands++;
 		return (0);
 	}
-	if (sc->rpc_hi_posted != sc->rpc_hi_done && !octep_rpc_cmd_is_read(sc->rpc_cmd_num))
-		octep_rpc_hi_drain(sc);
+	/*
+	 * A write that is not a read waits for the high ring first. A removal - a microflow taken out -
+	 * whose wait ran out is refused and not posted, so it cannot overtake its own creation still
+	 * queued there (#1506). It is not tried again here: this holds the lock every receive ring waits
+	 * for, and octep_conn_takeout marks the connection, which the audit finishes a second later. Any
+	 * other write goes on, as it always did; its timeout is counted and nothing else.
+	 */
+	if (sc->rpc_hi_posted != sc->rpc_hi_done && !octep_rpc_cmd_is_read(sc->rpc_cmd_num) &&
+	    octep_rpc_hi_drain(sc) != 0 && sc->rpc_cmd_num == OCTEP_RPC_CMD_MFLOW_PROGRAM &&
+	    sc->rpc_mflow_state != OCTEP_MFLOW_STATE_ACTIVE) {
+		sc->rpc_last_cmd = sc->rpc_cmd_num;
+		sc->rpc_last_error = EAGAIN;
+		return (EAGAIN);
+	}
 
 	bus_dmamap_sync(sc->rpc_cmd.tag, sc->rpc_cmd.map,
 	    BUS_DMASYNC_PREREAD | BUS_DMASYNC_PREWRITE);
@@ -3193,6 +3211,9 @@ octep_rpc_sysctls(struct octep_softc *sc, struct sysctl_ctx_list *ctx,
 	    CTLFLAG_RD, &sc->rpc_hi_drains, 0,
 	    "times a write on the low ring, or the look dp.copies_gate has taken through the table, "
 	    "waited for the high ring to empty first");
+	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hi_timeouts",
+	    CTLFLAG_RD, &sc->rpc_hi_timeouts, 0,
+	    "times the high ring did not empty in fifteen milliseconds: a removal is refused then, and done later");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hi_posted",
 	    CTLFLAG_RD, &sc->rpc_hi_posted, 0, "the high ring's posted counter, as this host keeps it");
 	SYSCTL_ADD_U64(ctx, SYSCTL_CHILDREN(node), OID_AUTO, "hi_done",

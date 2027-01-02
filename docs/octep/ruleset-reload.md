@@ -161,7 +161,7 @@ Three cases, all of which this hook will meet in normal operation:
    against its `.kernel` file, `src/opnsense/scripts/octep/bringup.sh:289`), or may be loaded with no coprocessor handshake
    yet. The hook must do nothing, quietly, and must not log once per reload forever - the same
    reasoning `octep_dp_filter_one()` records for a silent failure
-   (`contrib/octep/octep_dp.c:16826`).
+   (`contrib/octep/octep_dp.c:16834`).
 2. **Offload not enabled.** If `FW_CFG_OFFLOAD` is clear there are no flows, so there is nothing to
    invalidate and the bump is pure cost. `fw_cfg` has no read command, so the only thing available
    is what the host last asked for - stated plainly where it is surfaced today
@@ -174,15 +174,15 @@ Three cases, all of which this hook will meet in normal operation:
 ## E. The real problem is not the hook. It is the write gate.
 
 `FW_STATE_REV_SET` is command 0, at `#define OCTEP_RPC_CMD_FW_STATE_REV_SET` (`contrib/octep/octep.h:2948`), a two-byte request carrying the
-revision at `le16enc(p + 0, (uint16_t)sc->rpc_fw_rev)` (`contrib/octep/octep_rpc.c:709`). The
+revision at `le16enc(p + 0, (uint16_t)sc->rpc_fw_rev)` (`contrib/octep/octep_rpc.c:715`). The
 driver's own comment says what it does: *"it calls mflow_fpop_invalidate_issue over the whole
 table. Bumping this revision THROWS AWAY every offloaded flow, which is exactly what a ruleset
-reload has to do, and is the reason the field exists"* (`contrib/octep/octep_rpc.c:705`).
+reload has to do, and is the reason the field exists"* (`contrib/octep/octep_rpc.c:711`).
 
 But it is a write, and writes are gated. `octep_rpc_post()` refuses one from outside the driver
 unless the gate is open, at
 `if (!octep_rpc_cmd_is_read(sc->rpc_cmd_num) && sc->rpc_allow_write == 0 && sc->rpc_internal == 0)`
-(`contrib/octep/octep_rpc.c:551`). And the bring-up shuts that gate on the way out, at
+(`contrib/octep/octep_rpc.c:557`). And the bring-up shuts that gate on the way out, at
 `sc ${S}.rpc.allow_write=0` (`src/opnsense/scripts/octep/bringup.sh:1045`), with its reason beside
 it: *"the gate exists so that nobody writes the coprocessor's forwarding state by accident, and a
 gate left open after the one job that needed it is not a gate"*
@@ -243,7 +243,7 @@ than discovered.
 (`contrib/octep/octep.h:2949`), stored at `strh w1,[x0,#6]` with *"no invalidate"*
 (`docs/families/octeon-tx-crypto-path.md:335`). Bumping that one on a ruleset reload would change a
 number and discard nothing. The two are one off from each other in the enumeration and one letter
-apart in the driver's sysctls - `fw_rev` at `contrib/octep/octep_rpc.c:3462` and `fw_l3_rev` at
+apart in the driver's sysctls - `fw_rev` at `contrib/octep/octep_rpc.c:3483` and `fw_l3_rev` at
 `:3466`.
 
 ## F. The patch sketch

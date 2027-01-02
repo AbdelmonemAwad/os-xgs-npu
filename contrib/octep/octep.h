@@ -4554,6 +4554,7 @@ struct octep_softc {
 	uint64_t		 rpc_hi_posts;
 	uint64_t		 rpc_hi_full;
 	uint64_t		 rpc_hi_drains;
+	uint64_t		 rpc_hi_timeouts;	/* drains that ran out of time (#1506) */
 	uint32_t		 rpc_cmd_num;
 	uint32_t		 rpc_s_index;
 	uint32_t		 rpc_e_index;

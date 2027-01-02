@@ -1,7 +1,8 @@
 {
   "also": {
     "255": {"date": "2026-10-06", "title": "A flow table and a sweep, and the panic they came with"},
-    "954": {"date": "2026-11-01", "title": "A release tells each issue it fixes that the fix is out"}
+    "954": {"date": "2026-11-01", "title": "A release tells each issue it fixes that the fix is out"},
+    "1508": {"date": "2027-01-01", "title": "Refuse a connection removal that cannot wait for the high ring"}
   },
   "later": [486, 521, 526, 535, 537, 541, 561, 566, 568, 621, 640, 760, 773, 800, 802, 807, 946, 965, 966,
             1027, 1030, 1222, 1288, 1290],
