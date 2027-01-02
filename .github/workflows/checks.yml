@@ -364,6 +364,11 @@ jobs:
       - name: The IPS ports' MTU warning
         run: python3 tools/test-ids-mtu.py
 
+      # netmap's queue in front of each port the Intrusion Detection reads in IPS mode: the longest that leaves half of
+      # netmap's buffers free, never where an owner set one, and set before Suricata starts, by rc.subr.
+      - name: The queue in front of the Intrusion Detection
+        run: python3 tools/test-ids-queue.py
+
       # What Suricata does at its own limits, read from suricata.yaml and the files it includes, for XGS: Settings.
       - name: Suricata's exception policy as Settings shows it
         run: python3 tools/test-exception-policy.py

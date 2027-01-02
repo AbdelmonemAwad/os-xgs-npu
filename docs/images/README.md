@@ -25,11 +25,11 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 167 |
 | [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 98 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1094 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1095 |
 | [releases/](releases/) | The picture that each release's notes open with, drawn by tools/release-picture.py | 1 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life | 22 |
 
-1464 images in all.
+1465 images in all.
 
 ## The web interface
 
@@ -1141,6 +1141,14 @@ The page: [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md).
 | [13-3300-the-ids-service-on-oxips0.png](measurements/inspect-2026-10-23/13-3300-the-ids-service-on-oxips0.png) | XGS 3300, Inspect, then hardware through OPNsense's Intrusion Detection service: a new TCP stream inspected, alerted on, then carried in hardware at 3.98 Gbit/s; a new UDP stream blocked by a drop rule | [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md) |
 | [14-3300-longer-frames-and-vlans.png](measurements/inspect-2026-10-23/14-3300-longer-frames-and-vlans.png) | XGS 3300, octep.ko 9a93d9bf, inspected, then in hardware: between two ports and from a VLAN, with ordinary frames and with longer ones, every TCP connection whole; longer frames lose two of 3,000 datagrams and the connection is given back to the host once | [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md) |
 | [15-136-longer-frames-and-vlans.png](measurements/inspect-2026-10-23/15-136-longer-frames-and-vlans.png) | XGS 136, npuep.ko cf6801c9, inspected, then in hardware: by a port and by a VLAN, with ordinary frames and with longer ones, every TCP connection whole and at most one of 3,000 datagrams missing; with longer frames given back to the host once | [inspect-2026-10-23.md](../measurements/inspect-2026-10-23.md) |
+
+### measurements/inspect-queue-2027-01-02/ (1)
+
+The page: [inspect-queue-2027-01-02.md](../measurements/inspect-queue-2027-01-02.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-before-and-after.png](measurements/inspect-queue-2027-01-02/01-before-and-after.png) | The queue in front of the Intrusion Detection with 1,024 packets and with 4,096, load by load: on the XGS 136 34,001 of 39,737,006 packets lost with 1,024 and none of 108,863,398 with 4,096, on the XGS 3300 822 of 22,707,198 and none of 24,866,753 | [inspect-queue-2027-01-02.md](../measurements/inspect-queue-2027-01-02.md) |
 
 ### measurements/inspect-table-2026-12-27/ (1)
 
