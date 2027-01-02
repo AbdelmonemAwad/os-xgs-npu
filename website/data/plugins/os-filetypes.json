@@ -8,7 +8,10 @@
     "xgs": "XGS: File Types",
     "own": "Services: Intrusion Detection: File Types"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/28-file-types.png",
+    "ar": "docs/images/screens/ar/28-file-types.png"
+  },
   "first_release": "2026-12-02",
   "text": {
     "en": {

@@ -127,8 +127,8 @@ Each point at full length, with every measurement: [docs/guide/what-works.md](do
 </p>
 
 **The XGS section** on the second XGS 3300 with the lab's own connections running through it, and under each page what
-was measured with 1.0.0-beta.1 on the lab's two appliances. Fourteen of the fifteen pages of the section (Coprocessor
-Ping is not described yet), the dashboard and the pages of the twenty-two plugins built so far, each with what it is for:
+was measured with 1.0.0-beta.1 on the lab's two appliances. The fifteen pages of the section, the dashboard and the pages
+of the twenty-two plugins built so far, photographed in English and in Arabic, each with what it is for:
 **[docs/guide/the-pages.md](docs/guide/the-pages.md)**.
 
 **How to use each page, step by step:** the [user guide](docs/manual/README.md), with numbers on its pictures; in

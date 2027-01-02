@@ -44,7 +44,7 @@
 | 25 | [What it cannot do](guide/limitations.md) | | | 2027-01-02 | 2027-03-03 |
 | 26 | [Every badge, as the README carried them until 2026-10-18](guide/measured.md) | | | 2026-12-18 | 2027-02-16 |
 | 27 | [Installing, step by step](guide/step-by-step.md) | | | 2027-01-01 | 2027-03-02 |
-| 28 | [The pages, one by one](guide/the-pages.md) | | | 2026-11-08 | 2027-01-07 |
+| 28 | [The pages, one by one](guide/the-pages.md) | | | 2027-01-02 | 2027-03-03 |
 | 29 | [Updating an appliance, step by step](guide/updating.md) | | | 2026-12-18 | 2027-02-16 |
 | 30 | [What works](guide/what-works.md) | | | 2026-12-20 | 2027-02-18 |
 | 31 | [The system on an eMMC: its wear, and the settings that write less to it](guide/writes-to-the-emmc.md) | | | 2026-12-23 | 2027-02-21 |

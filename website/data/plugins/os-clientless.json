@@ -8,7 +8,10 @@
     "xgs": "XGS: Clientless Access",
     "own": "VPN: Clientless Access"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/34-clientless-access.png",
+    "ar": "docs/images/screens/ar/34-clientless-access.png"
+  },
   "first_release": "2026-12-02",
   "text": {
     "en": {

@@ -248,7 +248,7 @@ page says so and carries on by itself. When an update ends its row shows the rel
 by name, and offers it no more; its bar goes ten seconds later, and a failed one's stays, with its
 reason:
 
-![The Plugins tab on the second XGS 3300 on 2026-11-08: eleven plugins, each installed at its newest release, with what each last update did, and Check for updates and Update all](../images/screens/en/07b-xgs-updates-plugins.png)
+![The Plugins tab on the second XGS 3300 on 2026-12-31: twenty-four plugins, twenty-three of them installed at their newest release, with what each last update did, os-watchdog not installed and offered with Install, and Check for updates and Update all](../images/screens/en/07b-xgs-updates-plugins.png)
 
 **With the project's update, since 0.1.0-alpha.8.2.** After installing itself, an update of the
 project brings the plugins along: every installed one to its latest release, and every one of the

@@ -8,7 +8,10 @@
     "xgs": "XGS: OpenWISP",
     "own": "Services: OpenWISP"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/31-openwisp.png",
+    "ar": "docs/images/screens/ar/31-openwisp.png"
+  },
   "first_release": "2026-12-29",
   "text": {
     "en": {

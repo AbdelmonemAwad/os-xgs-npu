@@ -8,7 +8,10 @@
     "xgs": "XGS: sFlow",
     "own": "Reporting: sFlow"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/33-sflow.png",
+    "ar": "docs/images/screens/ar/33-sflow.png"
+  },
   "first_release": "2026-12-02",
   "text": {
     "en": {

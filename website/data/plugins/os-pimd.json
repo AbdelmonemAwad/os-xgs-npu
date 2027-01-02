@@ -8,7 +8,10 @@
     "xgs": "XGS: PIM Multicast",
     "own": "Services: PIM Multicast"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/32-pim-multicast.png",
+    "ar": "docs/images/screens/ar/32-pim-multicast.png"
+  },
   "first_release": "2026-12-02",
   "text": {
     "en": {

@@ -8,7 +8,10 @@
     "xgs": "XGS: Hotspot Policy",
     "own": "Services: Captive Portal: Zone Policy"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/29-hotspot-policy.png",
+    "ar": "docs/images/screens/ar/29-hotspot-policy.png"
+  },
   "first_release": "2026-12-02",
   "text": {
     "en": {

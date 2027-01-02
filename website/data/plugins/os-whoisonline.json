@@ -8,7 +8,10 @@
     "xgs": "XGS: Who Is Online",
     "own": "Reporting: Who Is Online"
   },
-  "screenshot": null,
+  "screenshot": {
+    "en": "docs/images/screens/en/27-who-is-online.png",
+    "ar": "docs/images/screens/ar/27-who-is-online.png"
+  },
   "first_release": "2026-12-02",
   "text": {
     "en": {
