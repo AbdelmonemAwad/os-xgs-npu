@@ -360,6 +360,20 @@ class Views(unittest.TestCase):
         self.assertEqual(re.findall(r'^.*\bshort\([^;\n]*ahead_by.*$', text, re.M),
                          re.findall(r'^.*\bltr\(short\([^;\n]*ahead_by.*$', text, re.M))
 
+    def test_what_is_installed_and_its_link_stand_whole_in_an_arabic_page(self):
+        """"v1.0.0-beta.2 d9164ec6368d 2027-01-02 · XGS: Updates" was one run of Latin letters up to "XGS": an Arabic
+        page drew "XGS" at the right edge and the rest of the link's words at the left end"""
+        text = read(os.path.join(VIEWS, 'about.volt'))
+        row = re.search(r"<td>\{\{ lang\._\('Installed'\) \}\}</td>(.*?)</tr>", text, re.S)
+        self.assertIsNotNone(row)
+        alone = re.findall(r'<bdi>(.*?)</bdi>', row.group(1))
+        # the link's words keep the page's direction, as its title and the menu do: no <bdi>, whose first letter decides
+        alone += re.findall(r'<a [^>]*style="unicode-bidi: isolate;"[^>]*>(.*?)</a>', row.group(1))
+        for part in ('release|escape', 'commit|escape', 'installedDate|escape', "lang._('XGS: Updates')"):
+            with self.subTest(part=part):
+                self.assertEqual(row.group(1).count('{{ %s }}' % part), 1)
+                self.assertEqual(sum('{{ %s }}' % part in one for one in alone), 1)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
