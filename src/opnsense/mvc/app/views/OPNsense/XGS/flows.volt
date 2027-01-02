@@ -43,9 +43,14 @@
     .xgs-card .v { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 2px 0; }
     .xgs-card .s { font-size: 12px; opacity: 0.7; }
     .xgs-card .fa { opacity: 0.35; float: inline-end; font-size: 18px; margin-top: 2px; }
-    @media (min-width: 768px) {
-        #grid-flows .tabulator-tableholder, #grid-left .tabulator-tableholder { overflow-x: hidden; }
-    }
+    /* A theme's line of one pixel beside a grid's rows makes them wider than the grid, and a bar stood under each
+       table: without that line a bar is there when a column is out of view, and it leads to it. */
+    .tabulator .tabulator-tableholder, .tabulator .tabulator-tableholder .tabulator-table { border-left-width: 0; border-right-width: 0; }
+    /* a title of two words takes two lines; a word is never parted */
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title { white-space: normal; word-break: normal; }
+    /* Several tables stand in one view: the page's bar has its room from the start, or a table drawn before the bar
+       came would stay wider than the page. */
+    html { scrollbar-gutter: stable; }
 </style>
 
 <script>
@@ -289,7 +294,7 @@
                 <th data-column-id="bytes" data-formatter="traffic" data-type="numeric" data-width="13em">{{ lang._('Counted in hardware') }}</th>
                 <th data-column-id="pf" data-formatter="pf" data-type="string" data-width="10em">{{ lang._('In pf') }}</th>
                 <th data-column-id="packets" data-type="numeric" data-width="8em" data-visible="false">{{ lang._('Packets in hardware') }}</th>
-                <th data-column-id="commands" data-formatter="release" data-sortable="false" data-width="5em">{{ lang._('Commands') }}</th>
+                <th data-column-id="commands" data-formatter="release" data-sortable="false" data-width="8em">{{ lang._('Commands') }}</th>
             </tr>
         </thead>
         <tbody></tbody>

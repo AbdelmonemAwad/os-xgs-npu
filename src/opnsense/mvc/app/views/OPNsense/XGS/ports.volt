@@ -45,12 +45,11 @@
     .xgs-card .v { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 2px 0; }
     .xgs-card .s { font-size: 12px; opacity: 0.7; }
     .xgs-card .fa { opacity: 0.35; float: inline-end; font-size: 18px; margin-top: 2px; }
-    /* The grid's columns fill the width exactly and its cells start one pixel in, so with no
-       vertical scrollbar to take the difference a one-pixel horizontal bar appears under the
-       last row. Wide screens never need to scroll this table sideways; narrow ones still can. */
-    @media (min-width: 768px) {
-        #grid-ports .tabulator-tableholder { overflow-x: hidden; }
-    }
+    /* A theme's line of one pixel beside a grid's rows makes them wider than the grid, and a bar stood under each
+       table: without that line a bar is there when a column is out of view, and it leads to it. */
+    .tabulator .tabulator-tableholder, .tabulator .tabulator-tableholder .tabulator-table { border-left-width: 0; border-right-width: 0; }
+    /* a title of two words takes two lines; a word is never parted */
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title { white-space: normal; word-break: normal; }
     /* On a phone a port's three buttons stood outside the screen: they have a line of their own there,
        under the port's values. */
     @media (max-width: 767px) {
@@ -71,6 +70,9 @@
             search: '/api/xgs/ports/search',
             options: {
                 selection: false,
+                /* a name or an address longer than its column goes on in a second line: a cell with a small word
+                   beside its value has no tooltip of the grid's that would say the rest */
+                responsive: true,
                 formatters: {
                     status: function (column, row) {
                         const up = row.status === 'up';

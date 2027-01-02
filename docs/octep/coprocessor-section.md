@@ -233,10 +233,11 @@ they look and behave like the rest of the GUI:
   above the form. The port assignment's second run is the form's last row, its button in the row,
   its explanation under the row's help. Every note is under full help, where OPNsense keeps them.
 
-One thing was wrong in the grid: a one-pixel horizontal scrollbar under the last row. The columns
-fill the width exactly and the cells start one pixel in; Interfaces: Overview has the same pixel,
-but its vertical scrollbar takes it. The page hides sideways scrolling from 768 pixels up, where
-the table always fits, and keeps it below.
+One thing was wrong in the grid: a one-pixel horizontal scrollbar under the last row. The pixel is
+the line a theme draws beside the rows, which makes them wider than the grid. Until 2027-01-02 the
+page hid sideways scrolling from 768 pixels up for it, and with that the way to a column out of
+view: the table did not always fit (#1661). The page takes the line away now, so a bar stands under
+the table when a column is out of view and not otherwise.
 
 Seen on the XGS 3300 in a browser on 2026-10-17: the grid with all sixteen ports, a search and a
 sort answered by the API (seven rows for `opt1`, the two 9,000-byte ports first); the form with

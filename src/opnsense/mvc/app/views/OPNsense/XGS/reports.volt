@@ -45,12 +45,11 @@
     .xgs-card .v { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 2px 0; }
     .xgs-card .s { font-size: 12px; opacity: 0.7; }
     .xgs-card .fa { opacity: 0.35; float: inline-end; font-size: 18px; margin-top: 2px; }
-    /* As on the Ports page: the grid's columns fill the width exactly and its cells start one pixel
-       in, so with no vertical scrollbar a one-pixel sideways bar appears. Wide screens never need to
-       scroll it sideways; narrow ones still can. */
-    @media (min-width: 768px) {
-        #grid-reports .tabulator-tableholder { overflow-x: hidden; }
-    }
+    /* A theme's line of one pixel beside a grid's rows makes them wider than the grid, and a bar stood under each
+       table: without that line a bar is there when a column is out of view, and it leads to it. */
+    .tabulator .tabulator-tableholder, .tabulator .tabulator-tableholder .tabulator-table { border-left-width: 0; border-right-width: 0; }
+    /* a title of two words takes two lines; a word is never parted */
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title { white-space: normal; word-break: normal; }
 </style>
 
 <script>
@@ -83,6 +82,8 @@
             search: '/api/xgs/reports/search',
             options: {
                 selection: false,
+                /* a problem is a sentence: it is read whole in the list, in two or three lines */
+                responsive: true,
                 formatters: {
                     /* The issue and the reason a report was not sent are the relay's answer. Until
                        2026-11-06 its address was made a link whatever it was - javascript: as well,

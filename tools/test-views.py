@@ -13,7 +13,7 @@
 """The plugin's pages, src/opnsense/mvc/app/views/OPNsense/XGS/*.volt, read as text: what a browser
 would only show wrong, said here before one does.
 
-Regression tests for: #521, #621, #1585
+Regression tests for: #521, #621, #1585, #1661
 
 #621: a second function when() was added to updates.volt for the Releases tab, and in one script the
 later declaration is the one every call reaches - every date on XGS: Updates read 'Invalid Date'. No
@@ -44,6 +44,10 @@ itself where that is more than a day old. What decides it is run here, by node.
 What a script or a driver writes in English is said in the page's language: XGS: Ports has the lines of
 switch-jumbo.sh and ftw-normal.sh, XGS: Overview the handshake, the rings and what each counter counts. The pages'
 own code is run here, by node, on every line the scripts can write, so a line changed in one place only is seen.
+
+#1661: a table wider than its page needs the bar under it, and each page took that bar away from 768 pixels up
+for a theme's line of one pixel: a column out of view could not be reached. No view hides a table's sideways bar,
+each takes that line away, and each table puts what is longer than its column on a second line.
 
 The menu's XGS section: its name stood closer to its icon than the other sections' names, because fa-fw
 gives an icon a width of its own, narrower than the one OPNsense's menu gives it.
@@ -162,6 +166,18 @@ def card_values(text):
     return re.findall(r'(<div class="v"(?:/>\'\)\.[^;\n]*|>[^;\n]*?</div>))', text)
 
 
+def grids(text):
+    """The tables of a view that OPNsense's grid draws: {id: what it is called with, to the end of the call}."""
+    found = {}
+    for m in re.finditer(r"\$\('#(grid-[\w-]+)'\)(?:\.\w+\([^()]*\))*\.UIBootgrid\(", text):
+        depth, at = 1, m.end()
+        while depth and at < len(text):
+            depth += {'(': 1, ')': -1}.get(text[at], 0)
+            at += 1
+        found[m.group(1)] = text[m.end():at - 1]
+    return found
+
+
 def declared_twice(text):
     """The functions a view declares more than once: {name: [line, ...]}."""
     lines = collections.defaultdict(list)
@@ -187,6 +203,36 @@ class Views(unittest.TestCase):
             with self.subTest(view=os.path.basename(path)):
                 self.assertEqual(declared_twice(read(path)), {},
                                  'the later declaration is the one every call reaches (#621)')
+
+    def test_the_scan_finds_a_table_and_what_it_is_called_with(self):
+        self.assertEqual(grids("$('#grid-a').UIBootgrid({ options: { f: (x) => g(x) } });\n$('#grid-b').on('x', y)"
+                               ".UIBootgrid({});\n$('#grid-c').bootgrid('reload');"),
+                         {'grid-a': '{ options: { f: (x) => g(x) } }', 'grid-b': '{}'})
+
+    def test_a_column_out_of_view_can_be_reached(self):
+        seen = []
+        for path in sorted(glob.glob(os.path.join(VIEWS, '*.volt'))):
+            text = read(path)
+            tables = grids(text)
+            self.assertEqual(sorted(tables), sorted(re.findall(r'<table id="(grid-[\w-]+)"', text)), os.path.basename(path))
+            if not tables:
+                continue
+            seen.append(os.path.basename(path))
+            with self.subTest(view=seen[-1]):
+                self.assertNotRegex(text, r'tabulator-tableholder[^{}]*\{[^}]*overflow(?:-x)?\s*:\s*(?:hidden|clip)',
+                                    'the bar that leads to a column out of view is taken away')
+                self.assertRegex(text, r'\.tabulator \.tabulator-tableholder, \.tabulator \.tabulator-tableholder '
+                                       r'\.tabulator-table \{ border-left-width: 0; border-right-width: 0; \}',
+                                 'a theme\'s line beside the rows brings a bar that leads nowhere')
+                self.assertRegex(text, r'\.tabulator-col-title \{ white-space: normal; word-break: normal; \}',
+                                 'a title longer than its column is cut')
+                together = max(view.count('<table id="grid-') for view in text.split('class="tab-pane'))
+                self.assertEqual('html { scrollbar-gutter: stable; }' in text, together > 1,
+                                 'of several tables in one view the first is drawn before the page has its bar')
+            for name, call in tables.items():
+                with self.subTest(view=seen[-1], table=name):
+                    self.assertRegex(call, r'\bresponsive: true\b', 'what is longer than its column is cut')
+        self.assertEqual(seen, ['flows.volt', 'ipsec.volt', 'ports.volt', 'reports.volt', 'status.volt', 'transceivers.volt'])
 
     @unittest.skipUnless(shutil.which('node') or os.environ.get('GITHUB_ACTIONS'), 'node is not here')
     def test_the_boot_records_dates_in_every_language(self):
