@@ -95,15 +95,16 @@ OLD, NEW = {'dev.npuep.0.flow.ips_new': '1'}, {'dev.npuep.0.flow.ips_new': '1', 
 with tempfile.TemporaryDirectory() as folder:
     for mode, driver, on, want in (
             ('pcap', NEW, 1, True), ('netmap', NEW, 1, False), ('netmap', {}, 1, True), ('divert', OLD, 1, True),
-            ('divert', NEW, 1, False), ('divert', OLD, 0, False)):
+            ('divert', NEW, 1, False), ('divert', {'dev.octep.0.dp.flow_divert_kept': '7'}, 1, False),
+            ('divert', OLD, 0, False)):
         tree(driver)
         path = os.path.join(folder, 'config.xml')
         with open(path, 'w', encoding='utf-8') as handle:
             handle.write('<opnsense><OPNsense><IDS><general><enabled>%d</enabled><mode>%s</mode></general></IDS>'
                          '</OPNsense></opnsense>' % (on, mode))
         check('the Intrusion Detection %s in %s mode, %s' % (
-            'on' if on else 'off', mode, 'the driver keeps what a rule hands it' if driver is NEW else
-            'an older driver'),
+            'on' if on else 'off', mode, 'the driver keeps what a rule hands it' if len(driver) > 1 or
+            'dev.octep.0.dp.flow_divert_kept' in driver else 'an older driver'),
             status.intrusion_detection(path)['uninspected'], want)
 
 tree({})

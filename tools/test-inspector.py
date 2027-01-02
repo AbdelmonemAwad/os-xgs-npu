@@ -277,6 +277,8 @@ static int octep_gate_give(struct octep_softc *sc, struct octep_conn *c, int lon
 static int octep_cand_keep(struct octep_softc *sc, const struct octep_pf_tuple *t, int in, uint16_t in_vlan,
     int dif, uint16_t vlan);
 static int octep_cand_over(struct octep_softc *sc, const struct octep_pf_tuple *t);
+/* counts a frame on its port: tools/test-port-count.py */
+static void octep_ips_came(struct octep_softc *sc, uint32_t ci, const uint8_t *f, uint32_t flen) { (void)sc; (void)ci; (void)f; (void)flen; }
 """
 
 # The scenes. One text for both families: PF() makes a tuple's type, and the names below say the rest.

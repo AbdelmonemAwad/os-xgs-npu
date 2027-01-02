@@ -25,10 +25,10 @@ the taker's name and [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0
 | [screens/](screens/) | The web interface, page by page, in English and in Arabic | 108 |
 | [manual/](manual/) | The [user guide](../manual/README.md)'s, a folder for each of its pages | 98 |
 | [hardware/](hardware/) | Photographs and drawings of the appliances, one folder each | 43 |
-| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1058 |
+| [measurements/](measurements/) | Each measurement's photographs, in a folder named after its page | 1062 |
 | [readme/](readme/) | The README's banner and contributors, drawn by tools/readme-art.py, its thanks, its sponsor, and an appliance's second life | 22 |
 
-1368 images in all.
+1372 images in all.
 
 ## The web interface
 
@@ -837,13 +837,14 @@ The page: [deaf-ring-wakes-2026-10-27.md](../measurements/deaf-ring-wakes-2026-1
 | [03-xgs136-coprocessor-log.png](measurements/discoveries-2026-10-22/03-xgs136-coprocessor-log.png) | The XGS 136's coprocessor log: no Dragonfly and no /tmp/df_etc, the rate limit disabled, a random number generator and a watchdog | [discoveries-2026-10-22.md](../findings/discoveries-2026-10-22.md) |
 | [where-each-capability-lives.svg](measurements/discoveries-2026-10-22/where-each-capability-lives.svg) | Where each capability found on 2026-10-22 lives: the host, the coprocessor's fast path and its own software, the switch and the front ports, with what is on both appliances and what on the XGS 3300 only | [discoveries-2026-10-22.md](../findings/discoveries-2026-10-22.md) |
 
-### measurements/divert-to-2027-01-01/ (1)
+### measurements/divert-to-2027-01-01/ (2)
 
 The page: [divert-to-2027-01-01.md](../measurements/divert-to-2027-01-01.md).
 
 | image | what it shows | used on |
 |---|---|---|
 | [01-xgs136-before-and-after.png](measurements/divert-to-2027-01-01/01-xgs136-before-and-after.png) | The runs on the XGS 136, the driver of 1.0.0-beta.1 beside the driver of this change: words that a rule of Suricata drops, sent late in a connection under a rule with Divert-to, and its speed | [divert-to-2027-01-01.md](../measurements/divert-to-2027-01-01.md) |
+| [02-xgs3300-before-and-after.png](measurements/divert-to-2027-01-01/02-xgs3300-before-and-after.png) | The same on the XGS 3300: the words that a rule of Suricata drops, and the speed, with both drivers | [divert-to-2027-01-01.md](../measurements/divert-to-2027-01-01.md) |
 
 ### measurements/dos-probe-2026-10-19/ (2)
 
@@ -1119,6 +1120,14 @@ The page: [inspect-table-2026-12-27.md](../measurements/inspect-table-2026-12-27
 |---|---|---|
 | [01-lost.png](measurements/inspect-table-2026-12-27/01-lost.png) | Frames given to Suricata in twenty minutes, and lost because the driver no longer knew the way back: on the XGS 136 7,862 of 4,819,774 before and 1 of 4,795,813 with the change, on the XGS 3300 3,534 of 1,452,459 before and none of 1,412,361 with the change | [inspect-table-2026-12-27.md](../measurements/inspect-table-2026-12-27.md) |
 
+### measurements/inspector-ring-2027-01-02/ (1)
+
+The page: [inspector-ring-2027-01-02.md](../measurements/inspector-ring-2027-01-02.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-before-and-after.png](measurements/inspector-ring-2027-01-02/01-before-and-after.png) | The same traffic inspected with the clock alone and with a look every 50 microseconds: one upload 188 and 646 Mbit/s in the middle on the XGS 3300, 278 and 565 on the XGS 136 | [inspector-ring-2027-01-02.md](../measurements/inspector-ring-2027-01-02.md) |
+
 ### measurements/ips-speed-2026-11-11/ (2)
 
 The page: [ips-speed-2026-11-11.md](../measurements/ips-speed-2026-11-11.md).
@@ -1220,6 +1229,14 @@ The page: [lag-member-loss-3300-2026-11-15.md](../measurements/lag-member-loss-3
 |---|---|---|
 | [01-before-the-far-jail-sending.png](measurements/lag-member-loss-3300-2026-11-15/01-before-the-far-jail-sending.png) | Before, octep.ko 2cec49f9, the far jail sending: four connections stood still 30 seconds of 40 | [lag-member-loss-3300-2026-11-15.md](../measurements/lag-member-loss-3300-2026-11-15.md) |
 | [02-after-the-far-jail-sending.png](measurements/lag-member-loss-3300-2026-11-15/02-after-the-far-jail-sending.png) | After, octep.ko 92ee29bb, the far jail sending: the connections leaving by Port3 taken back, each still 2 to 3 seconds | [lag-member-loss-3300-2026-11-15.md](../measurements/lag-member-loss-3300-2026-11-15.md) |
+
+### measurements/lag-member-out-2027-01-02/ (1)
+
+The page: [lag-member-out-2027-01-02.md](../measurements/lag-member-out-2027-01-02.md).
+
+| image | what it shows | used on |
+|---|---|---|
+| [01-before-and-after.png](measurements/lag-member-out-2027-01-02/01-before-and-after.png) | Twelve streams through a LAGG of two ports of which one is taken out, with the driver of 1.0.0-beta.1 and with this change | [lag-member-out-2027-01-02.md](../measurements/lag-member-out-2027-01-02.md) |
 
 ### measurements/lif-delete-2026-10-24/ (1)
 
@@ -2468,7 +2485,7 @@ The page: [xgs136-after-boot-2026-10-19.md](../measurements/xgs136-after-boot-20
 | [07-cold-after-an-hour-the-pc-slow.png](measurements/xgs136-after-boot-2026-10-19/07-cold-after-an-hour-the-pc-slow.png) | After an idle hour: the 136 at the link's rate with the PC out of the path, the PC slow on both of its cards | [xgs136-after-boot-2026-10-19.md](../measurements/xgs136-after-boot-2026-10-19.md) |
 | [08-cold-thirteen-minutes-later.png](measurements/xgs136-after-boot-2026-10-19/08-cold-thirteen-minutes-later.png) | Thirteen minutes later: every path fast again | [xgs136-after-boot-2026-10-19.md](../measurements/xgs136-after-boot-2026-10-19.md) |
 
-### measurements/xgs136-counts-2026-10-19/ (9)
+### measurements/xgs136-counts-2026-10-19/ (10)
 
 The page: [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19.md).
 
@@ -2483,6 +2500,7 @@ The page: [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19
 | [07-xgs136-counted-the-other-way-given-before-remake.png](measurements/xgs136-counts-2026-10-19/07-xgs136-counted-the-other-way-given-before-remake.png) | XGS 3300 to PC through the 136 in hardware: pf's state equal to what the XGS 3300 sent, to the byte, through 18 remakes | [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19.md) |
 | [08-xgs136-counted-against-the-wire-final.png](measurements/xgs136-counts-2026-10-19/08-xgs136-counted-against-the-wire-final.png) | PC to XGS 3300 through the 136 in hardware: pf's state 0 packets and 6 bytes from what the XGS 3300 received; every interface to the frame | [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19.md) |
 | [09-xgs136-counted-where-it-came-in.png](measurements/xgs136-counts-2026-10-19/09-xgs136-counted-where-it-came-in.png) | What each port was given before and after: a stream that goes one way was missing on the port it came in by | [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19.md) |
+| [10-xgs3300-counted-where-it-came-in.png](measurements/xgs136-counts-2026-10-19/10-xgs3300-counted-where-it-came-in.png) | The same on the XGS 3300, with both drivers | [xgs136-counts-2026-10-19.md](../measurements/xgs136-counts-2026-10-19.md) |
 
 ### measurements/xgs136-giveback-2026-10-19/ (10)
 

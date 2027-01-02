@@ -23,6 +23,9 @@ coprocessor, which counts as one did in the lab (docs/measurements/xgs136-counts
 
 npuflow_lif_count, npuflow_ips_came and what they call are cut out of contrib/npuep/npuflow.c and compiled with
 stand-ins for the kernel, every warning fatal, beside the port table of every model as contrib/npuep/npuep.c has it.
+And the same of contrib/octep, for the XGS 2100 to 3300, beside ports of each of its kinds.
+
+Regression tests for: #1640, #1645
 
     python3 tools/test-port-count.py
 """
@@ -43,6 +46,7 @@ def read(rel):
 
 
 FLOW = read('contrib/npuep/npuflow.h') + read('contrib/npuep/npuflow.c')
+OCTEP = read('contrib/octep/octep.h') + read('contrib/octep/octep_dp.c')
 NPUEP = read('contrib/npuep/npuep.c')
 HEADER = read('contrib/npuep/npuep.h')
 
@@ -55,12 +59,16 @@ def one(pattern, text, what):
     return found[0]
 
 
-def function(name):
-    return one(r'^(?:static )?(?:__inline )?\w+\n%s\([^;{]*?\)\n\{.*?^\}\n' % name, FLOW, name)
+def function(name, text=FLOW):
+    return one(r'^(?:static )?(?:__inline )?\w+\n%s\([^;{]*?\)\n\{.*?^\}\n' % name, text, name)
 
 
-def define(name):
-    return one(r'^#define\s+%s\s[^\n]*\n' % name, FLOW + HEADER, name)
+def define(name, text=FLOW + HEADER):
+    return one(r'^#define\s+%s\s[^\n]*\n' % name, text, name)
+
+
+def struct(name, text=FLOW):
+    return one(r'^struct %s \{.*?^\};\n' % name, text, name)
 
 
 TABLES = re.findall(r'^static const struct npuep_front_port (npuep_ports_\w+)\[\] = \{.*?^\};\n', NPUEP, re.S | re.M)
@@ -83,40 +91,20 @@ PROGRAM = r'''
 #define	ETHER_HDR_LEN	14
 #define	ETHER_VLAN_ENCAP_LEN	4
 #define	ETHERTYPE_VLAN	0x8100
-@DEFINES@
-@STRUCT@
-@TUPLE@
-@LIFS@
+@TYPES@
 @TABLES@
 static const struct npuep_front_port *npuep_front_ports;
 static int npuep_nfront;
 typedef struct ifnet { uint64_t count[4]; } *if_t;
 struct epoch_tracker { int in; };
 enum { IFCOUNTER_IPACKETS, IFCOUNTER_IBYTES, IFCOUNTER_OPACKETS, IFCOUNTER_OBYTES };
-static struct npuflow_softc {
-	struct npuflow_vlan_lif vlan_lif[2];
-	int vlan_lif_n, lif_apply;
-	uint64_t lif_unknown, lif_vlan, lif_applied, lif_pkts[NPUEP_NFRONT][2], lif_bytes[NPUEP_NFRONT][2];
-	uint8_t lif_seen[NPUEP_NFRONT];
-	struct npuflow_lif_ips lif_ips[NPUEP_NFRONT];
-	volatile uint64_t lif_came[NPUEP_NFRONT][2];
-	uint64_t lif_back, lif_back_was, cmsg_rx[NPUFLOW_CMSG_TYPES];
-	int detaching;
-	uint32_t conn_cap;
-	struct npuflow_conn { struct npuep_pf_tuple tuple[2]; uint8_t in_port[2]; } *conn;
-} sc, *npuflow_sc = &sc;
-static uint64_t handed;		/* npuips.c's count of the frames given back to the coprocessor */
-static uint64_t npuips_back(void) { return (handed); }
 static uint16_t be16dec(const void *p) { const uint8_t *b = p; return ((uint16_t)(b[0] << 8 | b[1])); }
 static void atomic_add_64(volatile uint64_t *p, uint64_t n) { *p += n; }
 static uint64_t atomic_load_64(const volatile uint64_t *p) { return (*p); }
-static struct ifnet host[NPUEP_NFRONT], vlanif;
+static struct ifnet host[32], vlanif;
 static void epoch(struct epoch_tracker *et, int in) { et->in = in; }
 #define	NET_EPOCH_ENTER(et)	epoch(&(et), 1)
 #define	NET_EPOCH_EXIT(et)	epoch(&(et), 0)
-static int npugiu_port_count(void) { return (npuep_nfront); }
-static uint32_t npugiu_port_iface(int port) { return (npuep_front_ports[port].iface_id); }
-static if_t npugiu_port_ifp(int port) { return (&host[port]); }
 static struct ifnet *
 VLAN_DEVAT(struct ifnet *ifp, uint16_t vlan)
 {
@@ -125,8 +113,22 @@ VLAN_DEVAT(struct ifnet *ifp, uint16_t vlan)
 }
 static void if_inc_counter(if_t ifp, int which, uint64_t n) { ifp->count[which] += n; }
 static uint32_t le32dec(const void *p) { uint32_t v; memcpy(&v, p, sizeof(v)); return (v); }
+@SOFTC@
 @FUNCTIONS@
+@NAMES@
 static int wrong;
+
+/* The driver's own state, as it is once its ports are there. */
+static void
+anew(void)
+{
+
+	memset(&sc, 0, sizeof(sc));
+	memset(host, 0, sizeof(host));
+	memset(&vlanif, 0, sizeof(vlanif));
+	PORTS_READY();
+	sc.LIF_APPLY = 1;
+}
 
 /* One entry of the coprocessor's: frames of size bytes in, each with extra on it, and half as many of 60 out. */
 static void
@@ -138,9 +140,9 @@ message(uint32_t lif, uint64_t frames, uint32_t size, uint32_t extra)
 
 	for (d = 0; d < 2; d++) {
 		w[2 * d] = (uint32_t)by[d];
-		w[2 * d + 1] = (uint32_t)(pk[d] << NPUFLOW_HW_PKT_SHIFT | by[d] >> 32);
+		w[2 * d + 1] = (uint32_t)(pk[d] << PKT_SHIFT | by[d] >> 32);
 	}
-	npuflow_lif_count(&sc, lif, (const uint8_t *)w);
+	LIF_COUNT(lif, (const uint8_t *)w);
 }
 
 static void
@@ -167,31 +169,28 @@ model(const struct npuep_front_port *ports, size_t n)
 	npuep_nfront = (int)n;
 	for (i = 0; i < n; i++) {
 		extra = (ports[i].tag & 0x8000) != 0 ? 4 : 0;
-		memset(&sc, 0, sizeof(sc));
-		memset(host, 0, sizeof(host));
-		memset(&vlanif, 0, sizeof(vlanif));
-		sc.lif_apply = 1;
+		anew();
 		message((uint32_t)ports[i].iface_id << RPC_LIF_IFACE_SHIFT, 3000000, 1514, extra);
 		is("full frames", &ports[i], &host[i], 3000000, 1514, 60);
-		if (sc.lif_bytes[i][0] != 3000000ULL * 1514 || sc.lif_seen[i] != 1)
+		if (BYTES_IN(i) != 3000000ULL * 1514 || SEEN(i) != 1)
 			wrong = printf("%s: what the driver keeps of it\n", ports[i].label);
 		memset(host, 0, sizeof(host));
 		message((uint32_t)ports[i].iface_id << RPC_LIF_IFACE_SHIFT, 1000, 60, extra);
 		is("small frames", &ports[i], &host[i], 1000, 60, 60);
 		memset(host, 0, sizeof(host));
-		sc.vlan_lif_n = 1;
-		sc.vlan_lif[0].vlan = 7;
-		sc.vlan_lif[0].port = (int)i;
+		sc.VLANS = 1;
+		sc.VLAN(0).vlan = 7;
+		sc.VLAN(0).VLAN_PORT = (int)i;
 		message((uint32_t)ports[i].iface_id << RPC_LIF_IFACE_SHIFT | 7, 1000, 1000, 0);
 		is("a VLAN's, on its port", &ports[i], &host[i], 1000, 1000, 60);
 		is("a VLAN's, on its interface", &ports[i], &vlanif, 1000, 996, 56);
-		sc.lif_apply = 0;
+		sc.LIF_APPLY = 0;
 		message((uint32_t)ports[i].iface_id << RPC_LIF_IFACE_SHIFT, 1000, 1000, extra);
 		is("with the counts not added", &ports[i], &host[i], 1000, 1000, 60);
 	}
-	memset(&sc, 0, sizeof(sc));
+	anew();
 	message(63u << RPC_LIF_IFACE_SHIFT, 1000, 1000, 0);
-	if (sc.lif_unknown != 1)
+	if (sc.LIF_UNKNOWN != 1)
 		wrong = printf("a port that is not there was counted\n");
 }
 
@@ -200,9 +199,9 @@ static void
 first(uint64_t own, uint64_t back, uint64_t counted, const char *what)
 {
 	uint64_t was = host[0].count[0], bytes = host[0].count[1], by = own * 104;
-	uint32_t w[4] = { (uint32_t)by, (uint32_t)((own + back) << NPUFLOW_HW_PKT_SHIFT | by >> 32), 0, 0 };
+	uint32_t w[4] = { (uint32_t)by, (uint32_t)((own + back) << PKT_SHIFT | by >> 32), 0, 0 };
 
-	npuflow_lif_count(&sc, 0, (const uint8_t *)w);
+	LIF_COUNT(0, (const uint8_t *)w);
 	if (host[0].count[0] - was == counted && (counted != own || host[0].count[1] - bytes == own * 100))
 		return;
 	wrong = printf("%s: %ju frames and %ju bytes for %ju\n", what, (uintmax_t)(host[0].count[0] - was),
@@ -226,23 +225,18 @@ came(uint32_t ci, int v6, int vlan, const uint8_t from, const uint8_t to, uint32
 	ip[v6 ? 39 : 19] = to;
 	l4[1] = from;
 	l4[3] = to;
-	npuflow_ips_came(ci, f, size);
+	IPS_CAME(ci, f, size);
 }
 
 static void
 inspected(void)
 {
-	static struct npuflow_conn conn[4];
+	static struct CONN conn[4];
 	uint64_t was, bytes;
 	uint8_t ip[60];
 	int d, v6;
 
-	npuep_front_ports = npuep_ports_136;
-	npuep_nfront = (int)nitems(npuep_ports_136);
-	memset(&sc, 0, sizeof(sc));
-	memset(host, 0, sizeof(host));
-	memset(&vlanif, 0, sizeof(vlanif));
-	sc.lif_apply = 1;
+	anew();
 	if (npuep_front_ports[0].iface_id != 0 || (npuep_front_ports[0].tag & 0x8000) == 0)
 		wrong = printf("Port1 is not logical interface 0 behind the switch: these cases mean another port\n");
 	first(7, 0, 7, "Port1's own alone");
@@ -275,8 +269,8 @@ inspected(void)
 	first(1000, 0, 1000, "after it");
 
 	memset(host, 0, sizeof(host));
-	sc.conn = conn;
-	sc.conn_cap = nitems(conn);
+	sc.CONNS = conn;
+	sc.CONN_CAP = nitems(conn);
 	for (v6 = 0; v6 < 2; v6++)
 		for (d = 0; d < 2; d++) {
 			memset(ip, 0, sizeof(ip));
@@ -284,9 +278,9 @@ inspected(void)
 			ip[v6 ? 6 : 9] = IPPROTO_UDP;
 			ip[v6 ? 23 : 15] = ip[v6 ? 41 : 21] = d == 0 ? 5 : 9;
 			ip[v6 ? 39 : 19] = ip[v6 ? 43 : 23] = d == 0 ? 9 : 6;	/* the answers come to another address */
-			if (!(v6 ? npuflow_tuple_from_ip6 : npuflow_tuple_from_ip)(ip, sizeof(ip), &conn[2 + v6].tuple[d]))
+			if (!TUPLE(v6, ip, sizeof(ip), &conn[2 + v6].tuple[d]))
 				wrong = printf("no tuple\n");
-			conn[2 + v6].in_port[d] = (uint8_t)(d == 0 ? 4 : 8);	/* Port4, Port8 */
+			IN_BY(conn[2 + v6], d, d == 0 ? 3 : 7);		/* Port4, Port8 */
 		}
 	for (v6 = 0; v6 < 2; v6++) {
 		came(2 + v6, v6, 0, 5, 9, 1000);
@@ -296,9 +290,9 @@ inspected(void)
 	}
 	came(1, 0, 0, 5, 9, 100);
 	came(4, 0, 0, 5, 9, 100);
-	conn[2].in_port[0] = 0;
+	IN_BY(conn[2], 0, -1);
 	came(2, 0, 0, 5, 9, 100);			/* by a port that is not known */
-	sc.lif_apply = 0;
+	sc.LIF_APPLY = 0;
 	came(3, 1, 0, 5, 9, 500);
 	if (host[3].count[0] != 2 || host[7].count[0] != 2 || vlanif.count[0] != 2 || host[0].count[0] != 0)
 		wrong = printf("inspected: Port4 %ju frames, Port8 %ju, the VLAN %ju, Port1 %ju\n", (uintmax_t)host[3].count[0],
@@ -307,7 +301,7 @@ inspected(void)
 		host[3].count[2] + host[7].count[2] != 0)
 		wrong = printf("inspected: Port4 %ju bytes, Port8 %ju, the VLAN %ju, or frames that went out\n",
 			(uintmax_t)host[3].count[1], (uintmax_t)host[7].count[1], (uintmax_t)vlanif.count[1]);
-	if (sc.lif_came[3][0] != 3 || sc.lif_came[3][1] != 2500 || sc.lif_came[7][0] != 2 || sc.lif_came[7][1] != 400)
+	if (CAME(3, 0) != 3 || CAME(3, 1) != 2500 || CAME(7, 0) != 2 || CAME(7, 1) != 400)
 		wrong = printf("inspected: what the driver keeps of it\n");
 }
 
@@ -358,16 +352,16 @@ second(void)
 		told[0].by[d] += told[1].by[d];
 		told[1].pk[d] = told[1].by[d] = 0;
 	}
-	sc.cmsg_rx[NPUFLOW_CMSG_LIF_STATS]++;
+	MESSAGES++;
 	for (i = 0; i < 3; i++) {
 		for (d = 0; d < 2; d++) {
 			w[2 * d] = (uint32_t)told[i].by[d];
-			w[2 * d + 1] = (uint32_t)(told[i].pk[d] << NPUFLOW_HW_PKT_SHIFT | told[i].by[d] >> 32);
+			w[2 * d + 1] = (uint32_t)(told[i].pk[d] << PKT_SHIFT | told[i].by[d] >> 32);
 		}
 		if (told[i].pk[0] + told[i].pk[1] != 0)
-			npuflow_lif_count(&sc, i == 0 ? 0 : i == 1 ? lif : lif | 7, (const uint8_t *)w);
+			LIF_COUNT(i == 0 ? 0 : i == 1 ? lif : lif | 7, (const uint8_t *)w);
 	}
-	npuflow_lif_over(&sc);
+	LIF_OVER();
 	memset(told, 0, sizeof(told));
 }
 
@@ -388,28 +382,25 @@ differs(const char *what, int vlan, uint64_t by)
 }
 
 static void
-fresh(struct npuflow_conn *conn)
+fresh(struct CONN *conn)
 {
 
-	memset(&sc, 0, sizeof(sc));
-	memset(host, 0, sizeof(host));
-	memset(&vlanif, 0, sizeof(vlanif));
+	anew();
 	memset(told, 0, sizeof(told));
 	memset(truth, 0, sizeof(truth));
-	sc.lif_apply = 1;
-	sc.conn = conn;
-	sc.conn_cap = 4;
-	sc.vlan_lif_n = 1;
-	sc.vlan_lif[0].vlan = 7;
-	sc.vlan_lif[0].port = port;
-	sc.lif_back = sc.lif_back_was = handed;
-	conn[2].in_port[0] = (uint8_t)(port + 1);
+	sc.CONNS = conn;
+	sc.CONN_CAP = 4;
+	sc.VLANS = 1;
+	sc.VLAN(0).vlan = 7;
+	sc.VLAN(0).VLAN_PORT = port;
+	sc.LIF_BACK = sc.LIF_BACK_WAS = handed;
+	IN_BY(conn[2], 0, port);
 }
 
 static void
 second_by_second(void)
 {
-	static struct npuflow_conn conn[4];
+	static struct CONN conn[4];
 	static const char *what[] = { "one way, all looked at", "the first looked at, then hardware",
 		"both ways, all looked at", "looked at beside hardware", "stops and starts" };
 	uint8_t ip[60] = { 0x45 };
@@ -419,7 +410,7 @@ second_by_second(void)
 	ip[9] = IPPROTO_UDP;
 	ip[15] = ip[21] = 5;
 	ip[19] = ip[23] = 9;
-	if (!npuflow_tuple_from_ip(ip, sizeof(ip), &conn[2].tuple[0]))
+	if (!TUPLE(0, ip, sizeof(ip), &conn[2].tuple[0]))
 		wrong = printf("no tuple\n");
 	conn[2].tuple[1] = conn[2].tuple[0];
 	conn[2].tuple[1].sport ^= 1;
@@ -525,28 +516,125 @@ main(void)
 '''
 
 
+# npuep's state and names, and octep's
+NPUEP_SOFTC = r'''
+static struct npuflow_softc {
+	struct npuflow_vlan_lif vlan_lif[2];
+	int vlan_lif_n, lif_apply;
+	uint64_t lif_unknown, lif_vlan, lif_applied, lif_pkts[NPUEP_NFRONT][2], lif_bytes[NPUEP_NFRONT][2];
+	uint8_t lif_seen[NPUEP_NFRONT];
+	struct npuflow_lif_ips lif_ips[NPUEP_NFRONT];
+	volatile uint64_t lif_came[NPUEP_NFRONT][2];
+	uint64_t lif_back, lif_back_was, cmsg_rx[NPUFLOW_CMSG_TYPES];
+	int detaching;
+	uint32_t conn_cap;
+	struct npuflow_conn { struct npuep_pf_tuple tuple[2]; uint8_t in_port[2]; } *conn;
+} sc, *npuflow_sc = &sc;
+static uint64_t handed;		/* npuips.c's count of the frames given back to the coprocessor */
+static uint64_t npuips_back(void) { return (handed); }
+static int npugiu_port_count(void) { return (npuep_nfront); }
+static uint32_t npugiu_port_iface(int port) { return (npuep_front_ports[port].iface_id); }
+static if_t npugiu_port_ifp(int port) { return (&host[port]); }
+'''
+NPUEP_NAMES = r'''#define	CONN			npuflow_conn
+#define	PORTS_READY()		(void)0
+#define	LIF_APPLY		lif_apply
+#define	LIF_UNKNOWN		lif_unknown
+#define	LIF_COUNT(lif, p)	npuflow_lif_count(&sc, lif, p)
+#define	LIF_OVER()		npuflow_lif_over(&sc)
+#define	LIF_BACK		lif_back
+#define	LIF_BACK_WAS		lif_back_was
+#define	BYTES_IN(n)		sc.lif_bytes[n][0]
+#define	SEEN(n)			sc.lif_seen[n]
+#define	CAME(n, k)		sc.lif_came[n][k]
+#define	VLANS			vlan_lif_n
+#define	VLAN(i)			vlan_lif[i]
+#define	VLAN_PORT		port
+#define	CONNS			conn
+#define	CONN_CAP		conn_cap
+#define	IN_BY(c, d, n)		(c).in_port[d] = (uint8_t)((n) + 1)
+#define	TUPLE(v6, ip, len, t)	((v6) ? npuflow_tuple_from_ip6 : npuflow_tuple_from_ip)(ip, len, t)
+#define	IPS_CAME(ci, f, len)	npuflow_ips_came(ci, f, len)
+#define	PKT_SHIFT		NPUFLOW_HW_PKT_SHIFT
+#define	MESSAGES		sc.cmsg_rx[NPUFLOW_CMSG_LIF_STATS]
+'''
+OCTEP_SOFTC = r'''
+struct mtx { int held; };
+#define	MA_OWNED		0
+#define	mtx_assert(m, what)	(void)(m)
+struct octep_dp_if {
+	if_t ifp;
+	uint64_t lif_pkts[2], lif_bytes[2];
+	struct octep_lif_ips lif_ips;
+	volatile uint64_t lif_came[2];
+	uint8_t lif_seen;
+	uint16_t tag;
+	uint32_t lif_iface;
+};
+struct octep_conn { struct octep_pf_tuple tuple[2]; struct { int in_dif; } mf[2]; };
+static struct octep_softc {
+	struct mtx mtx;
+	struct octep_dp_if none, dp_if[OCTEP_DP_IF_MAX];	/* none: what a port that is not known, -1, would take */
+	struct octep_vlan_lif dp_vlan_lif[2];
+	int dp_vlan_lif_n;
+	uint32_t dp_lif_apply, dp_conn_cap;
+	uint64_t dp_lif_unknown, dp_lif_vlan, dp_lif_applied, dp_lif_back, dp_lif_back_was, dp_cmsg_rx[OCTEP_CMSG_TYPES];
+	volatile uint64_t dp_ips_back;		/* the frames given back to the coprocessor */
+	struct octep_conn *dp_conn;
+} sc;
+static void
+ports_ready(void)
+{
+	int i;
+
+	sc.none.ifp = &host[0];
+	for (i = 0; i < npuep_nfront; i++) {
+		sc.dp_if[i].ifp = &host[i];
+		sc.dp_if[i].lif_iface = npuep_front_ports[i].iface_id;
+		sc.dp_if[i].tag = npuep_front_ports[i].tag;
+	}
+}
+'''
+OCTEP_NAMES = r'''#define	CONN			octep_conn
+#define	PORTS_READY()		ports_ready()
+#define	LIF_APPLY		dp_lif_apply
+#define	LIF_UNKNOWN		dp_lif_unknown
+#define	LIF_COUNT(lif, p)	octep_dp_lif_count(&sc, lif, p)
+#define	LIF_OVER()		octep_dp_lif_over(&sc)
+#define	LIF_BACK		dp_lif_back
+#define	LIF_BACK_WAS		dp_lif_back_was
+#define	BYTES_IN(n)		sc.dp_if[n].lif_bytes[0]
+#define	SEEN(n)			sc.dp_if[n].lif_seen
+#define	CAME(n, k)		sc.dp_if[n].lif_came[k]
+#define	VLANS			dp_vlan_lif_n
+#define	VLAN(i)			dp_vlan_lif[i]
+#define	VLAN_PORT		dif
+#define	CONNS			dp_conn
+#define	CONN_CAP		dp_conn_cap
+#define	IN_BY(c, d, n)		(c).mf[d].in_dif = (n)
+#define	TUPLE(v6, ip, len, t)	(octep_closing_tuple(ip, len, t), (t)->af == ((v6) ? AF_INET6 : AF_INET))
+#define	IPS_CAME(ci, f, len)	octep_ips_came(&sc, ci, f, len)
+#define	PKT_SHIFT		OCTEP_HW_PKT_SHIFT
+#define	MESSAGES		sc.dp_cmsg_rx[OCTEP_CMSG_TYPE_LIF_STATS]
+#define	handed			sc.dp_ips_back
+'''
+# A port of each kind: behind the switch, as Port1 to Port8 are, Port1 logical interface 0; and the coprocessor's own.
+OCTEP_PORTS = r'''
+struct npuep_front_port { const char *label; uint8_t iface_id; uint16_t tag; };
+static const struct npuep_front_port octep_ports[] = {
+	{ "Port1", 0, 0x8001 }, { "Port2", 1, 0x8002 }, { "Port3", 2, 0x8003 }, { "Port4", 3, 0x8004 },
+	{ "Port5", 4, 0x8005 }, { "Port6", 5, 0x8006 }, { "Port7", 6, 0x8007 }, { "Port8", 7, 0x8008 },
+	{ "PortF1", 12, 0x0010 }, { "PortF2", 13, 0x0011 } };
+'''
+
+
 @unittest.skipUnless(CC, 'no C compiler here')
 class AFrontPortsBytes(unittest.TestCase):
 
-    def test_each_port_of_each_model(self):
-        self.assertGreater(len(TABLES), 3)
-        tables = [one(r'^static const struct npuep_front_port %s\[\] = \{.*?^\};\n' % name, NPUEP, name)
-                  for name in TABLES]
-        self.assertIn('0x0004', ''.join(tables), 'a port that is not behind the switch')
+    def runs(self, **parts):
+        """The program with the driver's parts in it: built without a warning, and silent."""
         source = PROGRAM
-        for name, text in (
-                ('DEFINES', ''.join(define(n) for n in (
-                    'NPUFLOW_HW_PKT_SHIFT', 'RPC_LIF_IFACE_SHIFT', 'NPUEP_NFRONT', 'NPUFLOW_CMSG_TYPES',
-                    'NPUFLOW_CMSG_LIF_STATS'))),
-                ('STRUCT', one(r'^struct npuep_front_port \{.*?^\};\n', HEADER, 'struct npuep_front_port')),
-                ('TABLES', '\n'.join(tables)),
-                ('TUPLE', one(r'^struct npuep_pf_tuple \{.*?^\};\n', FLOW, 'the tuple')),
-                ('LIFS', ''.join(one(r'^struct %s \{.*?^\};\n' % n, FLOW, n)
-                                 for n in ('npuflow_lif_ips', 'npuflow_vlan_lif'))),
-                ('FUNCTIONS', '\n'.join(function(n) for n in (
-                    'npuflow_fold6', 'npuflow_tuple_from_ip', 'npuflow_tuple_from_ip6', 'npuflow_tuple_same',
-                    'npuflow_if_add', 'npuflow_lif_count', 'npuflow_lif_over', 'npuflow_ips_came'))),
-                ('MODELS', '\n'.join('\tmodel(%s, nitems(%s));' % (n, n) for n in TABLES))):
+        for name, text in parts.items():
             source = source.replace('@%s@' % name, text)
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, 'ports.c')
@@ -557,6 +645,36 @@ class AFrontPortsBytes(unittest.TestCase):
             self.assertEqual(built.returncode, 0, built.stderr)
             done = subprocess.run([path[:-2]], capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual((done.returncode, done.stdout), (0, ''), done.stdout)
+
+    def test_each_port_of_each_model(self):
+        self.assertGreater(len(TABLES), 3)
+        tables = [one(r'^static const struct npuep_front_port %s\[\] = \{.*?^\};\n' % name, NPUEP, name)
+                  for name in TABLES]
+        self.assertIn('0x0004', ''.join(tables), 'a port that is not behind the switch')
+        self.runs(
+            TYPES=''.join(define(n) for n in ('NPUFLOW_HW_PKT_SHIFT', 'RPC_LIF_IFACE_SHIFT', 'NPUEP_NFRONT',
+                                              'NPUFLOW_CMSG_TYPES', 'NPUFLOW_CMSG_LIF_STATS')) +
+            struct('npuep_front_port', HEADER) + struct('npuep_pf_tuple') + struct('npuflow_lif_ips') +
+            struct('npuflow_vlan_lif'),
+            TABLES='\n'.join(tables), SOFTC=NPUEP_SOFTC, NAMES=NPUEP_NAMES,
+            FUNCTIONS='\n'.join(function(n) for n in (
+                'npuflow_fold6', 'npuflow_tuple_from_ip', 'npuflow_tuple_from_ip6', 'npuflow_tuple_same',
+                'npuflow_if_add', 'npuflow_lif_count', 'npuflow_lif_over', 'npuflow_ips_came')),
+            MODELS='\n'.join('\tmodel(%s, nitems(%s));' % (n, n) for n in TABLES if not n.endswith('_136')) +
+            '\n\tmodel(npuep_ports_136, nitems(npuep_ports_136));')
+
+    def test_the_xgs_2100_to_3300(self):
+        """The same of contrib/octep."""
+        self.runs(
+            TYPES=''.join(define(n, OCTEP) for n in ('OCTEP_HW_PKT_SHIFT', 'OCTEP_DP_IF_MAX', 'OCTEP_CMSG_TYPES',
+                                                     'OCTEP_CMSG_TYPE_LIF_STATS')) +
+            '#define	RPC_LIF_IFACE_SHIFT	12\n' + struct('octep_pf_tuple', OCTEP) + struct('octep_lif_ips', OCTEP) +
+            struct('octep_vlan_lif', OCTEP),
+            TABLES=OCTEP_PORTS, SOFTC=OCTEP_SOFTC, NAMES=OCTEP_NAMES,
+            FUNCTIONS='\n'.join(function(n, OCTEP) for n in (
+                'octep_tuple_eq', 'octep_fold6', 'octep_tuple_same', 'octep_dp_tuple_from_ip', 'octep_closing_tuple',
+                'octep_dp_if_add', 'octep_dp_lif_count', 'octep_dp_lif_over', 'octep_ips_came')),
+            MODELS='\tmodel(octep_ports, nitems(octep_ports));')
 
     def test_every_frame_for_the_inspector_is_counted_and_every_one_given_back(self):
         """Before anything can drop it or hand it back; and what is given back is one number for both files."""
@@ -578,6 +696,19 @@ class AFrontPortsBytes(unittest.TestCase):
         self.assertRegex(rx[last:], r'if \(type == NPUFLOW_CMSG_LIF_STATS\)\n'
                                     r'\t\tnpuflow_lif_over\(sc\);\n(?s:.*)\nshort_msg:')
         self.assertIn('memcpy(o, w, offsetof(struct npuflow_vlan_lif, ips));', function('npuflow_vlan_lifs'))
+
+    def test_and_in_contrib_octep(self):
+        rx = one(r'^static struct mbuf \*\noctep_dp_ips_rx\([^;{]*?\)\n\{.*?^\}\n', OCTEP, 'octep_dp_ips_rx')
+        before = rx.split('octep_ips_came(sc, le32dec(b + OCTEP_RX_META_OFF + 8), f, flen);')[0]
+        self.assertNotIn('return', before)
+        self.assertEqual(OCTEP.count('atomic_add_64(&sc->dp_ips_back, 1)'),
+                         len(re.findall(r'\boctep_ips_post\(sc, ', OCTEP)))
+        rx = function('octep_dp_cmsg_rx', OCTEP)
+        last = rx.rindex('octep_dp_lif_count(')
+        self.assertEqual(rx.count('octep_dp_lif_over(sc);'), 1)
+        self.assertRegex(rx[last:], r'if \(type == OCTEP_CMSG_TYPE_LIF_STATS\)\n'
+                                    r'\t\toctep_dp_lif_over\(sc\);\n(?s:.*)\nshort_msg:')
+        self.assertIn('memcpy(o, w, offsetof(struct octep_vlan_lif, ips));', function('octep_dp_vlan_lifs', OCTEP))
 
 
 if __name__ == '__main__':

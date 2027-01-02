@@ -127,12 +127,20 @@ nothing more. A new connection works. Put the addresses of such devices, or thei
 [XGS: Settings](xgs-settings.md), and press **Apply**. The firewall's own processor then carries them, and they can go
 from port to port. Take them out again when you have the version after it, which mends this on every model.
 
+**A port was taken out of its LAGG at the switch, and some connections stand still.** With version 1.0.0-beta.1, a
+connection in hardware goes on leaving by that port for as long as the port has a link. It happens in *failover* as
+well, when the first port gets its link back: what was opened meanwhile goes on leaving by the second, and a LAGG in
+*failover* at the other end takes nothing in by it. A new connection works. A port without a link gives its
+connections back at once, so switch the port off at the switch, or take its cable out, before you take it out of its
+LAGG. In *failover*, take the second cable out for a moment once the first port is back. With the version after it
+there is nothing to do.
+
 **Port1 counts packets, and nothing comes in by it.** With version 1.0.0-beta.1 this happens while the Intrusion
 Detection inspects, with *Netmap (IPS)* as its capture mode: OPNsense's interface statistics give Port1 the packets
 that were inspected, and too few to the port they came in by. A stream that goes one way only can be missing there
 altogether, in the traffic graphs too. No traffic is lost, and each connection's own counts are right, under
-**Firewall: Diagnostics: States** and on [XGS: Offloaded Flows](xgs-flows.md). There is nothing to set. On an XGS 87 to
-138 the version after it counts each packet at the port it came in by.
+**Firewall: Diagnostics: States** and on [XGS: Offloaded Flows](xgs-flows.md). There is nothing to set. The version after
+it counts each packet at the port it came in by.
 
 ## More
 

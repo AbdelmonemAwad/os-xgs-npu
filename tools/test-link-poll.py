@@ -214,6 +214,25 @@ octep_dp_link_change(struct octep_softc *sc, struct octep_dp_if *dif, int up)
 				sc->dp_nhop[k].used = 0;
 }
 
+/* The ports a lagg does not send by, a bit each from tick idle_from on, and what is taken out of hardware for one. */
+static uint32_t idle_ports;
+static int idle_from;
+static uint32_t octep_lagg_look(struct octep_softc *sc)
+{ unlocked(sc, "a lagg asked with the softc lock held"); return (tick >= idle_from ? idle_ports : 0); }
+
+static void
+octep_dp_port_down(struct octep_softc *sc, struct octep_dp_if *dif, const char *why)
+{
+	uint32_t k;
+
+	(void)why;
+	unlocked(sc, "a take-out begun with the softc lock held");
+	printf(" o%%u", dif->nwaport);
+	for (k = 2; k < sc->dp_nhop_hi; k++)
+		if (sc->dp_nhop[k].used && sc->dp_nhop[k].iface == dif->lif_iface)
+			sc->dp_nhop[k].used = 0;
+}
+
 static void octep_gate_place(struct octep_softc *sc, int on) { (void)on; unlocked(sc, "a hook put before pf locked"); }
 static void octep_rpc_platform_learn(struct octep_softc *sc) { unlocked(sc, "the platform read locked"); }
 static void octep_dp_vlan_lifs(struct octep_softc *sc) { (void)sc; }
@@ -246,6 +265,8 @@ main(int argc, char **argv)
 
 	if (argc != 14)
 		return (2);
+	idle_ports = getenv("IDLE") != NULL ? (uint32_t)strtoul(getenv("IDLE"), NULL, 0) : 0;
+	idle_from = 2;
 	nif = (uint32_t)strtoul(argv[1], NULL, 0);
 	ticks = atoi(argv[2]);
 	lagg = (uint32_t)strtoul(argv[3], NULL, 0);
@@ -324,17 +345,17 @@ class Run:
     """One run of the poll: for each tick, the ports whose link it read, the reads that did not come
     back, every request in the order made, and the changes it told; and how many times the softc lock
     was taken. extra is dp.link_extra (OCTEP_DP_LINK_EXTRA when None), set to extra_then at tick
-    extra_at."""
+    extra_at. idle, the ports their lagg does not send by, from tick 2 on."""
 
     def __init__(self, exe, nif=16, ticks=40, lagg=(), carry=(), port=-1, start=0, length=0,
-                 fail=-2, fail_start=0, fail_length=0, extra=None, extra_at=-1, extra_then=0):
+                 fail=-2, fail_start=0, fail_length=0, extra=None, extra_at=-1, extra_then=0, idle=()):
         mask = lambda ports: str(sum(1 << p for p in ports))
         if extra is None:
             extra = int(constant('OCTEP_DP_LINK_EXTRA') or 3)
         ran = subprocess.run([exe, str(nif), str(ticks), mask(lagg), mask(carry), str(port), str(start),
                               str(length), str(fail), str(fail_start), str(fail_length), str(extra),
                               str(extra_at), str(extra_then)],
-                             capture_output=True, text=True, timeout=60)
+                             capture_output=True, text=True, timeout=60, env=dict(os.environ, IDLE=mask(idle)))
         self.out = ran.stdout
         self.code = ran.returncode
         self.reads, self.failed, self.asked, self.events = [], [], [], []
@@ -348,7 +369,7 @@ class Run:
             self.reads.append([int(w[1:]) for w in words if w.startswith('r')])
             self.failed.append([int(w[1:]) for w in words if w.startswith('x')])
             self.asked.append([w for w in words if w[0] in 'rx'])
-            self.events += [(int(m.group(1)), w[0], int(w[1:])) for w in words if w[0] in '+-']
+            self.events += [(int(m.group(1)), w[0], int(w[1:])) for w in words if w[0] in '+-o']
 
     def read_at(self, port):
         return [t for t, r in enumerate(self.reads) if port in r]
@@ -404,6 +425,11 @@ class LinkPoll(unittest.TestCase):
         r = self.run_poll(lagg=[3, 4], port=3, start=8, length=5)
         self.assertEqual(r.read_at(3), list(range(40)))
         self.assertEqual(r.events, [(8, '-', 3), (13, '+', 3)])
+
+    def test_a_lagg_member_that_is_not_sent_by_gives_back_what_leaves_by_it_and_only_that(self):
+        for extra in (0, 3):
+            r = self.run_poll(lagg=[3, 4, 5], carry=[3, 4], idle=[4, 5], extra=extra)
+            self.assertEqual(r.events, [(2, 'o', 4)])
 
     def test_a_loss_the_rotation_sees_first_is_watched_the_same(self):
         r = self.run_poll(carry=[6], port=6, start=6, length=5)

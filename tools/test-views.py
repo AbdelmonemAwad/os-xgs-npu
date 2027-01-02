@@ -13,7 +13,7 @@
 """The plugin's pages, src/opnsense/mvc/app/views/OPNsense/XGS/*.volt, read as text: what a browser
 would only show wrong, said here before one does.
 
-Regression tests for: #521, #621, #1578
+Regression tests for: #521, #621, #1585
 
 #621: a second function when() was added to updates.volt for the Releases tab, and in one script the
 later declaration is the one every call reaches - every date on XGS: Updates read 'Invalid Date'. No

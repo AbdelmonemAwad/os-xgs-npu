@@ -311,7 +311,12 @@ void	npuflow_station_heard(int port, const uint8_t *smac);
 /* npuflow.c: a receive pass begins, and once more when all it took is with the stack */
 #define	NPUFLOW_RX_TICK		0
 #define	NPUFLOW_RX_DOORBELL	1
+#define	NPUFLOW_RX_INSPECTOR	2
+#define	NPUFLOW_RX_PASSES	3
 void	npuflow_rx_pass(int which);
+
+/* npugiu.c: a connection was made inspected, so the inspector's function's ring is to be looked at (npugiu_again). */
+void	npugiu_ips_soon(void);
 
 /* npugiu.c: the ports, for the next-hop code and the candidate table. */
 int	npugiu_port_count(void);
@@ -326,6 +331,7 @@ int	npuflow_tuple_from_ip6(const uint8_t *ip, uint32_t len, struct npuep_pf_tupl
 void	npuflow_board(uint32_t max_conn, uint32_t max_nhop);
 int	npuep_frame_bridged(int port, const uint8_t *mac);
 int	npuep_ports_one_bridge(int a, int b);
+u_int	npuep_lagg_look(void);
 int	npuep_ports_one_lagg(int a, int b);
 int	npuep_port_bridged(int port);
 int	npuep_ports_apart(int a, int b);

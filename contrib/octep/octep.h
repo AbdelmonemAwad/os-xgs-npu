@@ -495,6 +495,15 @@ enum octep_sdp_hs {
 #define	OCTEP_DP_RXWD_TICKS		(hz / 20)
 
 /*
+ * The inspector's ring's own look (octep_ips_look), in microseconds: while its frames come (dp.ips_look_us),
+ * once none has for OCTEP_IPS_LOOK_KEEN ticks, and the least it may be set to.
+ */
+#define	OCTEP_IPS_LOOK_US	50
+#define	OCTEP_IPS_LOOK_SLOW_US	250
+#define	OCTEP_IPS_LOOK_MIN_US	10
+#define	OCTEP_IPS_LOOK_KEEN	((u_int)hz / 100)
+
+/*
  * What the watchdog calls a stall: at least this many packets in its first pass over a ring that
  * had not asked for the visit - or twice the interrupt packet level if that is more, because a
  * ring whose interrupt is raised by the count has the level waiting by construction when the
@@ -1593,6 +1602,7 @@ struct octep_pf_state {
 		uint32_t addr6[4];	/* the gateway (act.rt_addr); an IPv4 one in addr6[0], network order */
 	} rt_one, rt[2];
 	const char *rt_keep;		/* NULL, or why the host keeps the connection */
+	int	 divert;		/* a rule hands its packets to a program on this host (divert-to) */
 };
 
 /*
@@ -2179,6 +2189,17 @@ struct octep_live_user {
 #define	OCTEP_VLAN_LIF_MAX	64
 #define	OCTEP_VLAN_LIF_CHECK	30	/* seconds between two full adds, each a check and a repair */
 
+/*
+ * The bytes of the frames that came in by one logical interface and went to the inspector first, as the coprocessor
+ * counts them: what has come (octep_ips_came, with nothing held), what of it need not be looked for in its messages
+ * any more, and what had come at the message before; and the last message that had this interface (octep_dp_lif_count,
+ * under mtx).
+ */
+struct octep_lif_ips {
+	volatile uint64_t	 came;
+	uint64_t		 told, was, msg;
+};
+
 struct octep_vlan_lif {
 	int			 dif;		/* index into dp_if: the port */
 	uint16_t		 vlan;
@@ -2187,6 +2208,7 @@ struct octep_vlan_lif {
 	uint8_t			 fwd;
 	/* mtu, both, and wider while another is asked for: which one it has is known once it answers */
 	uint16_t		 mtu_least, mtu_most;
+	struct octep_lif_ips	 ips;		/* the last, which octep_dp_vlan_lifs leaves as it is */
 };
 
 struct octep_conn {
@@ -2647,6 +2669,7 @@ int	octep_nhop_resolve_via(struct octep_softc *, int, uint16_t, const uint32_t *
 	    struct octep_nhop *);
 int	octep_ports_one_bridge(struct octep_softc *, int, int);
 int	octep_ports_one_lagg(struct octep_softc *, int, int);
+uint32_t octep_lagg_look(struct octep_softc *);
 int	octep_port_bridged(struct octep_softc *, int);
 int	octep_ports_apart(struct octep_softc *, int, int);
 void	octep_station_add(struct octep_softc *, const struct octep_nhop *);
@@ -2773,6 +2796,9 @@ struct octep_dp_if {
 	/* the coprocessor's count of this port's LIF (type 0) since attach: [0] arrived, [1] left */
 	uint64_t		 lif_pkts[2];
 	uint64_t		 lif_bytes[2];
+	/* what came in by it and went to the inspector first: its own LIF's, and its VLANs' too, with bytes */
+	struct octep_lif_ips	 lif_ips;
+	volatile uint64_t	 lif_came[2];
 	uint8_t			 lif_seen;
 	uint16_t		 tag;
 	uint32_t		 nwaport;	/* the NetAgent port, which is not always the tag */
@@ -3831,6 +3857,11 @@ struct octep_softc {
 	uint64_t		 dp_lif_applied;
 	uint64_t		 dp_lif_unknown;
 	uint64_t		 dp_lif_vlan;	/* of them, a VLAN's LIF's (discovery 10) */
+	/*
+	 * Of the frames handed back from the inspector (dp_ips_back), how many logical interface 0's count has
+	 * been freed of, and how many there were at its message before (octep_dp_lif_count).
+	 */
+	uint64_t		 dp_lif_back, dp_lif_back_was;
 	/* FINs and RSTs held to be judged by the fast path's numbers (issue #679) */
 	struct task		 dp_closing_task;
 	struct mbufq		 dp_closing_q;
@@ -4292,6 +4323,7 @@ struct octep_softc {
 	uint64_t		 dp_flow_nat_both;	/* not made: pf translates both its ends */
 	uint64_t		 dp_flow_ppp_refused;	/* not made: the route leaves by a PPP link (PPPoE) */
 	uint64_t		 dp_flow_port_down;	/* taken out: a port a direction leaves by lost its link */
+	volatile uint32_t	dp_lagg_idle;		/* ports a lagg does not send by, a bit each: octep_lagg_look */
 	uint64_t		 dp_flow_excluded;	/* times not made or taken out: the owner keeps it */
 	/*
 	 * A rule's tag the owner keeps with the host (dp.flow_tag, XGS: Settings): a connection any of
@@ -4349,6 +4381,7 @@ struct octep_softc {
 	uint64_t		 dp_flow_bridged_kept;	/* attempts refused: left to the bridge */
 	uint64_t		 dp_flow_rt;	/* made with a next hop a rule names (route-to, reply-to) */
 	uint64_t		 dp_flow_rt_kept;	/* attempts refused: a rule's gateway not followed */
+	uint64_t		 dp_flow_divert_kept;	/* attempts refused: a rule's divert-to */
 	uint64_t		 dp_flow_dropped;	/* connections dropped by their verdict */
 	uint64_t		 dp_drop_held;	/* sweep passes that kept a dropped one */
 	uint64_t		 dp_flow_other_closing;	/* not made: the other direction is ending */
@@ -4786,6 +4819,15 @@ struct octep_softc {
 	struct octep_dp_txq	 dp_ips_txq;
 	int			 dp_ips_on;
 	uint32_t		 dp_ips_ring;
+	/* Its own look, in place of the interrupt it has none of: octep_ips_look. */
+	struct callout		 dp_ips_look;
+	volatile int		 dp_ips_look_on;	/* the callout is armed, or about to be */
+	volatile int		 dp_ips_look_last;	/* ticks at the last frame found, or connection made */
+	int			 dp_ips_look_at;	/* ticks at its last run */
+	uint32_t		 dp_ips_look_us;	/* dp.ips_look_us; 0: the watchdog's look alone */
+	uint64_t		 dp_ips_looks;
+	uint64_t		 dp_ips_look_found;	/* of those, with a frame there */
+	uint64_t		 dp_ips_look_taken;	/* and the frames those visits took */
 	uint32_t		 dp_ips_loop;		/* 1: hand every frame straight back */
 	uint32_t		 dp_rx_flowid;		/* 1: a received frame's ring as its flow id */
 	uint32_t		 dp_ips_pkind;

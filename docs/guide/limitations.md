@@ -157,6 +157,14 @@ bridge and no LAGG between them, such as a server whose network teaming asks not
 time the other port hears it, its connections go back to the host, so that what it is sent goes where the bridge has
 seen it last. Make the two ports a LAGG, and they are carried in hardware.
 
+**A port that its LAGG no longer sends by gives its connections back to the host**, also while its link is up. That is
+a port that the switch has taken out of its LACP bundle, and in failover the second port once the first is back. Its
+connections stand still for a second or so in failover, and for six to ten with LACP's short time-out, which needs most
+of that itself. Then they go on by the port that is left. **With v1.0.0-beta.1 they stayed in hardware, and the LAGG at
+the other end dropped what came by that port** ([#1642](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1642),
+[measured](../measurements/lag-member-out-2027-01-02.md)): with that version,
+[take the port's link away first](../manual/xgs-ports.md#questions).
+
 ## Suricata sees how a connection starts, not all of it
 
 *Both families. Added 2026-10-24.*
@@ -196,8 +204,14 @@ after its first data, so what Suricata sees depends on how it runs:
   are right while the traffic has answers; a stream that goes one way only, and is inspected to its end, is missing
   there. No traffic is lost, and each connection's own counts are right
   ([#1638](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1638),
-  [measured](../measurements/xgs136-counts-2026-10-19.md#2027-01-02-counted-where-it-came-in)). *Since 2 January 2027*,
-  on the XGS 87 to 138, each packet is counted at the port it came in by. On the XGS 2100 to 3300 this is still to come.
+  [measured](../measurements/xgs136-counts-2026-10-19.md#2027-01-02-counted-where-it-came-in)). *Since 2 January 2027*
+  each packet is counted at the port it came in by.
+  *Added 2027-01-02:* up to 1.0.0-beta.1 each packet that Suricata looks at this way waited for the driver's clock, in
+  each direction, 1 to 2 ms on the XGS 2100 to 3300 and up to 1 ms on the XGS 87 to 138. One upload alone ran at about
+  half its speed for as long as it was inspected. *Since 2 January 2027* the driver looks for these packets every 50
+  microseconds while they come: one upload 646 Mbit/s on the XGS 3300 and 565 on the XGS 136, where the same
+  driver without that look gave 188 and 278 ([#1643](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1643),
+  [measured](../measurements/inspector-ring-2027-01-02.md)).
 - **In IDS mode**, which only listens, **or in IPS mode with that setting off**: Suricata sees only
   how a connection starts. Nothing after the hand-over reaches it, and an alert that would come
   later does not come. ~~No page says so yet.~~ Since 2026-10-24 XGS: Overview and XGS: Settings say
@@ -208,12 +222,11 @@ after its first data, so what Suricata sees depends on how it runs:
   rule with *Divert-to* hands it, and no others. **Up to 1.0.0-beta.1 such a connection goes into hardware like
   any other**, and Suricata sees its first seconds alone: words that a rule of its own drops, sent after 20
   seconds, arrived ([#1633](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1633),
-  [measured](../measurements/divert-to-2027-01-01.md)). *Since 2 January 2027*, on the XGS 87 to 138, it stays with the
-  host from its first frame to its last, both ways, IPv4 and IPv6, so Suricata sees the whole of it and can drop
-  at any moment; every other connection goes into hardware as always. It runs at the host's speed: on the XGS 136
-  536 Mbit/s up and 853 Mbit/s down for one connection. On the XGS 2100 to 3300 this is still to come. There,
-  and with 1.0.0-beta.1 on every model, give the rule a tag (*Set local tag*) and name it on XGS: Settings under
-  **Never offloaded: a rule's tag**.
+  [measured](../measurements/divert-to-2027-01-01.md)). *Since 2 January 2027* it stays with the host from its first
+  frame to its last, both ways, IPv4 and IPv6, so Suricata sees the whole of it and can drop at any moment; every
+  other connection goes into hardware as always. It runs at the host's speed: for one connection, 536 Mbit/s up and
+  853 down on the XGS 136, 644 to 740 up and 521 to 532 down on the XGS 3300. With 1.0.0-beta.1, give the rule a tag
+  (*Set local tag*) and name it on XGS: Settings under **Never offloaded: a rule's tag**.
 
 For Suricata to see every frame of every connection, turn XGS: Settings "Accelerate connections
 automatically" off: the host then carries everything, at the host's speed.

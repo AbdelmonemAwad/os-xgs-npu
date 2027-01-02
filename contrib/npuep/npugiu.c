@@ -463,6 +463,10 @@ TUNABLE_INT("hw.npuep.netmap_slots", &npugiu_nm_slots);
 #define	NPUGIU_NM_SLOTS_MAX	2048
 #define	NPUGIU_POLL_MS_MIN	1
 #define	NPUGIU_POLL_MS_MAX	100
+/* The looks at the inspector's function's ring (npugiu_again), in microseconds: the XGS 3300's (octep.h). */
+#define	NPUGIU_IPS_LOOK_US	50
+#define	NPUGIU_IPS_LOOK_SLOW_US	250
+#define	NPUGIU_IPS_LOOK_MIN_US	10
 #define	NPUGIU_RX_BUDGET_MIN	4
 #define	NPUGIU_RX_BUDGET_MAX	4096
 
@@ -805,6 +809,7 @@ struct npugiu_softc {
 	struct task		 rx_task;
 	uint64_t		 rx_irqs[NPUGIU_NUM_QS];	/* doorbells rung, per queue */
 	int			 rx_yield_at;	/* the tick it last stood aside in (npugiu_rx_yield) */
+	int			 poll_at;	/* the tick of the last whole pass (npugiu_again) */
 	uint64_t		 rx_task_runs;	/* passes the doorbells asked for */
 	uint64_t		 rx_task_frames;	/* frames those passes took */
 	/*
@@ -3702,6 +3707,63 @@ npugiu_sysctl_hb_since(SYSCTL_HANDLER_ARGS)
 	return (sysctl_handle_64(oidp, &ms, 0, req));
 }
 
+/*
+ * THE INSPECTOR'S FUNCTION'S LOOKS. That function has no doorbell: the host is given none for it (nmsix 0), and
+ * its poll was all that read its ring, a tick apart. So every frame that was inspected waited for up to a
+ * millisecond, in each direction, while the front ports' frames came by a doorbell.
+ *
+ * While its frames come the poll is npugiu_ips_look_us apart instead, and between two ticks a pass reads the head of
+ * the ring in host memory and no more: the cookie there is this driver's stamp until the device has written a
+ * frame (npugiu_rx_queue), so an index is read across the bus only when there is one. After a hundredth of a
+ * second without a frame the looks are NPUGIU_IPS_LOOK_SLOW_US apart, and after a second the poll is a tick's again.
+ * They begin with the next tick after a connection was made inspected (npuflow_ips_mark), or after a frame.
+ *
+ * The XGS 3300's are octep_ips_look's, in a callout of their own: there the poll is every other ring's net.
+ */
+uint32_t npugiu_ips_look_us = NPUGIU_IPS_LOOK_US;
+uint64_t npugiu_ips_looks, npugiu_ips_look_found, npugiu_ips_look_taken;
+static volatile int npugiu_ips_look_last;	/* ticks at the last frame, or connection made; outlives the softc */
+
+void
+npugiu_ips_soon(void)
+{
+
+	atomic_store_rel_int(&npugiu_ips_look_last, ticks);
+}
+
+static int
+npugiu_head_there(struct npugiu_softc *sc)
+{
+	struct npugiu_ring *r = &sc->rx[0];
+
+	return (sc->datapath && le64toh(*(volatile uint64_t *)(desc_at(r, r->shadow) + AGNIC_RXD_COOKIE)) !=
+	    AGNIC_COOKIE_DRIVER_WATERMARK);
+}
+
+static void npugiu_tick(void *arg);
+
+/* The poll armed again: for its tick, or for the inspector's function's next look. found: this pass took a frame. */
+static void
+npugiu_again(struct npugiu_softc *sc, int found)
+{
+	uint32_t us = npugiu_ips_look_us;
+	u_int quiet;
+
+	if (sc->is_vf && found)
+		npugiu_ips_soon();
+	quiet = (u_int)ticks - (u_int)atomic_load_acq_int(&npugiu_ips_look_last);
+	/* 0, or a tick and more: the poll's tick, which no setting makes longer. */
+	if (!sc->is_vf || us == 0 || us >= 1000000U / (u_int)hz || quiet >= (u_int)hz) {
+		callout_reset(&sc->poll, npugiu_poll_ticks(sc), npugiu_tick, sc);
+		return;
+	}
+	if (us < NPUGIU_IPS_LOOK_MIN_US)
+		us = NPUGIU_IPS_LOOK_MIN_US;
+	if (quiet > (u_int)hz / 100 && us < NPUGIU_IPS_LOOK_SLOW_US)
+		us = NPUGIU_IPS_LOOK_SLOW_US;
+	callout_reset_sbt(&sc->poll, us * SBT_1US, us * SBT_1US / 4, npugiu_tick, sc, 0);
+}
+
 static void
 npugiu_tick(void *arg)
 {
@@ -3709,18 +3771,35 @@ npugiu_tick(void *arg)
 	struct mbuf *head = NULL, *tail = NULL;
 	struct mbuf *ihead = NULL, *itail = NULL;	/* frames the engine decrypted: npuipsec_rx's */
 	uint32_t kick[NPUGIU_NUM_QS];
-	int i, nm;
+	int i, nm, pass, look, done = 0;
 
 	mtx_assert(&sc->mtx, MA_OWNED);
 	if (!sc->running)
 		return;
 
-	npuflow_rx_pass(NPUFLOW_RX_TICK);
-	npugiu_drain(sc);
-	npugiu_hb_tick(sc);
+	/* A pass of the inspector's function between two ticks: its ring's head, and no more without a frame. */
+	look = sc->is_vf && sc->poll_at == ticks;
+	sc->poll_at = ticks;
+	if (look) {
+		npugiu_ips_looks++;
+		if (!npugiu_head_there(sc)) {
+			npugiu_again(sc, 0);
+			return;
+		}
+	}
+	pass = sc->is_vf ? NPUFLOW_RX_INSPECTOR : NPUFLOW_RX_TICK;
+	npuflow_rx_pass(pass);
+	if (!look) {
+		npugiu_drain(sc);
+		npugiu_hb_tick(sc);
+	}
 
 	if (sc->datapath) {
-		(void)npugiu_rx(sc, sc->rx_budget, &head, &tail, &ihead, &itail);
+		done = npugiu_rx(sc, sc->rx_budget, &head, &tail, &ihead, &itail);
+		if (look && done != 0) {
+			npugiu_ips_look_found++;
+			npugiu_ips_look_taken += (uint64_t)done;
+		}
 		for (i = 0; i < npuep_nfront; i++) {
 			if (sc->port[i].ifp == NULL)
 				continue;
@@ -3730,7 +3809,7 @@ npugiu_tick(void *arg)
 	}
 
 	if (sc->running)
-		callout_reset(&sc->poll, npugiu_poll_ticks(sc), npugiu_tick, sc);
+		npugiu_again(sc, done != 0);
 
 	/*
 	 * Hand the frames up with the lock dropped, and only after the next tick is armed so that
@@ -3746,7 +3825,7 @@ npugiu_tick(void *arg)
 			npugiu_nm_kick(sc, kick);
 		GIU_LOCK(sc);
 	}
-	npuflow_rx_pass(NPUFLOW_RX_TICK);
+	npuflow_rx_pass(pass);
 }
 
 /*

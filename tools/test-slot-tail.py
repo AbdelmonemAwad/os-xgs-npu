@@ -441,6 +441,7 @@ static void octep_dp_mirror(struct octep_softc *sc __unused, const uint8_t *p __
 static void octep_hb_answer(struct octep_softc *sc __unused, uint32_t seq __unused) { wrong(__LINE__, "a heartbeat"); }
 static void octep_dp_lif_count(struct octep_softc *sc __unused, uint32_t lif __unused, const uint8_t *p __unused)
 { wrong(__LINE__, "a port's count"); }
+static void octep_dp_lif_over(struct octep_softc *sc __unused) { wrong(__LINE__, "the ports' counts"); }
 static uint16_t
 octep_lu_of(const struct octep_softc *sc __unused, const struct octep_pf_tuple *t, uint8_t *side)
 { *side = 0; return ((uint16_t)(whose(t) + 1)); }
@@ -1466,7 +1467,7 @@ class WhereItStands(unittest.TestCase):
 
     def test_once_a_second(self):
         """The slots are let back by the link poll, before it makes connections, with no lock held."""
-        poll = one(r'\n\tCURVNET_SET\(vnet0\);\n\tocte.*?\n\tCURVNET_RESTORE\(\);\n',
+        poll = one(r'\n\tCURVNET_SET\(vnet0\);\n.*?\n\tCURVNET_RESTORE\(\);\n',
                    function(DP, 'octep_dp_link_poll'), 'the link poll')
         order = ['octep_dp_flows_ipsec_audit(sc);', 'octep_conn_rest_run(sc);', 'octep_dp_handback_run(sc);',
                  'octep_dp_flow_drain(sc, 0);']

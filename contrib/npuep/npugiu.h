@@ -443,6 +443,10 @@
 #define	NPUGIU_METADATA_LEN		64
 #define	NPUGIU_HEADROOM			(NPUGIU_PORT_TAG_LEN + NPUGIU_METADATA_LEN)
 
+/* The looks at the inspector's function's ring (npugiu_again). */
+extern uint32_t	npugiu_ips_look_us;
+extern uint64_t	npugiu_ips_looks, npugiu_ips_look_found, npugiu_ips_look_taken;
+
 /* The inspector's function's transmit queue (discovery 4): a frame handed back, its 66 bytes first. */
 struct mbuf;
 int	npugiu_ips_send(const uint8_t *hdr, struct mbuf *m, const uint8_t *vlan, const uint8_t *f,

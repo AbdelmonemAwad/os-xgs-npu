@@ -498,6 +498,17 @@ npuips_attach(device_t dev)
 		    "while nothing reads oxips0: 1 hands every frame straight back, sets its connection to "
 		    "forward and makes new ones so, as without an inspector; 0 drops them, and keeps new "
 		    "connections with the host while flow.ips_new is 1");
+		SYSCTL_ADD_UINT(ctx, k, OID_AUTO, "look_us", CTLFLAG_RW, &npugiu_ips_look_us, 0,
+		    "microseconds between the looks at the inspector's function's ring while its frames come: "
+		    "it has no doorbell. Further apart once none has come for a hundredth of a second, and the "
+		    "poll's tick alone after a second. 0, or a tick and more: the tick alone, up to one late for "
+		    "every frame");
+		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "looks", CTLFLAG_RD, &npugiu_ips_looks, 0,
+		    "looks at the ring between the poll's ticks (look_us)");
+		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "look_found", CTLFLAG_RD, &npugiu_ips_look_found, 0,
+		    "of those, with a frame there");
+		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "look_taken", CTLFLAG_RD, &npugiu_ips_look_taken, 0,
+		    "and the frames they took");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "rx", CTLFLAG_RD, &npuips_n_rx, 0,
 		    "frames the fast path sent the inspector");
 		SYSCTL_ADD_U64(ctx, k, OID_AUTO, "up", CTLFLAG_RD, &npuips_n_up, 0,

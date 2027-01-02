@@ -48,6 +48,10 @@
 #include <netinet6/nd6.h>
 #include <net/if_llatbl.h>
 #include <net/if_vlan_var.h>
+/* if_lagg.h's own structures hold an ifmedia and an InfiniBand address */
+#include <net/if_media.h>
+#include <net/infiniband.h>
+#include <net/if_lagg.h>
 
 #include "npuep.h"
 #include "npuflow.h"
@@ -155,6 +159,55 @@ npuep_port_lagg(struct ifnet *ifp)
 	const struct npuep_lagg_member *lp = ifp->if_lagg;
 
 	return ((lp != NULL && lp->lp_ifp == ifp) ? lp->lp_softc : NULL);
+}
+
+/*
+ * The front ports that have a link and that the lagg they are in does not send by, a bit a port: with LACP one
+ * that is not distributing in the group in use - the other end has taken it out of its group, or never took it
+ * in - and in failover every one but the port in use. Nobody need take in what leaves by such a port, and no
+ * change of a link says that it became one. Asked of if_lagg.c by npuep_lagg_look, once a sweep.
+ */
+static volatile u_int npuep_lagg_idle;
+
+/*
+ * Ask that, and say it. if_lagg.c answers for a member by the member's own ioctl, under a lock of its own that
+ * may sleep: no lock held, inside curvnet. Only LACP gives a member a port number of its own; every other
+ * protocol calls active the ports it sends by.
+ */
+u_int
+npuep_lagg_look(void)
+{
+	struct lagg_reqport rp;
+	struct ifnet *ifp;
+	u_int idle, want;
+	int p;
+
+	idle = 0;
+	for (p = 0; p < npugiu_port_count() && p < 32; p++) {
+		ifp = (struct ifnet *)npugiu_port_ifp(p);
+		if (ifp == NULL || ifp->if_lagg == NULL || npugiu_port_link(p) != 1)
+			continue;
+		bzero(&rp, sizeof(rp));
+		strlcpy(rp.rp_portname, if_name((if_t)ifp), sizeof(rp.rp_portname));
+		if (if_ioctl((if_t)ifp, SIOCGLAGGPORT, &rp) != 0)
+			continue;
+		want = LAGG_PORT_ACTIVE;
+		if (rp.rp_lacpreq.actor_portno != 0)
+			want |= LAGG_PORT_DISTRIBUTING;
+		if ((rp.rp_flags & want) != want)
+			idle |= 1u << p;
+	}
+	atomic_store_int(&npuep_lagg_idle, idle);
+	return (idle);
+}
+
+/* Whether what leaves by a front port is taken in at its other end: it has a link, and its lagg sends by it. */
+static int
+npuep_nhop_port_sends(int port)
+{
+
+	return (npugiu_port_link(port) == 1 &&
+	    (port >= 32 || (atomic_load_int(&npuep_lagg_idle) & (1u << port)) == 0));
 }
 
 /* The bridge that the frames of a front port come into: its own, or that of the lagg it is in. In the net epoch. */
@@ -362,7 +415,7 @@ npuep_nhop_bridged(int out_port, const uint8_t *mac, struct npuep_nhop *out)
 	bzero(out, sizeof(*out));
 	out->port = -1;
 	if (mac == NULL || out_port < 0 || out_port >= npugiu_port_count() ||
-	    npugiu_port_ifp(out_port) == NULL || npugiu_port_link(out_port) != 1)
+	    npugiu_port_ifp(out_port) == NULL || !npuep_nhop_port_sends(out_port))
 		return (ENETUNREACH);
 	memcpy(out->dmac, mac, ETHER_ADDR_LEN);
 	memcpy(out->smac, mac + ETHER_ADDR_LEN, ETHER_ADDR_LEN);
@@ -443,11 +496,12 @@ npuep_nhop_resolve(uint32_t dst, int hint_port, struct npuep_nhop *out)
 	/*
 	 * The bridge: a route to the LAN leaves by the bridge the front ports are members of, and
 	 * the bridge cannot be asked which member holds the address. The caller passes the port that
-	 * address's own frames arrive on, and it is taken only while that port has link and is a
-	 * member of the bridge, or of the lagg, that the route names (npuep_nhop_hint_fits).
+	 * address's own frames arrive on, and it is taken only while that port has link, its lagg sends
+	 * by it (npuep_nhop_port_sends) and it is a member of the bridge, or of the lagg, that the
+	 * route names (npuep_nhop_hint_fits).
 	 */
 	if (port < 0 && hint_port >= 0 && hint_port < n && npugiu_port_ifp(hint_port) != NULL &&
-	    npugiu_port_link(hint_port) == 1 &&
+	    npuep_nhop_port_sends(hint_port) &&
 	    npuep_nhop_hint_fits(ifp, (struct ifnet *)npugiu_port_ifp(hint_port))) {
 		port = hint_port;
 		out->from_hint = 1;
@@ -549,7 +603,7 @@ npuep_nhop_resolve_via(int af, uint16_t ifindex, const uint32_t *gw, int hint_po
 		return (ENETDOWN);
 	}
 	if (port < 0 && hint_port >= 0 && hint_port < n && npugiu_port_ifp(hint_port) != NULL &&
-	    npugiu_port_link(hint_port) == 1 &&
+	    npuep_nhop_port_sends(hint_port) &&
 	    npuep_nhop_hint_fits(ifp, (struct ifnet *)npugiu_port_ifp(hint_port))) {
 		port = hint_port;
 		out->from_hint = 1;
@@ -639,7 +693,7 @@ npuep_nhop_resolve6(const uint32_t *dst6, int hint_port, struct npuep_nhop *out)
 		return (ENETDOWN);
 	}
 	if (port < 0 && hint_port >= 0 && hint_port < n && npugiu_port_ifp(hint_port) != NULL &&
-	    npugiu_port_link(hint_port) == 1 &&
+	    npuep_nhop_port_sends(hint_port) &&
 	    npuep_nhop_hint_fits(ifp, (struct ifnet *)npugiu_port_ifp(hint_port))) {
 		port = hint_port;
 		out->from_hint = 1;

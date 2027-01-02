@@ -28,7 +28,7 @@ is read that nothing sets.
 
     python3 tools/test-apply.py
 
-Regression tests for: #1511, #1588, #1601"""
+Regression tests for: #1511, #1589, #1602"""
 import collections
 import json
 import os
